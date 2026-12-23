@@ -2,20 +2,26 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Copy01Icon, Delete02Icon, SentIcon, Tick02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import {
   STORE_WEBHOOK_EVENTS,
   type StoreWebhookCreatedDto,
   type StoreWebhookEvent,
 } from "@hangbong/contracts"
+import {
+  RiCheckLine,
+  RiDeleteBinLine,
+  RiFileCopyLine,
+  RiSendPlane2Line,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { toast } from "@/lib/toast"
 import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import {
@@ -35,6 +41,7 @@ import {
 } from "@/hooks"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 export default function WebhooksAndAutomationSettingsPage() {
   const { activeStore } = useSettingsWorkspace()
@@ -91,9 +98,8 @@ export default function WebhooksAndAutomationSettingsPage() {
     }
   }, [])
 
-  const [prevGrowthData, setPrevGrowthData] = React.useState<
-    typeof growthQuery.data
-  >(undefined)
+  const [prevGrowthData, setPrevGrowthData] =
+    React.useState<typeof growthQuery.data>(undefined)
   if (growthQuery.data && growthQuery.data !== prevGrowthData) {
     const cfg = growthQuery.data
     setPrevGrowthData(cfg)
@@ -231,25 +237,21 @@ export default function WebhooksAndAutomationSettingsPage() {
         <SettingsRow
           title="Mini App link"
           description={
-            <span className="block min-w-0 font-mono break-all">{tmaAdminUrl}</span>
+            <span className="block min-w-0 font-mono break-all">
+              {tmaAdminUrl}
+            </span>
           }
           align="start"
           action={
             <Button
-              type="button"
-              mode="secondary"
+              variant="secondary"
               size="small"
-              className="shrink-0"
+              leadingIcon={copiedLink ? RiCheckLine : RiFileCopyLine}
+              type="button"
               onClick={() => {
                 void copyMiniAppLink()
               }}
-              iconStart={
-                <HugeiconsIcon
-                  icon={copiedLink ? Tick02Icon : Copy01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
+              className="shrink-0"
             >
               {copiedLink ? "Copied" : "Copy link"}
             </Button>
@@ -262,14 +264,13 @@ export default function WebhooksAndAutomationSettingsPage() {
           title="Automation"
           action={
             canEditGrowth ? (
-              <Button
-                type="submit"
-                mode="primary"
+              <LoadingButton
                 size="small"
-                loading={{ isLoading: updateGrowth.pending }}
+                isLoading={updateGrowth.pending}
+                type="submit"
               >
                 Save
-              </Button>
+              </LoadingButton>
             ) : null
           }
         >
@@ -281,7 +282,7 @@ export default function WebhooksAndAutomationSettingsPage() {
                 paper sizes and labels in{" "}
                 <Link
                   href="/settings/printing"
-                  className="text-blue-emphasis underline underline-offset-2"
+                  className="text-accent-600 underline underline-offset-2"
                 >
                   Printing &amp; labels
                 </Link>
@@ -290,11 +291,10 @@ export default function WebhooksAndAutomationSettingsPage() {
             }
             action={
               <Switch
-                className="shrink-0"
-                checked={autoPrint80mm}
-                disabled={!canEditGrowth}
-                onCheckedChange={setAutoPrint80mm}
                 aria-label="Open the 80mm receipt when an order is paid"
+                isSelected={autoPrint80mm}
+                onChange={setAutoPrint80mm}
+                isDisabled={!canEditGrowth}
               />
             }
           />
@@ -303,11 +303,10 @@ export default function WebhooksAndAutomationSettingsPage() {
             description="Linked staff get a Telegram message each time someone signs in."
             action={
               <Switch
-                className="shrink-0"
-                checked={notifyLogin}
-                disabled={!canEditGrowth}
-                onCheckedChange={setNotifyLogin}
                 aria-label="Send a Telegram alert on sign-in"
+                isSelected={notifyLogin}
+                onChange={setNotifyLogin}
+                isDisabled={!canEditGrowth}
               />
             }
           />
@@ -316,11 +315,10 @@ export default function WebhooksAndAutomationSettingsPage() {
             description="One Telegram message with the payment link, after the delay below."
             action={
               <Switch
-                className="shrink-0"
-                checked={unpaidEnabled}
-                disabled={!canEditGrowth}
-                onCheckedChange={setUnpaidEnabled}
                 aria-label="Send an unpaid-order reminder"
+                isSelected={unpaidEnabled}
+                onChange={setUnpaidEnabled}
+                isDisabled={!canEditGrowth}
               />
             }
           />
@@ -330,16 +328,15 @@ export default function WebhooksAndAutomationSettingsPage() {
               htmlFor="unpaid-reminder-delay"
               description="Minutes after checkout. Use 5 to 1,440."
               action={
-                <Input
+                <NumberInput
                   id="unpaid-reminder-delay"
                   aria-label="Reminder delay in minutes"
-                  type="number"
                   min={5}
                   max={1440}
                   value={unpaidDelayMinutes}
-                  disabled={!canEditGrowth}
-                  onChange={(e) => setUnpaidDelayMinutes(e.target.value)}
+                  isDisabled={!canEditGrowth}
                   className={SETTINGS_CONTROL_CLASS}
+                  onChange={(value) => setUnpaidDelayMinutes(value)}
                 />
               }
             />
@@ -356,9 +353,9 @@ export default function WebhooksAndAutomationSettingsPage() {
                   aria-label="Reminder message"
                   placeholder="Hi {{name}}, order {{orderNumber}} is waiting for payment."
                   value={unpaidTemplate}
-                  disabled={!canEditGrowth}
-                  onChange={(e) => setUnpaidTemplate(e.target.value)}
+                  isDisabled={!canEditGrowth}
                   className={SETTINGS_CONTROL_CLASS}
+                  onChange={(value) => setUnpaidTemplate(value)}
                 />
               }
             />
@@ -368,11 +365,10 @@ export default function WebhooksAndAutomationSettingsPage() {
             description="Hide phone numbers, reply publicly on Facebook and Instagram posts, and send a private message."
             action={
               <Switch
-                className="shrink-0"
-                checked={liveCaptureEnabled}
-                disabled={!canEditGrowth}
-                onCheckedChange={setLiveCaptureEnabled}
                 aria-label="Auto-reply to comments"
+                isSelected={liveCaptureEnabled}
+                onChange={setLiveCaptureEnabled}
+                isDisabled={!canEditGrowth}
               />
             }
           />
@@ -382,11 +378,10 @@ export default function WebhooksAndAutomationSettingsPage() {
               description="Removes those comments from the post or live video."
               action={
                 <Switch
-                  className="shrink-0"
-                  checked={autoHidePhone}
-                  disabled={!canEditGrowth}
-                  onCheckedChange={setAutoHidePhone}
                   aria-label="Hide comments that include a phone number"
+                  isSelected={autoHidePhone}
+                  onChange={setAutoHidePhone}
+                  isDisabled={!canEditGrowth}
                 />
               }
             />
@@ -397,11 +392,10 @@ export default function WebhooksAndAutomationSettingsPage() {
               description="Posts a visible reply beneath matching comments."
               action={
                 <Switch
-                  className="shrink-0"
-                  checked={autoReplyComment}
-                  disabled={!canEditGrowth}
-                  onCheckedChange={setAutoReplyComment}
                   aria-label="Reply publicly under the comment"
+                  isSelected={autoReplyComment}
+                  onChange={setAutoReplyComment}
+                  isDisabled={!canEditGrowth}
                 />
               }
             />
@@ -419,9 +413,9 @@ export default function WebhooksAndAutomationSettingsPage() {
                   placeholder="Thanks! We sent your checkout link in Messenger."
                   rows={2}
                   value={publicReplyTemplate}
-                  disabled={!canEditGrowth}
-                  onChange={(e) => setPublicReplyTemplate(e.target.value)}
+                  isDisabled={!canEditGrowth}
                   className={SETTINGS_CONTROL_CLASS}
+                  onChange={(value) => setPublicReplyTemplate(value)}
                 />
               }
             />
@@ -432,11 +426,10 @@ export default function WebhooksAndAutomationSettingsPage() {
               description="The buyer gets a direct message with the payment link."
               action={
                 <Switch
-                  className="shrink-0"
-                  checked={sendPrivateDm}
-                  disabled={!canEditGrowth}
-                  onCheckedChange={setSendPrivateDm}
                   aria-label="Send a checkout link in a private message"
+                  isSelected={sendPrivateDm}
+                  onChange={setSendPrivateDm}
+                  isDisabled={!canEditGrowth}
                 />
               }
             />
@@ -454,9 +447,9 @@ export default function WebhooksAndAutomationSettingsPage() {
                   placeholder="Got your order {{itemsSummary}}."
                   rows={2}
                   value={liveReplyTemplate}
-                  disabled={!canEditGrowth}
-                  onChange={(e) => setLiveReplyTemplate(e.target.value)}
+                  isDisabled={!canEditGrowth}
                   className={SETTINGS_CONTROL_CLASS}
+                  onChange={(value) => setLiveReplyTemplate(value)}
                 />
               }
             />
@@ -467,11 +460,10 @@ export default function WebhooksAndAutomationSettingsPage() {
               description="Replies with matching rules from Bot builder."
               action={
                 <Switch
-                  className="shrink-0"
-                  checked={replyKeywordComments}
-                  disabled={!canEditGrowth}
-                  onCheckedChange={setReplyKeywordComments}
                   aria-label="Use keyword rules on comments"
+                  isSelected={replyKeywordComments}
+                  onChange={setReplyKeywordComments}
+                  isDisabled={!canEditGrowth}
                 />
               }
             />
@@ -482,11 +474,10 @@ export default function WebhooksAndAutomationSettingsPage() {
               description="Sends a fallback reply on top-level comments that do not match an order code or keyword."
               action={
                 <Switch
-                  className="shrink-0"
-                  checked={replyAllComments}
-                  disabled={!canEditGrowth}
-                  onCheckedChange={setReplyAllComments}
                   aria-label="Reply to all other comments"
+                  isSelected={replyAllComments}
+                  onChange={setReplyAllComments}
+                  isDisabled={!canEditGrowth}
                 />
               }
             />
@@ -504,9 +495,9 @@ export default function WebhooksAndAutomationSettingsPage() {
                   placeholder="Thanks for commenting! Please check your inbox for details."
                   rows={2}
                   value={defaultReplyTemplate}
-                  disabled={!canEditGrowth}
-                  onChange={(e) => setDefaultReplyTemplate(e.target.value)}
+                  isDisabled={!canEditGrowth}
                   className={SETTINGS_CONTROL_CLASS}
+                  onChange={(value) => setDefaultReplyTemplate(value)}
                 />
               }
             />
@@ -520,27 +511,24 @@ export default function WebhooksAndAutomationSettingsPage() {
             title="Signing secret"
             description={
               <span className="block min-w-0 font-mono break-all">
-                Copy this secret now. It is not shown again. {revealedSecret.signingSecret}
+                Copy this secret now. It is not shown again.{" "}
+                {revealedSecret.signingSecret}
               </span>
             }
             align="start"
             action={
               <Button
-                type="button"
-                mode="secondary"
+                variant="secondary"
                 size="small"
-                className="shrink-0"
+                leadingIcon={copiedSecret ? RiCheckLine : RiFileCopyLine}
+                type="button"
                 onClick={() => {
-                  void navigator.clipboard?.writeText(revealedSecret.signingSecret)
+                  void navigator.clipboard?.writeText(
+                    revealedSecret.signingSecret
+                  )
                   setCopiedSecret(true)
                 }}
-                iconStart={
-                  <HugeiconsIcon
-                    icon={copiedSecret ? Tick02Icon : Copy01Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                }
+                className="shrink-0"
               >
                 {copiedSecret ? "Copied" : "Copy secret"}
               </Button>
@@ -558,15 +546,15 @@ export default function WebhooksAndAutomationSettingsPage() {
                 label="Name"
                 placeholder="n8n order sync"
                 value={hookName}
-                onChange={(e) => setHookName(e.target.value)}
                 className="min-w-0"
+                onChange={(value) => setHookName(value)}
               />
               <Input
                 label="HTTPS URL"
                 placeholder="https://hooks.example.com/hangbong"
                 value={hookUrl}
-                onChange={(e) => setHookUrl(e.target.value)}
                 className="min-w-0"
+                onChange={(value) => setHookUrl(value)}
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -574,10 +562,10 @@ export default function WebhooksAndAutomationSettingsPage() {
                 const selected = hookEvents.includes(ev)
                 return (
                   <Button
+                    variant={selected ? "ghost" : "secondary"}
+                    size="small"
                     key={ev}
                     type="button"
-                    size="small"
-                    mode={selected ? "secondary" : "ghost"}
                     aria-pressed={selected}
                     onClick={() => toggleHookEvent(ev)}
                   >
@@ -586,21 +574,22 @@ export default function WebhooksAndAutomationSettingsPage() {
                 )
               })}
             </div>
-            <Button
-              type="submit"
-              mode="primary"
+            <LoadingButton
               size="small"
+              isLoading={createWebhook.pending}
+              type="submit"
+              disabled={
+                !hookName.trim() || !hookUrl.trim() || hookEvents.length === 0
+              }
               className="ms-auto"
-              loading={{ isLoading: createWebhook.pending }}
-              disabled={!hookName.trim() || !hookUrl.trim() || hookEvents.length === 0}
             >
               Add webhook
-            </Button>
+            </LoadingButton>
           </form>
         ) : null}
 
         {hooks.length === 0 ? (
-          <p className="px-4 py-3.5 text-body-small-regular text-text-secondary sm:px-5 sm:py-4">
+          <p className="px-4 py-3.5 text-body-regular text-text-secondary sm:px-5 sm:py-4">
             {canManageWebhooks
               ? "No webhooks yet. Add an HTTPS URL above to receive order events."
               : "No webhooks yet."}
@@ -618,74 +607,69 @@ export default function WebhooksAndAutomationSettingsPage() {
                   </span>
                   <span className="flex flex-wrap gap-1">
                     {hook.events.map((ev) => (
-                      <Badge key={ev} title={ev} type="blue" size="micro" />
+                      <Chip variant="caption" color="blue" key={ev}>
+                        {ev}
+                      </Chip>
                     ))}
                   </span>
                 </span>
               }
               action={
                 <>
-                  <Badge
-                    title={
-                      hook.lastStatusCode ? `HTTP ${hook.lastStatusCode}` : "Ready"
-                    }
-                    type={
+                  <Chip
+                    variant="caption"
+                    color={
                       hook.lastStatusCode && hook.lastStatusCode >= 400
-                        ? "red"
-                        : "gray"
+                        ? "rose"
+                        : "soft"
                     }
-                    size="small"
-                  />
+                  >
+                    {hook.lastStatusCode
+                      ? `HTTP ${hook.lastStatusCode}`
+                      : "Ready"}
+                  </Chip>
                   <Switch
-                    className="shrink-0"
-                    checked={hook.enabled}
-                    disabled={!canManageWebhooks}
                     aria-label={`Send events to ${hook.name}`}
-                    onCheckedChange={(enabled) =>
+                    isSelected={hook.enabled}
+                    onChange={(enabled) =>
                       void updateWebhook.mutate({
                         webhookId: hook.id,
                         patch: { enabled },
                       })
                     }
+                    isDisabled={!canManageWebhooks}
                   />
-                  <Button
-                    type="button"
-                    mode="secondary"
+                  <LoadingButton
+                    variant="secondary"
                     size="small"
-                    className="shrink-0"
-                    loading={{ isLoading: testWebhook.pending }}
+                    leadingIcon={RiSendPlane2Line}
+                    isLoading={testWebhook.pending}
+                    type="button"
                     onClick={() =>
                       void testWebhook
                         .mutate({ webhookId: hook.id })
                         .then((res) => {
                           if (res.ok) {
-                            toast.success("Test event queued. Check the endpoint logs.")
+                            toast.success(
+                              "Test event queued. Check the endpoint logs."
+                            )
                           } else {
                             toast.warning(res.message)
                           }
                         })
                     }
-                    iconStart={
-                      <HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />
-                    }
+                    className="shrink-0"
                   >
                     Send test
-                  </Button>
+                  </LoadingButton>
                   {canManageWebhooks ? (
-                    <Button
+                    <IconButton
+                      size="xs"
+                      icon={RiDeleteBinLine}
                       type="button"
-                      mode="ghost"
-                      size="icon-xs"
-                      className="shrink-0"
                       aria-label={`Delete webhook ${hook.name}`}
                       onClick={() => setDeleteId(hook.id)}
-                      iconStart={
-                        <HugeiconsIcon
-                          icon={Delete02Icon}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      }
+                      className="shrink-0"
                     />
                   ) : null}
                 </>
@@ -695,9 +679,9 @@ export default function WebhooksAndAutomationSettingsPage() {
         )}
       </SettingsGroup>
 
-      <ConfirmDialog
-        variant="destructive"
-        open={Boolean(deleteId)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(deleteId)}
         onOpenChange={(open) => {
           if (!open) setDeleteId(null)
         }}
@@ -707,8 +691,8 @@ export default function WebhooksAndAutomationSettingsPage() {
             : "Delete webhook?"
         }
         description="Delivery history and pending retries for this webhook are removed. This cannot be undone."
-        confirmText="Delete webhook"
-        cancelText="Cancel"
+        confirmLabel="Delete webhook"
+        cancelLabel="Cancel"
         isLoading={deleteWebhook.pending}
         onConfirm={() => {
           if (!deleteId) return

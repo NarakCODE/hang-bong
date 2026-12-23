@@ -23,10 +23,12 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 
 HangBong is moving from NarakUI to [BoardUI](https://github.com/BoardUI/boardui), one area at a time. BoardUI's own rules apply: `.agents/skills/boardui/SKILL.md`, with its catalog, page patterns, theming and motion references.
 
-- **Moved so far:** sign in, sign up, forgot and reset password, store invitations. Next: app frame and settings, dashboard, admin, public pages, Telegram shop. Convert a whole area at once and update this line.
+- **Moved so far:** sign in, sign up, forgot and reset password, store invitations, settings. Next: app frame, dashboard, admin, public pages, Telegram shop. Convert a whole area at once and update this line.
 - **One library per page:** wrap a migrated page in `className="boardui"` and do not mix in `@workspace/ui/components/ui/*`, except for shared parts that have not moved yet. Do not add new screens on NarakUI.
 - **Where things are:** import from `@workspace/ui/components/base/*` and merge classes with `cx` from `@workspace/ui/utils/cx`. `packages/ui/boardui.json` sets the paths for `npx boardui@latest add <name>`, which you run inside `packages/ui`. Add only what the area needs, and do not edit upstream files.
-- **HangBong's additions:** `base/buttons/loading-button.tsx` for pending buttons, and `ActionForm`, `ButtonNextLink` and `TextNextLink` in `apps/web/components/ui/`.
+- **Scope:** wrap a migrated route's layout in `BoardUIScope`. It also marks `<html>`, so menus and dialogs that open outside the page get BoardUI's look.
+- **HangBong's additions:** `loading-button.tsx` (pending) and `icon-button.tsx` (icon only) in `base/buttons/`, `base/input/number-input.tsx`, and `ActionForm`, `ButtonNextLink`, `TextNextLink`, `SearchSelect` (searchable list) and `PersonAvatar` in `apps/web/components/ui/`. `chipColor` in `apps/web/lib/chip-color.ts` maps a status tone to a chip color.
+- **Cards and buttons:** cards are `rounded-3xl border border-border-button-default bg-background-full`; on `bg-background-primary-default`, fields and dividers disappear in dark mode. Quiet buttons are `variant="secondary"`. BoardUI's `ghost` is filled blue, so use it only for the selected state of a toggle.
 - **Forms:** use `ActionForm` for server actions, and `validationBehavior="aria"` on fields whose errors come from state. BoardUI's default blocks the next submit while a server error is showing.
 - **Not used:** BoardUI Pro items. Build what the free set lacks from BoardUI tokens and parts.
 

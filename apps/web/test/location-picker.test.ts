@@ -3,10 +3,8 @@ import test from "node:test"
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import {
-  LocationPicker,
-  ZoneCoverageSelector,
-} from "@/components/location/location-picker"
+import { ZoneCoverageSelector } from "@/components/dashboard/zone-coverage-selector"
+import { LocationPicker } from "@/components/location/location-picker"
 
 test("LocationPicker and ZoneCoverageSelector render EN/KM Cambodia divisions cleanly", () => {
   const pickerHtml = renderToStaticMarkup(

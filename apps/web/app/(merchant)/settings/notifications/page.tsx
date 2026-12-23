@@ -1,15 +1,17 @@
 "use client"
 
 import * as React from "react"
-import { Link01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { RiLinkM } from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Switch } from "@workspace/ui/components/ui/switch"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import {
+  SettingsGroup,
+  SettingsRow,
+} from "@/components/dashboard/settings-group"
 import { useNotifications } from "@/components/notifications/notifications-provider"
 
 export default function SettingsNotificationsPage() {
@@ -59,23 +61,17 @@ export default function SettingsNotificationsPage() {
               : "Link your Telegram account to receive instant order alerts."
           }
           action={
-            <Button
-              type="button"
-              mode="secondary"
+            <LoadingButton
+              variant="secondary"
               size="small"
-              iconStart={
-                <HugeiconsIcon
-                  icon={Link01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
-              loading={{ isLoading: linkingTelegram }}
+              leadingIcon={RiLinkM}
+              isLoading={linkingTelegram}
+              type="button"
               disabled={linkingTelegram}
               onClick={() => void linkCurrentStaffTelegram()}
             >
               {isKm ? "ភ្ជាប់ Telegram" : "Link Telegram alerts"}
-            </Button>
+            </LoadingButton>
           }
         />
 
@@ -87,9 +83,9 @@ export default function SettingsNotificationsPage() {
               <Switch
                 id="settings-receive-order-alerts"
                 aria-label="Receive order alerts"
-                checked={currentStaff.receiveOrderAlerts}
-                disabled={togglingAlerts}
-                onCheckedChange={() => void handleToggleOrderAlerts()}
+                isSelected={currentStaff.receiveOrderAlerts}
+                onChange={() => void handleToggleOrderAlerts()}
+                isDisabled={togglingAlerts}
               />
             }
           />
@@ -104,21 +100,20 @@ export default function SettingsNotificationsPage() {
           }
           action={
             <div className="flex items-center gap-2">
-              <Badge
-                title={
+              <Chip
+                variant="caption"
+                color={
                   notifications.connectionState === "connected"
-                    ? "Connected"
-                    : notifications.connectionState
+                    ? "lime"
+                    : "yellow"
                 }
-                type={
-                  notifications.connectionState === "connected"
-                    ? "green"
-                    : "amber"
-                }
-                size="small"
-              />
+              >
+                {notifications.connectionState === "connected"
+                  ? "Connected"
+                  : notifications.connectionState}
+              </Chip>
               {notifications.unreadCount > 0 ? (
-                <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                <span className="text-body-2-regular text-text-secondary tabular-nums">
                   {notifications.unreadCount} unread
                 </span>
               ) : null}

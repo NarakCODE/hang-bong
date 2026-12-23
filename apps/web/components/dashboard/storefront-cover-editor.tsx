@@ -2,17 +2,21 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { ImagePlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import {
+  RiUpload2Line,
+  RiImageAddLine,
+  RiDeleteBinLine,
+} from "@remixicon/react"
 
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
 import { toast } from "@/lib/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { COVER_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { inferImageMimeType } from "@/lib/upload-image"
-import { cn } from "@/lib/utils"
 
 export interface StorefrontCoverEditorProps {
   coverImageUrl?: string | null
@@ -155,7 +159,7 @@ export function StorefrontCoverEditor({
 
   return (
     <>
-      <div className={cn("flex flex-col", className)}>
+      <div className={cx("flex flex-col", className)}>
         {canEdit ? (
           <input
             ref={fileInputRef}
@@ -172,10 +176,10 @@ export function StorefrontCoverEditor({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={cn(
-            "group relative min-h-36 w-full overflow-hidden border-b border-border-gray bg-bg-secondary sm:aspect-3/1 sm:min-h-0",
+          className={cx(
+            "group relative min-h-36 w-full overflow-hidden border-b border-border-button-default bg-background-secondary-default sm:aspect-3/1 sm:min-h-0",
             compact && "rounded-xl border",
-            isDragging && "bg-brand-tint-subtle"
+            isDragging && "bg-background-secondary-default"
           )}
         >
           {hasVisibleCover && displayUrl ? (
@@ -189,7 +193,7 @@ export function StorefrontCoverEditor({
                 decoding="async"
                 onLoad={() => setLoadedSrc(displayUrl)}
                 onError={() => setFailedSrc(displayUrl)}
-                className={cn(
+                className={cx(
                   "object-cover transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
                   loadedSrc === displayUrl || displayUrl === optimisticUrl
                     ? "opacity-100"
@@ -198,11 +202,11 @@ export function StorefrontCoverEditor({
               />
 
               {isDragging ? (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-bg-primary/85">
-                  <div className="flex items-center gap-2 rounded-full bg-bg-primary px-3.5 py-1.5 text-body-small-medium text-text-primary ring-1 ring-border-gray">
-                    <UploadIcon
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background-full/85">
+                  <div className="flex items-center gap-2 rounded-full bg-background-full px-3.5 py-1.5 text-body-medium text-text-primary ring-1 ring-border-button-default">
+                    <RiUpload2Line
                       aria-hidden="true"
-                      className="size-4 -translate-y-0.5 text-blue-emphasis transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:translate-y-0 motion-reduce:transition-none"
+                      className="size-4 -translate-y-0.5 text-accent-600 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:translate-y-0 motion-reduce:transition-none"
                     />
                     <span>Drop photo to replace cover</span>
                   </div>
@@ -210,10 +214,10 @@ export function StorefrontCoverEditor({
               ) : null}
 
               {canEdit ? (
-                <div className="absolute top-3 end-3 z-10 flex items-center gap-1.5">
+                <div className="absolute end-3 top-3 z-10 flex items-center gap-1.5">
                   {uploading ? (
-                    <div className="inline-flex h-7 items-center gap-1.5 rounded-md bg-bg-primary/95 px-2.5 text-body-mini-medium text-text-primary ring-1 ring-border-gray">
-                      <Spinner speed="fast" aria-hidden="true" className="size-3.5" />
+                    <div className="inline-flex h-7 items-center gap-1.5 rounded-md bg-background-full/95 px-2.5 text-body-2-medium text-text-primary ring-1 ring-border-button-default">
+                      <Spinner size="sm" />
                       <span>Saving cover…</span>
                     </div>
                   ) : (
@@ -222,9 +226,9 @@ export function StorefrontCoverEditor({
                         type="button"
                         disabled={isWorking}
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-bg-primary/95 px-2.5 text-body-mini-medium text-text-primary ring-1 ring-border-gray transition-[background-color,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-primary"
+                        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-background-full/95 px-2.5 text-body-2-medium text-text-primary ring-1 ring-border-button-default transition-[background-color,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-full"
                       >
-                        <ImagePlusIcon
+                        <RiImageAddLine
                           aria-hidden="true"
                           className="size-3.5 text-text-secondary"
                         />
@@ -235,9 +239,12 @@ export function StorefrontCoverEditor({
                         disabled={isWorking}
                         aria-label="Remove storefront cover"
                         onClick={() => setRemoveConfirmOpen(true)}
-                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md bg-bg-primary/95 text-text-secondary ring-1 ring-border-gray transition-[background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-primary [@media(hover:hover)_and_(pointer:fine)]:hover:text-red-emphasis"
+                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md bg-background-full/95 text-text-secondary ring-1 ring-border-button-default transition-[background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-full [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-error-primary"
                       >
-                        <Trash2Icon aria-hidden="true" className="size-3.5" />
+                        <RiDeleteBinLine
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
                       </button>
                     </>
                   )}
@@ -249,40 +256,40 @@ export function StorefrontCoverEditor({
               type="button"
               disabled={isWorking}
               onClick={() => fileInputRef.current?.click()}
-              className={cn(
-                "flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-1.5 px-4 pt-3 pb-10 text-center transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:size-full sm:py-4",
+              className={cx(
+                "flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-1.5 px-4 pt-3 pb-10 text-center transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:size-full sm:py-4",
                 isDragging
-                  ? "bg-brand-tint-subtle"
-                  : "bg-bg-secondary/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-secondary"
+                  ? "bg-background-secondary-default"
+                  : "bg-background-secondary-default/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-default"
               )}
             >
               {uploading ? (
-                <Spinner speed="fast" aria-hidden="true" className="size-5 text-text-secondary" />
+                <Spinner size="sm" />
               ) : (
-                <ImagePlusIcon
+                <RiImageAddLine
                   aria-hidden="true"
-                  className={cn(
+                  className={cx(
                     "size-5 text-text-secondary transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
                     isDragging
-                      ? "-translate-y-0.5 text-blue-emphasis motion-reduce:translate-y-0"
+                      ? "-translate-y-0.5 text-accent-600 motion-reduce:translate-y-0"
                       : "[@media(hover:hover)_and_(pointer:fine)]:group-hover:text-text-primary"
                   )}
                 />
               )}
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 {uploading
                   ? "Uploading cover…"
                   : isDragging
                     ? "Drop photo to set cover"
                     : "Upload storefront cover"}
               </span>
-              <span className="max-w-xs text-body-mini-regular text-text-tertiary">
+              <span className="max-w-xs text-body-2-regular text-text-tertiary">
                 Recommended 1500 × 500 (3:1) · JPG, PNG, WebP up to 5 MB
               </span>
             </button>
           ) : (
             <div className="flex size-full items-center justify-center px-4 text-center">
-              <span className="text-body-mini-regular text-text-tertiary">
+              <span className="text-body-2-regular text-text-tertiary">
                 No storefront cover photo set
               </span>
             </div>
@@ -297,11 +304,11 @@ export function StorefrontCoverEditor({
                 <StoreLogo src={logoUrl} name={storeName} size="xl" />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-2">
-                <span className="wrap-anywhere text-body-small-medium text-text-primary">
+                <span className="text-body-medium wrap-anywhere text-text-primary">
                   {storeName}
                 </span>
                 {subtitle ? (
-                  <span className="wrap-anywhere font-mono text-body-mini-regular text-text-secondary">
+                  <span className="font-mono text-body-2-regular wrap-anywhere text-text-secondary">
                     {subtitle}
                   </span>
                 ) : null}
@@ -328,15 +335,15 @@ export function StorefrontCoverEditor({
         onConfirm={handleConfirmCrop}
       />
 
-      <ConfirmDialog
-        open={removeConfirmOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={removeConfirmOpen}
         onOpenChange={(nextOpen) => {
           if (!removingRef.current) setRemoveConfirmOpen(nextOpen)
         }}
         title="Remove storefront cover?"
         description="Your storefront will switch back to the compact header without a cover banner. You can upload a new photo any time."
-        confirmText="Remove cover"
-        variant="destructive"
+        confirmLabel="Remove cover"
         isLoading={removing}
         onConfirm={() => void handleConfirmRemove()}
       />

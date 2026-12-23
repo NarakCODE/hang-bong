@@ -47,9 +47,8 @@ export default function PrintingSettingsPage() {
   const [savedSnapshot, setSavedSnapshot] = React.useState<string>(() =>
     JSON.stringify(defaultPrintConfig())
   )
-  const [prevData, setPrevData] = React.useState<typeof printQuery.data>(
-    undefined
-  )
+  const [prevData, setPrevData] =
+    React.useState<typeof printQuery.data>(undefined)
   if (printQuery.data && printQuery.data !== prevData) {
     setPrevData(printQuery.data)
     setConfig(printQuery.data)
@@ -106,9 +105,11 @@ export default function PrintingSettingsPage() {
     (checked: boolean) => {
       setDeviceAutoPrintOverride({ storeId: activeStore.id, enabled: checked })
       setDeviceAutoPrintEnabled(activeStore.id, checked)
-      toast.success(checked
+      toast.success(
+        checked
           ? "Auto-print enabled on this device"
-          : "Auto-print paused on this device")
+          : "Auto-print paused on this device"
+      )
     },
     [activeStore.id]
   )

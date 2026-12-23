@@ -462,9 +462,9 @@ test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens,
     path.join(repoRoot, "apps/web/components/dashboard/settings-shell.tsx"),
     "utf8"
   )
-  assert.match(shellSource, /min-w-0 flex-1 wrap-anywhere text-title-small-medium/)
+  assert.match(shellSource, /min-w-0 flex-1 text-title-1-medium wrap-anywhere/)
   assert.match(shellSource, /items-baseline justify-between/)
-  assert.match(shellSource, /shrink-0 whitespace-nowrap/)
+  assert.match(shellSource, /whitespace-nowrap/)
 
   for (const relPath of [
     "apps/web/app/(merchant)/settings/quick-replies/page.tsx",

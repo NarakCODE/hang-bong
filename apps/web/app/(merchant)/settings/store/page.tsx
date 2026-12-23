@@ -82,11 +82,14 @@ export default function SettingsStorePage() {
     })
     if (!res.ok) {
       setBusinessTypeOverride(previous)
-      toast.error(locale === "km"
-            ? "មិនអាចរក្សាទុកប្រភេទអាជីវកម្មបានទេ"
-            : "Could not update business type", {
-        description: res.message,
-      })
+      toast.error(
+        locale === "km"
+          ? "មិនអាចរក្សាទុកប្រភេទអាជីវកម្មបានទេ"
+          : "Could not update business type",
+        {
+          description: res.message,
+        }
+      )
       return
     }
     const updated = storeRecordToMembership(res.data, role)

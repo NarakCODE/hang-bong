@@ -1,14 +1,13 @@
 "use client"
 
-import { Delete02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { UploadIcon } from "lucide-react"
+import { RiDeleteBinLine, RiUpload2Line } from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Input } from "@workspace/ui/components/base/input/input"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import {
   SETTINGS_CONTROL_CLASS,
@@ -19,10 +18,7 @@ import {
 import { SettingsQrAccountsSection } from "@/components/dashboard/settings-qr-accounts-section"
 import { useSettingsWorkspace } from "@/components/dashboard/settings-workspace-provider"
 import { LightboxImage } from "@/components/ui/image-lightbox"
-import {
-  PAYMENT_MODE_LABELS,
-  type PaymentMode,
-} from "@/lib/hangbong-types"
+import { PAYMENT_MODE_LABELS, type PaymentMode } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
 const PAYMENT_MODES: PaymentMode[] = [
@@ -82,52 +78,47 @@ export default function SettingsPaymentsPage() {
             <span className="inline-flex flex-wrap items-center gap-2">
               {PAYMENT_MODE_LABELS[paymentMode].description}
               {paymentMode === "dynamic_khqr_pro" ? (
-                <Badge
-                  title={
-                    activeStore.kycStatus === "verified"
-                      ? "KYC verified"
-                      : "KYC pending"
+                <Chip
+                  variant="caption"
+                  color={
+                    activeStore.kycStatus === "verified" ? "lime" : "yellow"
                   }
-                  type={
-                    activeStore.kycStatus === "verified" ? "green" : "amber"
-                  }
-                  size="micro"
-                />
+                >
+                  {activeStore.kycStatus === "verified"
+                    ? "KYC verified"
+                    : "KYC pending"}
+                </Chip>
               ) : null}
             </span>
           }
           action={
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                fullSizeAndButtonWithChevronToTheRight
-                aria-label="KHQR payment mode"
-                className={SETTINGS_DROPDOWN_CLASS}
-              >
-                {PAYMENT_MODE_LABELS[paymentMode].title}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={288}>
-                <Dropdown.RadioGroup
-                  value={paymentMode}
-                  onValueChange={(next) => {
-                    const nextMode = next as PaymentMode
-                    setPaymentMode(nextMode)
-                    flushStoreSave({ paymentMode: nextMode }, false)
-                  }}
+            <Select
+              aria-label="KHQR payment mode"
+              className={SETTINGS_DROPDOWN_CLASS}
+              selectedKey={paymentMode}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                const nextMode = next as PaymentMode
+                setPaymentMode(nextMode)
+                flushStoreSave({ paymentMode: nextMode }, false)
+              }}
+            >
+              {PAYMENT_MODES.map((mode) => (
+                <SelectItem
+                  id={mode}
+                  key={mode}
+                  textValue={PAYMENT_MODE_LABELS[mode].title}
                 >
-                  {PAYMENT_MODES.map((mode) => (
-                    <Dropdown.RadioItem key={mode} value={mode}>
-                      {PAYMENT_MODE_LABELS[mode].title}
-                    </Dropdown.RadioItem>
-                  ))}
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+                  {PAYMENT_MODE_LABELS[mode].title}
+                </SelectItem>
+              ))}
+            </Select>
           }
         />
 
         <div
           key={paymentMode === "static_qr" ? "static-qr" : "bakong-account"}
-          className="divide-y divide-border-gray starting:translate-y-1 starting:opacity-0 starting:blur-xs transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none motion-reduce:starting:translate-y-0"
+          className="divide-y divide-separator-border transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none starting:translate-y-1 starting:opacity-0 starting:blur-xs motion-reduce:starting:translate-y-0"
         >
           {paymentMode === "static_qr" ? (
             <>
@@ -143,28 +134,26 @@ export default function SettingsPaymentsPage() {
                 description="Sent as-is at checkout, without an amount filled in."
                 action={
                   <>
-                    <Button
+                    <LoadingButton
+                      variant="secondary"
+                      size="small"
+                      leadingIcon={RiUpload2Line}
+                      isLoading={uploadingQr}
                       type="button"
-                      mode="secondary"
                       disabled={settingsBusy}
-                      iconStart={<UploadIcon aria-hidden="true" />}
-                      loading={{ isLoading: uploadingQr }}
                       onClick={() => qrFileInputRef.current?.click()}
                     >
-                      {staticQrImageUrl ? "Replace QR image" : "Upload QR image"}
-                    </Button>
+                      {staticQrImageUrl
+                        ? "Replace QR image"
+                        : "Upload QR image"}
+                    </LoadingButton>
                     {staticQrImageUrl ? (
                       <Button
+                        variant="secondary"
+                        size="small"
+                        leadingIcon={RiDeleteBinLine}
                         type="button"
-                        mode="ghost"
                         disabled={uploadingQr || settingsBusy}
-                        iconStart={
-                          <HugeiconsIcon
-                            icon={Delete02Icon}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        }
                         onClick={() => {
                           setStaticQrImageUrl("")
                           flushStoreSave({ staticQrImageUrl: "" }, false)
@@ -178,7 +167,7 @@ export default function SettingsPaymentsPage() {
               />
               <div className="flex justify-center px-4 py-4 sm:px-5">
                 {toSafeMediaUrl(staticQrImageUrl) ? (
-                  <div className="w-full max-w-xs overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
+                  <div className="w-full max-w-xs overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-border-button-default ring-inset">
                     <LightboxImage
                       src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
                       alt="Uploaded store payment QR"
@@ -190,8 +179,8 @@ export default function SettingsPaymentsPage() {
                   </div>
                 ) : (
                   <EmptyState
+                    figure="drop-files"
                     size="inline"
-                    icon="drop-files"
                     title="No static QR uploaded yet"
                     description="Upload a bank QR image to preview what shoppers see at checkout."
                   />
@@ -210,20 +199,21 @@ export default function SettingsPaymentsPage() {
                     aria-label="Bakong account ID"
                     placeholder="yourshop@aclb"
                     value={bakongAccountId}
-                    onChange={(event) => {
-                      const nextBakong = event.target.value
+                    onBlur={() => flushStoreSave()}
+                    onKeyDown={handleFieldKeyDown}
+                    errorMessage={bakongError ?? undefined}
+                    className={SETTINGS_CONTROL_CLASS}
+                    onChange={(value) => {
+                      const nextBakong = value
                       if (bakongError && nextBakong.trim().length <= 32) {
                         setBakongError(null)
                       }
                       setBakongAccountId(nextBakong)
                       scheduleStoreSave({ bakongAccountId: nextBakong })
                     }}
-                    onBlur={() => flushStoreSave()}
-                    onKeyDown={handleFieldKeyDown}
+                    isInvalid={Boolean(bakongError)}
+                    validationBehavior="aria"
                     inputClassName="font-mono"
-                    error={Boolean(bakongError)}
-                    errorMessage={bakongError ?? undefined}
-                    className={SETTINGS_CONTROL_CLASS}
                   />
                 }
               />
@@ -237,20 +227,21 @@ export default function SettingsPaymentsPage() {
                     aria-label="Account info"
                     placeholder="0964104230"
                     value={accountInformation}
-                    onChange={(event) => {
-                      const nextInfo = event.target.value
+                    onBlur={() => flushStoreSave()}
+                    onKeyDown={handleFieldKeyDown}
+                    errorMessage={accountInfoError ?? undefined}
+                    className={SETTINGS_CONTROL_CLASS}
+                    onChange={(value) => {
+                      const nextInfo = value
                       if (accountInfoError && nextInfo.trim().length <= 32) {
                         setAccountInfoError(null)
                       }
                       setAccountInformation(nextInfo)
                       scheduleStoreSave({ accountInformation: nextInfo })
                     }}
-                    onBlur={() => flushStoreSave()}
-                    onKeyDown={handleFieldKeyDown}
+                    isInvalid={Boolean(accountInfoError)}
+                    validationBehavior="aria"
                     inputClassName="font-mono"
-                    error={Boolean(accountInfoError)}
-                    errorMessage={accountInfoError ?? undefined}
-                    className={SETTINGS_CONTROL_CLASS}
                   />
                 }
               />
@@ -264,19 +255,20 @@ export default function SettingsPaymentsPage() {
                     aria-label="Acquiring bank"
                     placeholder="ACLEDA"
                     value={acquiringBank}
-                    onChange={(event) => {
-                      const nextBank = event.target.value
+                    onBlur={() => flushStoreSave()}
+                    onKeyDown={handleFieldKeyDown}
+                    errorMessage={acquiringBankError ?? undefined}
+                    className={SETTINGS_CONTROL_CLASS}
+                    onChange={(value) => {
+                      const nextBank = value
                       if (acquiringBankError && nextBank.trim().length <= 32) {
                         setAcquiringBankError(null)
                       }
                       setAcquiringBank(nextBank)
                       scheduleStoreSave({ acquiringBank: nextBank })
                     }}
-                    onBlur={() => flushStoreSave()}
-                    onKeyDown={handleFieldKeyDown}
-                    error={Boolean(acquiringBankError)}
-                    errorMessage={acquiringBankError ?? undefined}
-                    className={SETTINGS_CONTROL_CLASS}
+                    isInvalid={Boolean(acquiringBankError)}
+                    validationBehavior="aria"
                   />
                 }
               />

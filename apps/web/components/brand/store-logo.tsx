@@ -1,22 +1,19 @@
 "use client"
 
-import { StoreIcon } from "lucide-react"
+import { RiStore2Line } from "@remixicon/react"
 
-import { Avatar } from "@workspace/ui/components/ui/avatar"
+import { cx } from "@workspace/ui/utils/cx"
+import { useAvatarPhoto } from "@/components/ui/person-avatar"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { cn } from "@/lib/utils"
 
 export type StoreLogoSize = "xs" | "sm" | "md" | "lg" | "xl"
 
-const SIZE_CLASSES: Record<
-  StoreLogoSize,
-  { radius: string; icon: string; px: number }
-> = {
-  xs: { radius: "rounded-xs", icon: "size-3", px: 16 },
-  sm: { radius: "rounded-sm", icon: "size-3.5", px: 20 },
-  md: { radius: "rounded-md", icon: "size-4", px: 32 },
-  lg: { radius: "rounded-lg", icon: "size-5", px: 40 },
-  xl: { radius: "rounded-xl", icon: "size-6", px: 56 },
+const SIZE_CLASSES: Record<StoreLogoSize, { box: string; icon: string }> = {
+  xs: { box: "size-4 rounded-xs", icon: "size-3" },
+  sm: { box: "size-5 rounded-sm", icon: "size-3.5" },
+  md: { box: "size-8 rounded-md", icon: "size-4" },
+  lg: { box: "size-10 rounded-lg", icon: "size-5" },
+  xl: { box: "size-14 rounded-xl", icon: "size-6" },
 }
 
 export interface StoreLogoProps {
@@ -26,7 +23,7 @@ export interface StoreLogoProps {
   className?: string
 }
 
-/** Store avatar logo built on NarakUI Avatar with a StoreIcon fallback on missing or failed image. */
+/** Store logo tile, with a shop icon when the image is missing or fails to load. */
 export function StoreLogo({
   src,
   name,
@@ -34,16 +31,35 @@ export function StoreLogo({
   className,
 }: StoreLogoProps) {
   const spec = SIZE_CLASSES[size]
+  const {
+    src: photo,
+    alt,
+    ...props
+  } = useAvatarPhoto(toSafeMediaUrl(src), name)
   return (
-    <Avatar
-      src={toSafeMediaUrl(src) ?? undefined}
-      fallbackText={name}
-      imageAlt={name}
-      size={spec.px}
-      fallback={
-        <StoreIcon aria-hidden="true" className={cn("shrink-0", spec.icon)} />
-      }
-      className={cn(spec.radius, "after:hidden", className)}
-    />
+    <span
+      {...props}
+      className={cx(
+        "inline-flex shrink-0 items-center justify-center overflow-hidden bg-avatar-neutral-background text-text-secondary select-none",
+        spec.box,
+        className
+      )}
+    >
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photo}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover"
+        />
+      ) : (
+        <RiStore2Line
+          aria-hidden="true"
+          className={cx("shrink-0", spec.icon)}
+        />
+      )}
+    </span>
   )
 }

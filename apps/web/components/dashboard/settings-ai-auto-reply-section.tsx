@@ -7,11 +7,13 @@ import {
   type AiAutoReplyMode,
 } from "@hangbong/contracts"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import {
@@ -28,7 +30,6 @@ import {
   resolveNextAiModeOnEnable,
 } from "@/lib/ai-auto-reply-schedule"
 import type { Locale } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 export interface SettingsAiAutoReplyActions {
   save: () => Promise<boolean>
@@ -48,10 +49,7 @@ interface SettingsAiAutoReplySectionProps {
   actionsRef?: React.MutableRefObject<SettingsAiAutoReplyActions | null>
 }
 
-const MODE_LABELS: Record<
-  AiAutoReplyMode,
-  { en: string; km: string }
-> = {
+const MODE_LABELS: Record<AiAutoReplyMode, { en: string; km: string }> = {
   on_demand_support: {
     en: "On-demand via /support",
     km: "តាមការស្នើ /support",
@@ -190,9 +188,11 @@ export function SettingsAiAutoReplySection({
 
       if (hasError) {
         if (options?.strictToast) {
-          toast.warning(isKm
+          toast.warning(
+            isKm
               ? "សូមពិនិត្យការកំណត់ AI ម្តងទៀត"
-              : "Check the highlighted AI settings fields")
+              : "Check the highlighted AI settings fields"
+          )
         }
         return false
       }
@@ -209,7 +209,9 @@ export function SettingsAiAutoReplySection({
 
       if (!parsed.success) {
         if (options?.strictToast) {
-          toast.warning(parsed.error.issues[0]?.message ?? "Invalid AI auto-reply settings")
+          toast.warning(
+            parsed.error.issues[0]?.message ?? "Invalid AI auto-reply settings"
+          )
         }
         return false
       }
@@ -233,7 +235,11 @@ export function SettingsAiAutoReplySection({
   )
 
   const handleSave = React.useCallback(
-    () => saveDraftConfig(draft, dailyCapInput, { quiet: true, strictToast: false }),
+    () =>
+      saveDraftConfig(draft, dailyCapInput, {
+        quiet: true,
+        strictToast: false,
+      }),
     [dailyCapInput, draft, saveDraftConfig]
   )
 
@@ -252,9 +258,10 @@ export function SettingsAiAutoReplySection({
     if (event.key === "Enter") {
       event.preventDefault()
       autoSave.flush(() =>
-        saveDraftConfig(draft, dailyCapInput, { quiet: true, strictToast: false }).then(
-          () => undefined
-        )
+        saveDraftConfig(draft, dailyCapInput, {
+          quiet: true,
+          strictToast: false,
+        }).then(() => undefined)
       )
     }
   }
@@ -273,9 +280,10 @@ export function SettingsAiAutoReplySection({
     }
     setDraft(nextDraft)
     autoSave.flush(() =>
-      saveDraftConfig(nextDraft, dailyCapInput, { quiet: true, strictToast: true }).then(
-        () => undefined
-      )
+      saveDraftConfig(nextDraft, dailyCapInput, {
+        quiet: true,
+        strictToast: true,
+      }).then(() => undefined)
     )
   }
 
@@ -327,7 +335,10 @@ export function SettingsAiAutoReplySection({
 
   const handleStartTimeChange = (nextValue: string) => {
     if (startError) setStartError(null)
-    const nextDraft: AiAutoReplyConfig = { ...draft, activeStartTime: nextValue }
+    const nextDraft: AiAutoReplyConfig = {
+      ...draft,
+      activeStartTime: nextValue,
+    }
     setDraft(nextDraft)
     scheduleDraftChange(nextDraft)
   }
@@ -346,7 +357,10 @@ export function SettingsAiAutoReplySection({
   }
 
   const handlePolicyNoteChange = (nextNote: string) => {
-    const nextDraft: AiAutoReplyConfig = { ...draft, customPolicyNote: nextNote }
+    const nextDraft: AiAutoReplyConfig = {
+      ...draft,
+      customPolicyNote: nextNote,
+    }
     setDraft(nextDraft)
     scheduleDraftChange(nextDraft)
   }
@@ -366,32 +380,51 @@ export function SettingsAiAutoReplySection({
     labelledBy?: string
     menuSize?: number
   }) => (
-    <Dropdown.Root>
-      <Dropdown.Trigger
-        fullSizeAndButtonWithChevronToTheRight
-        aria-labelledby={options?.labelledBy}
-        aria-label="AI auto-reply mode"
-        disabled={busy}
-        className={options?.triggerClassName}
+    <Select
+      aria-labelledby={options?.labelledBy}
+      aria-label="AI auto-reply mode"
+      className={options?.triggerClassName}
+      isDisabled={busy}
+      selectedKey={draft.mode}
+      onSelectionChange={(key) => handleModeChange(String(key))}
+    >
+      <SelectItem
+        id="on_demand_support"
+        textValue={
+          isKm
+            ? MODE_LABELS.on_demand_support.km
+            : MODE_LABELS.on_demand_support.en
+        }
       >
-        {isKm ? MODE_LABELS[draft.mode].km : MODE_LABELS[draft.mode].en}
-      </Dropdown.Trigger>
-      <Dropdown.Content align={options?.align ?? "end"} size={options?.menuSize ?? 288}>
-        <Dropdown.RadioGroup value={draft.mode} onValueChange={handleModeChange}>
-          <Dropdown.RadioItem value="on_demand_support" className="transition-none">
-            {isKm ? MODE_LABELS.on_demand_support.km : MODE_LABELS.on_demand_support.en}
-          </Dropdown.RadioItem>
-          <Dropdown.RadioItem value="after_hours_only" className="transition-none">
-            {isKm ? MODE_LABELS.after_hours_only.km : MODE_LABELS.after_hours_only.en}
-          </Dropdown.RadioItem>
-          <Dropdown.RadioItem value="always_when_unpaused" className="transition-none">
-            {isKm
-              ? MODE_LABELS.always_when_unpaused.km
-              : MODE_LABELS.always_when_unpaused.en}
-          </Dropdown.RadioItem>
-        </Dropdown.RadioGroup>
-      </Dropdown.Content>
-    </Dropdown.Root>
+        {isKm
+          ? MODE_LABELS.on_demand_support.km
+          : MODE_LABELS.on_demand_support.en}
+      </SelectItem>
+      <SelectItem
+        id="after_hours_only"
+        textValue={
+          isKm
+            ? MODE_LABELS.after_hours_only.km
+            : MODE_LABELS.after_hours_only.en
+        }
+      >
+        {isKm
+          ? MODE_LABELS.after_hours_only.km
+          : MODE_LABELS.after_hours_only.en}
+      </SelectItem>
+      <SelectItem
+        id="always_when_unpaused"
+        textValue={
+          isKm
+            ? MODE_LABELS.always_when_unpaused.km
+            : MODE_LABELS.always_when_unpaused.en
+        }
+      >
+        {isKm
+          ? MODE_LABELS.always_when_unpaused.km
+          : MODE_LABELS.always_when_unpaused.en}
+      </SelectItem>
+    </Select>
   )
 
   const footerCopy = isKm
@@ -413,21 +446,21 @@ export function SettingsAiAutoReplySection({
           <Switch
             id="settings-ai-enabled"
             aria-label="Enable AI auto-reply"
-            checked={draft.enabled}
-            disabled={busy}
-            onCheckedChange={handleToggleEnabled}
+            isSelected={draft.enabled}
+            onChange={handleToggleEnabled}
+            isDisabled={busy}
           />
         }
       />
 
       {scheduleState === "outside_hours" ? (
         <div className="px-4 py-3 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-amber-emphasis">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-yellow-background px-3.5 py-2.5 text-status-yellow-text">
             <span
               className={
                 isKm
-                  ? "text-body-mini-regular leading-relaxed"
-                  : "text-body-mini-regular"
+                  ? "text-body-2-regular leading-relaxed"
+                  : "text-body-2-regular"
               }
             >
               {isKm
@@ -436,9 +469,9 @@ export function SettingsAiAutoReplySection({
             </span>
             {!readOnly ? (
               <Button
+                variant="secondary"
+                size="xs"
                 type="button"
-                mode="secondary"
-                size="micro"
                 disabled={busy}
                 onClick={switchToAlwaysMode}
               >
@@ -456,7 +489,9 @@ export function SettingsAiAutoReplySection({
             ? "ជ្រើសរើសថាតើអតិថិជនសួរ AI តាម /support ឬ AI ឆ្លើយតបស្វ័យប្រវត្តិក្រៅម៉ោងធ្វើការ ឬគ្រប់ពេល។"
             : "Choose whether customers start AI via /support, or AI replies automatically after hours or whenever unpaused."
         }
-        action={renderModeDropdown({ triggerClassName: SETTINGS_DROPDOWN_CLASS })}
+        action={renderModeDropdown({
+          triggerClassName: SETTINGS_DROPDOWN_CLASS,
+        })}
       />
 
       {draft.mode === "after_hours_only" ? (
@@ -469,40 +504,45 @@ export function SettingsAiAutoReplySection({
               : "Runs in Asia/Phnom_Penh (ICT, UTC+7). Overnight windows such as 18:00 to 08:00 are supported."
           }
           action={
-            <div className={cn("grid grid-cols-2 items-start gap-2", SETTINGS_CONTROL_CLASS)}>
+            <div
+              className={cx(
+                "grid grid-cols-2 items-start gap-2",
+                SETTINGS_CONTROL_CLASS
+              )}
+            >
               <Input
                 id="settings-ai-start-time"
                 label={isKm ? "ចាប់ផ្តើម" : "Start"}
-                endLabel="ICT"
                 aria-label="Active start time"
                 placeholder="18:00"
                 maxLength={5}
                 value={draft.activeStartTime}
-                disabled={busy}
-                onChange={(event) => handleStartTimeChange(event.target.value)}
+                isDisabled={busy}
                 onBlur={handleBlurSave}
                 onKeyDown={handleInputKeyDown}
-                inputClassName="font-mono tabular-nums"
-                reserveFeedbackSpace
-                error={Boolean(startError)}
                 errorMessage={startError ?? undefined}
+                onChange={(value) => handleStartTimeChange(value)}
+                hint="ICT"
+                isInvalid={Boolean(startError)}
+                validationBehavior="aria"
+                inputClassName="font-mono tabular-nums"
               />
               <Input
                 id="settings-ai-end-time"
                 label={isKm ? "បញ្ចប់" : "End"}
-                endLabel="ICT"
                 aria-label="Active end time"
                 placeholder="08:00"
                 maxLength={5}
                 value={draft.activeEndTime}
-                disabled={busy}
-                onChange={(event) => handleEndTimeChange(event.target.value)}
+                isDisabled={busy}
                 onBlur={handleBlurSave}
                 onKeyDown={handleInputKeyDown}
-                inputClassName="font-mono tabular-nums"
-                reserveFeedbackSpace
-                error={Boolean(endError)}
                 errorMessage={endError ?? undefined}
+                onChange={(value) => handleEndTimeChange(value)}
+                hint="ICT"
+                isInvalid={Boolean(endError)}
+                validationBehavior="aria"
+                inputClassName="font-mono tabular-nums"
               />
             </div>
           }
@@ -518,23 +558,22 @@ export function SettingsAiAutoReplySection({
             : "Maximum automated AI replies per day in ICT (1 to 1,000)."
         }
         action={
-          <Input
+          <NumberInput
             id="settings-ai-daily-cap"
             aria-label="Daily reply cap"
-            type="number"
             min={1}
             max={1000}
             step={1}
             value={dailyCapInput}
-            disabled={busy}
-            onChange={(event) => handleDailyCapChange(event.target.value)}
+            isDisabled={busy}
             onBlur={handleBlurSave}
             onKeyDown={handleInputKeyDown}
-            inputClassName="font-mono tabular-nums"
             className={SETTINGS_CONTROL_CLASS}
-            reserveFeedbackSpace
-            error={Boolean(capError)}
             errorMessage={capError ?? undefined}
+            onChange={(value) => handleDailyCapChange(value)}
+            isInvalid={Boolean(capError)}
+            validationBehavior="aria"
+            inputClassName="font-mono tabular-nums"
           />
         }
       />
@@ -553,6 +592,7 @@ export function SettingsAiAutoReplySection({
             id="settings-ai-policy-note"
             aria-label="Store FAQ and policy note"
             rows={4}
+            fieldClassName="[&_textarea]:leading-relaxed"
             maxLength={2000}
             placeholder={
               isKm
@@ -560,16 +600,11 @@ export function SettingsAiAutoReplySection({
                 : "Open daily 08:00–20:00 in BKK1. Phnom Penh delivery is $1.50, free over $15..."
             }
             value={draft.customPolicyNote}
-            disabled={busy}
-            onChange={(event) => handlePolicyNoteChange(event.target.value)}
+            isDisabled={busy}
             onBlur={handleBlurSave}
-            contentClassName="leading-relaxed"
             className={SETTINGS_CONTROL_CLASS}
-            endLabel={
-              <span className="tabular-nums">
-                {`${draft.customPolicyNote.length} / 2000`}
-              </span>
-            }
+            onChange={(value) => handlePolicyNoteChange(value)}
+            showCount
           />
         }
       />
@@ -580,7 +615,7 @@ export function SettingsAiAutoReplySection({
     return (
       <div className="@container flex flex-col gap-6">
         <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-4 rounded-xl bg-bg-secondary px-4 py-3.5">
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-background-secondary-default px-4 py-3.5">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <div className="shrink-0">
                 <AiBotAvatar locale={locale} size={32} />
@@ -588,16 +623,16 @@ export function SettingsAiAutoReplySection({
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <label
                   htmlFor="settings-ai-enabled"
-                  className={cn(
-                    "cursor-pointer wrap-anywhere text-body-small-medium text-text-primary",
+                  className={cx(
+                    "cursor-pointer text-body-medium wrap-anywhere text-text-primary",
                     isKm && "leading-relaxed"
                   )}
                 >
                   {isKm ? "បើកការឆ្លើយតប AI" : "Enable AI auto-reply"}
                 </label>
                 <p
-                  className={cn(
-                    "max-w-prose text-body-mini-regular text-text-secondary",
+                  className={cx(
+                    "max-w-prose text-body-2-regular text-text-secondary",
                     isKm && "leading-relaxed"
                   )}
                 >
@@ -611,9 +646,9 @@ export function SettingsAiAutoReplySection({
               <Switch
                 id="settings-ai-enabled"
                 aria-label="Enable AI auto-reply"
-                checked={draft.enabled}
-                disabled={busy}
-                onCheckedChange={handleToggleEnabled}
+                isSelected={draft.enabled}
+                onChange={handleToggleEnabled}
+                isDisabled={busy}
               />
             </div>
           </div>
@@ -621,11 +656,11 @@ export function SettingsAiAutoReplySection({
           {scheduleState === "outside_hours" ? (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-amber-emphasis"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-yellow-background px-3.5 py-2.5 text-status-yellow-text"
             >
               <span
-                className={cn(
-                  "min-w-0 flex-1 text-body-mini-regular",
+                className={cx(
+                  "min-w-0 flex-1 text-body-2-regular",
                   isKm && "leading-relaxed"
                 )}
               >
@@ -635,9 +670,9 @@ export function SettingsAiAutoReplySection({
               </span>
               {!readOnly ? (
                 <Button
+                  variant="secondary"
+                  size="xs"
                   type="button"
-                  mode="secondary"
-                  size="micro"
                   disabled={busy}
                   onClick={switchToAlwaysMode}
                 >
@@ -653,8 +688,8 @@ export function SettingsAiAutoReplySection({
             <div className="flex min-w-0 flex-col gap-2">
               <span
                 id={modeLabelId}
-                className={cn(
-                  "text-body-small-medium text-text-primary",
+                className={cx(
+                  "text-body-medium text-text-primary",
                   isKm && "leading-relaxed"
                 )}
               >
@@ -666,8 +701,8 @@ export function SettingsAiAutoReplySection({
                 menuSize: 280,
               })}
               <p
-                className={cn(
-                  "min-h-4.5 text-body-mini-regular text-text-tertiary",
+                className={cx(
+                  "min-h-4.5 text-body-2-regular text-text-tertiary",
                   isKm && "leading-relaxed"
                 )}
               >
@@ -677,12 +712,10 @@ export function SettingsAiAutoReplySection({
               </p>
             </div>
 
-            <Input
+            <NumberInput
               id="settings-ai-daily-cap"
               label={isKm ? "ដែនកំណត់ប្រចាំថ្ងៃ" : "Daily reply cap"}
-              endLabel="ICT"
               aria-label="Daily reply cap"
-              type="number"
               min={1}
               max={1000}
               step={1}
@@ -692,14 +725,14 @@ export function SettingsAiAutoReplySection({
                   : "1 to 1,000 automated replies per day."
               }
               value={dailyCapInput}
-              disabled={busy}
-              onChange={(event) => handleDailyCapChange(event.target.value)}
+              isDisabled={busy}
               onBlur={handleBlurSave}
               onKeyDown={handleInputKeyDown}
-              inputClassName="font-mono tabular-nums"
-              reserveFeedbackSpace
-              error={Boolean(capError)}
               errorMessage={capError ?? undefined}
+              onChange={(value) => handleDailyCapChange(value)}
+              isInvalid={Boolean(capError)}
+              validationBehavior="aria"
+              inputClassName="font-mono tabular-nums"
             />
           </div>
 
@@ -707,19 +740,19 @@ export function SettingsAiAutoReplySection({
             <div
               role="group"
               aria-labelledby={hoursHeadingId}
-              className="flex flex-col gap-2.5 rounded-xl bg-bg-secondary p-4"
+              className="flex flex-col gap-2.5 rounded-xl bg-background-secondary-default p-4"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span
                   id={hoursHeadingId}
-                  className={cn(
-                    "text-body-small-medium text-text-primary",
+                  className={cx(
+                    "text-body-medium text-text-primary",
                     isKm && "leading-relaxed"
                   )}
                 >
                   {isKm ? "ម៉ោងសកម្ម" : "Active hours"}
                 </span>
-                <span className="text-body-mini-regular text-text-tertiary">
+                <span className="text-body-2-regular text-text-tertiary">
                   Asia/Phnom_Penh (ICT, UTC+7)
                 </span>
               </div>
@@ -727,36 +760,36 @@ export function SettingsAiAutoReplySection({
                 <Input
                   id="settings-ai-start-time"
                   label={isKm ? "ចាប់ផ្តើម" : "Start"}
-                  endLabel="ICT"
                   aria-label="Active start time"
                   placeholder="18:00"
                   maxLength={5}
                   value={draft.activeStartTime}
-                  disabled={busy}
-                  onChange={(event) => handleStartTimeChange(event.target.value)}
+                  isDisabled={busy}
                   onBlur={handleBlurSave}
                   onKeyDown={handleInputKeyDown}
-                  inputClassName="font-mono tabular-nums"
-                  reserveFeedbackSpace
-                  error={Boolean(startError)}
                   errorMessage={startError ?? undefined}
+                  onChange={(value) => handleStartTimeChange(value)}
+                  hint="ICT"
+                  isInvalid={Boolean(startError)}
+                  validationBehavior="aria"
+                  inputClassName="font-mono tabular-nums"
                 />
                 <Input
                   id="settings-ai-end-time"
                   label={isKm ? "បញ្ចប់" : "End"}
-                  endLabel="ICT"
                   aria-label="Active end time"
                   placeholder="08:00"
                   maxLength={5}
                   value={draft.activeEndTime}
-                  disabled={busy}
-                  onChange={(event) => handleEndTimeChange(event.target.value)}
+                  isDisabled={busy}
                   onBlur={handleBlurSave}
                   onKeyDown={handleInputKeyDown}
-                  inputClassName="font-mono tabular-nums"
-                  reserveFeedbackSpace
-                  error={Boolean(endError)}
                   errorMessage={endError ?? undefined}
+                  onChange={(value) => handleEndTimeChange(value)}
+                  hint="ICT"
+                  isInvalid={Boolean(endError)}
+                  validationBehavior="aria"
+                  inputClassName="font-mono tabular-nums"
                 />
               </div>
             </div>
@@ -769,7 +802,9 @@ export function SettingsAiAutoReplySection({
             label={isKm ? "គោលការណ៍ និង FAQ ហាង" : "Store FAQ & policy note"}
             aria-label="Store FAQ and policy note"
             rows={4}
+            fieldClassName="[&_textarea]:leading-relaxed"
             maxLength={2000}
+            showCount
             placeholder={
               isKm
                 ? "ឧទាហរណ៍៖ បើករៀងរាល់ថ្ងៃ 08:00–20:00 នៅបឹងកេងកង១។ ដឹកជញ្ជូនក្នុងភ្នំពេញ $1.50..."
@@ -781,19 +816,13 @@ export function SettingsAiAutoReplySection({
                 : "Hours, delivery rules, pickup address, or return policy. Supports Khmer and English."
             }
             value={draft.customPolicyNote}
-            disabled={busy}
-            onChange={(event) => handlePolicyNoteChange(event.target.value)}
+            isDisabled={busy}
             onBlur={handleBlurSave}
-            contentClassName="leading-relaxed"
-            endLabel={
-              <span className="tabular-nums">
-                {`${draft.customPolicyNote.length} / 2000`}
-              </span>
-            }
+            onChange={(value) => handlePolicyNoteChange(value)}
           />
           <p
-            className={cn(
-              "max-w-prose text-body-mini-regular text-text-tertiary",
+            className={cx(
+              "max-w-prose text-body-2-regular text-text-tertiary",
               isKm && "leading-relaxed"
             )}
           >

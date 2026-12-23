@@ -2,17 +2,15 @@
 
 import * as React from "react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
+  Modal,
+  ModalBody,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { InviteLinkField } from "@/components/dashboard/invite-link-field"
@@ -21,6 +19,7 @@ import type { QueryStatus } from "@/hooks/use-server-call"
 import type { CreatedInvitation, InvitationRecord } from "@/lib/api/schemas"
 import { STORE_ROLE_META, type StoreRole } from "@/lib/hangbong-types"
 import { invitationExpiryLabel } from "@/lib/models/invitation"
+import { chipColor } from "@/lib/chip-color"
 
 export function PendingInvitations({
   invitations,
@@ -69,11 +68,11 @@ export function PendingInvitations({
         >
           <h2
             id="pending-invitations-heading"
-            className="text-body-regular-medium text-text-primary"
+            className="text-headline-medium text-text-primary"
           >
             Pending invitations
           </h2>
-          <ul className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+          <ul className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
             {invitations.map((invitation) => {
               const canManage = manageableRoles.includes(invitation.role)
               const pending = isActionPending(`invitation:${invitation.id}`)
@@ -84,33 +83,34 @@ export function PendingInvitations({
                 >
                   <div className="flex min-w-0 flex-1 items-center justify-between gap-3 sm:justify-start">
                     <div className="flex min-w-0 flex-col gap-0.5 sm:w-1/2">
-                      <span className="truncate text-body-small-medium text-text-primary">
+                      <span className="truncate text-body-medium text-text-primary">
                         {invitation.email}
                       </span>
-                      <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                      <span className="text-body-2-regular text-text-tertiary tabular-nums">
                         {invitationExpiryLabel(invitation.expiresAt)}
                       </span>
                     </div>
-                    <Badge
-                      title={STORE_ROLE_META[invitation.role].label}
-                      type={ROLE_BADGE_TYPES[invitation.role]}
-                      size="small"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(ROLE_BADGE_TYPES[invitation.role])}
+                    >
+                      {STORE_ROLE_META[invitation.role].label}
+                    </Chip>
                   </div>
                   {canManage ? (
                     <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        mode="secondary"
+                      <LoadingButton
+                        variant="secondary"
                         size="small"
-                        loading={{ isLoading: pending && !cancelOpen }}
+                        isLoading={pending && !cancelOpen}
                         disabled={pending}
                         aria-label={`Resend invitation to ${invitation.email}`}
                         onClick={() => void handleResend(invitation)}
                       >
                         Resend
-                      </Button>
+                      </LoadingButton>
                       <Button
-                        mode="ghost"
+                        variant="secondary"
                         size="small"
                         disabled={pending}
                         aria-label={`Cancel invitation to ${invitation.email}`}
@@ -130,40 +130,30 @@ export function PendingInvitations({
         </section>
       ) : null}
 
-      <ConfirmDialog
-        open={cancelOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={cancelOpen}
         onOpenChange={setCancelOpen}
         title="Cancel invitation"
         description={`The link sent to ${cancelling?.email ?? "this person"} will stop working.`}
-        confirmText="Cancel invitation"
-        cancelText="Keep"
-        variant="destructive"
+        confirmLabel="Cancel invitation"
+        cancelLabel="Keep"
         isLoading={
           cancelling ? isActionPending(`invitation:${cancelling.id}`) : false
         }
         onConfirm={() => void handleCancel()}
       />
 
-      <Dialog open={resentOpen} onOpenChange={setResentOpen}>
-        <DialogContent
-          variant="structured"
-          size="lg"
-          contentPadding="regions"
-          hasAccessibleTitle
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle>
-                {resent?.emailSent ? "Invitation sent again" : "New link created"}
-              </DialogTitle>
-              <DialogCloseButton />
-            </div>
-          </DialogHeader>
-          <DialogBody>
-            {resent ? <InviteLinkField invitation={resent} /> : null}
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      <Modal isOpen={resentOpen} onOpenChange={setResentOpen} size="lg">
+        <ModalHeader
+          title={
+            resent?.emailSent ? "Invitation sent again" : "New link created"
+          }
+        />
+        <ModalBody>
+          {resent ? <InviteLinkField invitation={resent} /> : null}
+        </ModalBody>
+      </Modal>
     </>
   )
 }

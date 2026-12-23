@@ -1,31 +1,17 @@
 "use client"
 
 import * as React from "react"
-import { REGEXP_ONLY_DIGITS } from "input-otp"
 
-import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@workspace/ui/components/ui/field"
-import { Input } from "@workspace/ui/components/ui/input"
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@workspace/ui/components/ui/input-otp"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { AuthCodeField } from "@/components/auth/auth-code-field"
+import { PasswordField } from "@/components/auth/password-field"
 import { toast } from "@/lib/toast"
 import { useConfirmMfa, useSetupMfa } from "@/hooks/use-mfa"
 
@@ -48,7 +34,6 @@ export function SettingsMfaDialog({
   const confirmMfa = useConfirmMfa()
   const requestRef = React.useRef(0)
   const [password, setPassword] = React.useState("")
-  const [showPassword, setShowPassword] = React.useState(false)
   const [code, setCode] = React.useState("")
   const [secret, setSecret] = React.useState<string | null>(null)
   const [copiedSecret, setCopiedSecret] = React.useState(false)
@@ -59,7 +44,7 @@ export function SettingsMfaDialog({
   const passwordInputRef = React.useRef<HTMLInputElement | null>(null)
   const continueButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const copyButtonRef = React.useRef<HTMLButtonElement | null>(null)
-  const codeInputRef = React.useRef<HTMLInputElement | null>(null)
+  const codeBoxesRef = React.useRef<HTMLDivElement | null>(null)
   const pending = setupMfa.pending || confirmMfa.pending
 
   React.useEffect(() => {
@@ -70,7 +55,6 @@ export function SettingsMfaDialog({
   const reset = React.useCallback(() => {
     requestRef.current += 1
     setPassword("")
-    setShowPassword(false)
     setCode("")
     setSecret(null)
     setCopiedSecret(false)
@@ -130,7 +114,7 @@ export function SettingsMfaDialog({
     const nextCode = code.trim()
     if (!/^\d{6}$/.test(nextCode)) {
       setCodeError("Enter the 6-digit code from your authenticator app.")
-      codeInputRef.current?.focus()
+      codeBoxesRef.current?.querySelector("input")?.focus()
       return
     }
     setCodeError(null)
@@ -142,7 +126,7 @@ export function SettingsMfaDialog({
       setStatusAnnouncement("")
       if (result.message === "Request was replaced.") return
       setCodeError(result.message)
-      codeInputRef.current?.focus()
+      codeBoxesRef.current?.querySelector("input")?.focus()
       return
     }
     onEnabled()
@@ -167,8 +151,8 @@ export function SettingsMfaDialog({
   }
 
   return (
-    <Dialog
-      open={open}
+    <Modal
+      isOpen={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
           close()
@@ -177,188 +161,128 @@ export function SettingsMfaDialog({
         onOpenChange(true)
       }}
     >
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          if (hasPassword) {
-            passwordInputRef.current?.focus()
-          } else {
-            continueButtonRef.current?.focus()
-          }
-        }}
-        onEscapeKeyDown={(event) => {
-          if (pending) event.preventDefault()
-        }}
-        onInteractOutside={(event) => {
-          if (pending) event.preventDefault()
-        }}
-      >
-        <DialogHeader divider>
-          <div className="flex items-start justify-between gap-3">
-            <DialogTitle>Turn on two-factor authentication</DialogTitle>
-            <DialogCloseButton aria-disabled={pending || undefined} />
-          </div>
-          <DialogDescription>
-            {secret
-              ? "Add this key to your authenticator app, then enter the 6-digit code."
-              : hasPassword
-                ? "Confirm your password to create an authenticator key."
-                : "Create an authenticator key for this account."}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="flex flex-col gap-4">
-          <div role="status" className="sr-only">
-            {statusAnnouncement}
-          </div>
-          {secret ? (
-            <form
-              id="profile-mfa-confirm"
-              className="flex flex-col gap-4"
-              noValidate
-              onSubmit={(event) => void confirmSetup(event)}
-            >
-              <div
-                role="group"
-                aria-labelledby="profile-mfa-secret-label"
-                className="flex flex-col gap-2"
-              >
-                <p
-                  id="profile-mfa-secret-label"
-                  className="text-body-small-medium text-text-primary"
-                >
-                  Authenticator key
-                </p>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <code
-                    id="profile-mfa-secret-value"
-                    aria-labelledby="profile-mfa-secret-label"
-                    className="min-w-0 flex-1 select-all font-mono text-body-small-regular break-all text-text-primary"
-                  >
-                    {formatSecretForDisplay(secret)}
-                  </code>
-                  <Button
-                    ref={copyButtonRef}
-                    type="button"
-                    mode="secondary"
-                    onClick={copySecret}
-                  >
-                    {copiedSecret ? "Key copied" : "Copy key"}
-                  </Button>
-                </div>
-              </div>
-              <Field data-invalid={Boolean(codeError) || undefined}>
-                <FieldLabel htmlFor="profile-mfa-code">
-                  Verification code
-                </FieldLabel>
-                <FieldDescription id="profile-mfa-code-hint">
-                  Enter the 6-digit code from your authenticator app.
-                </FieldDescription>
-                <InputOTP
-                  ref={codeInputRef}
-                  id="profile-mfa-code"
-                  name="code"
-                  maxLength={6}
-                  pattern={REGEXP_ONLY_DIGITS}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  spellCheck={false}
-                  value={code}
-                  onChange={(next) => {
-                    setCode(next)
-                    if (codeError) setCodeError(null)
-                  }}
-                  aria-required="true"
-                  aria-invalid={Boolean(codeError) || undefined}
-                  aria-describedby={
-                    codeError
-                      ? "profile-mfa-code-error profile-mfa-code-hint"
-                      : "profile-mfa-code-hint"
-                  }
-                >
-                  <InputOTPGroup>
-                    <InputOTPSlot index={0} />
-                    <InputOTPSlot index={1} />
-                    <InputOTPSlot index={2} />
-                    <InputOTPSlot index={3} />
-                    <InputOTPSlot index={4} />
-                    <InputOTPSlot index={5} />
-                  </InputOTPGroup>
-                </InputOTP>
-                <FieldError id="profile-mfa-code-error">{codeError}</FieldError>
-              </Field>
-            </form>
-          ) : (
-            <form
-              id="profile-mfa-setup"
-              className="flex flex-col gap-4"
-              noValidate
-              onSubmit={(event) => void startSetup(event)}
-            >
-              {hasPassword ? (
-                <Input
-                  ref={passwordInputRef}
-                  id="profile-mfa-password"
-                  name="current-password"
-                  type={showPassword ? "text" : "password"}
-                  label="Password"
-                  autoComplete="current-password"
-                  spellCheck={false}
-                  required
-                  reserveFeedbackSpace
-                  iconEnd={showPassword ? "eye-slash" : "eye"}
-                  endIconLabel={
-                    showPassword ? "Hide password" : "Show password"
-                  }
-                  onEndIconClick={() => setShowPassword((prev) => !prev)}
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value)
-                    if (passwordError) setPasswordError(null)
-                  }}
-                  error={Boolean(passwordError)}
-                  errorMessage={passwordError ?? undefined}
-                />
-              ) : null}
-              <div
-                role="alert"
-                aria-atomic="true"
-                className={
-                  setupError
-                    ? "text-body-small-regular text-red-emphasis"
-                    : "sr-only"
-                }
-              >
-                {setupError ?? ""}
-              </div>
-            </form>
-          )}
-        </DialogBody>
-        <DialogFooter divider>
-          <Button
-            type="button"
-            mode="ghost"
-            aria-disabled={pending || undefined}
-            onClick={close}
+      <ModalHeader
+        title="Turn on two-factor authentication"
+        description={
+          secret
+            ? "Add this key to your authenticator app, then enter the 6-digit code."
+            : hasPassword
+              ? "Confirm your password to create an authenticator key."
+              : "Create an authenticator key for this account."
+        }
+      />
+      <ModalBody className="flex flex-col gap-4">
+        <div role="status" className="sr-only">
+          {statusAnnouncement}
+        </div>
+        {secret ? (
+          <form
+            id="profile-mfa-confirm"
+            className="flex flex-col gap-4"
+            noValidate
+            onSubmit={(event) => void confirmSetup(event)}
           >
-            Cancel
-          </Button>
-          <Button
-            ref={continueButtonRef}
-            id="profile-mfa-continue"
-            type="submit"
-            mode="primary"
-            form={secret ? "profile-mfa-confirm" : "profile-mfa-setup"}
-            loading={{ isLoading: pending }}
+            <div
+              role="group"
+              aria-labelledby="profile-mfa-secret-label"
+              className="flex flex-col gap-2"
+            >
+              <p
+                id="profile-mfa-secret-label"
+                className="text-body-medium text-text-primary"
+              >
+                Authenticator key
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <code
+                  id="profile-mfa-secret-value"
+                  aria-labelledby="profile-mfa-secret-label"
+                  className="min-w-0 flex-1 font-mono text-body-regular break-all text-text-primary select-all"
+                >
+                  {formatSecretForDisplay(secret)}
+                </code>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  ref={copyButtonRef}
+                  type="button"
+                  onClick={copySecret}
+                >
+                  {copiedSecret ? "Key copied" : "Copy key"}
+                </Button>
+              </div>
+            </div>
+            <AuthCodeField
+              value={code}
+              boxesRef={codeBoxesRef}
+              errorMessage={codeError}
+              onChange={(next) => {
+                setCode(next)
+                if (codeError) setCodeError(null)
+              }}
+            />
+          </form>
+        ) : (
+          <form
+            id="profile-mfa-setup"
+            className="flex flex-col gap-4"
+            noValidate
+            onSubmit={(event) => void startSetup(event)}
           >
-            {secret ? "Turn on" : "Continue"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            {hasPassword ? (
+              <PasswordField
+                ref={passwordInputRef}
+                id="profile-mfa-password"
+                name="current-password"
+                label="Password"
+                autoComplete="current-password"
+                spellCheck="false"
+                isRequired
+                value={password}
+                errorMessage={passwordError ?? undefined}
+                onChange={(value) => {
+                  setPassword(value)
+                  if (passwordError) setPasswordError(null)
+                }}
+                isInvalid={Boolean(passwordError)}
+                autoFocus
+              />
+            ) : null}
+            <div
+              role="alert"
+              aria-atomic="true"
+              className={
+                setupError
+                  ? "text-body-regular text-text-error-primary"
+                  : "sr-only"
+              }
+            >
+              {setupError ?? ""}
+            </div>
+          </form>
+        )}
+      </ModalBody>
+      <ModalFooter>
+        <Button
+          variant="secondary"
+          size="small"
+          type="button"
+          aria-disabled={pending || undefined}
+          onClick={close}
+        >
+          Cancel
+        </Button>
+        <LoadingButton
+          size="small"
+          isLoading={pending}
+          ref={continueButtonRef}
+          id="profile-mfa-continue"
+          type="submit"
+          form={secret ? "profile-mfa-confirm" : "profile-mfa-setup"}
+        >
+          {secret ? "Turn on" : "Continue"}
+        </LoadingButton>
+      </ModalFooter>
+    </Modal>
   )
 }

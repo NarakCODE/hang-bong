@@ -2,15 +2,20 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { UserPlusIcon } from "lucide-react"
+import { RiUserAddLine } from "@remixicon/react"
 
-import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Card } from "@workspace/ui/components/ui/card"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { cx } from "@workspace/ui/utils/cx"
+import { toSafeMediaUrl } from "@/lib/media-url"
+import {
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "@workspace/ui/components/base/tabs/tabs"
 import {
   DashboardListSkeleton,
   DashboardQueryError,
@@ -25,25 +30,19 @@ import {
 } from "@/components/dashboard/role-permissions-matrix"
 import {
   hasStorePermission,
-  resolveUserAvatarUrl,
   STORE_ROLE_META,
   type StaffMember,
   type StorePermission,
   type StoreRole,
 } from "@/lib/hangbong-types"
 import { ROLE_BADGE_TYPES } from "@/components/dashboard/role-badges"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
+import { chipColor } from "@/lib/chip-color"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 
 type TeamTab = "members" | "roles"
 
 const BUILTIN_ROLE_COUNT = 5
-
-function getMemberInitials(name: string, email: string): string {
-  const source = name.trim() || email.trim() || "M"
-  const parts = source.split(/\s+/).filter(Boolean)
-  if (parts.length <= 1) return source.slice(0, 2).toUpperCase()
-  return `${parts[0]?.slice(0, 1) ?? ""}${parts[parts.length - 1]?.slice(0, 1) ?? ""}`.toUpperCase()
-}
 
 function MemberIdentity({
   member,
@@ -52,39 +51,20 @@ function MemberIdentity({
   member: StaffMember
   compact?: boolean
 }) {
-  const avatarSrc = resolveUserAvatarUrl(
-    member.avatarUrl,
-    member.email || member.id || member.name
-  )
-  const initials = getMemberInitials(member.name, member.email)
   return (
     <div
-      className={cn(
-        "flex min-w-0 items-center",
-        compact ? "gap-2.5" : "gap-3"
-      )}
+      className={cx("flex min-w-0 items-center", compact ? "gap-2.5" : "gap-3")}
     >
-      <Avatar
-        src={avatarSrc}
-        fallbackText={member.name || member.email}
-        imageAlt={member.name || member.email}
-        fallback={
-          <span
-            aria-hidden="true"
-            className="text-body-mini-medium text-text-primary"
-          >
-            {initials}
-          </span>
-        }
-        size={36}
-        textSize="small"
-        className="shrink-0 rounded-full"
+      <PersonAvatar
+        name={member.name || member.email}
+        src={toSafeMediaUrl(member.avatarUrl)}
+        size="lg"
       />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-body-small-medium text-text-primary">
+        <span className="truncate text-body-medium text-text-primary">
           {member.name}
         </span>
-        <span className="truncate text-body-mini-regular text-text-tertiary">
+        <span className="truncate text-body-2-regular text-text-tertiary">
           {member.email}
         </span>
       </div>
@@ -226,14 +206,14 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
+          figure="no-files"
           size="page"
-          icon="lock"
           title="Team management is restricted"
           description="Only owner and manager roles can view staff members and manage invitations."
-          action={
-            <Button mode="primary" href="/dashboard/orders">
+          actions={
+            <ButtonNextLink size="small" href="/dashboard/orders">
               Back to orders
-            </Button>
+            </ButtonNextLink>
           }
         />
       </div>
@@ -243,7 +223,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
   return (
     <>
       <div
-        className={cn(
+        className={cx(
           "flex flex-1 flex-col gap-5",
           !embedded && "mx-auto w-full max-w-6xl p-4 md:p-6"
         )}
@@ -252,8 +232,8 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
           <div className="flex flex-wrap items-center gap-2.5">
             {!embedded ? (
               <h1
-                className={cn(
-                  "text-title-mini-medium text-text-primary",
+                className={cx(
+                  "text-title-3-medium text-text-primary",
                   locale === "km" && "leading-relaxed"
                 )}
               >
@@ -262,22 +242,17 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                   : "Team & RBAC permissions"}
               </h1>
             ) : null}
-            <Badge
-              title={
-                new Intl.PluralRules("en-US").select(staff.length) === "one"
-                  ? `${staff.length} member`
-                  : `${staff.length} members`
-              }
-              type="gray"
-              size="small"
-              className="tabular-nums"
-            />
+            <Chip variant="caption" color="soft" className="tabular-nums">
+              {new Intl.PluralRules("en-US").select(staff.length) === "one"
+                ? `${staff.length} member`
+                : `${staff.length} members`}
+            </Chip>
           </div>
 
           {canInviteBelowManager ? (
             <Button
-              mode="primary"
-              iconStart={<UserPlusIcon className="size-4" aria-hidden="true" />}
+              size="small"
+              leadingIcon={RiUserAddLine}
               onClick={() => setInviteOpen(true)}
             >
               Invite staff
@@ -286,27 +261,21 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         <Tabs
-          value={activeTab}
-          onValueChange={(next) => setActiveTab(next as TeamTab)}
+          selectedKey={activeTab}
+          onSelectionChange={(next) => setActiveTab(next as TeamTab)}
           className="flex flex-col gap-4"
         >
-          <Tabs.List className="w-full overflow-x-auto overflow-y-hidden border-b border-border-gray [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <Tabs.Trigger value="members" className="shrink-0">
-              <span>Members</span>
-              <span className="ml-1.5 min-w-[2ch] text-body-mini-regular text-text-tertiary tabular-nums">
-                {staff.length}
-              </span>
-            </Tabs.Trigger>
-            <Tabs.Trigger value="roles" className="shrink-0">
-              <span>Roles & permissions</span>
-              <span className="ml-1.5 min-w-[2ch] text-body-mini-regular text-text-tertiary tabular-nums">
-                {BUILTIN_ROLE_COUNT}
-              </span>
-            </Tabs.Trigger>
-          </Tabs.List>
+          <TabList aria-label="Team sections">
+            <Tab id="members" count={staff.length}>
+              Members
+            </Tab>
+            <Tab id="roles" count={BUILTIN_ROLE_COUNT}>
+              Roles & permissions
+            </Tab>
+          </TabList>
 
           {/* 1. Members tab */}
-          <Tabs.Content value="members" className="flex flex-col gap-4">
+          <TabPanel id="members" className="flex flex-col gap-4">
             {membersStatus.loading ? (
               <DashboardListSkeleton label="Loading team members" rows={4} />
             ) : membersStatus.error && staff.length === 0 ? (
@@ -317,19 +286,18 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                 retrying={membersStatus.refreshing}
               />
             ) : staff.length === 0 ? (
-              <Card className="border border-border-gray p-6 shadow-none">
+              <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
                 <EmptyState
+                  figure="no-files"
                   size="section"
-                  icon="user-plus"
                   title="No team members yet"
                   description="Invite managers, cashiers, fulfillment staff, or catalog editors to collaborate on this store."
-                  action={
+                  actions={
                     canInviteBelowManager ? (
                       <Button
-                        mode="secondary"
-                        iconStart={
-                          <UserPlusIcon className="size-4" aria-hidden="true" />
-                        }
+                        variant="secondary"
+                        size="small"
+                        leadingIcon={RiUserAddLine}
                         onClick={() => setInviteOpen(true)}
                       >
                         Invite staff
@@ -337,47 +305,47 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                     ) : undefined
                   }
                 />
-              </Card>
+              </div>
             ) : (
               <>
-                <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+                <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full sm:hidden">
                   {staff.map((member) => (
                     <div key={member.id} className="flex flex-col gap-3 p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <MemberIdentity member={member} compact />
-                        <Badge
-                          title={STORE_ROLE_META[member.role].label}
-                          type={ROLE_BADGE_TYPES[member.role]}
-                          size="small"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={chipColor(ROLE_BADGE_TYPES[member.role])}
+                        >
+                          {STORE_ROLE_META[member.role].label}
+                        </Chip>
                       </div>
 
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-2">
-                          <Badge
-                            title={
-                              member.telegramLinked ? "Linked" : "Not linked"
-                            }
-                            type={member.telegramLinked ? "green" : "gray"}
-                            size="small"
-                          />
+                          <Chip
+                            variant="caption"
+                            color={member.telegramLinked ? "lime" : "soft"}
+                          >
+                            {member.telegramLinked ? "Linked" : "Not linked"}
+                          </Chip>
                           {member.telegramHandle ? (
-                            <span className="truncate text-body-mini-regular text-text-tertiary">
+                            <span className="truncate text-body-2-regular text-text-tertiary">
                               {member.telegramHandle}
                             </span>
                           ) : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-body-mini-regular text-text-secondary">
+                          <span className="text-body-2-regular text-text-secondary">
                             Alerts
                           </span>
                           <Switch
-                            checked={member.receiveOrderAlerts}
-                            disabled={!member.telegramLinked}
-                            isLoading={isActionPending(`staff:${member.id}`)}
                             aria-label={`Toggle order alerts for ${member.name}`}
-                            onCheckedChange={() =>
-                              void toggleStaffAlerts(member.id)
+                            isSelected={member.receiveOrderAlerts}
+                            onChange={() => void toggleStaffAlerts(member.id)}
+                            isDisabled={
+                              !member.telegramLinked ||
+                              isActionPending(`staff:${member.id}`)
                             }
                           />
                         </div>
@@ -390,11 +358,11 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                   tabIndex={0}
                   role="region"
                   aria-label="Team members table"
-                  className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
+                  className="hidden overflow-x-auto rounded-xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
                 >
                   <table className="w-full table-fixed border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
+                      <tr className="border-b border-border-button-default bg-background-secondary-default/60 text-body-2-medium text-text-secondary">
                         <th className="w-[38%] px-4 py-2.5 font-medium">
                           Staff member
                         </th>
@@ -409,35 +377,35 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-gray">
+                    <tbody className="divide-y divide-separator-border">
                       {staff.map((member) => (
                         <tr
                           key={member.id}
-                          className="transition-none hover:bg-brand-tint-subtle"
+                          className="transition-none hover:bg-background-secondary-default"
                         >
                           <td className="px-4 py-3">
                             <MemberIdentity member={member} />
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            <Badge
-                              title={STORE_ROLE_META[member.role].label}
-                              type={ROLE_BADGE_TYPES[member.role]}
-                              size="small"
-                            />
+                            <Chip
+                              variant="caption"
+                              color={chipColor(ROLE_BADGE_TYPES[member.role])}
+                            >
+                              {STORE_ROLE_META[member.role].label}
+                            </Chip>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex flex-col gap-0.5">
-                              <Badge
-                                title={
-                                  member.telegramLinked
-                                    ? "Linked"
-                                    : "Not linked"
-                                }
-                                type={member.telegramLinked ? "green" : "gray"}
-                                size="small"
-                              />
+                            <div className="flex flex-col items-start gap-0.5">
+                              <Chip
+                                variant="caption"
+                                color={member.telegramLinked ? "lime" : "soft"}
+                              >
+                                {member.telegramLinked
+                                  ? "Linked"
+                                  : "Not linked"}
+                              </Chip>
                               {member.telegramHandle ? (
-                                <span className="truncate text-body-mini-regular text-text-tertiary">
+                                <span className="truncate text-body-2-regular text-text-tertiary">
                                   {member.telegramHandle}
                                 </span>
                               ) : null}
@@ -446,14 +414,14 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                           <td className="px-4 py-3 text-right">
                             <div className="flex justify-end">
                               <Switch
-                                checked={member.receiveOrderAlerts}
-                                disabled={!member.telegramLinked}
-                                isLoading={isActionPending(
-                                  `staff:${member.id}`
-                                )}
                                 aria-label={`Toggle order alerts for ${member.name}`}
-                                onCheckedChange={() =>
+                                isSelected={member.receiveOrderAlerts}
+                                onChange={() =>
                                   void toggleStaffAlerts(member.id)
+                                }
+                                isDisabled={
+                                  !member.telegramLinked ||
+                                  isActionPending(`staff:${member.id}`)
                                 }
                               />
                             </div>
@@ -471,15 +439,15 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
               status={invitationsStatus}
               manageableRoles={canInviteBelowManager ? invitableRoles : []}
             />
-          </Tabs.Content>
+          </TabPanel>
 
           {/* 2. Roles & permissions tab */}
-          <Tabs.Content value="roles" className="flex flex-col gap-6">
+          <TabPanel id="roles" className="flex flex-col gap-6">
             <RolePermissionsMatrix
               groups={PERMISSION_GROUPS}
               labels={PERMISSION_LABELS}
             />
-          </Tabs.Content>
+          </TabPanel>
         </Tabs>
       </div>
 

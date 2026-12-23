@@ -1,11 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { MoonIcon, Sun03Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { RiMoonLine, RiSunLine } from "@remixicon/react"
 
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Switch } from "@workspace/ui/components/ui/switch"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { cx } from "@workspace/ui/utils/cx"
 import {
   SETTINGS_DROPDOWN_CLASS,
   SettingsGroup,
@@ -14,7 +14,6 @@ import {
 import { useTheme } from "@/components/theme-provider"
 import type { AppearanceTheme, ThemePreset } from "@/lib/appearance"
 import type { Currency, Locale } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 interface SettingsAppearanceSectionProps {
   locale?: Locale
@@ -37,8 +36,8 @@ function PresetSwatch({ preset }: { preset: ThemePreset }) {
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "size-3.5 shrink-0 rounded-full border border-border-gray",
+      className={cx(
+        "size-3.5 shrink-0 rounded-full border border-border-button-default",
         preset === "carbon"
           ? "bg-preset-carbon-swatch"
           : "bg-preset-blue-swatch"
@@ -67,7 +66,8 @@ export function SettingsAppearanceSection({
   const currentThemeLabel = isKm
     ? THEME_LABELS[currentTheme].km
     : THEME_LABELS[currentTheme].en
-  const currentPreset: ThemePreset = themePreset === "carbon" ? "carbon" : "blue"
+  const currentPreset: ThemePreset =
+    themePreset === "carbon" ? "carbon" : "blue"
   const currentPresetLabel = isKm
     ? PRESET_LABELS[currentPreset].km
     : PRESET_LABELS[currentPreset].en
@@ -84,60 +84,38 @@ export function SettingsAppearanceSection({
         <SettingsRow
           title={isKm ? "ពណ៌ផ្ទៃ" : "Color theme"}
           action={
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                fullSizeAndButtonWithChevronToTheRight
-                aria-label="Color theme"
-                className={SETTINGS_DROPDOWN_CLASS}
-                iconStart={
-                  <HugeiconsIcon
-                    icon={currentTheme === "dark" ? MoonIcon : Sun03Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-text-secondary"
-                  />
+            <Select
+              aria-label="Color theme"
+              className={SETTINGS_DROPDOWN_CLASS}
+              selectedKey={currentTheme}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                if (next === "light" || next === "dark") {
+                  setTheme(next)
                 }
+              }}
+            >
+              <SelectItem
+                id="light"
+                textValue={isKm ? THEME_LABELS.light.km : THEME_LABELS.light.en}
               >
-                {currentThemeLabel}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={288}>
-                <Dropdown.RadioGroup
-                  value={currentTheme}
-                  onValueChange={(next) => {
-                    if (next === "light" || next === "dark") {
-                      setTheme(next)
-                    }
-                  }}
-                >
-                  <Dropdown.RadioItem
-                    value="light"
-                    start={
-                      <HugeiconsIcon
-                        icon={Sun03Icon}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-text-secondary"
-                      />
-                    }
-                  >
-                    {isKm ? THEME_LABELS.light.km : THEME_LABELS.light.en}
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem
-                    value="dark"
-                    start={
-                      <HugeiconsIcon
-                        icon={MoonIcon}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-text-secondary"
-                      />
-                    }
-                  >
-                    {isKm ? THEME_LABELS.dark.km : THEME_LABELS.dark.en}
-                  </Dropdown.RadioItem>
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+                <RiSunLine
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-text-secondary"
+                />
+                {isKm ? THEME_LABELS.light.km : THEME_LABELS.light.en}
+              </SelectItem>
+              <SelectItem
+                id="dark"
+                textValue={isKm ? THEME_LABELS.dark.km : THEME_LABELS.dark.en}
+              >
+                <RiMoonLine
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-text-secondary"
+                />
+                {isKm ? THEME_LABELS.dark.km : THEME_LABELS.dark.en}
+              </SelectItem>
+            </Select>
           }
         />
 
@@ -149,39 +127,34 @@ export function SettingsAppearanceSection({
               : "Switch between HangBong blue and cool-tinted carbon monochrome."
           }
           action={
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                fullSizeAndButtonWithChevronToTheRight
-                aria-label="Theme preset"
-                className={SETTINGS_DROPDOWN_CLASS}
-                iconStart={<PresetSwatch preset={currentPreset} />}
+            <Select
+              aria-label="Theme preset"
+              className={SETTINGS_DROPDOWN_CLASS}
+              selectedKey={currentPreset}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                if (next === "blue" || next === "carbon") {
+                  setThemePreset(next)
+                }
+              }}
+            >
+              <SelectItem
+                id="blue"
+                textValue={isKm ? PRESET_LABELS.blue.km : PRESET_LABELS.blue.en}
               >
-                {currentPresetLabel}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={288}>
-                <Dropdown.RadioGroup
-                  value={currentPreset}
-                  onValueChange={(next) => {
-                    if (next === "blue" || next === "carbon") {
-                      setThemePreset(next)
-                    }
-                  }}
-                >
-                  <Dropdown.RadioItem
-                    value="blue"
-                    start={<PresetSwatch preset="blue" />}
-                  >
-                    {isKm ? PRESET_LABELS.blue.km : PRESET_LABELS.blue.en}
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem
-                    value="carbon"
-                    start={<PresetSwatch preset="carbon" />}
-                  >
-                    {isKm ? PRESET_LABELS.carbon.km : PRESET_LABELS.carbon.en}
-                  </Dropdown.RadioItem>
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+                <PresetSwatch preset="blue" />
+                {isKm ? PRESET_LABELS.blue.km : PRESET_LABELS.blue.en}
+              </SelectItem>
+              <SelectItem
+                id="carbon"
+                textValue={
+                  isKm ? PRESET_LABELS.carbon.km : PRESET_LABELS.carbon.en
+                }
+              >
+                <PresetSwatch preset="carbon" />
+                {isKm ? PRESET_LABELS.carbon.km : PRESET_LABELS.carbon.en}
+              </SelectItem>
+            </Select>
           }
         />
 
@@ -197,8 +170,8 @@ export function SettingsAppearanceSection({
             <Switch
               id="settings-glass-effects"
               aria-label="Enable glass effects"
-              checked={glassEffects}
-              onCheckedChange={setGlassEffects}
+              isSelected={glassEffects}
+              onChange={setGlassEffects}
             />
           }
         />
@@ -210,36 +183,22 @@ export function SettingsAppearanceSection({
             <SettingsRow
               title={isKm ? "ភាសា" : "Language"}
               action={
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    fullSizeAndButtonWithChevronToTheRight
-                    aria-label="Language"
-                    className={SETTINGS_DROPDOWN_CLASS}
-                  >
-                    {locale === "km" ? (
-                      <span className="leading-relaxed">ខ្មែរ</span>
-                    ) : (
-                      "English"
-                    )}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="end" size={288}>
-                    <Dropdown.RadioGroup
-                      value={locale}
-                      onValueChange={(next) => {
-                        if (next === "en" || next === "km") {
-                          onLocaleChange(next)
-                        }
-                      }}
-                    >
-                      <Dropdown.RadioItem value="en">
-                        English
-                      </Dropdown.RadioItem>
-                      <Dropdown.RadioItem value="km">
-                        <span className="leading-relaxed">ខ្មែរ</span>
-                      </Dropdown.RadioItem>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
+                <Select
+                  aria-label="Language"
+                  className={SETTINGS_DROPDOWN_CLASS}
+                  selectedKey={locale}
+                  onSelectionChange={(key) => {
+                    const next = String(key)
+                    if (next === "en" || next === "km") {
+                      onLocaleChange(next)
+                    }
+                  }}
+                >
+                  <SelectItem id="en">English</SelectItem>
+                  <SelectItem id="km">
+                    <span className="leading-relaxed">ខ្មែរ</span>
+                  </SelectItem>
+                </Select>
               }
             />
           ) : null}
@@ -253,32 +212,20 @@ export function SettingsAppearanceSection({
                   : "Preview amounts in USD ($) or Khmer Riel (៛)."
               }
               action={
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    fullSizeAndButtonWithChevronToTheRight
-                    aria-label="Display currency"
-                    className={SETTINGS_DROPDOWN_CLASS}
-                  >
-                    {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="end" size={288}>
-                    <Dropdown.RadioGroup
-                      value={currency}
-                      onValueChange={(next) => {
-                        if (next === "USD" || next === "KHR") {
-                          onCurrencyChange(next)
-                        }
-                      }}
-                    >
-                      <Dropdown.RadioItem value="USD">
-                        USD ($)
-                      </Dropdown.RadioItem>
-                      <Dropdown.RadioItem value="KHR">
-                        KHR (៛)
-                      </Dropdown.RadioItem>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
+                <Select
+                  aria-label="Display currency"
+                  className={SETTINGS_DROPDOWN_CLASS}
+                  selectedKey={currency}
+                  onSelectionChange={(key) => {
+                    const next = String(key)
+                    if (next === "USD" || next === "KHR") {
+                      onCurrencyChange(next)
+                    }
+                  }}
+                >
+                  <SelectItem id="USD">USD ($)</SelectItem>
+                  <SelectItem id="KHR">KHR (៛)</SelectItem>
+                </Select>
               }
             />
           ) : null}

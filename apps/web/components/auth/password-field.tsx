@@ -9,9 +9,14 @@ import {
 } from "@workspace/ui/components/base/input/input"
 
 /** Password input with a show/hide toggle. */
-export function PasswordField(
-  props: Omit<InputProps, "type" | "leadingIcon" | "trailingAddon">
-) {
+export function PasswordField({
+  showLabel = "Show password",
+  hideLabel = "Hide password",
+  ...props
+}: Omit<InputProps, "type" | "leadingIcon" | "trailingAddon"> & {
+  showLabel?: string
+  hideLabel?: string
+}) {
   const [visible, setVisible] = React.useState(false)
   const Icon = visible ? RiEyeOffLine : RiEyeLine
 
@@ -24,7 +29,7 @@ export function PasswordField(
       trailingAddon={
         <button
           type="button"
-          aria-label={visible ? "Hide password" : "Show password"}
+          aria-label={visible ? hideLabel : showLabel}
           onClick={() => setVisible((prev) => !prev)}
           className="shrink-0 rounded-sm text-foreground-icon-secondary outline-none hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
         >

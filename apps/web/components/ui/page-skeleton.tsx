@@ -1,9 +1,5 @@
-import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { cn } from "@/lib/utils"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { cx } from "@workspace/ui/utils/cx"
 
 export type PageSkeletonVariant = "overview" | "list" | "split" | "settings"
 
@@ -43,7 +39,7 @@ function SkeletonListCard({
   rowMedia: "none" | "square" | "circle"
 }) {
   return (
-    <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+    <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
       {Array.from({ length: rows }).map((_, index) => {
         const primaryWidth =
           ROW_PRIMARY_WIDTHS[index % ROW_PRIMARY_WIDTHS.length]
@@ -57,28 +53,32 @@ function SkeletonListCard({
             <div className="flex min-w-0 flex-1 items-center gap-3">
               {rowMedia !== "none" ? (
                 <Skeleton
-                  width="36px"
-                  height="36px"
-                  className={cn(
+                  className={cx(
                     "shrink-0",
                     rowMedia === "circle" ? "rounded-full" : "rounded-md"
                   )}
+                  style={{ width: "36px", height: "36px" }}
                 />
               ) : null}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <SkeletonText
-                  variant="text-body-small-medium"
-                  width={primaryWidth}
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: primaryWidth }}
                 />
-                <SkeletonText
-                  variant="text-body-mini-regular"
-                  width={secondaryWidth}
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: secondaryWidth }}
                 />
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              <Skeleton width="68px" height="22px" className="rounded-full" />
-              <Skeleton width="52px" height="20px" />
+              <Skeleton
+                className="rounded-full"
+                style={{ width: "68px", height: "22px" }}
+              />
+              <Skeleton style={{ width: "52px", height: "20px" }} />
             </div>
           </div>
         )
@@ -97,16 +97,15 @@ function PageHeaderSkeleton({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1">
-        <SkeletonText variant="text-title-small-medium" width="200px" />
+        <Skeleton shape="text" className="h-3.5" style={{ width: "200px" }} />
         {showSubtitle ? (
-          <SkeletonText variant="text-body-small-regular" width="280px" />
+          <Skeleton shape="text" className="h-3.5" style={{ width: "280px" }} />
         ) : null}
       </div>
       {showHeaderAction ? (
         <Skeleton
-          width="120px"
-          height="32px"
           className="shrink-0 rounded-md"
+          style={{ width: "120px", height: "32px" }}
         />
       ) : null}
     </div>
@@ -121,52 +120,59 @@ function SettingsPageSkeleton({
   className?: string
 }) {
   return (
-    <SkeletonGroup
-      label={label}
-      className={cn("page-skeleton-reveal flex flex-col gap-8", className)}
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+      className={cx("page-skeleton-reveal flex flex-col gap-8", className)}
     >
       {Array.from({ length: 2 }).map((_, groupIndex) => (
         <div key={groupIndex} className="flex flex-col gap-2.5">
-          <SkeletonText
-            variant="text-body-regular-medium"
-            width={groupIndex === 0 ? "128px" : "152px"}
+          <Skeleton
+            shape="text"
+            className="h-3.5"
+            style={{ width: groupIndex === 0 ? "128px" : "152px" }}
           />
-          <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+          <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
             {Array.from({ length: 3 }).map((__, rowIndex) => (
               <div
                 key={rowIndex}
                 className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <SkeletonText
-                    variant="text-body-small-medium"
-                    width={
-                      ROW_PRIMARY_WIDTHS[
-                        (groupIndex * 3 + rowIndex) %
-                          ROW_PRIMARY_WIDTHS.length
-                      ]
-                    }
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{
+                      width:
+                        ROW_PRIMARY_WIDTHS[
+                          (groupIndex * 3 + rowIndex) %
+                            ROW_PRIMARY_WIDTHS.length
+                        ],
+                    }}
                   />
-                  <SkeletonText
-                    variant="text-body-mini-regular"
-                    width={
-                      ROW_SECONDARY_WIDTHS[
-                        (groupIndex * 3 + rowIndex) %
-                          ROW_SECONDARY_WIDTHS.length
-                      ]
-                    }
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{
+                      width:
+                        ROW_SECONDARY_WIDTHS[
+                          (groupIndex * 3 + rowIndex) %
+                            ROW_SECONDARY_WIDTHS.length
+                        ],
+                    }}
                   />
                 </div>
                 <Skeleton
-                  height="32px"
                   className="w-full shrink-0 rounded-md sm:w-72"
+                  style={{ height: "32px" }}
                 />
               </div>
             ))}
           </div>
         </div>
       ))}
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -190,7 +196,7 @@ export function PageSkeleton({
 
   const content = (
     <div
-      className={cn(
+      className={cx(
         "flex w-full flex-1 flex-col gap-6",
         contained && "mx-auto max-w-6xl p-4 md:p-6",
         !withAdminHeader && className
@@ -207,32 +213,55 @@ export function PageSkeleton({
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={index}
-                className="flex flex-col gap-2 rounded-xl border border-border-gray bg-bg-primary p-4"
+                className="flex flex-col gap-2 rounded-xl border border-border-button-default bg-background-full p-4"
               >
-                <SkeletonText variant="text-body-mini-medium" width="96px" />
-                <SkeletonText variant="text-title-small-medium" width="112px" />
-                <SkeletonText variant="text-body-mini-regular" width="136px" />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "96px" }}
+                />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "112px" }}
+                />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "136px" }}
+                />
               </div>
             ))}
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
-            <div className="border-b border-border-gray px-4 py-3">
-              <SkeletonText variant="text-body-regular-medium" width="160px" />
+          <div className="overflow-hidden rounded-xl border border-border-button-default bg-background-full">
+            <div className="border-b border-border-button-default px-4 py-3">
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "160px" }}
+              />
             </div>
-            <div className="divide-y divide-border-gray">
+            <div className="divide-y divide-separator-border">
               {Array.from({ length: rows }).map((_, rowIndex) => (
                 <div
                   key={rowIndex}
                   className="flex items-center justify-between gap-4 px-4 py-3"
                 >
-                  <SkeletonText
-                    variant="text-body-small-medium"
-                    width={
-                      ROW_PRIMARY_WIDTHS[rowIndex % ROW_PRIMARY_WIDTHS.length]
-                    }
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{
+                      width:
+                        ROW_PRIMARY_WIDTHS[
+                          rowIndex % ROW_PRIMARY_WIDTHS.length
+                        ],
+                    }}
                   />
-                  <Skeleton width="88px" height="22px" className="shrink-0" />
+                  <Skeleton
+                    className="shrink-0"
+                    style={{ width: "88px", height: "22px" }}
+                  />
                 </div>
               ))}
             </div>
@@ -242,48 +271,54 @@ export function PageSkeleton({
         <div className="grid items-start gap-6 lg:grid-cols-12">
           {splitRatio === "5-7" ? (
             <>
-              <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary lg:col-span-5">
+              <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full lg:col-span-5">
                 {Array.from({ length: rows }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="flex flex-col gap-1 px-4 py-3"
-                  >
-                    <SkeletonText
-                      variant="text-body-small-medium"
-                      width={ROW_PRIMARY_WIDTHS[index % ROW_PRIMARY_WIDTHS.length]}
+                  <div key={index} className="flex flex-col gap-1 px-4 py-3">
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{
+                        width:
+                          ROW_PRIMARY_WIDTHS[index % ROW_PRIMARY_WIDTHS.length],
+                      }}
                     />
-                    <SkeletonText
-                      variant="text-body-mini-regular"
-                      width={
-                        ROW_SECONDARY_WIDTHS[index % ROW_SECONDARY_WIDTHS.length]
-                      }
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{
+                        width:
+                          ROW_SECONDARY_WIDTHS[
+                            index % ROW_SECONDARY_WIDTHS.length
+                          ],
+                      }}
                     />
                   </div>
                 ))}
               </div>
-              <div className="flex flex-col gap-5 rounded-xl border border-border-gray bg-bg-primary p-5 lg:col-span-7">
+              <div className="flex flex-col gap-5 rounded-xl border border-border-button-default bg-background-full p-5 lg:col-span-7">
                 <div className="flex items-center gap-3">
                   <Skeleton
-                    width="44px"
-                    height="44px"
                     className="shrink-0 rounded-full"
+                    style={{ width: "44px", height: "44px" }}
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <SkeletonText
-                      variant="text-body-regular-medium"
-                      width="40%"
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "40%" }}
                     />
-                    <SkeletonText
-                      variant="text-body-mini-regular"
-                      width="55%"
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "55%" }}
                     />
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Skeleton height="32px" className="rounded-md" />
-                  <Skeleton height="32px" className="rounded-md" />
-                  <Skeleton height="32px" className="rounded-md" />
-                  <Skeleton height="32px" className="rounded-md" />
+                  <Skeleton className="rounded-md" style={{ height: "32px" }} />
+                  <Skeleton className="rounded-md" style={{ height: "32px" }} />
+                  <Skeleton className="rounded-md" style={{ height: "32px" }} />
+                  <Skeleton className="rounded-md" style={{ height: "32px" }} />
                 </div>
               </div>
             </>
@@ -293,27 +328,41 @@ export function PageSkeleton({
                 {Array.from({ length: 2 }).map((_, index) => (
                   <div
                     key={index}
-                    className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5"
+                    className="flex flex-col gap-4 rounded-xl border border-border-button-default bg-background-full p-5"
                   >
-                    <SkeletonText
-                      variant="text-body-regular-medium"
-                      width="36%"
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "36%" }}
                     />
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <Skeleton height="32px" className="rounded-md" />
-                      <Skeleton height="32px" className="rounded-md" />
+                      <Skeleton
+                        className="rounded-md"
+                        style={{ height: "32px" }}
+                      />
+                      <Skeleton
+                        className="rounded-md"
+                        style={{ height: "32px" }}
+                      />
                     </div>
-                    <Skeleton height="32px" className="rounded-md" />
+                    <Skeleton
+                      className="rounded-md"
+                      style={{ height: "32px" }}
+                    />
                   </div>
                 ))}
               </div>
               <div className="flex flex-col gap-3 lg:col-span-5">
-                <div className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
-                  <SkeletonText
-                    variant="text-body-small-medium"
-                    width="45%"
+                <div className="flex flex-col gap-4 rounded-xl border border-border-button-default bg-background-full p-5">
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "45%" }}
                   />
-                  <Skeleton height="240px" className="rounded-lg" />
+                  <Skeleton
+                    className="rounded-lg"
+                    style={{ height: "240px" }}
+                  />
                 </div>
               </div>
             </>
@@ -324,14 +373,12 @@ export function PageSkeleton({
           {showToolbar ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <Skeleton
-                width="280px"
-                height="32px"
                 className="max-w-full rounded-md"
+                style={{ width: "280px", height: "32px" }}
               />
               <Skeleton
-                width="200px"
-                height="32px"
                 className="max-w-full rounded-md"
+                style={{ width: "200px", height: "32px" }}
               />
             </div>
           ) : null}
@@ -343,38 +390,57 @@ export function PageSkeleton({
 
   if (withAdminHeader) {
     return (
-      <SkeletonGroup
-        label={label}
-        className={cn(
-          "page-skeleton-reveal flex min-h-svh flex-col bg-bg-base",
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={label}
+        className={cx(
+          "page-skeleton-reveal flex min-h-svh flex-col bg-background-full",
           className
         )}
       >
-        <header className="border-b border-border-gray bg-bg-secondary">
+        <header className="border-b border-border-button-default bg-background-secondary-default">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:px-6">
             <div className="flex items-center gap-3">
-              <Skeleton width="120px" height="24px" />
+              <Skeleton style={{ width: "120px", height: "24px" }} />
               <div className="hidden items-center gap-2 md:flex">
-                <Skeleton width="76px" height="28px" className="rounded-md" />
-                <Skeleton width="76px" height="28px" className="rounded-md" />
-                <Skeleton width="88px" height="28px" className="rounded-md" />
-                <Skeleton width="88px" height="28px" className="rounded-md" />
+                <Skeleton
+                  className="rounded-md"
+                  style={{ width: "76px", height: "28px" }}
+                />
+                <Skeleton
+                  className="rounded-md"
+                  style={{ width: "76px", height: "28px" }}
+                />
+                <Skeleton
+                  className="rounded-md"
+                  style={{ width: "88px", height: "28px" }}
+                />
+                <Skeleton
+                  className="rounded-md"
+                  style={{ width: "88px", height: "28px" }}
+                />
               </div>
             </div>
-            <Skeleton width="84px" height="28px" className="rounded-md" />
+            <Skeleton
+              className="rounded-md"
+              style={{ width: "84px", height: "28px" }}
+            />
           </div>
         </header>
         <main className="flex flex-1 flex-col">{content}</main>
-      </SkeletonGroup>
+      </div>
     )
   }
 
   return (
-    <SkeletonGroup
-      label={label}
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
       className="page-skeleton-reveal flex w-full flex-1 flex-col"
     >
       {content}
-    </SkeletonGroup>
+    </div>
   )
 }

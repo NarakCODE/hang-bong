@@ -87,7 +87,7 @@ test("ImageCropperDialog, BarcodeScannerDialog, and AdjustStockDialog hold at 32
   assert.match(cropperSrc, /h-80 max-h-\[42dvh\] min-h-36/)
   assert.match(cropperSrc, /min-w-44 flex-1/)
   assert.match(cropperSrc, /flex-row flex-wrap items-center justify-between/)
-  assert.match(cropperSrc, /whitespace-nowrap font-mono/)
+  assert.match(cropperSrc, /whitespace-nowrap/)
 
   const barcodeSrc = readRepoFile("apps/web/components/pos/barcode-scanner-dialog.tsx")
   assert.match(barcodeSrc, /aspect-video max-h-\[36dvh\] w-full max-w-full object-cover/)

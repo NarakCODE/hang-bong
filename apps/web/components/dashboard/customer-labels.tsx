@@ -6,10 +6,11 @@ import type {
   CustomerLabelDto,
   CustomerLabelPresetColor,
 } from "@hangbong/contracts"
-import { PlusIcon } from "lucide-react"
+import { RiAddLine } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { useUpdateCustomer } from "@/hooks"
@@ -23,15 +24,14 @@ import {
   toggleLabelId,
 } from "@/lib/customer-labels"
 import type { Locale } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 const LABEL_DOT_CLASS: Record<CustomerLabelPresetColor, string> = {
-  gray: "bg-fill-secondary",
-  blue: "bg-blue-base",
-  green: "bg-green-base",
-  amber: "bg-amber-base",
-  red: "bg-red-base",
-  purple: "bg-purple-base",
+  gray: "bg-neutral-400",
+  blue: "bg-accent-500",
+  green: "bg-green-500",
+  amber: "bg-yellow-500",
+  red: "bg-red-500",
+  purple: "bg-purple-500",
 }
 
 export function LabelDot({
@@ -46,10 +46,10 @@ export function LabelDot({
     <span
       aria-hidden="true"
       data-slot="label-dot"
-      className={cn(
+      className={cx(
         "size-2 shrink-0 rounded-full",
         // The hairline keeps near-white and near-black custom colors visible.
-        preset ? LABEL_DOT_CLASS[color] : "ring-1 ring-fill-tertiary",
+        preset ? LABEL_DOT_CLASS[color] : "ring-1 ring-border-button-default",
         className
       )}
       style={preset ? undefined : { backgroundColor: color }}
@@ -66,10 +66,10 @@ export function CustomerLabelText({
   className?: string
 }) {
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
+    <span className={cx("inline-flex min-w-0 items-center gap-1.5", className)}>
       <LabelDot color={label.color} />
       <span
-        className={cn(
+        className={cx(
           "truncate",
           containsKhmer(label.name) && "leading-relaxed"
         )}
@@ -90,8 +90,8 @@ export function CustomerLabelChip({
   return (
     <CustomerLabelText
       label={label}
-      className={cn(
-        "max-w-full rounded-full border border-border-gray px-2 py-0.5 text-body-mini-regular text-text-secondary",
+      className={cx(
+        "max-w-full rounded-full border border-border-button-default px-2 py-0.5 text-body-2-regular text-text-secondary",
         className
       )}
     />
@@ -267,7 +267,7 @@ function CustomerLabelsMenu({
         align="start"
         sideOffset={4}
         collisionPadding={12}
-        className="border border-border-gray"
+        className="border border-border-button-default"
       >
         <Combobox.Command shouldFilter={false}>
           <Combobox.Input
@@ -279,8 +279,8 @@ function CustomerLabelsMenu({
           <Combobox.List height={280} className="scroll-pb-11 pb-0">
             {note ? (
               <p
-                className={cn(
-                  "px-2 py-2 text-body-small-regular text-text-tertiary",
+                className={cx(
+                  "px-2 py-2 text-body-regular text-text-tertiary",
                   isKm && "leading-relaxed"
                 )}
               >
@@ -304,7 +304,7 @@ function CustomerLabelsMenu({
               )
             })}
             {/* In the list so arrow keys reach it; sticky so it stays in view. */}
-            <div className="sticky bottom-0 -mx-1 mt-1 border-t border-border-gray bg-bg-primary p-1">
+            <div className="sticky bottom-0 -mx-1 mt-1 border-t border-border-button-default bg-background-full p-1">
               <Combobox.Item
                 value="__create__"
                 onSelect={() => void handleCreate()}
@@ -377,7 +377,7 @@ export function CustomerLabelsCell({
         />
       ))}
       {selectedLabels.length > MAX_ROW_LABELS ? (
-        <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+        <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
           +{selectedLabels.length - MAX_ROW_LABELS}
         </span>
       ) : null}
@@ -389,7 +389,7 @@ export function CustomerLabelsCell({
       return <div className="flex min-w-0 items-center gap-1">{chips}</div>
     }
     return alwaysShowAdd ? null : (
-      <span className="text-body-small-regular text-text-tertiary">—</span>
+      <span className="text-body-regular text-text-tertiary">—</span>
     )
   }
 
@@ -415,26 +415,26 @@ export function CustomerLabelsCell({
               ? `បន្ថែមស្លាកឱ្យ ${customerName}`
               : `Add label to ${customerName}`
         }
-        className="group/labels relative z-10 -mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-left transition-none outline-none hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-control-hover"
+        className="group/labels relative z-10 -mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-left transition-none outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring data-[state=open]:bg-background-secondary-default"
       >
         {selectedLabels.length > 0 ? (
           chips
         ) : (
           <>
             {alwaysShowAdd ? null : (
-              <span className="text-body-small-regular text-text-tertiary group-hover/row:hidden group-focus-visible/labels:hidden group-data-[state=open]/labels:hidden pointer-coarse:hidden">
+              <span className="text-body-regular text-text-tertiary group-hover/row:hidden group-focus-visible/labels:hidden group-data-[state=open]/labels:hidden pointer-coarse:hidden">
                 —
               </span>
             )}
             <span
-              className={cn(
-                "items-center gap-1 text-body-mini-regular text-text-secondary",
+              className={cx(
+                "items-center gap-1 text-body-2-regular text-text-secondary",
                 alwaysShowAdd
                   ? "inline-flex"
                   : "hidden group-hover/row:inline-flex group-focus-visible/labels:inline-flex group-data-[state=open]/labels:inline-flex pointer-coarse:inline-flex"
               )}
             >
-              <PlusIcon aria-hidden="true" className="size-3.5" />
+              <RiAddLine aria-hidden="true" className="size-3.5" />
               {isKm ? "បន្ថែមស្លាក" : "Add label"}
             </span>
           </>
@@ -460,7 +460,7 @@ export function CustomerLabelsField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-body-mini-medium text-text-secondary">
+      <span className="text-body-2-medium text-text-secondary">
         {isKm ? "ស្លាក" : "Labels"}
       </span>
       <div className="flex min-h-7 flex-wrap items-center gap-1.5">
@@ -477,16 +477,16 @@ export function CustomerLabelsField({
             onCreateLabel={onCreateLabel}
           >
             <Button
-              type="button"
-              mode="ghost"
+              variant="secondary"
               size="small"
-              iconStart={<PlusIcon aria-hidden="true" />}
+              leadingIcon={RiAddLine}
+              type="button"
             >
               {isKm ? "បន្ថែមស្លាក" : "Add label"}
             </Button>
           </CustomerLabelsMenu>
         ) : selectedLabels.length === 0 ? (
-          <span className="text-body-small-regular text-text-tertiary">
+          <span className="text-body-regular text-text-tertiary">
             {isKm ? "គ្មានស្លាក" : "No labels"}
           </span>
         ) : null}

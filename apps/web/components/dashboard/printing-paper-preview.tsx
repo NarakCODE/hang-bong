@@ -10,21 +10,15 @@ import type {
   StorePrintConfig,
 } from "@hangbong/contracts"
 
+import { cx } from "@workspace/ui/utils/cx"
 import { HangBongMark } from "@/components/brand/hangbong-logo"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { cn } from "@/lib/utils"
 
 export type PrintSampleScenarioId = "paid_khqr" | "cod_rider"
 
 export type PrintPreviewZone =
-  | "logo"
-  | "header"
-  | "paper"
-  | "prices"
-  | "qr"
-  | "footer"
-  | null
+  "logo" | "header" | "paper" | "prices" | "qr" | "footer" | null
 
 export const PAPER_SIZE_LABELS: Record<PrintPaperSize, string> = {
   "80mm": "80mm thermal",
@@ -166,8 +160,8 @@ function MockQrMatrix({ compact = false }: { compact?: boolean }) {
     <svg
       viewBox="0 0 21 21"
       aria-hidden="true"
-      className={cn(
-        "shrink-0 bg-text-white text-text-black",
+      className={cx(
+        "shrink-0 bg-white text-black",
         compact ? "size-9" : "size-12"
       )}
     >
@@ -198,21 +192,21 @@ function StorePaperLogo({
         src={safeUrl}
         alt={storeName}
         onError={() => setFailedUrl(safeUrl)}
-        className={cn(
-          "block shrink-0 rounded-md object-cover ring-1 ring-border-gray ring-inset",
+        className={cx(
+          "block shrink-0 rounded-md object-cover ring-1 ring-border-button-default ring-inset",
           sizeClass
         )}
       />
     )
   }
-  return <HangBongMark className={cn("shrink-0", sizeClass)} />
+  return <HangBongMark className={cx("shrink-0", sizeClass)} />
 }
 
 function zoneRing(active: boolean, clickable: boolean): string {
-  return cn(
+  return cx(
     "rounded-md transition-[background-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
-    clickable && "cursor-pointer hover:ring-1 hover:ring-blue-base",
-    active && "ring-2 ring-blue-base bg-blue-muted-fill/40"
+    clickable && "cursor-pointer hover:ring-1 hover:ring-border-focus-ring",
+    active && "ring-2 ring-border-focus-ring bg-status-blue-background/40"
   )
 }
 
@@ -275,7 +269,7 @@ export function PaperDocumentPreview({
   ) => {
     if (!onSelectZone) {
       return (
-        <div className={cn(zoneRing(highlightZone === zone, false), className)}>
+        <div className={cx(zoneRing(highlightZone === zone, false), className)}>
           {content}
         </div>
       )
@@ -284,8 +278,8 @@ export function PaperDocumentPreview({
       <button
         type="button"
         onClick={() => onSelectZone(zone)}
-        className={cn(
-          "block w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        className={cx(
+          "block w-full text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
           zoneRing(highlightZone === zone, true),
           className
         )}
@@ -298,13 +292,13 @@ export function PaperDocumentPreview({
   if (is4Up) {
     return (
       <div
-        className={cn(
-          "mx-auto w-full rounded-lg border border-border-gray bg-text-white p-3 text-text-black",
+        className={cx(
+          "mx-auto w-full rounded-lg border border-border-button-default bg-white p-3 text-black",
           widthClass,
-          highlightZone === "paper" && "ring-2 ring-blue-base"
+          highlightZone === "paper" && "ring-2 ring-border-focus-ring"
         )}
       >
-        <div className="mb-2 flex items-center justify-between text-body-micro-medium text-text-black/60">
+        <div className="mb-2 flex items-center justify-between text-caption-1-medium text-black/60">
           <span>A4 sheet · 4 stickers per page</span>
           <span className="font-mono tabular-nums">210×297mm</span>
         </div>
@@ -313,27 +307,27 @@ export function PaperDocumentPreview({
             (num, idx) => (
               <div
                 key={num}
-                className={cn(
-                  "flex flex-col gap-1.5 rounded-md border border-dashed border-text-black/35 p-2",
+                className={cx(
+                  "flex flex-col gap-1.5 rounded-md border border-dashed border-black/35 p-2",
                   idx > 0 && "opacity-75"
                 )}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono text-body-micro-medium tabular-nums">
+                  <span className="font-mono text-caption-1-medium tabular-nums">
                     #{num}
                   </span>
-                  <span className="truncate text-body-micro-regular text-text-black/70">
+                  <span className="truncate text-caption-1-regular text-black/70">
                     {order.isCod ? `COD ${order.codCollectAmount}` : "Paid"}
                   </span>
                 </div>
-                <span className="truncate text-body-micro-medium">
+                <span className="truncate text-caption-1-medium">
                   {idx === 0 ? order.customerName : "Sovann Kem"}
                 </span>
-                <span className="truncate text-body-micro-regular text-text-black/70">
+                <span className="truncate text-caption-1-regular text-black/70">
                   {idx === 0 ? order.address : "Sensok, Phnom Penh"}
                 </span>
-                <div className="mt-auto flex items-end justify-between border-t border-text-black/20 pt-1">
-                  <span className="text-body-micro-regular text-text-black/70">
+                <div className="mt-auto flex items-end justify-between border-t border-black/20 pt-1">
+                  <span className="text-caption-1-regular text-black/70">
                     {config.hidePricesOnParcelLabel
                       ? "Gift · prices hidden"
                       : `${order.items.length} items · ${order.totalPrimary}`}
@@ -353,14 +347,14 @@ export function PaperDocumentPreview({
   if (docType === "parcel_label") {
     return (
       <div
-        className={cn(
-          "mx-auto flex w-full flex-col gap-2.5 rounded-lg border border-border-gray bg-text-white text-text-black",
+        className={cx(
+          "mx-auto flex w-full flex-col gap-2.5 rounded-lg border border-border-button-default bg-white text-black",
           isNarrow ? "p-3" : "p-4",
           widthClass,
-          highlightZone === "paper" && "ring-2 ring-blue-base"
+          highlightZone === "paper" && "ring-2 ring-border-focus-ring"
         )}
       >
-        <div className="flex items-start justify-between gap-2 border-b border-text-black/25 pb-2">
+        <div className="flex items-start justify-between gap-2 border-b border-black/25 pb-2">
           <div className="flex min-w-0 items-center gap-2">
             {config.showStoreLogo
               ? wrapZone(
@@ -375,49 +369,49 @@ export function PaperDocumentPreview({
               : null}
             <div className="min-w-0">
               <div
-                className={cn(
-                  "truncate text-body-small-medium",
+                className={cx(
+                  "truncate text-body-medium",
                   containsKhmer(storeName) && "leading-relaxed"
                 )}
               >
                 {storeName}
               </div>
-              <div className="truncate text-body-micro-regular text-text-black/70">
+              <div className="truncate text-caption-1-regular text-black/70">
                 {order.carrier}
               </div>
             </div>
           </div>
           <div className="shrink-0 text-end">
-            <div className="font-mono text-body-small-medium tabular-nums">
+            <div className="font-mono text-body-medium tabular-nums">
               #{order.orderNumber}
             </div>
-            <div className="text-body-micro-regular text-text-black/65">
+            <div className="text-caption-1-regular text-black/65">
               {paperSize === "100x150" ? "100×150mm" : "80mm"}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col gap-0.5 rounded-md border border-text-black/20 p-2">
+        <div className="flex flex-col gap-0.5 rounded-md border border-black/20 p-2">
           <span
-            className={cn(
-              "text-body-micro-medium text-text-black/65",
+            className={cx(
+              "text-caption-1-medium text-black/65",
               kmText && "leading-relaxed"
             )}
           >
             {localizeText(config.locale, "Deliver to", "ដឹកជូនទៅ")}
           </span>
           <span
-            className={cn(
-              "text-body-small-medium",
+            className={cx(
+              "text-body-medium",
               containsKhmer(order.customerName) && "leading-relaxed"
             )}
           >
             {order.customerName}
           </span>
-          <span className="font-mono text-body-mini-medium tabular-nums">
+          <span className="font-mono text-body-2-medium tabular-nums">
             {order.customerPhone}
           </span>
-          <span className="text-body-mini-regular text-text-black/80">
+          <span className="text-body-2-regular text-black/80">
             {order.address}
           </span>
         </div>
@@ -425,12 +419,12 @@ export function PaperDocumentPreview({
         {wrapZone(
           "prices",
           <div className="flex flex-col gap-1 p-1">
-            <div className="flex items-center justify-between gap-2 text-body-micro-medium text-text-black/65">
+            <div className="flex items-center justify-between gap-2 text-caption-1-medium text-black/65">
               <span className={kmText ? "leading-relaxed" : undefined}>
                 {localizeText(config.locale, "Items", "ទំនិញ")}
               </span>
               {config.hidePricesOnParcelLabel ? (
-                <span className="rounded-sm bg-bg-secondary px-1.5 py-0.5 text-body-micro-medium text-text-secondary">
+                <span className="rounded-sm bg-background-secondary-default px-1.5 py-0.5 text-caption-1-medium text-text-secondary">
                   Prices hidden
                 </span>
               ) : null}
@@ -438,7 +432,7 @@ export function PaperDocumentPreview({
             {order.items.map((item) => (
               <div
                 key={item.nameEn}
-                className="flex items-baseline justify-between gap-2 text-body-mini-regular"
+                className="flex items-baseline justify-between gap-2 text-body-2-regular"
               >
                 <span className="min-w-0 truncate">
                   <span className="font-mono">{item.qty}×</span>{" "}
@@ -454,11 +448,11 @@ export function PaperDocumentPreview({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 border-t border-dashed border-text-black/30 pt-2">
+        <div className="flex items-center justify-between gap-2 border-t border-dashed border-black/30 pt-2">
           <div className="flex flex-col">
             <span
-              className={cn(
-                "text-body-micro-medium text-text-black/65",
+              className={cx(
+                "text-caption-1-medium text-black/65",
                 kmText && "leading-relaxed"
               )}
             >
@@ -466,7 +460,7 @@ export function PaperDocumentPreview({
                 ? localizeText(config.locale, "Rider collect (COD)", "ប្រមូលប្រាក់")
                 : localizeText(config.locale, "Payment", "ការទូទាត់")}
             </span>
-            <span className="font-mono text-body-regular-medium tabular-nums">
+            <span className="font-mono text-headline-medium tabular-nums">
               {order.isCod
                 ? order.codCollectAmount
                 : config.locale === "km"
@@ -478,7 +472,7 @@ export function PaperDocumentPreview({
             ? wrapZone(
                 "qr",
                 <div className="flex items-center gap-1.5 p-1">
-                  <div className="text-end text-body-micro-regular text-text-black/65">
+                  <div className="text-end text-caption-1-regular text-black/65">
                     <div>Track</div>
                     <div className="font-mono">QR</div>
                   </div>
@@ -488,7 +482,7 @@ export function PaperDocumentPreview({
               )
             : wrapZone(
                 "qr",
-                <span className="px-1.5 py-1 text-body-micro-regular text-text-black/50">
+                <span className="px-1.5 py-1 text-caption-1-regular text-black/50">
                   {config.hidePricesOnParcelLabel
                     ? "QR hidden (gift privacy)"
                     : "Tracking QR off"}
@@ -502,23 +496,23 @@ export function PaperDocumentPreview({
 
   return (
     <div
-      className={cn(
-        "mx-auto flex w-full flex-col gap-2.5 rounded-lg border border-border-gray bg-text-white text-text-black",
-        isNarrow ? "p-3 text-body-micro-regular" : "p-4 text-body-mini-regular",
+      className={cx(
+        "mx-auto flex w-full flex-col gap-2.5 rounded-lg border border-border-button-default bg-white text-black",
+        isNarrow ? "p-3 text-caption-1-regular" : "p-4 text-body-2-regular",
         widthClass,
-        highlightZone === "paper" && "ring-2 ring-blue-base"
+        highlightZone === "paper" && "ring-2 ring-border-focus-ring"
       )}
     >
       <div
-        className={cn(
+        className={cx(
           "flex gap-2",
           isA4
-            ? "items-start justify-between border-b border-text-black/25 pb-2.5"
+            ? "items-start justify-between border-b border-black/25 pb-2.5"
             : "flex-col items-center text-center"
         )}
       >
         <div
-          className={cn(
+          className={cx(
             "flex gap-2",
             isA4 ? "items-center text-start" : "flex-col items-center"
           )}
@@ -535,34 +529,32 @@ export function PaperDocumentPreview({
               )
             : wrapZone(
                 "logo",
-                <span className="px-1.5 py-0.5 text-body-micro-regular text-text-black/45">
+                <span className="px-1.5 py-0.5 text-caption-1-regular text-black/45">
                   Logo hidden
                 </span>,
                 "w-auto"
               )}
           <div className="flex min-w-0 flex-col gap-0.5">
             <span
-              className={cn(
+              className={cx(
                 "truncate",
-                isNarrow ? "text-body-mini-medium" : "text-body-regular-medium",
+                isNarrow ? "text-body-2-medium" : "text-headline-medium",
                 containsKhmer(storeName) && "leading-relaxed"
               )}
             >
               {storeName}
             </span>
             {storeMeta ? (
-              <span className="truncate text-body-micro-regular text-text-black/65">
+              <span className="truncate text-caption-1-regular text-black/65">
                 {storeMeta}
               </span>
             ) : null}
             {wrapZone(
               "header",
               <span
-                className={cn(
-                  "block px-1 py-0.5 text-body-micro-regular",
-                  config.headerText.trim()
-                    ? "text-text-black/75"
-                    : "text-text-black/40",
+                className={cx(
+                  "block px-1 py-0.5 text-caption-1-regular",
+                  config.headerText.trim() ? "text-black/75" : "text-black/40",
                   containsKhmer(config.headerText) && "leading-relaxed"
                 )}
               >
@@ -572,8 +564,8 @@ export function PaperDocumentPreview({
           </div>
         </div>
 
-        <div className={cn("shrink-0", isA4 ? "text-end" : "text-center")}>
-          <span className="inline-block rounded-sm border border-text-black/35 px-1.5 py-0.5 text-body-micro-medium">
+        <div className={cx("shrink-0", isA4 ? "text-end" : "text-center")}>
+          <span className="inline-block rounded-sm border border-black/35 px-1.5 py-0.5 text-caption-1-medium">
             {docType === "invoice"
               ? localizeText(config.locale, "Invoice", "វិក្កយបត្រ")
               : localizeText(config.locale, "Receipt", "បង្កាន់ដៃ")}{" "}
@@ -585,9 +577,9 @@ export function PaperDocumentPreview({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1 border-t border-dashed border-text-black/30 pt-2">
+      <div className="flex flex-col gap-1 border-t border-dashed border-black/30 pt-2">
         <div className="flex justify-between gap-2">
-          <span className="text-text-black/65">
+          <span className="text-black/65">
             {localizeText(config.locale, "Order", "លេខ")}
           </span>
           <span className="font-mono font-medium tabular-nums">
@@ -595,19 +587,19 @@ export function PaperDocumentPreview({
           </span>
         </div>
         <div className="flex justify-between gap-2">
-          <span className="text-text-black/65">
+          <span className="text-black/65">
             {localizeText(config.locale, "Customer", "អតិថិជន")}
           </span>
           <span className="truncate font-medium">{order.customerName}</span>
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5 border-t border-dashed border-text-black/30 pt-2">
+      <div className="flex flex-col gap-1.5 border-t border-dashed border-black/30 pt-2">
         {order.items.map((item) => (
           <div key={item.nameEn} className="flex flex-col">
             <div className="flex justify-between gap-2">
               <span
-                className={cn(
+                className={cx(
                   "min-w-0 truncate font-medium",
                   kmText && "leading-relaxed"
                 )}
@@ -620,7 +612,7 @@ export function PaperDocumentPreview({
               </span>
             </div>
             {!compact ? (
-              <span className="text-body-micro-regular text-text-black/65">
+              <span className="text-caption-1-regular text-black/65">
                 {item.variant} · @ {item.unitPrice}
               </span>
             ) : null}
@@ -628,12 +620,12 @@ export function PaperDocumentPreview({
         ))}
       </div>
 
-      <div className="flex flex-col gap-0.5 border-t border-dashed border-text-black/30 pt-2">
-        <div className="flex justify-between gap-2 text-text-black/75">
+      <div className="flex flex-col gap-0.5 border-t border-dashed border-black/30 pt-2">
+        <div className="flex justify-between gap-2 text-black/75">
           <span>{localizeText(config.locale, "Delivery", "ដឹកជញ្ជូន")}</span>
           <span className="font-mono tabular-nums">{order.deliveryFee}</span>
         </div>
-        <div className="flex items-baseline justify-between gap-2 text-body-small-medium">
+        <div className="flex items-baseline justify-between gap-2 text-body-medium">
           <span>{localizeText(config.locale, "Total", "សរុប")}</span>
           <span className="font-mono tabular-nums">
             {order.totalPrimary}
@@ -645,10 +637,14 @@ export function PaperDocumentPreview({
       {config.showTrackingQr
         ? wrapZone(
             "qr",
-            <div className="flex items-center justify-between gap-2 border-t border-dashed border-text-black/30 pt-2">
-              <div className="min-w-0 text-body-micro-regular text-text-black/70">
-                <div className="font-medium text-text-black">
-                  {localizeText(config.locale, "Track order", "តាមដានការបញ្ជាទិញ")}
+            <div className="flex items-center justify-between gap-2 border-t border-dashed border-black/30 pt-2">
+              <div className="min-w-0 text-caption-1-regular text-black/70">
+                <div className="font-medium text-black">
+                  {localizeText(
+                    config.locale,
+                    "Track order",
+                    "តាមដានការបញ្ជាទិញ"
+                  )}
                 </div>
                 <div className="truncate">Scan QR for live status</div>
               </div>
@@ -659,13 +655,13 @@ export function PaperDocumentPreview({
 
       {wrapZone(
         "footer",
-        <div className="flex flex-col items-center gap-0.5 border-t border-dashed border-text-black/30 pt-2 text-center">
+        <div className="flex flex-col items-center gap-0.5 border-t border-dashed border-black/30 pt-2 text-center">
           {footerLines.length > 0 ? (
             footerLines.map((line, i) => (
               <span
                 key={i}
-                className={cn(
-                  "text-body-micro-regular text-text-black/75",
+                className={cx(
+                  "text-caption-1-regular text-black/75",
                   containsKhmer(line) && "leading-relaxed"
                 )}
               >
@@ -673,7 +669,7 @@ export function PaperDocumentPreview({
               </span>
             ))
           ) : (
-            <span className="text-body-micro-regular text-text-black/40">
+            <span className="text-caption-1-regular text-black/40">
               No footer note
             </span>
           )}
@@ -713,41 +709,41 @@ export function PaperFormatCard({
       disabled={disabled}
       aria-pressed={selected}
       onClick={onClick}
-      className={cn(
-        "flex flex-col items-center gap-2 rounded-lg border p-2.5 text-center transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+      className={cx(
+        "flex flex-col items-center gap-2 rounded-lg border p-2.5 text-center transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
         disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
         selected
-          ? "border-fill-secondary bg-control-selected text-text-primary"
-          : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover"
+          ? "border-neutral-400 bg-background-tertiary-default text-text-primary"
+          : "border-border-button-default bg-background-full text-text-secondary hover:bg-background-secondary-default"
       )}
     >
       <div className="flex h-14 items-center justify-center">
         {size === "a4_4up" ? (
-          <div className="grid h-12 w-9 grid-cols-2 gap-0.5 rounded-sm border border-border-gray bg-text-white p-1">
-            <span className="rounded-xs border border-dashed border-text-black/40" />
-            <span className="rounded-xs border border-dashed border-text-black/40" />
-            <span className="rounded-xs border border-dashed border-text-black/40" />
-            <span className="rounded-xs border border-dashed border-text-black/40" />
+          <div className="grid h-12 w-9 grid-cols-2 gap-0.5 rounded-sm border border-border-button-default bg-white p-1">
+            <span className="rounded-xs border border-dashed border-black/40" />
+            <span className="rounded-xs border border-dashed border-black/40" />
+            <span className="rounded-xs border border-dashed border-black/40" />
+            <span className="rounded-xs border border-dashed border-black/40" />
           </div>
         ) : (
           <div
-            className={cn(
-              "flex flex-col justify-between rounded-sm border border-border-gray bg-text-white p-1",
+            className={cx(
+              "flex flex-col justify-between rounded-sm border border-border-button-default bg-white p-1",
               shapeClass
             )}
           >
-            <span className="h-1 w-2/3 rounded-xs bg-text-black/35" />
+            <span className="h-1 w-2/3 rounded-xs bg-black/35" />
             <div className="flex flex-col gap-0.5">
-              <span className="h-0.5 w-full bg-text-black/20" />
-              <span className="h-0.5 w-4/5 bg-text-black/20" />
+              <span className="h-0.5 w-full bg-black/20" />
+              <span className="h-0.5 w-4/5 bg-black/20" />
             </div>
-            <span className="h-1 w-1/2 self-end rounded-xs bg-text-black/30" />
+            <span className="h-1 w-1/2 self-end rounded-xs bg-black/30" />
           </div>
         )}
       </div>
       <div className="flex flex-col gap-0.5">
-        <span className="text-body-mini-medium text-text-primary">{label}</span>
-        <span className="font-mono text-body-micro-regular text-text-tertiary tabular-nums">
+        <span className="text-body-2-medium text-text-primary">{label}</span>
+        <span className="font-mono text-caption-1-regular text-text-tertiary tabular-nums">
           {meta}
         </span>
       </div>
