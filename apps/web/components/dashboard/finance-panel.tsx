@@ -3,18 +3,32 @@
 import * as React from "react"
 import Link from "next/link"
 import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowRight01Icon, DownloadIcon } from "@hugeicons/core-free-icons"
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+  RiFileTextLine,
+  RiArrowDownSLine,
+  RiArrowRightSLine,
+  RiDownloadLine,
+} from "@remixicon/react"
+
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import {
+  ActionMenu,
+  ActionMenuItem,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import {
   DashboardInlineError,
   DashboardQueryError,
@@ -41,7 +55,6 @@ import {
 } from "@/lib/finance-helpers"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
-import { cn } from "@/lib/utils"
 
 function parseDownloadFilename(
   header: string | null,
@@ -54,36 +67,58 @@ function parseDownloadFilename(
 
 function FinancePanelSkeleton() {
   return (
-    <SkeletonGroup
-      label="Loading finance & reconciliation"
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading finance & reconciliation"
       className="flex flex-col gap-6"
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1.5">
-            <SkeletonText variant="text-body-regular-medium" width="180px" />
-            <SkeletonText variant="text-body-mini-regular" width="220px" />
+            <Skeleton
+              shape="text"
+              className="h-3.5"
+              style={{ width: "180px" }}
+            />
+            <Skeleton
+              shape="text"
+              className="h-3.5"
+              style={{ width: "220px" }}
+            />
           </div>
-          <SkeletonText variant="text-body-mini-regular" width="120px" />
+          <Skeleton shape="text" className="h-3.5" style={{ width: "120px" }} />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div
               key={index}
-              className="flex min-w-0 flex-col gap-2 rounded-lg bg-bg-secondary px-4 py-3.5"
+              className="flex min-w-0 flex-col gap-2 rounded-lg bg-background-secondary-default px-4 py-3.5"
             >
-              <SkeletonText variant="text-body-mini-medium" width="45%" />
-              <SkeletonText variant="text-title-mini-medium" width="60%" />
-              <SkeletonText variant="text-body-mini-regular" width="55%" />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "45%" }}
+              />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "60%" }}
+              />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "55%" }}
+              />
             </div>
           ))}
         </div>
       </div>
       <div className="flex flex-col gap-3">
-        <SkeletonText variant="text-body-regular-medium" width="140px" />
+        <Skeleton shape="text" className="h-3.5" style={{ width: "140px" }} />
         <Skeleton className="h-44 w-full rounded-lg" />
       </div>
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -126,8 +161,7 @@ export function FinanceHeaderControls({
         const payload = (await response.json().catch(() => null)) as {
           error?: string
         } | null
-        toast.error({
-          heading: "Could not export report",
+        toast.error("Could not export report", {
           description: payload?.error ?? "Try again in a moment.",
         })
         return
@@ -144,13 +178,11 @@ export function FinanceHeaderControls({
       anchor.click()
       anchor.remove()
       URL.revokeObjectURL(downloadUrl)
-      toast.success({
-        heading:
-          format === "xlsx" ? "Excel report exported" : "CSV report exported",
-      })
+      toast.success(
+        format === "xlsx" ? "Excel report exported" : "CSV report exported"
+      )
     } catch {
-      toast.error({
-        heading: "Could not export report",
+      toast.error("Could not export report", {
         description: "Check your connection and try again.",
       })
     } finally {
@@ -161,67 +193,56 @@ export function FinanceHeaderControls({
 
   return (
     <>
-      <Dropdown.Root>
-        <Dropdown.Trigger
-          buttonWithChevron
-          iconStart="calendar"
-          aria-label={`${activePresetLabel} — Reconciliation date range`}
-          className="min-w-32 justify-between"
-        >
-          {activePresetLabel}
-        </Dropdown.Trigger>
-        <Dropdown.Content align="end" size={180}>
-          <Dropdown.RadioGroup
-            value={preset}
-            onValueChange={(next) => onPresetChange(next as FinanceDatePreset)}
-          >
-            {FINANCE_DATE_PRESETS.map((item) => (
-              <Dropdown.RadioItem key={item.value} value={item.value}>
-                {item.label}
-              </Dropdown.RadioItem>
-            ))}
-          </Dropdown.RadioGroup>
-        </Dropdown.Content>
-      </Dropdown.Root>
+      <Select
+        aria-label={`${activePresetLabel} — Reconciliation date range`}
+        size="sm"
+        className="min-w-32"
+        selectedKey={preset}
+        onSelectionChange={(key) => {
+          const next = String(key)
+          onPresetChange(next as FinanceDatePreset)
+        }}
+      >
+        {FINANCE_DATE_PRESETS.map((item) => (
+          <SelectItem id={item.value} key={item.value} textValue={item.label}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </Select>
 
       {canExportFinance ? (
-        <Dropdown.Root>
-          <Dropdown.Trigger asChild>
-            <Button
+        <ActionMenu
+          aria-label="Export reconciliation report"
+          trigger={
+            <LoadingButton
+              variant="secondary"
+              size="small"
+              leadingIcon={RiDownloadLine}
+              trailingIcon={RiArrowDownSLine}
+              isLoading={exportingFormat !== null}
               type="button"
-              mode="secondary"
-              iconStart={
-                <HugeiconsIcon
-                  icon={DownloadIcon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
-              iconEnd="chevron-down"
-              loading={{ isLoading: exportingFormat !== null }}
               disabled={exportingFormat !== null}
               aria-label="Export reconciliation report"
             >
               Export
-            </Button>
-          </Dropdown.Trigger>
-          <Dropdown.Content align="end" size={184}>
-            <Dropdown.Item
-              start="file-text"
-              disabled={exportingFormat !== null}
-              onSelect={() => void handleExport("csv")}
-            >
-              Export CSV
-            </Dropdown.Item>
-            <Dropdown.Item
-              start="download"
-              disabled={exportingFormat !== null}
-              onSelect={() => void handleExport("xlsx")}
-            >
-              Export Excel
-            </Dropdown.Item>
-          </Dropdown.Content>
-        </Dropdown.Root>
+            </LoadingButton>
+          }
+        >
+          <ActionMenuItem
+            icon={RiFileTextLine}
+            onAction={() => void handleExport("csv")}
+            isDisabled={exportingFormat !== null}
+          >
+            Export CSV
+          </ActionMenuItem>
+          <ActionMenuItem
+            icon={RiDownloadLine}
+            onAction={() => void handleExport("xlsx")}
+            isDisabled={exportingFormat !== null}
+          >
+            Export Excel
+          </ActionMenuItem>
+        </ActionMenu>
       ) : null}
     </>
   )
@@ -272,8 +293,8 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
   if (!canViewFinance) {
     return (
       <EmptyState
+        figure="no-files"
         size="section"
-        icon="lock"
         title="Finance access required"
         description="Only store owners, managers, and cashiers can view settlement and reconciliation reports."
       />
@@ -353,11 +374,11 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
 
   const methodSegments: SegmentedBreakdownItem[] = (() => {
     const palette = [
-      { dotClass: "bg-fill-primary", colorVar: "var(--fill-primary)" },
-      { dotClass: "bg-fill-green", colorVar: "var(--fill-green)" },
-      { dotClass: "bg-fill-blue", colorVar: "var(--fill-blue)" },
-      { dotClass: "bg-amber-base", colorVar: "var(--amber-base)" },
-      { dotClass: "bg-purple-base", colorVar: "var(--purple-base)" },
+      "var(--color-chart-6)",
+      "var(--color-chart-7)",
+      "var(--color-chart-5)",
+      "var(--color-chart-8)",
+      "var(--color-chart-3)",
     ]
     const grouped = new Map<string, { netUsdMinor: number; txCount: number }>()
     for (const row of rows) {
@@ -387,8 +408,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
         value: stats.netUsdMinor,
         formattedValue: formatted.primary,
         sublabel: `${stats.txCount} ${stats.txCount === 1 ? "transaction" : "transactions"}`,
-        dotClass: color.dotClass,
-        colorVar: color.colorVar,
+        colorVar: color,
       }
     })
   })()
@@ -408,7 +428,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
       <section
         aria-labelledby="reconciliation-heading"
         aria-busy={reconciliationSwitching}
-        className={cn(
+        className={cx(
           "flex flex-col gap-5 transition-opacity duration-150 ease-out motion-reduce:transition-none",
           reconciliationSwitching && "opacity-60"
         )}
@@ -417,11 +437,11 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2
               id="reconciliation-heading"
-              className="min-w-0 wrap-anywhere text-body-regular-medium text-text-primary"
+              className="min-w-0 text-headline-medium wrap-anywhere text-text-primary"
             >
               Reconciliation statement
             </h2>
-            <p className="text-body-mini-regular text-text-secondary tabular-nums">
+            <p className="text-body-2-regular text-text-secondary tabular-nums">
               {range.from} to {range.to} · 1 USD ={" "}
               {usdToKhrRate.toLocaleString("en-US")}៛
             </p>
@@ -434,7 +454,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
                 tone="green"
               />
             ) : null}
-            <span className="text-body-mini-regular text-text-secondary tabular-nums">
+            <span className="text-body-2-regular text-text-secondary tabular-nums">
               {settledTxCount}{" "}
               {settledTxCount === 1
                 ? "settled transaction"
@@ -444,49 +464,49 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-4 py-3.5">
-            <span className="text-body-mini-medium text-text-secondary">
+          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5">
+            <span className="text-body-2-medium text-text-secondary">
               Gross sales
             </span>
-            <span className="wrap-anywhere text-title-mini-medium text-text-primary tabular-nums">
+            <span className="text-title-3-medium wrap-anywhere text-text-primary tabular-nums">
               {grossDual.primary}
             </span>
-            <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
+            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
               {khrTotals.grossMinor > 0
                 ? `${formatMinor(khrTotals.grossMinor, "KHR")} KHR settled`
                 : `≈ ${grossDual.secondary}`}
             </span>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-4 py-3.5">
-            <span className="text-body-mini-medium text-text-secondary">
+          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5">
+            <span className="text-body-2-medium text-text-secondary">
               Refunds
             </span>
             <span
-              className={cn(
-                "wrap-anywhere text-title-mini-medium tabular-nums",
+              className={cx(
+                "text-title-3-medium wrap-anywhere tabular-nums",
                 usdTotals.refundMinor > 0 || khrTotals.refundMinor > 0
-                  ? "text-red-emphasis"
+                  ? "text-text-error-primary"
                   : "text-text-primary"
               )}
             >
               {refundDual.primary}
             </span>
-            <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
+            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
               {khrTotals.refundMinor > 0
                 ? `${formatMinor(khrTotals.refundMinor, "KHR")} KHR refunded`
                 : `≈ ${refundDual.secondary}`}
             </span>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-4 py-3.5">
-            <span className="text-body-mini-medium text-text-secondary">
+          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5">
+            <span className="text-body-2-medium text-text-secondary">
               Net payout
             </span>
-            <span className="wrap-anywhere text-title-mini-medium text-green-emphasis tabular-nums">
+            <span className="text-title-3-medium wrap-anywhere text-status-lime-text tabular-nums">
               {netDual.primary}
             </span>
-            <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
+            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
               {khrTotals.netMinor > 0
                 ? `${formatMinor(khrTotals.netMinor, "KHR")} KHR net`
                 : `≈ ${netDual.secondary}`}
@@ -495,30 +515,28 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
 
           <Link
             href="/dashboard/orders"
-            className="group flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-4 py-3.5 transition-colors duration-150 ease-out hover:bg-brand-tint-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            className="group flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5 transition-colors duration-150 ease-out hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-body-mini-medium text-text-secondary">
+              <span className="text-body-2-medium text-text-secondary">
                 Pending COD
               </span>
-              <HugeiconsIcon
-                icon={ArrowRight01Icon}
-                strokeWidth={2}
+              <RiArrowRightSLine
                 aria-hidden="true"
                 className="size-3.5 shrink-0 text-text-tertiary transition-colors duration-150 ease-out group-hover:text-text-primary motion-reduce:transition-none"
               />
             </div>
             <span
-              className={cn(
-                "wrap-anywhere text-title-mini-medium tabular-nums",
+              className={cx(
+                "text-title-3-medium wrap-anywhere tabular-nums",
                 pendingCod.count > 0
-                  ? "text-amber-emphasis"
+                  ? "text-status-yellow-text"
                   : "text-text-primary"
               )}
             >
               {pendingCodFormatted.primary}
             </span>
-            <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
+            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
               {pendingCod.count === 1
                 ? "1 unpaid COD order"
                 : `${pendingCod.count} unpaid COD orders`}
@@ -528,7 +546,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
 
         {methodSegments.length > 0 ? (
           <div className="flex flex-col gap-2.5">
-            <span className="text-body-mini-medium text-text-secondary">
+            <span className="text-body-2-medium text-text-secondary">
               Settlement mix by method
             </span>
             <SegmentedBreakdownBar
@@ -544,14 +562,14 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
         <section
           aria-label="Daily settlements"
           aria-busy={reconciliationSwitching}
-          className={cn(
+          className={cx(
             "py-4 transition-opacity duration-150 ease-out motion-reduce:transition-none",
             reconciliationSwitching && "opacity-60"
           )}
         >
           <EmptyState
+            figure="no-usage"
             size="section"
-            icon="chart-line"
             title="No settled transactions in this range"
             description="Paid KHQR, wallet, and collected COD settlements appear here as daily summaries."
           />
@@ -560,7 +578,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
         <section
           aria-labelledby="daily-settlements-heading"
           aria-busy={reconciliationSwitching}
-          className={cn(
+          className={cx(
             "flex flex-col gap-3 transition-opacity duration-150 ease-out motion-reduce:transition-none",
             reconciliationSwitching && "opacity-60"
           )}
@@ -568,44 +586,40 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2
               id="daily-settlements-heading"
-              className="min-w-0 wrap-anywhere text-body-regular-medium text-text-primary"
+              className="min-w-0 text-headline-medium wrap-anywhere text-text-primary"
             >
               Daily settlements
             </h2>
-            <span className="text-body-mini-regular text-text-secondary tabular-nums">
+            <span className="text-body-2-regular text-text-secondary tabular-nums">
               {rows.length} {rows.length === 1 ? "entry" : "entries"}
             </span>
           </div>
 
-          <div className="divide-y divide-border-gray border-y border-border-gray sm:hidden">
+          <div className="divide-y divide-separator-border border-y border-border-button-default sm:hidden">
             {rows.map((row) => (
               <div
                 key={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
                 className="flex flex-col gap-2 py-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-body-small-medium text-text-primary tabular-nums">
+                  <span className="font-mono text-body-medium text-text-primary tabular-nums">
                     {row.settlementDate}
                   </span>
-                  <Badge
-                    title={formatFinanceMethodLabel(row.paymentMethod)}
-                    type="gray"
-                    size="small"
-                  />
+                  <Chip variant="caption" color="soft">
+                    {formatFinanceMethodLabel(row.paymentMethod)}
+                  </Chip>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                  <span className="text-body-2-regular text-text-secondary tabular-nums">
                     {row.txCount}{" "}
                     {row.txCount === 1 ? "transaction" : "transactions"}
                   </span>
-                  <span className="text-body-small-medium text-text-primary tabular-nums">
+                  <span className="text-body-medium text-text-primary tabular-nums">
                     {formatMinor(row.netMinor, row.currency)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-body-mini-regular text-text-tertiary tabular-nums">
-                  <span>
-                    Gross {formatMinor(row.grossMinor, row.currency)}
-                  </span>
+                <div className="flex items-center justify-between gap-2 text-body-2-regular text-text-tertiary tabular-nums">
+                  <span>Gross {formatMinor(row.grossMinor, row.currency)}</span>
                   <span>
                     Refunds {formatMinor(row.refundMinor, row.currency)}
                   </span>
@@ -618,66 +632,60 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
             ariaLabel="Daily settlements table"
             className="hidden sm:block"
           >
-            <table className="w-full min-w-160 table-fixed border-separate border-spacing-0 text-start">
-              <thead>
-                <tr className="text-body-mini-medium text-text-secondary">
-                  <th className="w-[17%] border-y border-s border-border-gray bg-bg-secondary/70 py-2.5 ps-4 pe-3 text-start font-medium first:rounded-s-lg">
-                    Date
-                  </th>
-                  <th className="w-[23%] border-y border-border-gray bg-bg-secondary/70 px-3 py-2.5 text-start font-medium">
-                    Method
-                  </th>
-                  <th className="w-[14%] border-y border-border-gray bg-bg-secondary/70 px-3 py-2.5 text-end font-medium">
-                    Transactions
-                  </th>
-                  <th className="w-[15%] border-y border-border-gray bg-bg-secondary/70 px-3 py-2.5 text-end font-medium">
-                    Gross
-                  </th>
-                  <th className="w-[15%] border-y border-border-gray bg-bg-secondary/70 px-3 py-2.5 text-end font-medium">
-                    Refunds
-                  </th>
-                  <th className="w-[16%] border-y border-e border-border-gray bg-bg-secondary/70 py-2.5 ps-3 pe-4 text-end font-medium last:rounded-e-lg">
-                    Net
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table
+              aria-label="Daily settlements table"
+              className="w-full min-w-160 table-fixed"
+            >
+              <TableHeader>
+                <TableColumn isRowHeader className="w-[17%]">
+                  Date
+                </TableColumn>
+                <TableColumn className="w-[23%]">Method</TableColumn>
+                <TableColumn className="w-[14%] text-end">
+                  Transactions
+                </TableColumn>
+                <TableColumn className="w-[15%] text-end">Gross</TableColumn>
+                <TableColumn className="w-[15%] text-end">Refunds</TableColumn>
+                <TableColumn className="w-[16%] text-end last:rounded-e-lg">
+                  Net
+                </TableColumn>
+              </TableHeader>
+              <TableBody>
                 {rows.map((row) => (
-                  <tr
+                  <TableRow
                     key={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
-                    className="transition-none hover:bg-brand-tint-subtle"
+                    id={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
+                    className="cursor-pointer hover:bg-background-secondary-default"
                   >
-                    <td className="border-b border-border-gray py-3 ps-4 pe-3 font-mono text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
+                    <TableCell className="whitespace-nowrap tabular-nums">
                       {row.settlementDate}
-                    </td>
-                    <td className="border-b border-border-gray px-3 py-3">
-                      <span className="block truncate text-body-small-regular text-text-primary">
+                    </TableCell>
+                    <TableCell>
+                      <span className="block truncate text-body-regular text-text-primary">
                         {formatFinanceMethodLabel(row.paymentMethod)}
                       </span>
-                    </td>
-                    <td className="border-b border-border-gray px-3 py-3 text-end text-body-small-regular whitespace-nowrap text-text-secondary tabular-nums">
+                    </TableCell>
+                    <TableCell className="text-end whitespace-nowrap tabular-nums">
                       {row.txCount}
-                    </td>
-                    <td className="border-b border-border-gray px-3 py-3 text-end text-body-small-regular whitespace-nowrap text-text-primary tabular-nums">
+                    </TableCell>
+                    <TableCell className="text-end whitespace-nowrap tabular-nums">
                       {formatMinor(row.grossMinor, row.currency)}
-                    </td>
-                    <td
-                      className={cn(
-                        "border-b border-border-gray px-3 py-3 text-end text-body-small-regular whitespace-nowrap tabular-nums",
-                        row.refundMinor > 0
-                          ? "text-red-emphasis"
-                          : "text-text-tertiary"
+                    </TableCell>
+                    <TableCell
+                      className={cx(
+                        "text-end whitespace-nowrap tabular-nums",
+                        row.refundMinor > 0 ? "" : ""
                       )}
                     >
                       {formatMinor(row.refundMinor, row.currency)}
-                    </td>
-                    <td className="border-b border-border-gray py-3 ps-3 pe-4 text-end text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
+                    </TableCell>
+                    <TableCell className="text-end whitespace-nowrap tabular-nums">
                       {formatMinor(row.netMinor, row.currency)}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </ResourceIndexTableFrame>
         </section>
       )}

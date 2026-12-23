@@ -59,8 +59,9 @@ export function useInboxSocket({
   const lastSeenSeqByConvRef = React.useRef<Map<string, number>>(new Map())
   const lastSeenStoreSeqRef = React.useRef(0)
   const hasConnectedInboxRef = React.useRef(false)
-  const prevConnectionRef =
-    React.useRef<NotificationsConnectionState | null>(null)
+  const prevConnectionRef = React.useRef<NotificationsConnectionState | null>(
+    null
+  )
   const activeConversationIdRef = React.useRef(activeConversationId)
   const onInboxFrameRef = React.useRef(onInboxFrame)
   const onConversationsBackfillRef = React.useRef(onConversationsBackfill)
@@ -107,13 +108,14 @@ export function useInboxSocket({
     if (!enabled || !storeId) return
 
     const convsRes = await runServerAction(() =>
-      clientReads.listConversations(storeId, { limit: 30 }, impersonationSessionId)
+      clientReads.listConversations(
+        storeId,
+        { limit: 30 },
+        impersonationSessionId
+      )
     )
     if (convsRes.ok) {
-      onConversationsBackfillRef.current(
-        convsRes.data.data,
-        convsRes.data.meta
-      )
+      onConversationsBackfillRef.current(convsRes.data.data, convsRes.data.meta)
     }
 
     if (onPaymentRequestsBackfillRef.current) {
@@ -166,11 +168,7 @@ export function useInboxSocket({
       return
     }
 
-    onMessagesBackfillRef.current(
-      convId,
-      msgsRes.data.data,
-      msgsRes.data.meta
-    )
+    onMessagesBackfillRef.current(convId, msgsRes.data.data, msgsRes.data.meta)
   }, [enabled, impersonationSessionId, storeId])
 
   React.useEffect(() => {
@@ -195,8 +193,7 @@ export function useInboxSocket({
         const wasConnectedBefore = hasConnectedInboxRef.current
         hasConnectedInboxRef.current = true
         if (
-          (wasConnectedBefore &&
-            prevConnectionRef.current !== "connected") ||
+          (wasConnectedBefore && prevConnectionRef.current !== "connected") ||
           (lastSeenStoreSeqRef.current > 0 &&
             frame.latestSeq > lastSeenStoreSeqRef.current)
         ) {

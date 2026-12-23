@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { isNewOAuthPasswordSetupRequired } from "@hangbong/contracts"
 
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
 import { PendingApprovalScreen } from "@/components/onboarding/pending-approval-screen"
 import { loadDashboardBootstrap, readSessionToken } from "@/lib/auth/dal"
@@ -66,14 +66,16 @@ export default async function OnboardingPage({
       session.user.approvalStatus === "rejected")
   ) {
     return (
-      <PendingApprovalScreen
-        status={session.user.approvalStatus}
-        reviewNote={session.user.reviewNote}
-        displayName={session.user.displayName}
-        email={session.user.email}
-        avatarUrl={session.user.avatarUrl}
-        linkedProviders={session.user.linkedProviders}
-      />
+      <>
+        <PendingApprovalScreen
+          status={session.user.approvalStatus}
+          reviewNote={session.user.reviewNote}
+          displayName={session.user.displayName}
+          email={session.user.email}
+          avatarUrl={session.user.avatarUrl}
+          linkedProviders={session.user.linkedProviders}
+        />
+      </>
     )
   }
 
@@ -90,41 +92,51 @@ export default async function OnboardingPage({
       : []
 
   return (
-    <React.Suspense
-      fallback={
-        <div className="flex min-h-dvh flex-col bg-bg-canvas">
-          <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-12 sm:px-8 lg:max-w-4xl">
-            <SkeletonGroup
-              label="Loading store setup"
-              className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
-            >
-              <div className="flex flex-col gap-6">
-                <Skeleton width="240px" height="40px" className="max-w-full" />
-                <Skeleton width="224px" height="224px" className="hidden lg:block" />
+    <>
+      <React.Suspense
+        fallback={
+          <div className="flex min-h-dvh flex-col bg-background-full">
+            <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-12 sm:px-8 lg:max-w-4xl">
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Loading store setup"
+                className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
+              >
+                <div className="flex flex-col gap-6">
+                  <Skeleton
+                    className="max-w-full"
+                    style={{ width: "240px", height: "40px" }}
+                  />
+                  <Skeleton
+                    className="hidden lg:block"
+                    style={{ width: "224px", height: "224px" }}
+                  />
+                </div>
+                <div className="flex flex-col gap-5">
+                  <Skeleton style={{ width: "100%", height: "56px" }} />
+                  <Skeleton style={{ width: "100%", height: "44px" }} />
+                  <Skeleton style={{ width: "100%", height: "44px" }} />
+                </div>
               </div>
-              <div className="flex flex-col gap-5">
-                <Skeleton width="100%" height="56px" />
-                <Skeleton width="100%" height="44px" />
-                <Skeleton width="100%" height="44px" />
-              </div>
-            </SkeletonGroup>
+            </div>
+            <div className="flex justify-center pb-8">
+              <Skeleton style={{ width: "208px", height: "4px" }} />
+            </div>
           </div>
-          <div className="flex justify-center pb-8">
-            <Skeleton width="208px" height="4px" />
-          </div>
-        </div>
-      }
-    >
-      <OnboardingWizard
-        initialStores={initialStores}
-        initialUser={{
-          email: session.user.email,
-          displayName: session.user.displayName,
-          hasPassword: Boolean(session.user.hasPassword),
-          linkedProviders: session.user.linkedProviders ?? [],
-        }}
-        requiresPasswordSetup={requiresPasswordSetup}
-      />
-    </React.Suspense>
+        }
+      >
+        <OnboardingWizard
+          initialStores={initialStores}
+          initialUser={{
+            email: session.user.email,
+            displayName: session.user.displayName,
+            hasPassword: Boolean(session.user.hasPassword),
+            linkedProviders: session.user.linkedProviders ?? [],
+          }}
+          requiresPasswordSetup={requiresPasswordSetup}
+        />
+      </React.Suspense>
+    </>
   )
 }

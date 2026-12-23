@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { ImageOffIcon } from "lucide-react"
+import { RiImageLine } from "@remixicon/react"
 
+import { cx } from "@workspace/ui/utils/cx"
 import {
   Lightbox,
   LightboxCaption,
@@ -30,7 +31,6 @@ import {
   resolveNaturalImageDimensions,
   type ImageDimensions,
 } from "@/lib/lightbox-sizing"
-import { cn } from "@/lib/utils"
 
 export interface LightboxMediaItem {
   src: string
@@ -50,7 +50,6 @@ export interface LightboxImageProps {
   gallery?: readonly LightboxMediaItem[]
   initialIndex?: number
   surface?: "neutral" | "light"
-  overDrawer?: boolean
   onError?: () => void
 }
 
@@ -68,10 +67,7 @@ export function LightboxImage({
   onError,
 }: LightboxImageProps) {
   const items = React.useMemo<readonly LightboxMediaItem[]>(
-    () =>
-      gallery && gallery.length > 0
-        ? gallery
-        : [{ src, alt, caption }],
+    () => (gallery && gallery.length > 0 ? gallery : [{ src, alt, caption }]),
     [gallery, src, alt, caption]
   )
   const safeInitialIndex = Math.max(0, Math.min(items.length - 1, initialIndex))
@@ -114,13 +110,13 @@ export function LightboxImage({
       <div
         role="img"
         aria-label={alt}
-        className={cn(
-          "flex size-full flex-col items-center justify-center gap-1 bg-bg-secondary p-2 text-center text-text-tertiary",
+        className={cx(
+          "flex size-full flex-col items-center justify-center gap-1 bg-background-secondary-default p-2 text-center text-text-tertiary",
           buttonClassName
         )}
       >
-        <ImageOffIcon aria-hidden="true" className="size-5 shrink-0" />
-        <span className="max-w-full truncate text-body-micro-regular">
+        <RiImageLine aria-hidden="true" className="size-5 shrink-0" />
+        <span className="max-w-full truncate text-caption-1-regular">
           Image unavailable
         </span>
       </div>
@@ -133,7 +129,7 @@ export function LightboxImage({
         itemId={String(safeInitialIndex)}
         onClick={(event) => event.stopPropagation()}
         aria-label={`Preview ${alt}`}
-        className={cn(
+        className={cx(
           "group relative block overflow-hidden leading-none",
           buttonClassName
         )}
@@ -163,8 +159,8 @@ export function LightboxImage({
               setFailedSrc(src)
               onError?.()
             }}
-            className={cn(
-              "block size-full transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none",
+            className={cx(
+              "block size-full transition-transform duration-150 ease-out motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02]",
               className
             )}
           />
@@ -188,9 +184,9 @@ export function LightboxImage({
                     <LightboxMedia
                       width={dims?.width}
                       height={dims?.height}
-                      className={cn(
+                      className={cx(
                         !dims && "max-h-full max-w-full",
-                        surface === "light" ? "bg-text-white" : undefined
+                        surface === "light" ? "bg-white" : undefined
                       )}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -205,7 +201,7 @@ export function LightboxImage({
                             event.currentTarget.naturalHeight
                           )
                         }
-                        className={cn(
+                        className={cx(
                           "object-contain",
                           dims ? "size-full" : "size-auto max-h-full max-w-full"
                         )}

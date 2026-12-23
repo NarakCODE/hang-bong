@@ -1,9 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import * as React from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 
-import { Command } from "@workspace/ui/components/ui/command-bar"
 import type { ProductRecord } from "@/lib/hangbong-types"
 import {
   buildAdminPageSearchGroups,
@@ -138,28 +135,4 @@ test("isPageEntryActive distinguishes exact root routes from nested routes", () 
     true
   )
   assert.equal(isPageEntryActive("/admin/kyc", "/admin"), false)
-})
-
-test("NarakUI Command bar renders dialog-mode structure during SSR", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(
-      Command.Root,
-      { inDialog: true, loop: true },
-      React.createElement(Command.Input, { placeholder: "Search pages and settings" }),
-      React.createElement(
-        Command.List,
-        null,
-        React.createElement(Command.Empty, null, "No matching pages found."),
-        React.createElement(
-          Command.Group,
-          { heading: "Pages" },
-          React.createElement(Command.Item, { value: "Orders" }, "Orders")
-        )
-      )
-    )
-  )
-  assert.match(html, /data-slot="command-bar"/)
-  assert.match(html, /data-slot="command-bar-input"/)
-  assert.match(html, /data-slot="command-bar-list"/)
-  assert.match(html, /data-slot="command-bar-item"/)
 })

@@ -8,22 +8,27 @@ import {
   type InboxMessage,
   type PaymentRequest,
 } from "@hangbong/contracts"
-import { QrCodeIcon } from "lucide-react"
-
-import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
-import { toast } from "@workspace/ui/components/ui/toast"
+  RiCheckLine,
+  RiExternalLinkLine,
+  RiFileCopyLine,
+  RiQrCodeLine,
+} from "@remixicon/react"
+
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import {
+  Button,
+  ButtonLink,
+} from "@workspace/ui/components/base/buttons/button"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { toast } from "@/lib/toast"
 import {
   buildPublicPayUrl,
   parseMinorAmountInput,
@@ -32,8 +37,6 @@ import { runServerAction, useStoreQrAccounts } from "@/hooks"
 import { createStorePaymentRequest } from "@/lib/api/chat-commerce"
 import type { InboxCustomerOrderSummary } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, Copy01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 
 const EXPIRY_PRESETS = [
   { minutes: "15", label: "15 minutes" },
@@ -75,25 +78,17 @@ export function PaymentRequestDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        {open ? (
-          <PaymentRequestDialogBody
-            key={props.conversationId ?? "none"}
-            {...props}
-            submitting={submitting}
-            setSubmitting={setSubmitting}
-            onClose={() => handleOpenChange(false)}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <Modal isOpen={open} onOpenChange={handleOpenChange}>
+      {open ? (
+        <PaymentRequestDialogBody
+          key={props.conversationId ?? "none"}
+          {...props}
+          submitting={submitting}
+          setSubmitting={setSubmitting}
+          onClose={() => handleOpenChange(false)}
+        />
+      ) : null}
+    </Modal>
   )
 }
 
@@ -151,9 +146,8 @@ function PaymentRequestDialogBody({
   const [note, setNote] = React.useState(() => initialNote?.trim() ?? "")
   const [formError, setFormError] = React.useState<string | null>(null)
   const submittingRef = React.useRef(false)
-  const [createdResult, setCreatedResult] = React.useState<PaymentRequest | null>(
-    null
-  )
+  const [createdResult, setCreatedResult] =
+    React.useState<PaymentRequest | null>(null)
   const [copied, setCopied] = React.useState(false)
 
   const selectedOrder = React.useMemo(
@@ -220,7 +214,7 @@ function PaymentRequestDialogBody({
       void navigator.clipboard.writeText(createdPayUrl)
     }
     setCopied(true)
-    toast.success({ heading: "Payment link copied" })
+    toast.success("Payment link copied")
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -284,11 +278,11 @@ function PaymentRequestDialogBody({
         )
         void navigator.clipboard.writeText(url)
       }
-      toast.success({
-        heading: res.data.message
+      toast.success(
+        res.data.message
           ? "KHQR payment request sent to chat"
-          : "KHQR payment link created — copy link to share",
-      })
+          : "KHQR payment link created — copy link to share"
+      )
     } finally {
       submittingRef.current = false
       setSubmitting(false)
@@ -301,113 +295,80 @@ function PaymentRequestDialogBody({
 
   return (
     <>
-      <DialogHeader divider>
-        <div className="flex items-start justify-between gap-3">
-          <DialogTitle
-            className={locale === "km" ? "leading-relaxed" : undefined}
-          >
-            Request KHQR payment
-          </DialogTitle>
-          <DialogCloseButton disabled={submitting} />
-        </div>
-        <DialogDescription>
-          Generate a KHQR payment card and status link, and send it directly to
-          this customer thread.
-        </DialogDescription>
-      </DialogHeader>
+      <ModalHeader
+        title="Request KHQR payment"
+        description="Generate a KHQR payment card and status link, and send it directly to this customer thread."
+      />
 
       {createdResult ? (
         <>
-          <DialogBody className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5 rounded-lg bg-bg-secondary p-3.5">
-              <span className="text-body-small-medium text-text-primary">
+          <ModalBody className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5 rounded-lg bg-background-secondary-default p-3.5">
+              <span className="text-body-medium text-text-primary">
                 {createdResult.title}
               </span>
-              <span className="text-title-mini-medium text-text-primary tabular-nums">
+              <span className="text-title-3-medium text-text-primary tabular-nums">
                 {formatMinor(createdResult.amountMinor, createdResult.currency)}
               </span>
-              <span className="truncate font-mono text-body-mini-regular text-text-secondary">
+              <span className="truncate font-mono text-body-2-regular text-text-secondary">
                 {createdPayUrl}
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <Button
+                size="small"
+                leadingIcon={copied ? RiCheckLine : RiFileCopyLine}
                 type="button"
-                mode="primary"
-                iconStart={
-                  copied ? (
-                    <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
-                  ) : (
-                    <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-                  )
-                }
                 onClick={handleCopyLink}
               >
                 {copied ? "Copied link" : "Copy pay link"}
               </Button>
-              <Button mode="secondary" asChild>
-                <a
-                  href={`/pay/${encodeURIComponent(createdResult.publicToken)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <span>Open status page</span>
-                  <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
-                </a>
-              </Button>
+              <ButtonLink
+                variant="secondary"
+                size="small"
+                trailingIcon={RiExternalLinkLine}
+                href={`/pay/${encodeURIComponent(createdResult.publicToken)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open status page
+              </ButtonLink>
             </div>
-          </DialogBody>
-          <DialogFooter divider>
-            <Button type="button" mode="secondary" onClick={onClose}>
+          </ModalBody>
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              size="small"
+              type="button"
+              onClick={onClose}
+            >
               Done
             </Button>
-          </DialogFooter>
+          </ModalFooter>
         </>
       ) : (
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="flex flex-col gap-4">
+          <ModalBody className="flex flex-col gap-4">
             {payableOrders.length > 0 ? (
               <div className="flex flex-col gap-2">
                 <label
                   htmlFor="payment-request-type"
-                  className="w-max text-body-small-medium text-text-primary select-none"
+                  className="w-max text-body-medium text-text-primary select-none"
                 >
                   Payment type
                 </label>
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    id="payment-request-type"
-                    fullSizeAndButtonWithChevronToTheRight
-                    mode="field"
-                    aria-label="Payment request type"
-                  >
-                    {mode === "order"
-                      ? "Link to existing order"
-                      : "Custom amount"}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="start" fullWidth>
-                    <Dropdown.RadioGroup
-                      value={mode}
-                      onValueChange={(next) =>
-                        handleModeChange(next as "custom" | "order")
-                      }
-                    >
-                      <Dropdown.RadioItem
-                        value="custom"
-                        className="transition-none"
-                      >
-                        Custom amount
-                      </Dropdown.RadioItem>
-                      <Dropdown.RadioItem
-                        value="order"
-                        className="transition-none"
-                      >
-                        Link to existing order
-                      </Dropdown.RadioItem>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
+                <Select
+                  aria-label="Payment request type"
+                  selectedKey={mode}
+                  onSelectionChange={(key) => {
+                    const next = String(key)
+                    handleModeChange(next as "custom" | "order")
+                  }}
+                >
+                  <SelectItem id="custom">Custom amount</SelectItem>
+                  <SelectItem id="order">Link to existing order</SelectItem>
+                </Select>
               </div>
             ) : null}
 
@@ -415,45 +376,25 @@ function PaymentRequestDialogBody({
               <div className="flex flex-col gap-2">
                 <label
                   htmlFor="payment-request-order"
-                  className="w-max text-body-small-medium text-text-primary select-none"
+                  className="w-max text-body-medium text-text-primary select-none"
                 >
                   Customer order
                 </label>
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    id="payment-request-order"
-                    fullSizeAndButtonWithChevronToTheRight
-                    mode="field"
-                    aria-label="Select order"
-                  >
-                    {selectedOrder
-                      ? `#${selectedOrder.orderNumber} (${formatMinor(
-                          selectedOrder.totalMinor,
-                          selectedOrder.currency === "KHR" ? "KHR" : "USD"
-                        )})`
-                      : "Select order"}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="start" fullWidth>
-                    <Dropdown.RadioGroup
-                      value={selectedOrderId}
-                      onValueChange={handleOrderChange}
-                    >
-                      {payableOrders.map((order) => (
-                        <Dropdown.RadioItem
-                          key={order.id}
-                          value={order.id}
-                          className="transition-none"
-                        >
-                          #{order.orderNumber} ·{" "}
-                          {formatMinor(
-                            order.totalMinor,
-                            order.currency === "KHR" ? "KHR" : "USD"
-                          )}
-                        </Dropdown.RadioItem>
-                      ))}
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
+                <Select
+                  aria-label="Select order"
+                  selectedKey={selectedOrderId}
+                  onSelectionChange={(key) => handleOrderChange(String(key))}
+                >
+                  {payableOrders.map((order) => (
+                    <SelectItem id={order.id} key={order.id}>
+                      #{order.orderNumber} ·{" "}
+                      {formatMinor(
+                        order.totalMinor,
+                        order.currency === "KHR" ? "KHR" : "USD"
+                      )}
+                    </SelectItem>
+                  ))}
+                </Select>
               </div>
             ) : null}
 
@@ -461,9 +402,8 @@ function PaymentRequestDialogBody({
               label="Payment title"
               placeholder="Deposit for custom order"
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              required
-              reserveFeedbackSpace
+              isRequired
+              onChange={(value) => setTitle(value)}
             />
 
             {mode === "custom" ? (
@@ -471,39 +411,21 @@ function PaymentRequestDialogBody({
                 <div className="flex flex-col gap-2">
                   <label
                     htmlFor="payment-request-currency"
-                    className="w-max text-body-small-medium text-text-primary select-none"
+                    className="w-max text-body-medium text-text-primary select-none"
                   >
                     Currency
                   </label>
-                  <Dropdown.Root>
-                    <Dropdown.Trigger
-                      id="payment-request-currency"
-                      fullSizeAndButtonWithChevronToTheRight
-                      mode="field"
-                      aria-label="Payment currency"
-                    >
-                      {currency}
-                    </Dropdown.Trigger>
-                    <Dropdown.Content align="start" fullWidth>
-                      <Dropdown.RadioGroup
-                        value={currency}
-                        onValueChange={(next) => setCurrency(next as Currency)}
-                      >
-                        <Dropdown.RadioItem
-                          value="USD"
-                          className="transition-none"
-                        >
-                          USD ($)
-                        </Dropdown.RadioItem>
-                        <Dropdown.RadioItem
-                          value="KHR"
-                          className="transition-none"
-                        >
-                          KHR (៛)
-                        </Dropdown.RadioItem>
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Content>
-                  </Dropdown.Root>
+                  <Select
+                    aria-label="Payment currency"
+                    selectedKey={currency}
+                    onSelectionChange={(key) => {
+                      const next = String(key)
+                      setCurrency(next as Currency)
+                    }}
+                  >
+                    <SelectItem id="USD">USD ($)</SelectItem>
+                    <SelectItem id="KHR">KHR (៛)</SelectItem>
+                  </Select>
                 </div>
 
                 <Input
@@ -511,9 +433,8 @@ function PaymentRequestDialogBody({
                   placeholder={currency === "KHR" ? "18000" : "12.50"}
                   inputMode="decimal"
                   value={amountInput}
-                  onChange={(event) => setAmountInput(event.target.value)}
-                  required
-                  reserveFeedbackSpace
+                  isRequired
+                  onChange={(value) => setAmountInput(value)}
                 />
               </div>
             ) : null}
@@ -522,116 +443,84 @@ function PaymentRequestDialogBody({
               <div className="flex flex-col gap-2">
                 <label
                   htmlFor="payment-request-bank-qr"
-                  className="w-max text-body-small-medium text-text-primary select-none"
+                  className="w-max text-body-medium text-text-primary select-none"
                 >
                   Bank QR account
                 </label>
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    id="payment-request-bank-qr"
-                    fullSizeAndButtonWithChevronToTheRight
-                    mode="field"
-                    aria-label="Bank QR account"
-                  >
-                    {selectedQrAccount
-                      ? `${selectedQrAccount.bankName} · ${selectedQrAccount.accountName} (${selectedQrAccount.currency})`
-                      : "Default store QR / KHQR"}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="start" fullWidth>
-                    <Dropdown.RadioGroup
-                      value={selectedQrId}
-                      onValueChange={setSelectedQrId}
-                    >
-                      <Dropdown.RadioItem
-                        value="auto"
-                        className="transition-none"
-                      >
-                        Default store QR / KHQR
-                      </Dropdown.RadioItem>
-                      {matchingQrAccounts.map((qr) => (
-                        <Dropdown.RadioItem
-                          key={qr.id}
-                          value={qr.id}
-                          className="transition-none"
-                        >
-                          {qr.bankName} · {qr.accountName} ({qr.currency})
-                          {qr.isDefault ? " · Default" : ""}
-                        </Dropdown.RadioItem>
-                      ))}
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
+                <Select
+                  aria-label="Bank QR account"
+                  selectedKey={selectedQrId}
+                  onSelectionChange={(key) => setSelectedQrId(String(key))}
+                >
+                  <SelectItem id="auto">Default store QR / KHQR</SelectItem>
+                  {matchingQrAccounts.map((qr) => (
+                    <SelectItem id={qr.id} key={qr.id}>
+                      {qr.bankName} · {qr.accountName} ({qr.currency})
+                      {qr.isDefault ? " · Default" : ""}
+                    </SelectItem>
+                  ))}
+                </Select>
               </div>
             ) : null}
 
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="payment-request-expiry"
-                className="w-max text-body-small-medium text-text-primary select-none"
+                className="w-max text-body-medium text-text-primary select-none"
               >
                 Expires in
               </label>
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  id="payment-request-expiry"
-                  fullSizeAndButtonWithChevronToTheRight
-                  mode="field"
-                  aria-label="Payment request expiry"
-                >
-                  {activeExpiryLabel}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="start" fullWidth>
-                  <Dropdown.RadioGroup
-                    value={expiryMinutes}
-                    onValueChange={setExpiryMinutes}
+              <Select
+                aria-label="Payment request expiry"
+                selectedKey={expiryMinutes}
+                onSelectionChange={(key) => setExpiryMinutes(String(key))}
+              >
+                {EXPIRY_PRESETS.map((preset) => (
+                  <SelectItem
+                    id={preset.minutes}
+                    key={preset.minutes}
+                    textValue={preset.label}
                   >
-                    {EXPIRY_PRESETS.map((preset) => (
-                      <Dropdown.RadioItem
-                        key={preset.minutes}
-                        value={preset.minutes}
-                        className="transition-none"
-                      >
-                        {preset.label}
-                      </Dropdown.RadioItem>
-                    ))}
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
+                    {preset.label}
+                  </SelectItem>
+                ))}
+              </Select>
             </div>
 
             <Input
               label="Note (optional)"
               placeholder="Reference note for customer"
               value={note}
-              onChange={(event) => setNote(event.target.value)}
+              onChange={(value) => setNote(value)}
             />
 
             {formError ? (
-              <p className="text-body-mini-regular text-red-emphasis">
+              <p className="text-body-2-regular text-text-error-primary">
                 {formError}
               </p>
             ) : null}
-          </DialogBody>
+          </ModalBody>
 
-          <DialogFooter divider>
+          <ModalFooter>
             <Button
+              variant="secondary"
+              size="small"
               type="button"
-              mode="ghost"
               disabled={submitting}
               onClick={onClose}
             >
               Cancel
             </Button>
-            <Button
+            <LoadingButton
+              size="small"
+              leadingIcon={RiQrCodeLine}
+              isLoading={submitting}
               type="submit"
-              mode="primary"
-              iconStart={<QrCodeIcon aria-hidden="true" />}
-              loading={{ isLoading: submitting }}
               disabled={submitting}
             >
               Send KHQR
-            </Button>
-          </DialogFooter>
+            </LoadingButton>
+          </ModalFooter>
         </form>
       )}
     </>

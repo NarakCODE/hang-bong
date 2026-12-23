@@ -1,12 +1,14 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { resetPasswordBodySchema } from "@hangbong/contracts"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Input } from "@workspace/ui/components/ui/input"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { AuthNotice } from "@/components/auth/auth-notice"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { PasswordField } from "@/components/auth/password-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
+import { ActionForm } from "@/components/ui/action-form"
+import { ButtonNextLink, TextNextLink } from "@/components/ui/links"
 import {
   resetPasswordAction,
   type ResetPasswordFormState,
@@ -15,8 +17,6 @@ import {
   TURNSTILE_MISSING_MESSAGE,
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 
 const INITIAL_STATE: ResetPasswordFormState = {}
 
@@ -48,8 +48,6 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   )
   const [password, setPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
-  const [showPassword, setShowPassword] = React.useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false)
   const [clientErrors, setClientErrors] = React.useState<{
     password?: string
     confirmPassword?: string
@@ -65,37 +63,21 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   if (!token) {
     return (
       <AuthShell mainLabel="Reset password" logoHref="/login">
-        <h1 className="text-center text-title-small-medium text-text-primary">
+        <h1 className="text-center text-title-1-medium text-text-primary">
           Reset link invalid or expired
         </h1>
 
-        <div
-          role="alert"
-          className="mt-4 flex items-start gap-2.5 rounded-md border border-red-border bg-red-muted-fill px-3 py-2.5 text-body-small-regular text-red-emphasis"
-        >
-          <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>
-            This password reset link is missing or invalid. Request a new link
-            to continue.
-          </span>
-        </div>
+        <AuthNotice tone="error" className="mt-4">
+          This password reset link is missing or invalid. Request a new link to
+          continue.
+        </AuthNotice>
 
         <div className="mt-6 flex flex-col gap-3">
-          <Button
-            mode="primary"
-            size="large"
-            href="/forgot-password"
-            className="w-full"
-          >
+          <ButtonNextLink href="/forgot-password" className="w-full">
             Request a new reset code
-          </Button>
-          <p className="text-center text-body-small-regular text-text-secondary">
-            <Link
-              href="/login"
-              className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-            >
-              Back to sign in
-            </Link>
+          </ButtonNextLink>
+          <p className="text-center text-body-regular text-text-secondary">
+            <TextNextLink href="/login">Back to sign in</TextNextLink>
           </p>
         </div>
       </AuthShell>
@@ -105,29 +87,18 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   if (state.succeeded) {
     return (
       <AuthShell mainLabel="Reset password" logoHref="/login">
-        <h1 className="text-center text-title-small-medium text-text-primary">
+        <h1 className="text-center text-title-1-medium text-text-primary">
           Password updated
         </h1>
 
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2.5 text-body-small-regular text-green-emphasis"
-        >
-          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>
-            Your password has been updated. Sign in with your new password.
-          </span>
-        </div>
+        <AuthNotice tone="success" className="mt-4">
+          Your password has been updated. Sign in with your new password.
+        </AuthNotice>
 
         <div className="mt-6">
-          <Button
-            mode="primary"
-            size="large"
-            href="/login?reset=1"
-            className="w-full"
-          >
+          <ButtonNextLink href="/login?reset=1" className="w-full">
             Sign in
-          </Button>
+          </ButtonNextLink>
         </div>
       </AuthShell>
     )
@@ -188,14 +159,14 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
   return (
     <AuthShell mainLabel="Reset password" logoHref="/login">
-      <h1 className="text-center text-title-small-medium text-text-primary">
+      <h1 className="text-center text-title-1-medium text-text-primary">
         Create a new password
       </h1>
-      <p className="mx-auto mt-2 max-w-prose text-center text-body-small-regular text-text-secondary">
+      <p className="mx-auto mt-2 max-w-prose text-center text-body-regular text-text-secondary">
         Enter a new password for your HangBong account.
       </p>
 
-      <form
+      <ActionForm
         className="mt-6 flex flex-col gap-4"
         action={formAction}
         onSubmit={handleSubmit}
@@ -203,58 +174,44 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       >
         <input type="hidden" name="token" value={token} />
 
-        <Input
+        <PasswordField
           label="New password"
           name="password"
-          type={showPassword ? "text" : "password"}
-          size="large"
-          iconStart="lock"
           autoComplete="new-password"
           placeholder="At least 10 characters"
           hint="At least 10 characters."
           minLength={10}
           maxLength={200}
           value={password}
-          onChange={(event) => {
-            setPassword(event.target.value)
+          onChange={(next) => {
+            setPassword(next)
             setClientErrors((prev) => ({ ...prev, password: undefined }))
             setDirtyFields((prev) => ({ ...prev, password: true }))
           }}
-          iconEnd={showPassword ? "eye-slash" : "eye"}
-          endIconLabel={showPassword ? "Hide password" : "Show password"}
-          onEndIconClick={() => setShowPassword((prev) => !prev)}
           autoFocus
-          required
-          error={Boolean(resolvedPasswordError)}
+          isRequired
+          isInvalid={Boolean(resolvedPasswordError)}
           errorMessage={resolvedPasswordError}
         />
 
-        <Input
+        <PasswordField
           label="Confirm new password"
           name="confirmPassword"
-          type={showConfirmPassword ? "text" : "password"}
-          size="large"
-          iconStart="lock"
           autoComplete="new-password"
           placeholder="Re-enter your new password"
           minLength={10}
           maxLength={200}
           value={confirmPassword}
-          onChange={(event) => {
-            setConfirmPassword(event.target.value)
+          onChange={(next) => {
+            setConfirmPassword(next)
             setClientErrors((prev) => ({
               ...prev,
               confirmPassword: undefined,
             }))
             setDirtyFields((prev) => ({ ...prev, confirmPassword: true }))
           }}
-          iconEnd={showConfirmPassword ? "eye-slash" : "eye"}
-          endIconLabel={
-            showConfirmPassword ? "Hide password" : "Show password"
-          }
-          onEndIconClick={() => setShowConfirmPassword((prev) => !prev)}
-          required
-          error={Boolean(resolvedConfirmError)}
+          isRequired
+          isInvalid={Boolean(resolvedConfirmError)}
           errorMessage={resolvedConfirmError}
         />
 
@@ -265,44 +222,24 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           errorMessage={turnstileError}
         />
 
-        <Button
-          mode="primary"
-          size="large"
-          type="submit"
-          loading={{ isLoading: pending }}
-          className="w-full"
-        >
+        <LoadingButton type="submit" isLoading={pending} className="w-full">
           Update password
-        </Button>
+        </LoadingButton>
 
         {showBannerError ? (
-          <div
-            role="alert"
-            className="flex flex-col gap-2 rounded-md border border-red-border bg-red-muted-fill px-3 py-2.5 text-body-small-regular text-red-emphasis"
-          >
-            <div className="flex items-start gap-2">
-              <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{state.error}</span>
-            </div>
+          <AuthNotice tone="error">
+            <span>{state.error}</span>
             {state.tokenInvalid ? (
-              <Link
-                href="/forgot-password"
-                className="w-fit text-body-mini-medium text-red-emphasis underline underline-offset-4 transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-              >
+              <TextNextLink href="/forgot-password" className="mt-1">
                 Request a new reset code
-              </Link>
+              </TextNextLink>
             ) : null}
-          </div>
+          </AuthNotice>
         ) : null}
-      </form>
+      </ActionForm>
 
-      <p className="mt-6 text-center text-body-small-regular text-text-secondary">
-        <Link
-          href="/login"
-          className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-        >
-          Back to sign in
-        </Link>
+      <p className="mt-6 text-center text-body-regular text-text-secondary">
+        <TextNextLink href="/login">Back to sign in</TextNextLink>
       </p>
     </AuthShell>
   )

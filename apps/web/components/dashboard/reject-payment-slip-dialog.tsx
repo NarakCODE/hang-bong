@@ -1,21 +1,19 @@
 "use client"
 
 import * as React from "react"
+import { RiCloseLine } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { cx } from "@workspace/ui/utils/cx"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { cn } from "@/lib/utils"
 
 export const REJECT_REASONS = [
   "Wrong amount",
@@ -56,7 +54,11 @@ export function RejectPaymentSlipDialog({
   }, [onClose])
 
   const handleConfirm = async () => {
-    if (!orderId || rejectingRef.current || isActionPending(`order:${orderId}`)) {
+    if (
+      !orderId ||
+      rejectingRef.current ||
+      isActionPending(`order:${orderId}`)
+    ) {
       return
     }
     const reasonText = note.trim() ? `${reason} — ${note.trim()}` : reason
@@ -75,84 +77,72 @@ export function RejectPaymentSlipDialog({
   }
 
   return (
-    <Dialog
-      open={Boolean(orderId)}
+    <Modal
+      isOpen={Boolean(orderId)}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) handleClose()
       }}
     >
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        <DialogHeader divider>
-          <div className="flex items-start justify-between gap-3">
-            <DialogTitle>
-              {orderNumber
-                ? `Reject slip for #${orderNumber}`
-                : "Reject payment slip"}
-            </DialogTitle>
-            <DialogCloseButton aria-disabled={rejecting || undefined} />
-          </div>
-          <DialogDescription>
-            The shopper will receive this reason in Telegram with a one-tap
-            button to re-upload a valid slip.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2">
-            {REJECT_REASONS.map((option) => {
-              const active = reason === option
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setReason(option)}
-                  className={cn(
-                    "min-h-9 cursor-pointer rounded-lg border px-3 py-1.5 text-body-small-medium transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    active
-                      ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                      : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover"
-                  )}
-                >
-                  {option}
-                </button>
-              )
-            })}
-          </div>
-          <Textarea
-            label="Rejection note"
-            endLabel="Optional"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Optional details (e.g. transferred $5.50 instead of $6.50)"
-            rows={3}
-          />
-        </DialogBody>
-        <DialogFooter divider>
-          <Button
-            type="button"
-            mode="secondary"
-            disabled={rejecting}
-            onClick={handleClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            mode="destructive"
-            iconStart="x"
-            loading={{ isLoading: rejecting }}
-            onClick={() => void handleConfirm()}
-          >
-            Confirm rejection
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <ModalHeader
+        title={
+          orderNumber
+            ? `Reject slip for #${orderNumber}`
+            : "Reject payment slip"
+        }
+        description="The shopper will receive this reason in Telegram with a one-tap button to re-upload a valid slip."
+      />
+      <ModalBody className="flex flex-col gap-4">
+        <div className="flex flex-wrap gap-2">
+          {REJECT_REASONS.map((option) => {
+            const active = reason === option
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setReason(option)}
+                className={cx(
+                  "min-h-9 cursor-pointer rounded-lg border px-3 py-1.5 text-body-medium transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
+                  active
+                    ? "border-transparent bg-status-blue-background text-accent-600"
+                    : "border-border-button-default bg-background-full text-text-secondary hover:bg-background-secondary-default"
+                )}
+              >
+                {option}
+              </button>
+            )
+          })}
+        </div>
+        <Textarea
+          label="Rejection note"
+          value={note}
+          placeholder="Optional details (e.g. transferred $5.50 instead of $6.50)"
+          rows={3}
+          onChange={(value) => setNote(value)}
+          hint="Optional"
+        />
+      </ModalBody>
+      <ModalFooter>
+        <Button
+          variant="secondary"
+          size="small"
+          type="button"
+          disabled={rejecting}
+          onClick={handleClose}
+        >
+          Cancel
+        </Button>
+        <LoadingButton
+          variant="danger"
+          size="small"
+          leadingIcon={RiCloseLine}
+          isLoading={rejecting}
+          type="button"
+          onClick={() => void handleConfirm()}
+        >
+          Confirm rejection
+        </LoadingButton>
+      </ModalFooter>
+    </Modal>
   )
 }

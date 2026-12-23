@@ -4,23 +4,24 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
-  BankIcon,
-  CreditCardIcon,
-  Invoice01Icon,
-  Megaphone01Icon,
-  Message01Icon,
-  PackageIcon,
-  Store01Icon,
-  Tick02Icon,
-  UserGroupIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+  RiArchiveLine,
+  RiBankCardLine,
+  RiBankLine,
+  RiChat3Line,
+  RiCheckLine,
+  RiFileList3Line,
+  RiGroupLine,
+  RiMegaphoneLine,
+  RiStore2Line,
+  type RemixiconComponentType,
+} from "@remixicon/react"
 import type {
   NotificationItem,
   NotificationSeverity,
 } from "@hangbong/contracts"
 
-import { Button } from "@workspace/ui/components/ui/button"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { cx } from "@workspace/ui/utils/cx"
 import { useAccess } from "@/components/auth/access-provider"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
@@ -32,24 +33,25 @@ import {
   type NotificationCategory,
 } from "@/lib/notifications"
 import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
-import { cn } from "@/lib/utils"
 
-const CATEGORY_ICON: Record<NotificationCategory, typeof Invoice01Icon> = {
-  order: Invoice01Icon,
-  payment: BankIcon,
-  stock: PackageIcon,
-  message: Message01Icon,
-  team: UserGroupIcon,
-  billing: CreditCardIcon,
-  store: Store01Icon,
-  system: Megaphone01Icon,
+const CATEGORY_ICON: Record<NotificationCategory, RemixiconComponentType> = {
+  order: RiFileList3Line,
+  payment: RiBankLine,
+  stock: RiArchiveLine,
+  message: RiChat3Line,
+  team: RiGroupLine,
+  billing: RiBankCardLine,
+  store: RiStore2Line,
+  system: RiMegaphoneLine,
 }
 
 const SEVERITY_CLASS: Record<NotificationSeverity, string> = {
-  info: "text-text-tertiary",
-  success: "text-green-emphasis",
-  warning: "text-amber-emphasis",
-  critical: "text-red-emphasis",
+  info: "bg-background-tertiary-default text-text-secondary",
+  success:
+    "bg-notification-success-background text-notification-success-foreground",
+  warning: "bg-status-yellow-background text-status-yellow-text",
+  critical:
+    "bg-notification-error-background text-notification-error-foreground",
 }
 
 const MINUTE_MS = 60_000
@@ -107,6 +109,7 @@ export function NotificationRow({
 }) {
   const unread = item.readAt === null
   const href = resolveNotificationHref(item)
+  const CategoryIcon = CATEGORY_ICON[notificationCategory(item.type)]
   const time = formatNotificationTime(item.createdAt, nowMs, isKm)
   const severityLabel =
     item.severity === "critical"
@@ -130,31 +133,33 @@ export function NotificationRow({
       {item.title}
     </>
   )
-  const titleClass = cn(
+  const titleClass = cx(
     "line-clamp-2 min-w-0 text-left wrap-anywhere",
     unread
-      ? "text-body-small-medium text-text-primary"
-      : "text-body-small-regular text-text-secondary",
+      ? "text-body-medium text-text-primary"
+      : "text-body-regular text-text-secondary",
     containsKhmer(item.title) && "leading-relaxed"
   )
   // The title's hit area covers the row, so the whole row opens it.
   const coverClass =
-    "outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+    "outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring focus-visible:after:ring-inset"
 
   return (
     <div
-      className={cn(
-        "group/row relative flex items-start gap-3 px-4 py-3 transition-none",
-        (href || unread) && "hover:bg-control-hover",
+      className={cx(
+        "group/row relative flex items-start gap-3 px-4 py-3",
+        (href || unread) && "hover:bg-background-secondary-default",
         className
       )}
     >
-      <HugeiconsIcon
-        icon={CATEGORY_ICON[notificationCategory(item.type)]}
-        strokeWidth={1.75}
-        aria-hidden="true"
-        className={cn("mt-px size-4 shrink-0", SEVERITY_CLASS[item.severity])}
-      />
+      <span
+        className={cx(
+          "flex size-8 shrink-0 items-center justify-center rounded-full",
+          SEVERITY_CLASS[item.severity]
+        )}
+      >
+        <CategoryIcon aria-hidden="true" className="size-4" />
+      </span>
 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-baseline justify-between gap-3">
@@ -174,7 +179,7 @@ export function NotificationRow({
                 event.preventDefault()
                 onOpen(item)
               }}
-              className={cn(titleClass, coverClass)}
+              className={cx(titleClass, coverClass)}
             >
               {title}
             </Link>
@@ -182,7 +187,7 @@ export function NotificationRow({
             <button
               type="button"
               onClick={() => onOpen(item)}
-              className={cn(titleClass, coverClass, "cursor-pointer")}
+              className={cx(titleClass, coverClass, "cursor-pointer")}
             >
               {title}
             </button>
@@ -199,21 +204,21 @@ export function NotificationRow({
                     { dateStyle: "medium", timeStyle: "short" }
                   )
             }
-            className="relative shrink-0 text-body-mini-regular text-text-tertiary tabular-nums"
+            className="relative shrink-0 text-body-2-regular text-text-tertiary tabular-nums"
           >
             {time}
           </time>
         </div>
         <p
-          className={cn(
-            "line-clamp-2 text-body-mini-regular wrap-anywhere text-text-secondary",
+          className={cx(
+            "line-clamp-2 text-body-2-regular wrap-anywhere text-text-secondary",
             containsKhmer(item.body) && "leading-relaxed"
           )}
         >
           {item.body}
         </p>
         {storeName ? (
-          <span className="truncate text-body-mini-regular text-text-tertiary">
+          <span className="truncate text-body-2-regular text-text-tertiary">
             {storeName}
           </span>
         ) : null}
@@ -221,16 +226,13 @@ export function NotificationRow({
 
       {/* Keeps its width once read, so nothing shifts. */}
       <span
-        className={cn(
+        className={cx(
           "-my-1.5 -mr-1.5 flex h-8 shrink-0 items-center justify-center",
           onMarkRead ? "w-8" : "w-4"
         )}
       >
         {unread && onMarkRead ? (
-          <Button
-            type="button"
-            mode="ghost"
-            size="icon-sm"
+          <IconButton
             aria-label={
               isKm
                 ? `សម្គាល់ថាបានអាន៖ ${item.title}`
@@ -242,19 +244,17 @@ export function NotificationRow({
           >
             <span
               aria-hidden="true"
-              className="size-2 rounded-full bg-blue-emphasis group-hover/row:hidden group-focus-visible/read:hidden"
+              className="size-2 rounded-full bg-accent-500 group-hover/row:hidden group-focus-visible/read:hidden"
             />
-            <HugeiconsIcon
-              icon={Tick02Icon}
-              strokeWidth={2}
+            <RiCheckLine
               aria-hidden="true"
               className="hidden group-hover/row:block group-focus-visible/read:block"
             />
-          </Button>
+          </IconButton>
         ) : unread ? (
           <span
             aria-hidden="true"
-            className="size-2 rounded-full bg-blue-emphasis"
+            className="size-2 rounded-full bg-accent-500"
           />
         ) : null}
       </span>

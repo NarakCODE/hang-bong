@@ -14,7 +14,7 @@ import type {
   SubscriptionAlertMilestone,
   UserApprovalStatus,
 } from "@hangbong/contracts"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   runServerAction,
   useAdminBillingSubmissions,
@@ -317,13 +317,12 @@ export function AdminProvider({
           suspendAdminStore(storeId, { reason })
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminStores()
         invalidateAuditLogs()
-        toast.warning({
-          heading: `Suspended ${target?.name ?? "store"}`,
+        toast.warning(`Suspended ${target?.name ?? "store"}`, {
           description: "Telegram webhook removed and store access revoked.",
         })
         return true
@@ -341,12 +340,12 @@ export function AdminProvider({
           reactivateAdminStore(storeId)
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminStores()
         invalidateAuditLogs()
-        toast.success({ heading: `Reactivated ${target?.name ?? "store"}` })
+        toast.success(`Reactivated ${target?.name ?? "store"}`)
         return true
       })
       return res.ok ? res.value : false
@@ -372,14 +371,12 @@ export function AdminProvider({
             overrideStoreEntitlement(storeId, patch)
           )
           if (!result.ok) {
-            toast.warning({ heading: result.message })
+            toast.warning(result.message)
             return false
           }
           invalidateAdminStores()
           invalidateAuditLogs()
-          toast.success({
-            heading: `Entitlements updated for ${target?.name ?? "store"}`,
-          })
+          toast.success(`Entitlements updated for ${target?.name ?? "store"}`)
           return true
         }
       )
@@ -399,14 +396,13 @@ export function AdminProvider({
           activateAdminStorePlan(storeId, input)
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminStores()
         invalidateAdminUsers()
         invalidateAuditLogs()
-        toast.success({
-          heading: `Plan updated for ${target?.name ?? result.data.name}`,
+        toast.success(`Plan updated for ${target?.name ?? result.data.name}`, {
           description:
             input.planCode === "free"
               ? "Store moved to Free plan."
@@ -501,13 +497,12 @@ export function AdminProvider({
         const target = storesRef.current.find((s) => s.id === storeId)
         const result = await runServerAction(() => resyncAdminWebhook(storeId))
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminStores()
         invalidateAuditLogs()
-        toast.success({
-          heading: `Webhook resynced for ${target?.botUsername ?? "bot"}`,
+        toast.success(`Webhook resynced for ${target?.botUsername ?? "bot"}`, {
           description: "Webhook secret rotated and bot store logo refreshed.",
         })
         return true
@@ -523,13 +518,12 @@ export function AdminProvider({
         const target = storesRef.current.find((s) => s.id === storeId)
         const result = await runServerAction(() => syncAdminStoreLogo(storeId))
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminStores()
         invalidateAuditLogs()
-        toast.success({
-          heading: `Bot logo synced for ${target?.name ?? "store"}`,
+        toast.success(`Bot logo synced for ${target?.name ?? "store"}`, {
           description:
             "Telegram bot image copied to HangBong storage without exposing the bot token.",
         })
@@ -559,14 +553,12 @@ export function AdminProvider({
           uploadAdminStoreCover(storeId, input)
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminStores()
         invalidateAuditLogs()
-        toast.success({
-          heading: `Storefront cover updated for ${target?.name ?? "store"}`,
-        })
+        toast.success(`Storefront cover updated for ${target?.name ?? "store"}`)
         return true
       })
       return res.ok ? res.value : false
@@ -580,14 +572,12 @@ export function AdminProvider({
         const target = storesRef.current.find((s) => s.id === storeId)
         const result = await runServerAction(() => removeAdminStoreCover(storeId))
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminStores()
         invalidateAuditLogs()
-        toast.success({
-          heading: `Storefront cover removed for ${target?.name ?? "store"}`,
-        })
+        toast.success(`Storefront cover removed for ${target?.name ?? "store"}`)
         return true
       })
       return res.ok ? res.value : false
@@ -607,7 +597,7 @@ export function AdminProvider({
           reviewAdminKyc(submissionId, { decision, note })
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         if (principalId) {
@@ -618,13 +608,11 @@ export function AdminProvider({
         invalidateAdminStores()
         invalidateAuditLogs()
         if (decision === "approved") {
-          toast.success({
-            heading: `KYC approved for ${target?.storeName ?? "store"}`,
+          toast.success(`KYC approved for ${target?.storeName ?? "store"}`, {
             description: "Dynamic Tier-2 KHQR unlocked and owner notified.",
           })
         } else {
-          toast.warning({
-            heading: `KYC rejected for ${target?.storeName ?? "store"}`,
+          toast.warning(`KYC rejected for ${target?.storeName ?? "store"}`, {
             description: note || "Merchant notified to resubmit documents.",
           })
         }
@@ -654,7 +642,7 @@ export function AdminProvider({
           reviewAdminUserApproval(userId, { decision, note, assignedPlan })
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminUsers()
@@ -662,8 +650,7 @@ export function AdminProvider({
         invalidateAuditLogs()
         const label = result.data.email ?? result.data.displayName
         if (decision === "approved") {
-          toast.success({
-            heading: `Authorized ${label}`,
+          toast.success(`Authorized ${label}`, {
             description:
               assignedPlan && assignedPlan.planCode !== "free"
                 ? assignedPlan.subscriptionStatus === "trialing"
@@ -672,13 +659,11 @@ export function AdminProvider({
                 : "Merchant can now create and launch stores in HangBong.",
           })
         } else if (decision === "rejected") {
-          toast.warning({
-            heading: `Rejected ${label}`,
+          toast.warning(`Rejected ${label}`, {
             description: note?.trim() || "Merchant notified of decision.",
           })
         } else {
-          toast({
-            heading: `Marked ${label} pending review`,
+          toast(`Marked ${label} pending review`, {
             description:
               note?.trim() || "Store creation paused until re-authorized.",
           })
@@ -700,7 +685,7 @@ export function AdminProvider({
           activateAdminUserPlan(userId, input)
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminUsers()
@@ -711,11 +696,9 @@ export function AdminProvider({
           input.planCode !== "free" && input.subscriptionStatus === "trialing"
             ? " trial"
             : ""
-        toast.success({
-          heading:
-            (result.data.ownedStores?.length ?? 0) > 0
+        toast.success((result.data.ownedStores?.length ?? 0) > 0
               ? `Plan activated for ${label}`
-              : `Launch plan saved for ${label}`,
+              : `Launch plan saved for ${label}`, {
           description:
             (result.data.ownedStores?.length ?? 0) > 0
               ? `${input.planCode}${planModeSuffix} applied to merchant store.`
@@ -735,13 +718,12 @@ export function AdminProvider({
           revokeAdminUserSessions(userId)
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateAdminUsers()
         invalidateAuditLogs()
-        toast.success({
-          heading: "Active sessions revoked",
+        toast.success("Active sessions revoked", {
           description: "The user must sign in again on all devices.",
         })
         return true
@@ -760,15 +742,13 @@ export function AdminProvider({
             emailSuperAdminForMerchant(userId)
           )
           if (!result.ok) {
-            toast.error({
-              heading: "Could not send email",
+            toast.error("Could not send email", {
               description: result.message,
             })
             return false
           }
           invalidateAuditLogs()
-          toast.success({
-            heading: "Email sent to Super Admin",
+          toast.success("Email sent to Super Admin", {
             description: `Review summary delivered to ${result.data.recipient}.`,
           })
           return true
@@ -790,7 +770,7 @@ export function AdminProvider({
           })
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         const parsedExpiry = Date.parse(result.data.expiresAt)
@@ -807,8 +787,7 @@ export function AdminProvider({
         }
         setImpersonationSession(session)
         invalidateAuditLogs()
-        toast({
-          heading: "Read-only support session started",
+        toast("Read-only support session started", {
           description: `Viewing ${session.storeName} for 15 minutes.`,
         })
         return true
@@ -831,7 +810,7 @@ export function AdminProvider({
           })
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         const parsedExpiry = Date.parse(result.data.expiresAt)
@@ -843,8 +822,7 @@ export function AdminProvider({
             : parsedExpiry,
         })
         invalidateAuditLogs()
-        toast.success({
-          heading: "Support session renewed",
+        toast.success("Support session renewed", {
           description: `Extended read-only access for ${current.storeName} by 15 minutes.`,
         })
         return true
@@ -860,7 +838,7 @@ export function AdminProvider({
     }
     clearImpersonationSession()
     invalidateAuditLogs()
-    toast({ heading: "Exited read-only support mode" })
+    toast("Exited read-only support mode")
   }, [invalidateAuditLogs])
 
   const value = React.useMemo<AdminContextValue>(

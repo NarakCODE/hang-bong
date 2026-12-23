@@ -11,7 +11,7 @@ import type {
 } from "@hangbong/contracts"
 import type { InfiniteData } from "@tanstack/react-query"
 
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import type { NotificationsConnectionState } from "@/components/notifications/notifications-provider"
 import { useNotifications } from "@/components/notifications/notifications-provider"
 import { runServerAction } from "@/hooks/use-server-call"
@@ -739,10 +739,9 @@ export function useWorkspaceSync({
       } else if (entry.entityRef?.entityType === "category") {
         invalidateScopeDomain(targetScope, "categories")
       }
-      toast.warning({
-        heading: isConflict
+      toast.warning(isConflict
           ? `Server conflict: ${entry.label}`
-          : `Sync failed: ${entry.label}`,
+          : `Sync failed: ${entry.label}`, {
         description: message,
       })
     },
@@ -1190,8 +1189,7 @@ export function useWorkspaceSync({
             if (conflictCheck.conflicted.length > 0) {
               commitQueue(() => conflictCheck.queue)
               for (const item of conflictCheck.conflicted) {
-                toast.warning({
-                  heading: `Server conflict: ${item.label}`,
+                toast.warning(`Server conflict: ${item.label}`, {
                   description:
                     item.lastError?.message ??
                     "Changed on server while offline.",
@@ -1521,8 +1519,7 @@ export function useWorkspaceSync({
       if (flagged.conflicted.length > 0) {
         commitQueue(() => flagged.queue)
         for (const item of flagged.conflicted) {
-          toast.warning({
-            heading: `Server conflict: ${item.label}`,
+          toast.warning(`Server conflict: ${item.label}`, {
             description:
               item.lastError?.message ??
               "Order changed on server — review before retrying.",

@@ -1,7 +1,7 @@
 import { cache } from "react"
 import type { Metadata } from "next"
 
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { PaymentStatusView } from "@/components/pay/payment-status-view"
 import { fetchPublicPaymentRequest } from "@/lib/api/pay-public"
 import { resolveServerDirectSseOrigin } from "@/lib/realtime/direct-stream"
@@ -36,23 +36,27 @@ export default async function PublicPayStatusPage({
 
   if (!loaded.ok) {
     return (
-      <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-bg-base px-4 pt-10 pb-10">
-        <div className="w-full max-w-md rounded-xl border border-border-gray bg-bg-primary p-6 shadow-none">
-          <EmptyState
-            size="section"
-            icon="warning"
-            title="Payment link unavailable"
-            description={loaded.message}
-          />
-        </div>
-      </main>
+      <>
+        <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-background-full px-4 pt-10 pb-10">
+          <div className="w-full max-w-md rounded-3xl border border-border-button-default bg-background-full p-6">
+            <EmptyState
+              figure="no-results"
+              size="section"
+              title="Payment link unavailable"
+              description={loaded.message}
+            />
+          </div>
+        </main>
+      </>
     )
   }
 
   return (
-    <PaymentStatusView
-      initialPayment={loaded.data}
-      directSseOrigin={resolveServerDirectSseOrigin()}
-    />
+    <>
+      <PaymentStatusView
+        initialPayment={loaded.data}
+        directSseOrigin={resolveServerDirectSseOrigin()}
+      />
+    </>
   )
 }

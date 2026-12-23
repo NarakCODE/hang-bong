@@ -7,17 +7,18 @@ import type {
   ConversationStatus,
   InboxConversationItem,
 } from "@hangbong/contracts"
-import { QrCodeIcon } from "lucide-react"
+import { RiQrCodeLine, RiRefreshLine } from "@remixicon/react"
 
-import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { SelectSection } from "@workspace/ui/components/base/select/select-section"
+import { Tab, TabList, Tabs } from "@workspace/ui/components/base/tabs/tabs"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { cx } from "@workspace/ui/utils/cx"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
 import {
   containsKhmer,
@@ -27,7 +28,7 @@ import {
 } from "@/components/inbox/inbox-utils"
 import type { Locale } from "@/lib/hangbong-types"
 import { formatChannelProviderLabel } from "@/lib/inbox-state"
-import { cn } from "@/lib/utils"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 
 export type ConversationStatusFilter = "all" | ConversationStatus | "archived"
 export type ConversationChannelFilter = {
@@ -106,7 +107,11 @@ export function ConversationList({
         (conn) => conn.id === channelFilter.connectionId
       )
       if (matched) {
-        return matched.displayName || matched.handle || formatChannelProviderLabel(matched.provider, locale)
+        return (
+          matched.displayName ||
+          matched.handle ||
+          formatChannelProviderLabel(matched.provider, locale)
+        )
       }
     }
     if (channelFilter.provider !== "all") {
@@ -156,10 +161,7 @@ export function ConversationList({
     }
   }, [])
 
-  const stepConversation = (
-    direction: 1 | -1,
-    focusRow: boolean
-  ) => {
+  const stepConversation = (direction: 1 | -1, focusRow: boolean) => {
     if (conversations.length === 0) return
     const currentIdx = selectedId
       ? conversations.findIndex((c) => c.id === selectedId)
@@ -198,7 +200,7 @@ export function ConversationList({
   return (
     <section
       aria-label="Conversations"
-      className="flex h-full min-h-0 flex-col bg-bg-primary"
+      className="flex h-full min-h-0 flex-col bg-background-full"
     >
       <div
         className="flex h-13 shrink-0 items-center gap-2 px-3"
@@ -206,104 +208,102 @@ export function ConversationList({
       >
         <SearchField
           value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
           className="min-w-0 flex-1"
-          placeholder={
+          size="small"
+          aria-label={
             locale === "km"
               ? "ស្វែងរកអតិថិជន ឬសារ..."
               : "Search customer or message"
           }
+          placeholder={locale === "km" ? "ស្វែងរក" : "Search"}
           clearLabel="Clear inbox search"
+          onChange={(value) => onSearchChange(value)}
         />
         {onChannelFilterChange ? (
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              buttonWithChevron
-              aria-label="Filter by channel"
-              className="w-28 shrink-0 justify-between"
+          <Select
+            aria-label="Filter by channel"
+            size="sm"
+            className="w-34 shrink-0"
+            selectedKey={channelFilterValue}
+            onSelectionChange={(key) => handleChannelRadioChange(String(key))}
+          >
+            <SelectItem
+              id="all"
+              textValue={locale === "km" ? "គ្រប់ប៉ុស្តិ៍" : "All channels"}
             >
-              <span className="truncate">{channelFilterLabel}</span>
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={220}>
-              <Dropdown.RadioGroup
-                value={channelFilterValue}
-                onValueChange={handleChannelRadioChange}
+              {locale === "km" ? "គ្រប់ប៉ុស្តិ៍" : "All channels"}
+            </SelectItem>
+            {(activeProviders.length > 0
+              ? activeProviders
+              : (["telegram", "messenger"] as ChannelProvider[])
+            ).map((provider) => (
+              <SelectItem
+                id={`prov:${provider}`}
+                key={provider}
+                textValue={formatChannelProviderLabel(provider, locale)}
               >
-                <Dropdown.RadioItem value="all" className="transition-none">
-                  {locale === "km" ? "គ្រប់ប៉ុស្តិ៍" : "All channels"}
-                </Dropdown.RadioItem>
-                {(activeProviders.length > 0
-                  ? activeProviders
-                  : (["telegram", "messenger"] as ChannelProvider[])
-                ).map((provider) => (
-                  <Dropdown.RadioItem
-                    key={provider}
-                    value={`prov:${provider}`}
-                    className="transition-none"
-                  >
-                    {formatChannelProviderLabel(provider, locale)}
-                  </Dropdown.RadioItem>
+                {formatChannelProviderLabel(provider, locale)}
+              </SelectItem>
+            ))}
+            {connections.length > 1 ? (
+              <SelectSection title={locale === "km" ? "គណនី" : "Accounts"}>
+                {connections.map((conn) => (
+                  <SelectItem id={`conn:${conn.id}`} key={conn.id}>
+                    <span className="truncate">
+                      {conn.displayName ||
+                        conn.handle ||
+                        formatChannelProviderLabel(conn.provider, locale)}
+                    </span>
+                  </SelectItem>
                 ))}
-                {connections.length > 1 ? (
-                  <>
-                    <Dropdown.Separator />
-                    {connections.map((conn) => (
-                      <Dropdown.RadioItem
-                        key={conn.id}
-                        value={`conn:${conn.id}`}
-                        className="transition-none"
-                      >
-                        <span className="truncate">
-                          {conn.displayName || conn.handle || formatChannelProviderLabel(conn.provider, locale)}
-                        </span>
-                      </Dropdown.RadioItem>
-                    ))}
-                  </>
-                ) : null}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+              </SelectSection>
+            ) : null}
+          </Select>
         ) : null}
       </div>
 
-      <Tabs.Root
-        value={statusFilter}
-        onValueChange={(next) =>
+      <Tabs
+        selectedKey={statusFilter}
+        className="w-full shrink-0 gap-0"
+        onSelectionChange={(next) =>
           onStatusFilterChange(next as ConversationStatusFilter)
         }
-        className="w-full shrink-0"
       >
-        <Tabs.List
+        <TabList
           aria-label="Conversation status filters"
-          className="w-full gap-3 border-b border-border-gray px-3"
+          className="gap-0 px-1"
         >
           {STATUS_TABS.map((tab) => (
-            <Tabs.Trigger
-              key={tab.id}
-              value={tab.id}
-              className={cn(
-                "h-9 shrink-0 text-body-mini-medium",
-                locale === "km" && "leading-relaxed"
-              )}
-            >
+            <Tab key={tab.id} id={tab.id} className="px-2">
               {locale === "km" ? tab.labelKm : tab.label}
-            </Tabs.Trigger>
+            </Tab>
           ))}
-        </Tabs.List>
-      </Tabs.Root>
+        </TabList>
+      </Tabs>
 
-      <ScrollArea
-        className="min-h-0 flex-1"
+      <div
         onKeyDown={(event) => handleListKeyDown(event, true)}
+        className="min-h-0 flex-1 overflow-y-auto"
       >
         {loading && conversations.length === 0 ? (
           <div className="flex flex-col gap-0.5 px-2 py-1.5">
             {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="flex items-center gap-3 rounded-lg px-2.5 py-2.5">
+              <div
+                key={idx}
+                className="flex items-center gap-3 rounded-lg px-2.5 py-2.5"
+              >
                 <Skeleton className="size-10 shrink-0 rounded-full" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <SkeletonText variant="text-body-small-medium" width="55%" />
-                  <SkeletonText variant="text-body-mini-regular" width="80%" />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "55%" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "80%" }}
+                  />
                 </div>
               </div>
             ))}
@@ -311,15 +311,16 @@ export function ConversationList({
         ) : error && conversations.length === 0 ? (
           <div className="p-4">
             <EmptyState
+              figure="no-results"
               size="section"
-              icon="warning"
               title="Could not load conversations"
               description={error}
-              action={
+              actions={
                 <Button
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiRefreshLine}
                   type="button"
-                  mode="secondary"
-                  iconStart="refresh"
                   onClick={onRetry}
                 >
                   Retry
@@ -331,7 +332,6 @@ export function ConversationList({
           <div className="p-4">
             <EmptyState
               size="section"
-              icon={search.trim() ? "no-results" : "no-prompts"}
               title={
                 search.trim()
                   ? locale === "km"
@@ -358,12 +358,13 @@ export function ConversationList({
                       ? "Archived conversations appear here. New customer messages automatically move them back to the active inbox."
                       : "Share your connected channel link so customers can message your store."
               }
-              action={
+              actions={
                 !search.trim() && statusFilter === "all" ? (
                   <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiQrCodeLine}
                     type="button"
-                    mode="secondary"
-                    iconStart={<QrCodeIcon aria-hidden="true" />}
                     onClick={onOpenEntryKit}
                   >
                     {locale === "km" ? "បើកតំណហាង" : "Open entry kit"}
@@ -395,30 +396,26 @@ export function ConversationList({
                   type="button"
                   onClick={() => onSelectConversation(conv.id)}
                   aria-current={isSelected ? "true" : undefined}
-                  className={cn(
-                    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  className={cx(
+                    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-none outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
                     isSelected
-                      ? "bg-brand-tint-hover"
-                      : "hover:bg-brand-tint-subtle"
+                      ? "bg-background-tertiary-default"
+                      : "hover:bg-background-secondary-default"
                   )}
                 >
                   <div className="relative shrink-0">
-                    <Avatar
+                    <PersonAvatar
+                      name={name}
                       src={safeCustomerAvatar(
                         conv.customer.avatarUrl,
                         conv.customer.externalUserId ??
                           conv.customer.telegramUserId ??
                           name
                       )}
-                      fallbackText={name}
-                      imageAlt={name}
-                      size={42}
-                      textSize="small"
-                      className="rounded-full"
+                      size="lg"
+                      className="size-10.5"
                     />
-                    <span
-                      className="pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full bg-bg-primary ring-2 ring-bg-primary"
-                    >
+                    <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full bg-background-full ring-2 ring-background-primary-default">
                       <ChannelBadge
                         channel={conv.channel}
                         locale={locale}
@@ -430,22 +427,22 @@ export function ConversationList({
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span
-                        className={cn(
-                          "truncate text-body-small-medium text-text-primary",
+                        className={cx(
+                          "truncate text-body-medium text-text-primary",
                           containsKhmer(name) && "leading-relaxed"
                         )}
                       >
                         {name}
                       </span>
-                      <span className="shrink-0 text-body-micro-regular text-text-tertiary tabular-nums">
+                      <span className="shrink-0 text-caption-1-regular text-text-tertiary tabular-nums">
                         {relTime}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={cn(
-                          "min-w-0 flex-1 truncate text-body-mini-regular",
+                        className={cx(
+                          "min-w-0 flex-1 truncate text-body-2-regular",
                           hasUnread
                             ? "font-medium text-text-primary"
                             : "text-text-secondary",
@@ -457,34 +454,25 @@ export function ConversationList({
 
                       <div className="flex shrink-0 items-center gap-1.5">
                         {conv.archivedAt ? (
-                          <Badge
-                            title={locale === "km" ? "រក្សាទុក" : "Archived"}
-                            type="gray"
-                            size="micro"
-                          />
+                          <Chip variant="caption" color="soft">
+                            {locale === "km" ? "រក្សាទុក" : "Archived"}
+                          </Chip>
                         ) : isPaused ? (
-                          <Badge
-                            title={locale === "km" ? "ផ្អាក" : "Paused"}
-                            type="amber"
-                            iconStart="warning"
-                            size="micro"
-                          />
+                          <Chip variant="caption" color="yellow">
+                            {locale === "km" ? "ផ្អាក" : "Paused"}
+                          </Chip>
                         ) : conv.status === "pending" ? (
-                          <Badge
-                            title={locale === "km" ? "រង់ចាំ" : "Pending"}
-                            type="amber"
-                            size="micro"
-                          />
+                          <Chip variant="caption" color="yellow">
+                            {locale === "km" ? "រង់ចាំ" : "Pending"}
+                          </Chip>
                         ) : conv.status === "resolved" ? (
-                          <Badge
-                            title={locale === "km" ? "ដោះស្រាយ" : "Resolved"}
-                            type="gray"
-                            size="micro"
-                          />
+                          <Chip variant="caption" color="soft">
+                            {locale === "km" ? "ដោះស្រាយ" : "Resolved"}
+                          </Chip>
                         ) : null}
 
                         {hasUnread ? (
-                          <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                          <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-status-blue-background px-1.5 py-0.5 text-caption-1-medium text-accent-600 tabular-nums">
                             {conv.unreadCount > 99 ? "99+" : conv.unreadCount}
                           </span>
                         ) : null}
@@ -497,20 +485,21 @@ export function ConversationList({
 
             {hasMore ? (
               <div className="flex justify-center p-2">
-                <Button
+                <LoadingButton
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiRefreshLine}
+                  isLoading={loadingMore}
                   type="button"
-                  mode="ghost"
-                  iconStart="refresh"
-                  loading={{ isLoading: loadingMore }}
                   onClick={onLoadMore}
                 >
                   {locale === "km" ? "ផ្ទុកបន្ថែម" : "Load more chats"}
-                </Button>
+                </LoadingButton>
               </div>
             ) : null}
           </div>
         )}
-      </ScrollArea>
+      </div>
     </section>
   )
 }

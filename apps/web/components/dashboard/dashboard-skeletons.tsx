@@ -1,14 +1,10 @@
 "use client"
-import { Button } from "@workspace/ui/components/ui/button"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
+import { RiErrorWarningLine, RiRefreshLine } from "@remixicon/react"
+
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { PageSkeleton } from "@/components/ui/page-skeleton"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 
 export function DashboardListSkeleton({
   label = "Loading items",
@@ -18,9 +14,11 @@ export function DashboardListSkeleton({
   rows?: number
 }) {
   return (
-    <SkeletonGroup
-      label={label}
-      className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+      className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full"
     >
       {Array.from({ length: rows }).map((_, index) => (
         <div
@@ -28,19 +26,33 @@ export function DashboardListSkeleton({
           className="flex items-center justify-between gap-3 px-4 py-3"
         >
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <Skeleton width="36px" height="36px" className="shrink-0 rounded-md" />
+            <Skeleton
+              className="shrink-0 rounded-md"
+              style={{ width: "36px", height: "36px" }}
+            />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <SkeletonText variant="text-body-small-medium" width="42%" />
-              <SkeletonText variant="text-body-mini-regular" width="28%" />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "42%" }}
+              />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "28%" }}
+              />
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            <Skeleton width="68px" height="22px" className="rounded-full" />
-            <Skeleton width="56px" height="20px" />
+            <Skeleton
+              className="rounded-full"
+              style={{ width: "68px", height: "22px" }}
+            />
+            <Skeleton style={{ width: "56px", height: "20px" }} />
           </div>
         </div>
       ))}
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -51,13 +63,7 @@ export function DashboardRouteSkeleton({
   label?: string
   showToolbar?: boolean
 }) {
-  return (
-    <PageSkeleton
-      variant="list"
-      label={label}
-      showToolbar={showToolbar}
-    />
-  )
+  return <PageSkeleton variant="list" label={label} showToolbar={showToolbar} />
 }
 
 export function DashboardCardsSkeleton({
@@ -84,20 +90,28 @@ export function DashboardInlineListSkeleton({
   rows?: number
 }) {
   return (
-    <SkeletonGroup label={label} className="flex flex-col divide-y divide-border-gray">
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+      className="flex flex-col divide-y divide-separator-border"
+    >
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}
           className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
         >
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <SkeletonText variant="text-body-small-medium" width="48%" />
-            <SkeletonText variant="text-body-mini-regular" width="32%" />
+            <Skeleton shape="text" className="h-3.5" style={{ width: "48%" }} />
+            <Skeleton shape="text" className="h-3.5" style={{ width: "32%" }} />
           </div>
-          <Skeleton width="64px" height="20px" className="shrink-0" />
+          <Skeleton
+            className="shrink-0"
+            style={{ width: "64px", height: "20px" }}
+          />
         </div>
       ))}
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -113,22 +127,23 @@ export function DashboardQueryError({
   retrying?: boolean
 }) {
   return (
-    <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+    <div className="rounded-xl border border-border-button-default bg-background-full p-6">
       <EmptyState
+        figure="no-results"
         size="section"
-        icon="triangle-warning"
         title={title}
         description={message}
-        action={
-          <Button
+        actions={
+          <LoadingButton
+            variant="secondary"
+            size="small"
+            leadingIcon={RiRefreshLine}
+            isLoading={retrying}
             type="button"
-            mode="secondary"
-            iconStart="refresh"
-            loading={{ isLoading: retrying }}
             onClick={onRetry}
           >
             Try again
-          </Button>
+          </LoadingButton>
         }
       />
     </div>
@@ -147,22 +162,22 @@ export function DashboardInlineError({
   return (
     <div
       role="alert"
-      className="flex items-center justify-between gap-3 rounded-xl border border-amber-border bg-amber-muted-fill px-4 py-2.5 text-body-small-regular text-amber-emphasis"
+      className="flex items-center justify-between gap-3 rounded-xl border border-transparent bg-status-yellow-background px-4 py-2.5 text-body-regular text-status-yellow-text"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
+        <RiErrorWarningLine aria-hidden="true" className="size-4 shrink-0" />
         <span className="truncate">{message}</span>
       </div>
-      <Button
+      <LoadingButton
+        variant="secondary"
+        size="xs"
+        leadingIcon={RiRefreshLine}
+        isLoading={retrying}
         type="button"
-        mode="secondary"
-        size="micro"
-        iconStart="refresh"
-        loading={{ isLoading: retrying }}
         onClick={onRetry}
       >
         Retry
-      </Button>
+      </LoadingButton>
     </div>
   )
 }

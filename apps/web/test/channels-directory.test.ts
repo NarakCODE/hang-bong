@@ -8,10 +8,10 @@ import {
   defaultAiAutoReplyConfig,
   defaultUiConfig,
 } from "@hangbong/contracts"
-import { QrCodeIcon, ShoppingBag01Icon } from "@hugeicons/core-free-icons"
+import { RiQrCodeLine, RiShoppingBag3Line } from "@remixicon/react"
 import { SettingsAiAutoReplySection } from "@/components/dashboard/settings-ai-auto-reply-section"
 import {
-  ChannelDetailsDialog,
+  ChannelDetails,
   SettingsChannelsSection,
 } from "@/components/dashboard/settings-channels-section"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
@@ -103,7 +103,7 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
   assert.match(disconnectedHtml, /AI auto-reply/)
   assert.match(disconnectedHtml, /Off · On-demand via \/support/)
   assert.match(disconnectedHtml, />Connect</)
-  assert.doesNotMatch(disconnectedHtml, /data-slot="badge"/)
+  assert.doesNotMatch(disconnectedHtml, />Active</)
   assert.match(disconnectedHtml, /role="status" aria-live="polite"/)
   assert.match(disconnectedHtml, /aria-label="Connect Telegram"/)
   assert.match(disconnectedHtml, /data-slot="channel-item-trigger"/)
@@ -111,8 +111,8 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
   assert.match(disconnectedHtml, /aria-label="Telegram — view details"/)
   assert.match(disconnectedHtml, /aria-label="AI auto-reply — configure"/)
   assert.match(disconnectedHtml, /aria-describedby="[^"]*-channel-desc-telegram"/)
-  assert.match(disconnectedHtml, /hover:bg-bg-tertiary dark:hover:bg-bg-secondary/)
-  assert.match(disconnectedHtml, /focus-visible:ring-2 focus-visible:ring-ring/)
+  assert.match(disconnectedHtml, /hover:bg-background-tertiary-default/)
+  assert.match(disconnectedHtml, /focus-visible:ring-2 focus-visible:ring-border-focus-ring/)
 
   const readOnlyHtml = (() => {
     const client = new QueryClient({
@@ -150,7 +150,7 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
   })()
 
   assert.doesNotMatch(readOnlyHtml, />Connect</)
-  assert.doesNotMatch(readOnlyHtml, /data-slot="badge"/)
+  assert.doesNotMatch(readOnlyHtml, />Active</)
 
   const connectedHtml = renderDirectory({
     botConnected: true,
@@ -165,7 +165,6 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
   })
 
   assert.doesNotMatch(connectedHtml, />connected</)
-  assert.match(connectedHtml, /data-slot="badge"/)
   assert.match(connectedHtml, /Active/)
   assert.match(connectedHtml, /@roastco_bot/)
   assert.match(connectedHtml, /@roastco_updates/)
@@ -193,12 +192,11 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
   assert.match(embeddedAiHtml, /@container flex flex-col gap-6/)
   assert.match(embeddedAiHtml, /@md:grid-cols-2/)
   assert.match(embeddedAiHtml, /Asia\/Phnom_Penh \(ICT, UTC\+7\)/)
-  assert.doesNotMatch(embeddedAiHtml, /border-border-gray bg-bg-primary/)
+  assert.doesNotMatch(embeddedAiHtml, /rounded-3xl/)
 
   const detailsDialogHtml = renderToStaticMarkup(
-    React.createElement(ChannelDetailsDialog, {
+    React.createElement(ChannelDetails, {
       isKm: false,
-      disablePortal: true,
       onClose: () => {},
       item: {
         id: "telegram",
@@ -218,13 +216,13 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
               title: "In-chat Mini App storefront",
               description:
                 "Customers browse catalog items and check out inside Telegram.",
-              icon: ShoppingBag01Icon,
+              icon: RiShoppingBag3Line,
             },
             {
               title: "Order & KHQR notifications",
               description:
                 "Send payment receipts and order status updates directly via bot chat.",
-              icon: QrCodeIcon,
+              icon: RiQrCodeLine,
             },
           ],
           primaryActionLabel: "Configure",
@@ -234,9 +232,7 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
     })
   )
 
-  assert.match(detailsDialogHtml, /role="dialog"/)
   assert.match(detailsDialogHtml, /aria-label="Close Telegram details"/)
-  assert.doesNotMatch(detailsDialogHtml, /data-slot="badge"/)
   assert.match(detailsDialogHtml, /Channel features/)
   assert.match(detailsDialogHtml, /In-chat Mini App storefront/)
   assert.match(detailsDialogHtml, />Configure</)

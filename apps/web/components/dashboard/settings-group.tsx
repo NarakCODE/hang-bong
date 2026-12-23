@@ -1,7 +1,7 @@
 import type * as React from "react"
 
+import { cx } from "@workspace/ui/utils/cx"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
-import { cn } from "@/lib/utils"
 
 export const SETTINGS_CONTROL_CLASS = "w-full sm:w-72"
 export const SETTINGS_DROPDOWN_CLASS = "w-full sm:w-72"
@@ -27,19 +27,25 @@ export function SettingsGroup({
   const trimmedTitle = title?.trim() ?? ""
 
   return (
-    <section id={id} className={cn("flex scroll-mt-28 flex-col gap-2.5 md:scroll-mt-6", className)}>
+    <section
+      id={id}
+      className={cx(
+        "flex scroll-mt-28 flex-col gap-2.5 md:scroll-mt-6",
+        className
+      )}
+    >
       {trimmedTitle || description || action ? (
         <div
-          className={cn(
-            "flex flex-col gap-2 sm:flex-row sm:justify-between sm:gap-6",
+          className={cx(
+            "flex flex-col gap-2 px-4 sm:flex-row sm:justify-between sm:gap-6",
             description && trimmedTitle ? "sm:items-end" : "sm:items-center"
           )}
         >
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             {trimmedTitle ? (
               <h2
-                className={cn(
-                  "wrap-anywhere text-body-regular-medium text-text-primary",
+                className={cx(
+                  "text-body-medium wrap-anywhere text-text-primary",
                   containsKhmer(trimmedTitle) && "leading-relaxed"
                 )}
               >
@@ -47,7 +53,7 @@ export function SettingsGroup({
               </h2>
             ) : null}
             {description ? (
-              <p className="max-w-prose text-body-mini-regular text-text-secondary">
+              <p className="max-w-prose text-body-2-regular text-text-secondary">
                 {description}
               </p>
             ) : null}
@@ -59,11 +65,11 @@ export function SettingsGroup({
           ) : null}
         </div>
       ) : null}
-      <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+      <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full">
         {children}
       </div>
       {footer ? (
-        <p className="max-w-prose text-body-mini-regular text-text-tertiary">
+        <p className="max-w-prose px-4 text-body-2-regular text-text-tertiary">
           {footer}
         </p>
       ) : null}
@@ -98,15 +104,15 @@ export function SettingsRow({
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <TitleTag
         {...(htmlFor ? { htmlFor } : {})}
-        className={cn(
-          "wrap-anywhere text-body-small-medium",
-          destructive ? "text-red-emphasis" : "text-text-primary"
+        className={cx(
+          "text-body-medium wrap-anywhere",
+          destructive ? "text-text-error-primary" : "text-text-primary"
         )}
       >
         {title}
       </TitleTag>
       {description ? (
-        <p className="max-w-prose text-body-mini-regular text-text-secondary">
+        <p className="max-w-prose text-body-2-regular text-text-secondary">
           {description}
         </p>
       ) : null}
@@ -115,8 +121,8 @@ export function SettingsRow({
 
   return (
     <div
-      className={cn(
-        "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:justify-between sm:gap-8 sm:px-5 sm:py-4",
+      className={cx(
+        "flex flex-col gap-3 px-4 py-3 sm:min-h-[52px] sm:flex-row sm:justify-between sm:gap-8",
         align === "start" ? "sm:items-start" : "sm:items-center",
         className
       )}

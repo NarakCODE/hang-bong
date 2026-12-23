@@ -2,9 +2,9 @@
 
 import type { ChannelProvider } from "@hangbong/contracts"
 
+import { cx } from "@workspace/ui/utils/cx"
 import type { Locale } from "@/lib/hangbong-types"
 import { formatChannelProviderLabel } from "@/lib/inbox-state"
-import { cn } from "@/lib/utils"
 
 const CHANNEL_BRAND_LOGO_SRC: Partial<Record<ChannelProvider, string>> = {
   telegram: "/brand/telegram.svg",
@@ -32,7 +32,7 @@ export function ChannelProviderIcon({
         alt=""
         aria-hidden="true"
         decoding="async"
-        className={cn("block size-4 shrink-0 object-contain", className)}
+        className={cx("block size-4 shrink-0 object-contain", className)}
       />
     )
   }
@@ -42,7 +42,7 @@ export function ChannelProviderIcon({
       viewBox="0 0 24 24"
       fill="currentColor"
       aria-hidden="true"
-      className={cn("size-4 shrink-0 text-text-secondary", className)}
+      className={cx("size-4 shrink-0 text-text-secondary", className)}
     >
       <path d={WHATSAPP_FALLBACK_PATH} />
     </svg>
@@ -68,7 +68,7 @@ export function ChannelBadge({
         role="img"
         aria-label={label}
         data-channel={channel}
-        className={cn(
+        className={cx(
           "inline-flex size-4 shrink-0 items-center justify-center",
           className
         )}
@@ -81,8 +81,8 @@ export function ChannelBadge({
   return (
     <span
       data-channel={channel}
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 text-body-mini-medium text-text-secondary",
+      className={cx(
+        "inline-flex shrink-0 items-center gap-1.5 text-body-2-medium text-text-secondary",
         className
       )}
     >

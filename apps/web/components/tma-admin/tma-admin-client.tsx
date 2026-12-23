@@ -1,16 +1,24 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, PackageCheckIcon, RefreshCwIcon, XIcon } from "lucide-react"
+import { RiCheckLine, RiRefreshLine } from "@remixicon/react"
 
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import {
+  EmptyState,
+  type EmptyStateProps,
+} from "@workspace/ui/components/base/empty-state/empty-state"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { cx } from "@workspace/ui/utils/cx"
 import { StoreLogo } from "@/components/brand/store-logo"
+import { TelegramAppShell } from "@/components/storefront/telegram-app-shell"
 import { useTelegramWebApp } from "@/components/storefront/telegram-webapp"
 import {
   fulfillTmaAdminOrderAction,
@@ -23,34 +31,97 @@ import {
   type TmaAdminOrderItem,
   type TmaAdminOverview,
 } from "@/lib/api/tma-admin"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { formatOrderStatusLabel } from "@/lib/storefront-helpers"
+import { toast } from "@/lib/toast"
 
 type SectionTab = "orders" | "stock"
 type OrderFilter = "awaiting_verification" | "to_fulfill" | "all"
 
-const ORDER_BADGE: Record<string, { label: string; type: BadgeType }> = {
-  awaiting_verification: { label: "Verify slip", type: "amber" },
-  paid: { label: "To fulfill", type: "blue" },
-  completed: { label: "Completed", type: "green" },
-  shipped: { label: "Shipped", type: "blue" },
-  preparing: { label: "Preparing", type: "blue" },
-  pending_payment: { label: "Unpaid", type: "gray" },
-  rejected: { label: "Rejected", type: "red" },
+const ORDER_BADGE: Record<string, { label: string; tone: ChipTone }> = {
+  awaiting_verification: { label: "Verify slip", tone: "amber" },
+  paid: { label: "To fulfill", tone: "blue" },
+  completed: { label: "Completed", tone: "green" },
+  shipped: { label: "Shipped", tone: "blue" },
+  preparing: { label: "Preparing", tone: "blue" },
+  pending_payment: { label: "Unpaid", tone: "gray" },
+  rejected: { label: "Rejected", tone: "red" },
+}
+
+const CARD =
+  "rounded-3xl border border-border-button-default bg-background-full"
+
+function MessageCard(props: EmptyStateProps) {
+  return (
+    <div className={CARD}>
+      <EmptyState size="section" {...props} />
+    </div>
+  )
+}
+
+function Metric({
+  label,
+  value,
+  hint,
+}: {
+  label: string
+  value: string
+  hint: string
+}) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-2xl border border-border-button-default p-4 tabular-nums">
+      <p className="text-body-regular text-text-secondary">{label}</p>
+      <p className="text-headline-semibold text-text-primary">{value}</p>
+      <p className="text-body-2-regular text-text-secondary">{hint}</p>
+    </div>
+  )
+}
+
+function Tabs<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: readonly { id: T; label: string }[]
+  value: T
+  onChange: (id: T) => void
+}) {
+  return (
+    <SegmentedControl
+      aria-label={label}
+      className="w-full"
+      selectedKeys={[value]}
+      onSelectionChange={(keys) => {
+        const next = options.find((option) => keys.has(option.id))
+        if (next) onChange(next.id)
+      }}
+    >
+      {options.map((option) => (
+        <SegmentedControlItem key={option.id} id={option.id} className="flex-1">
+          {option.label}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  )
 }
 
 export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
   const tg = useTelegramWebApp()
   const [section, setSection] = React.useState<SectionTab>("orders")
-  const [filter, setFilter] = React.useState<OrderFilter>("awaiting_verification")
+  const [filter, setFilter] = React.useState<OrderFilter>(
+    "awaiting_verification"
+  )
   const [overview, setOverview] = React.useState<TmaAdminOverview | null>(null)
   const [orders, setOrders] = React.useState<TmaAdminOrderItem[]>([])
   const [lowStock, setLowStock] = React.useState<TmaAdminLowStockItem[]>([])
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [busyId, setBusyId] = React.useState<string | null>(null)
-  const [rejectTarget, setRejectTarget] = React.useState<TmaAdminOrderItem | null>(
-    null
-  )
+  const [rejectTarget, setRejectTarget] =
+    React.useState<TmaAdminOrderItem | null>(null)
 
   const refreshAll = React.useCallback(async () => {
     if (!tg.initData) return
@@ -101,10 +172,10 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
         { decision: "approve" }
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.success({ heading: `Approved ${order.orderNumber}` })
+      toast.success(`Approved ${order.orderNumber}`)
       await refreshAll()
     } finally {
       setBusyId(null)
@@ -122,10 +193,10 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
         { decision: "reject", reason: "Slip could not be verified" }
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.info({ heading: `Rejected ${rejectTarget.orderNumber}` })
+      toast.info(`Rejected ${rejectTarget.orderNumber}`)
       setRejectTarget(null)
       await refreshAll()
     } finally {
@@ -144,26 +215,28 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
         {}
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.success({ heading: `Marked ${order.orderNumber} completed` })
+      toast.success(`Marked ${order.orderNumber} completed`)
       await refreshAll()
     } finally {
       setBusyId(null)
     }
   }
 
+  const lowStockCount = overview?.metrics.lowStockCount ?? lowStock.length
+
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-bg-base px-4 py-4">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border-gray bg-bg-primary p-4">
+    <TelegramAppShell className="pb-[calc(1.5rem+var(--tma-safe-bottom))]">
+      <header className="flex items-center justify-between gap-3 px-4 pt-4">
         <div className="flex min-w-0 items-center gap-3">
-          <StoreLogo name={meta.name} src={meta.logoUrl} size="sm" />
+          <StoreLogo name={meta.name} src={meta.logoUrl} size="lg" />
           <div className="min-w-0">
-            <p className="truncate text-body-regular-medium text-text-primary">
+            <h1 className="truncate text-title-3-medium text-text-primary">
               {meta.name}
-            </p>
-            <p className="text-body-mini-regular text-text-secondary">
+            </h1>
+            <p className="truncate text-body-2-regular text-text-secondary">
               {overview
                 ? `${overview.staff.displayName} · ${overview.staff.role}`
                 : "Staff Telegram Mini App"}
@@ -171,266 +244,215 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
           </div>
         </div>
         {tg.initData ? (
-          <Button
-            type="button"
-            mode="secondary"
-            loading={{ isLoading: loading }}
+          <IconButton
+            size="medium"
+            icon={RiRefreshLine}
+            aria-label="Refresh"
+            isLoading={loading}
             onClick={() => void refreshAll()}
-            iconStart={<RefreshCwIcon className="size-3.5" aria-hidden="true" />}
-          >
-            Refresh
-          </Button>
+          />
         ) : null}
-      </div>
+      </header>
 
-      {!tg.initData ? (
-        <div className="mt-4 rounded-xl border border-border-gray bg-bg-primary p-6">
-          <EmptyState
-            size="section"
-            icon="lock"
+      <main className="flex flex-col gap-4 px-4 pt-4">
+        {!tg.initData ? (
+          <MessageCard
             title="Open inside Telegram"
             description="Launch this staff console from your store Telegram bot menu. Only linked store owners, managers, cashiers, or fulfillment staff can access order verification."
           />
-        </div>
-      ) : error ? (
-        <div className="mt-4 rounded-xl border border-border-gray bg-bg-primary p-6">
-          <EmptyState
-            size="section"
-            icon="warning"
-            title="Access denied"
-            description={error}
-          />
-        </div>
-      ) : (
-        <div className="mt-4 space-y-4">
-          {overview ? (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-border-gray bg-bg-primary p-3.5">
-                <p className="text-body-mini-regular text-text-secondary">
-                  Today paid
-                </p>
-                <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
-                  {overview.metrics.todayPaidRevenueLabel}
-                </p>
-                <p className="text-body-mini-regular text-text-secondary tabular-nums">
-                  {overview.metrics.todayPaidOrders} orders
-                </p>
+        ) : error ? (
+          <MessageCard title="Access denied" description={error} />
+        ) : (
+          <>
+            {overview ? (
+              <div className="grid grid-cols-2 gap-3">
+                <Metric
+                  label="Today paid"
+                  value={overview.metrics.todayPaidRevenueLabel}
+                  hint={`${overview.metrics.todayPaidOrders} orders`}
+                />
+                <Metric
+                  label="Action queue"
+                  value={`${overview.metrics.awaitingVerificationCount} slips · ${overview.metrics.pendingFulfillmentCount} pack`}
+                  hint={`${overview.metrics.lowStockCount} low-stock alerts`}
+                />
               </div>
-              <div className="rounded-xl border border-border-gray bg-bg-primary p-3.5">
-                <p className="text-body-mini-regular text-text-secondary">
-                  Action queue
-                </p>
-                <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
-                  {overview.metrics.awaitingVerificationCount} slips ·{" "}
-                  {overview.metrics.pendingFulfillmentCount} pack
-                </p>
-                <p className="text-body-mini-regular text-text-secondary tabular-nums">
-                  {overview.metrics.lowStockCount} low-stock alerts
-                </p>
-              </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <SegmentedToggleGroup.Root
-            value={section}
-            onValueChange={(next) => {
-              if (next === "orders" || next === "stock") setSection(next)
-            }}
-            size="regular"
-          >
-            <SegmentedToggleGroup.Item value="orders">
-              Orders
-            </SegmentedToggleGroup.Item>
-            <SegmentedToggleGroup.Item value="stock">
-              Low stock ({overview?.metrics.lowStockCount ?? lowStock.length})
-            </SegmentedToggleGroup.Item>
-          </SegmentedToggleGroup.Root>
+            <Tabs
+              label="Section"
+              options={[
+                { id: "orders", label: "Orders" },
+                { id: "stock", label: `Low stock (${lowStockCount})` },
+              ]}
+              value={section}
+              onChange={setSection}
+            />
 
-          {section === "orders" ? (
-            <div className="space-y-3">
-              <SegmentedToggleGroup.Root
-                value={filter}
-                onValueChange={(next) => {
-                  if (
-                    next === "awaiting_verification" ||
-                    next === "to_fulfill" ||
-                    next === "all"
-                  ) {
-                    setFilter(next)
-                  }
-                }}
-                size="regular"
-              >
-                <SegmentedToggleGroup.Item value="awaiting_verification">
-                  Verify slip
-                </SegmentedToggleGroup.Item>
-                <SegmentedToggleGroup.Item value="to_fulfill">
-                  Fulfill
-                </SegmentedToggleGroup.Item>
-                <SegmentedToggleGroup.Item value="all">
-                  All
-                </SegmentedToggleGroup.Item>
-              </SegmentedToggleGroup.Root>
+            {section === "orders" ? (
+              <>
+                <Tabs
+                  label="Order status"
+                  options={[
+                    { id: "awaiting_verification", label: "Verify slip" },
+                    { id: "to_fulfill", label: "Fulfill" },
+                    { id: "all", label: "All" },
+                  ]}
+                  value={filter}
+                  onChange={setFilter}
+                />
 
-              {orders.length === 0 ? (
-                <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
-                  <EmptyState
-                    size="section"
-                    icon="inbox"
+                {orders.length === 0 ? (
+                  <MessageCard
+                    figure="no-files"
                     title="No orders in this queue"
                     description="Everything in this status filter is caught up."
                   />
-                </div>
-              ) : (
-                orders.map((order) => {
-                  const badge = ORDER_BADGE[order.status] ?? {
-                    label: order.status.replaceAll("_", " "),
-                    type: "gray" as BadgeType,
-                  }
-                  const slipUrl = toSafeMediaUrl(order.slipImageUrl)
-                  const canVerify =
-                    overview?.staff.permissions.canVerifyPayment &&
-                    order.paymentStatus === "awaiting_verification"
-                  const canFulfill =
-                    overview?.staff.permissions.canFulfill &&
-                    order.paymentStatus === "paid" &&
-                    order.fulfillmentStatus === "pending"
+                ) : (
+                  orders.map((order) => {
+                    const badge = ORDER_BADGE[order.status] ?? {
+                      label: formatOrderStatusLabel(order.status),
+                      tone: "gray" as const,
+                    }
+                    const slipUrl = toSafeMediaUrl(order.slipImageUrl)
+                    const canVerify =
+                      overview?.staff.permissions.canVerifyPayment &&
+                      order.paymentStatus === "awaiting_verification"
+                    const canFulfill =
+                      overview?.staff.permissions.canFulfill &&
+                      order.paymentStatus === "paid" &&
+                      order.fulfillmentStatus === "pending"
 
-                  return (
-                    <div
-                      key={order.id}
-                      className="space-y-3 rounded-xl border border-border-gray bg-bg-primary p-4"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-body-regular-medium text-text-primary tabular-nums">
-                            {order.orderNumber} · {order.totalLabel}
-                          </p>
-                          <p className="text-body-mini-regular text-text-secondary">
-                            {order.customerName} · {order.itemCount} items
-                          </p>
+                    return (
+                      <article
+                        key={order.id}
+                        className={cx("flex flex-col gap-3 p-4", CARD)}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h2 className="text-body-medium text-text-primary tabular-nums">
+                              {order.orderNumber} · {order.totalLabel}
+                            </h2>
+                            <p className="truncate text-body-2-regular leading-relaxed text-text-secondary">
+                              {order.customerName} · {order.itemCount} items
+                            </p>
+                          </div>
+                          <Chip
+                            variant="caption"
+                            color={chipColor(badge.tone)}
+                            className="shrink-0"
+                          >
+                            {badge.label}
+                          </Chip>
                         </div>
-                        <Badge title={badge.label} type={badge.type} size="small" />
-                      </div>
 
-                      <div className="space-y-1 text-body-mini-regular text-text-secondary">
-                        {order.items.slice(0, 3).map((item, idx) => (
-                          <p key={idx} className="truncate">
-                            {item.quantity}× {item.name} ({item.variantTitle})
-                          </p>
-                        ))}
-                      </div>
+                        <ul className="flex flex-col gap-0.5 text-body-regular leading-relaxed text-text-secondary">
+                          {order.items.slice(0, 3).map((item, idx) => (
+                            <li key={idx} className="truncate">
+                              {item.quantity}× {item.name} ({item.variantTitle})
+                            </li>
+                          ))}
+                        </ul>
 
-                      {slipUrl ? (
-                        <a
-                          href={slipUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block overflow-hidden rounded-lg border border-border-gray bg-bg-secondary"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={slipUrl}
-                            alt={`Slip for ${order.orderNumber}`}
-                            className="max-h-48 w-full object-contain"
-                          />
-                        </a>
-                      ) : null}
+                        {slipUrl ? (
+                          <a
+                            href={slipUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block overflow-hidden rounded-xl bg-background-secondary-default outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={slipUrl}
+                              alt={`Slip for ${order.orderNumber}`}
+                              className="max-h-48 w-full object-contain"
+                            />
+                          </a>
+                        ) : null}
 
-                      {canVerify || canFulfill ? <Separator /> : null}
-
-                      <div className="flex flex-wrap gap-2">
                         {canVerify ? (
-                          <>
+                          <div className="grid grid-cols-2 gap-2">
                             <Button
-                              type="button"
-                              mode="primary"
-                              loading={{ isLoading: busyId === order.id }}
-                              onClick={() => void handleApproveSlip(order)}
-                              iconStart={<CheckIcon className="size-3.5" aria-hidden="true" />}
-                            >
-                              Approve paid
-                            </Button>
-                            <Button
-                              type="button"
-                              mode="secondary"
+                              variant="secondary"
                               disabled={busyId === order.id}
                               onClick={() => setRejectTarget(order)}
-                              iconStart={<XIcon className="size-3.5" aria-hidden="true" />}
                             >
                               Reject
                             </Button>
-                          </>
+                            <LoadingButton
+                              isLoading={busyId === order.id}
+                              leadingIcon={RiCheckLine}
+                              onClick={() => void handleApproveSlip(order)}
+                            >
+                              Approve paid
+                            </LoadingButton>
+                          </div>
                         ) : null}
                         {canFulfill ? (
-                          <Button
-                            type="button"
-                            mode="primary"
-                            loading={{ isLoading: busyId === order.id }}
+                          <LoadingButton
+                            className="w-full"
+                            isLoading={busyId === order.id}
+                            leadingIcon={RiCheckLine}
                             onClick={() => void handleFulfill(order)}
-                            iconStart={
-                              <PackageCheckIcon className="size-3.5" aria-hidden="true" />
-                            }
                           >
                             Mark completed
-                          </Button>
+                          </LoadingButton>
                         ) : null}
-                      </div>
-                    </div>
-                  )
-                })
-              )}
-            </div>
-          ) : lowStock.length === 0 ? (
-            <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
-              <EmptyState
-                size="section"
-                icon="no-usage"
+                      </article>
+                    )
+                  })
+                )}
+              </>
+            ) : lowStock.length === 0 ? (
+              <MessageCard
+                figure="no-usage"
                 title="Stock looks healthy"
                 description="No variants are currently at or below their low-stock alert threshold."
               />
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {lowStock.map((item) => (
-                <div
-                  key={item.variantId}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border-gray bg-bg-primary p-3.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-body-small-medium text-text-primary">
-                      {item.productName} · {item.variantTitle}
-                    </p>
-                    <p className="text-body-mini-regular text-text-secondary">
-                      SKU {item.sku}
-                      {item.liveCode ? ` · Live ${item.liveCode}` : ""}
-                    </p>
-                  </div>
-                  <Badge
-                    title={`${item.availableQty} left`}
-                    type={item.availableQty <= 0 ? "red" : "amber"}
-                    size="small"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+            ) : (
+              <ul className={cx("divide-y divide-separator-border", CARD)}>
+                {lowStock.map((item) => (
+                  <li
+                    key={item.variantId}
+                    className="flex items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-body-medium leading-relaxed text-text-primary">
+                        {item.productName} · {item.variantTitle}
+                      </p>
+                      <p className="truncate text-body-2-regular text-text-secondary">
+                        SKU {item.sku}
+                        {item.liveCode ? ` · Live ${item.liveCode}` : ""}
+                      </p>
+                    </div>
+                    <Chip
+                      variant="caption"
+                      color={item.availableQty <= 0 ? "rose" : "yellow"}
+                      className="shrink-0 tabular-nums"
+                    >
+                      {item.availableQty} left
+                    </Chip>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </main>
 
-      <ConfirmDialog
-        variant="destructive"
-        open={Boolean(rejectTarget)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(rejectTarget)}
         onOpenChange={(open) => {
           if (!open) setRejectTarget(null)
         }}
         title="Reject payment slip?"
         description={`Reject payment slip for ${rejectTarget?.orderNumber ?? "order"} and release reserved stock?`}
-        confirmText="Reject slip"
-        cancelText="Keep"
+        confirmLabel="Reject slip"
+        cancelLabel="Keep"
         isLoading={busyId !== null}
         onConfirm={() => void handleConfirmReject()}
       />
-    </main>
+    </TelegramAppShell>
   )
 }

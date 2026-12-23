@@ -9,7 +9,7 @@ import {
   TURNSTILE_SCRIPT_SRC,
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
-import { cn } from "@/lib/utils"
+import { cx } from "@workspace/ui/utils/cx"
 
 type TurnstileTheme = "light" | "dark" | "auto"
 
@@ -25,10 +25,7 @@ type TurnstileRenderOptions = {
 }
 
 type TurnstileApi = {
-  render: (
-    container: HTMLElement,
-    options: TurnstileRenderOptions
-  ) => string
+  render: (container: HTMLElement, options: TurnstileRenderOptions) => string
   reset: (widgetId?: string) => void
   remove: (widgetId?: string) => void
 }
@@ -236,7 +233,7 @@ export function TurnstileWidget({
   const displayError = errorMessage || widgetError
 
   return (
-    <div className={cn("w-full", className)}>
+    <div className={cx("w-full", className)}>
       <input type="hidden" name={inputName} value={token} />
       <div
         ref={containerRef}
@@ -246,7 +243,10 @@ export function TurnstileWidget({
         className="block min-h-16 w-full leading-none [&>div]:block [&>div]:w-full"
       />
       {displayError ? (
-        <p role="alert" className="mt-1.5 text-body-mini-regular text-red-emphasis">
+        <p
+          role="alert"
+          className="mt-1.5 text-caption-1-medium text-text-error-primary"
+        >
           {displayError}
         </p>
       ) : null}

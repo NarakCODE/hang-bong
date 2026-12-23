@@ -1,53 +1,41 @@
 "use client"
 
 import * as React from "react"
-import { Check, MessageSquare, Package, Store, Truck } from "lucide-react"
-
-import { UserAvatar } from "@workspace/ui/components/ui/avatar"
-import { Badge } from "@workspace/ui/components/ui/badge"
 import {
-  Bubble,
-  BubbleContent,
-  BubbleFooter,
-  BubbleGroup,
-} from "@workspace/ui/components/ui/bubble"
-import { Button } from "@workspace/ui/components/ui/button"
-import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
+  RiBox3Line,
+  RiCheckLine,
+  RiMessage2Line,
+  RiStore2Line,
+  RiTruckLine,
+} from "@remixicon/react"
+import { RiArrowRightLine } from "@remixicon/react"
+
+import { PersonAvatar } from "@/components/ui/person-avatar"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { cx } from "@workspace/ui/utils/cx"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
 import {
   type ChannelConnectId,
   type ChannelWorkflowStage,
 } from "@/components/marketing/demo-data"
 import { LANDING_COPY } from "@/components/marketing/landing-copy"
+import {
+  ChatPreview,
+  PickRow,
+  SectionHeading,
+} from "@/components/marketing/marketing-parts"
 import { getUserAvatarUrl, type Locale } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
+import { chipColor } from "@/lib/chip-color"
+import { ButtonNextLink } from "@/components/ui/links"
 
 const STAGE_ICONS: Record<ChannelWorkflowStage["id"], React.ReactNode> = {
-  entry: (
-    <MessageSquare
-      className="size-3.5 shrink-0"
-      strokeWidth={1.75}
-      absoluteStrokeWidth
-      aria-hidden="true"
-    />
-  ),
-  order: (
-    <Package
-      className="size-3.5 shrink-0"
-      strokeWidth={1.75}
-      absoluteStrokeWidth
-      aria-hidden="true"
-    />
-  ),
-  dispatch: (
-    <Truck
-      className="size-3.5 shrink-0"
-      strokeWidth={1.75}
-      absoluteStrokeWidth
-      aria-hidden="true"
-    />
-  ),
+  entry: <RiMessage2Line className="size-3.5 shrink-0" aria-hidden="true" />,
+  order: <RiBox3Line className="size-3.5 shrink-0" aria-hidden="true" />,
+  dispatch: <RiTruckLine className="size-3.5 shrink-0" aria-hidden="true" />,
 }
 
 export function ChannelConnect({ locale = "en" }: { locale?: Locale }) {
@@ -70,62 +58,51 @@ export function ChannelConnect({ locale = "en" }: { locale?: Locale }) {
     <section
       id="channels"
       aria-labelledby="channels-heading"
-      className="scroll-mt-24 bg-bg-base py-16 text-text-primary sm:py-24"
+      className="scroll-mt-24 py-16 text-text-primary sm:py-24"
     >
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <div className="mx-auto max-w-2xl text-center">
-          <h2
-            id="channels-heading"
-            className={cn(
-              "text-3xl font-medium tracking-tight text-balance sm:text-5xl",
-              isKm && "leading-relaxed"
-            )}
-          >
-            <span className="block text-text-primary">
-              {copy.headingLine1}
-            </span>
-            <span className="block text-text-secondary">
-              {copy.headingLine2}
-            </span>
-          </h2>
-          <p className="mt-4 text-body-regular leading-relaxed text-text-secondary sm:text-title-mini-regular sm:leading-relaxed">
-            {activeChannel.shortSummary}
-          </p>
-        </div>
+        <SectionHeading
+          id="channels-heading"
+          line1={copy.headingLine1}
+          line2={copy.headingLine2}
+          subtitle={activeChannel.shortSummary}
+          isKm={isKm}
+        />
 
         <div className="mt-8 flex justify-center">
-          <SegmentedTabs.Root
-            value={activeChannel.id}
-            onValueChange={(next) =>
-              setActiveChannelId(next as ChannelConnectId)
-            }
-            className="flex max-w-full justify-center"
+          <SegmentedControl
+            aria-label={copy.headingLine2}
+            selectedKeys={[activeChannel.id]}
+            onSelectionChange={(keys) => {
+              const [next] = keys
+              if (next != null) setActiveChannelId(next as ChannelConnectId)
+            }}
           >
-            <SegmentedTabs.List aria-label={copy.headingLine2}>
-              {copy.specs.map((channel) => (
-                <SegmentedTabs.Trigger key={channel.id} value={channel.id}>
-                  <ChannelProviderIcon
-                    provider={channel.id}
-                    className="size-4 shrink-0"
-                  />
-                  <span>{channel.name}</span>
-                </SegmentedTabs.Trigger>
-              ))}
-            </SegmentedTabs.List>
-          </SegmentedTabs.Root>
+            {copy.specs.map((channel) => (
+              <SegmentedControlItem
+                key={channel.id}
+                id={channel.id}
+                className="gap-1.5 px-2 sm:px-2.5"
+              >
+                <ChannelProviderIcon
+                  provider={channel.id}
+                  className="hidden size-4 shrink-0 sm:block"
+                />
+                <span>{channel.name}</span>
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
 
         {/* Concentric merchant workflow preview */}
-        <div className="mt-8 rounded-2xl border border-border-gray bg-bg-secondary p-2">
+        <div className="mt-8 rounded-3xl border border-border-button-default bg-background-secondary-default p-2">
           <div className="grid grid-cols-1 gap-2 md:grid-cols-12">
             {/* Left Pane: Friendly Store Workflow Steps */}
-            <div className="flex min-w-0 flex-col justify-between gap-4 rounded-lg bg-bg-primary p-4 sm:p-5 md:col-span-4">
+            <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl bg-background-full p-4 sm:p-5 md:col-span-4">
               <div className="min-w-0">
-                <div className="flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-body-mini-medium text-text-secondary">
-                  <Store
+                <div className="flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-body-2-medium text-text-secondary">
+                  <RiStore2Line
                     className="size-4 shrink-0"
-                    strokeWidth={1.75}
-                    absoluteStrokeWidth
                     aria-hidden="true"
                   />
                   <span className="truncate">Roast & Co. BKK1</span>
@@ -136,34 +113,29 @@ export function ChannelConnect({ locale = "en" }: { locale?: Locale }) {
                     const selected = stage.id === activeStage.id
                     return (
                       <li key={stage.id}>
-                        <Button
-                          type="button"
-                          mode={selected ? "tertiary" : "subtle"}
-                          size="regular"
-                          aria-pressed={selected}
-                          onClick={() => setActiveStageId(stage.id)}
-                          className="w-full"
-                          contentClassName="w-full justify-between gap-2"
+                        <PickRow
+                          selected={selected}
+                          onPress={() => setActiveStageId(stage.id)}
                         >
                           <span className="flex min-w-0 items-center gap-2">
                             <span className="shrink-0 text-text-tertiary">
                               {STAGE_ICONS[stage.id]}
                             </span>
-                            <span className="truncate text-body-small-medium">
+                            <span className="truncate text-body-medium">
                               {stage.title}
                             </span>
                           </span>
-                          <span className="hidden shrink-0 text-body-micro-regular text-text-tertiary lg:inline">
+                          <span className="hidden shrink-0 text-caption-1-regular text-text-tertiary lg:inline">
                             {stage.subtitle}
                           </span>
-                        </Button>
+                        </PickRow>
                       </li>
                     )
                   })}
                 </ul>
               </div>
 
-              <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border-gray pt-3 text-body-micro-regular text-text-tertiary">
+              <div className="flex min-w-0 items-center justify-between gap-2 border-t border-separator-border pt-3 text-caption-1-regular text-text-tertiary">
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <ChannelProviderIcon
                     provider={activeChannel.id}
@@ -176,72 +148,76 @@ export function ChannelConnect({ locale = "en" }: { locale?: Locale }) {
             </div>
 
             {/* Right Pane: Non-technical Customer & Order Ledger Preview */}
-            <div className="flex min-w-0 flex-col justify-between gap-4 rounded-lg bg-bg-primary p-4 sm:p-5 md:col-span-8">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-gray pb-3">
+            <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl bg-background-full p-4 sm:p-5 md:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator-border pb-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <UserAvatar
-                    alt={activeStage.customerName}
+                  <PersonAvatar
+                    name={activeStage.customerName}
                     src={getUserAvatarUrl(activeStage.customerHandle)}
-                    size={28}
+                    size="md"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-body-small-medium text-text-primary">
+                    <p className="truncate text-body-medium text-text-primary">
                       {activeStage.customerName}
                     </p>
-                    <p className="truncate text-body-micro-regular text-text-tertiary">
+                    <p className="truncate text-caption-1-regular text-text-tertiary">
                       {activeStage.customerHandle}
                     </p>
                   </div>
                 </div>
 
-                <Badge
-                  title={activeStage.statusLabel}
-                  type={activeStage.statusType}
-                  size="small"
-                />
+                <Chip
+                  variant="caption"
+                  color={chipColor(activeStage.statusType)}
+                >
+                  {activeStage.statusLabel}
+                </Chip>
               </div>
 
               <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
                 <div className="flex min-w-0 flex-col justify-center lg:col-span-7">
-                  <BubbleGroup className="gap-2.5">
-                    <Bubble variant="secondary" align="start" position="single">
-                      <BubbleContent>
-                        {activeStage.customerMessage}
-                      </BubbleContent>
-                      <BubbleFooter>
-                        {activeStage.customerName} · {activeChannel.name}
-                      </BubbleFooter>
-                    </Bubble>
-                    <Bubble variant="default" align="end" position="single">
-                      <BubbleContent>{activeStage.botReply}</BubbleContent>
-                      <BubbleFooter>{copy.automatedReply}</BubbleFooter>
-                    </Bubble>
-                  </BubbleGroup>
+                  <ChatPreview
+                    messages={[
+                      {
+                        from: "customer",
+                        text: activeStage.customerMessage,
+                        meta: `${activeStage.customerName} · ${activeChannel.name}`,
+                      },
+                      {
+                        from: "shop",
+                        text: activeStage.botReply,
+                        meta: copy.automatedReply,
+                      },
+                    ]}
+                  />
                 </div>
 
-                <div className="flex min-w-0 flex-col justify-between gap-4 rounded-lg bg-bg-secondary p-4 lg:col-span-5">
+                <div className="flex min-w-0 flex-col justify-between gap-4 rounded-xl bg-background-secondary-default p-4 lg:col-span-5">
                   <div>
-                    <p className="text-body-mini-medium text-text-primary">
+                    <p className="text-body-2-medium text-text-primary">
                       {activeStage.branchLabel}
                     </p>
-                    <p className="mt-1 text-body-mini-regular text-text-secondary">
+                    <p className="mt-1 text-body-2-regular text-text-secondary">
                       {activeStage.itemSummary}
                     </p>
                   </div>
 
                   <div className="space-y-3">
-                    <Separator />
+                    <div
+                      role="separator"
+                      className="h-px w-full shrink-0 bg-separator-border"
+                    />
 
                     <div>
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="text-title-mini-medium text-text-primary tabular-nums">
+                        <span className="text-title-3-medium text-text-primary tabular-nums">
                           {activeStage.totalLabel}
                         </span>
-                        <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                        <span className="text-body-2-regular text-text-secondary tabular-nums">
                           {activeStage.secondaryTotalLabel}
                         </span>
                       </div>
-                      <p className="mt-1 text-body-micro-regular text-text-tertiary">
+                      <p className="mt-1 text-caption-1-regular text-text-tertiary">
                         {activeStage.courierLabel}
                       </p>
                     </div>
@@ -249,25 +225,23 @@ export function ChannelConnect({ locale = "en" }: { locale?: Locale }) {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-3 border-t border-border-gray pt-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="flex min-w-0 items-start gap-2 text-body-mini-regular text-text-secondary sm:items-center">
-                  <Check
-                    className="mt-0.5 size-3.5 shrink-0 text-blue-emphasis sm:mt-0"
-                    strokeWidth={1.5}
-                    absoluteStrokeWidth
+              <div className="flex flex-col gap-3 border-t border-separator-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex min-w-0 items-start gap-2 text-body-2-regular text-text-secondary sm:items-center">
+                  <RiCheckLine
+                    className="mt-0.5 size-3.5 shrink-0 text-accent-600 sm:mt-0"
                     aria-hidden="true"
                   />
                   <span className="min-w-0">{activeStage.outcomeSummary}</span>
                 </p>
-                <Button
-                  mode="secondary"
+                <ButtonNextLink
+                  variant="secondary"
                   size="small"
+                  trailingIcon={RiArrowRightLine}
                   href="/signup?next=/onboarding"
-                  iconEnd="arrow-right"
                   className="shrink-0 self-start sm:self-auto"
                 >
                   {copy.connectChannel}
-                </Button>
+                </ButtonNextLink>
               </div>
             </div>
           </div>

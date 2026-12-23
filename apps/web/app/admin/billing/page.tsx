@@ -11,40 +11,65 @@ import {
   type SubscriptionSubmissionStatus,
 } from "@hangbong/contracts"
 import {
-  EllipsisIcon,
-  QrCodeIcon,
-  UploadIcon
-} from "lucide-react"
+  RiAddLine,
+  RiCheckLine,
+  RiCloseLine,
+  RiDeleteBinLine,
+  RiDownloadLine,
+  RiMoreLine,
+  RiPencilLine,
+  RiQrCodeLine,
+  RiRefreshLine,
+  RiStarLine,
+  RiUpload2Line,
+} from "@remixicon/react"
 
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Card } from "@workspace/ui/components/ui/card"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Kbd } from "@workspace/ui/components/ui/kbd"
-import { Tag } from "@workspace/ui/components/ui/pill-tag"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "@workspace/ui/components/base/tabs/tabs"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
 import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { Kbd } from "@workspace/ui/components/base/kbd/kbd"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import {
+  Button,
+  ButtonLink,
+} from "@workspace/ui/components/base/buttons/button"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSeparator,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
@@ -66,9 +91,8 @@ import { hasPlatformPermission } from "@/lib/admin-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, DownloadIcon, EditIcon, Add01Icon, RepeatIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { chipColor, type ChipTone } from "@/lib/chip-color"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type BillingTab = "queue" | "qrs" | "revenue"
 type QueueStatusFilter = "pending" | "approved" | "rejected" | "all"
@@ -89,7 +113,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 const SUBMISSION_STATUS_META: Record<
   SubscriptionSubmissionStatus,
-  { label: string; type: BadgeType }
+  { label: string; type: ChipTone }
 > = {
   pending: { label: "Pending review", type: "amber" },
   approved: { label: "Approved", type: "green" },
@@ -132,7 +156,7 @@ function readFileBase64(file: File): Promise<string> {
 }
 
 export default function AdminBillingPage() {
-  const { adminRole } = useAdmin()
+  const { principalId, adminRole } = useAdmin()
   const queryClient = useAppQueryClient()
   const canVerifyBilling = hasPlatformPermission(adminRole, "billing:verify")
   const canWritePlatformQr = hasPlatformPermission(
@@ -151,14 +175,20 @@ export default function AdminBillingPage() {
   const [revTo, setRevTo] = React.useState("")
 
   const submissionsQuery = useAdminBillingSubmissions({
+    principalId,
     status: queueFilter === "all" ? undefined : queueFilter,
     limit: 50,
   })
-  const qrsQuery = useAdminPlatformQrs({ enabled: activeTab === "qrs" })
+  const qrsQuery = useAdminPlatformQrs({
+    enabled: activeTab === "qrs",
+    principalId,
+  })
   const plansQuery = useAdminSubscriptionPlans({
+    principalId,
     enabled: activeTab === "revenue",
   })
   const revenueQuery = useAdminPlatformRevenue({
+    principalId,
     enabled: activeTab === "revenue",
     from: revFrom || undefined,
     to: revTo || undefined,
@@ -179,37 +209,30 @@ export default function AdminBillingPage() {
   }, [queryClient])
 
   return (
-    <Tabs.Root
-      value={activeTab}
-      onValueChange={(next) => setActiveTab(next as BillingTab)}
+    <Tabs
+      selectedKey={activeTab}
       className="flex flex-1 flex-col gap-6"
+      onSelectionChange={(next) => setActiveTab(next as BillingTab)}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <h1 className="text-title-mini-medium text-text-primary">
+          <h1 className="text-title-1-medium text-text-primary">
             Platform subscription billing
           </h1>
           {!canVerifyBilling ? (
-            <Badge title="Read-only" type="gray" size="small" />
+            <Chip variant="caption" color="soft">
+              Read-only
+            </Chip>
           ) : null}
         </div>
-        <Tabs.List
-          aria-label="Platform billing sections"
-          className="border-b border-fill-quaternary"
-        >
-          <Tabs.Trigger value="queue" className="h-9">
-            Verification queue
-          </Tabs.Trigger>
-          <Tabs.Trigger value="qrs" className="h-9">
-            HangBong QR accounts
-          </Tabs.Trigger>
-          <Tabs.Trigger value="revenue" className="h-9">
-            Revenue & plans
-          </Tabs.Trigger>
-        </Tabs.List>
+        <TabList aria-label="Platform billing sections">
+          <Tab id="queue">Verification queue</Tab>
+          <Tab id="qrs">HangBong QR accounts</Tab>
+          <Tab id="revenue">Revenue & plans</Tab>
+        </TabList>
       </div>
 
-      <Tabs.Content value="queue" className="mt-0">
+      <TabPanel id="queue">
         <VerificationQueueTab
           submissions={submissions}
           selected={selectedSubmission}
@@ -226,18 +249,18 @@ export default function AdminBillingPage() {
           canVerify={canVerifyBilling}
           onReviewed={invalidateAdminBilling}
         />
-      </Tabs.Content>
+      </TabPanel>
 
-      <Tabs.Content value="qrs" className="mt-0">
+      <TabPanel id="qrs">
         <PlatformQrsTab
           accounts={qrsQuery.data ?? []}
           loading={qrsQuery.loading}
           canWrite={canWritePlatformQr}
           onChanged={invalidateAdminBilling}
         />
-      </Tabs.Content>
+      </TabPanel>
 
-      <Tabs.Content value="revenue" className="mt-0">
+      <TabPanel id="revenue">
         <RevenueAndPlansTab
           revenue={revenueQuery.data ?? null}
           revenueLoading={revenueQuery.loading}
@@ -251,8 +274,8 @@ export default function AdminBillingPage() {
           canWritePlans={canWritePlatformQr}
           onChanged={invalidateAdminBilling}
         />
-      </Tabs.Content>
-    </Tabs.Root>
+      </TabPanel>
+    </Tabs>
   )
 }
 
@@ -408,12 +431,11 @@ function VerificationQueueTab({
         setReviewError(res.message)
         return
       }
-      toast.success({
-        heading:
-          decision === "approved"
-            ? "Subscription payment approved and plan activated"
-            : "Subscription payment rejected",
-      })
+      toast.success(
+        decision === "approved"
+          ? "Subscription payment approved and plan activated"
+          : "Subscription payment rejected"
+      )
       await onReviewed()
     } finally {
       setSubmitting(null)
@@ -423,28 +445,26 @@ function VerificationQueueTab({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedToggleGroup.Root
-          value={filter}
-          onValueChange={(next) => onFilterChange(next as QueueStatusFilter)}
+        <SegmentedControl
           aria-label="Filter submissions by status"
+          selectedKeys={[filter]}
+          onSelectionChange={(keys) => {
+            const [next] = keys
+            if (next != null)
+              ((next) => onFilterChange(next as QueueStatusFilter))(
+                String(next)
+              )
+          }}
         >
-          <SegmentedToggleGroup.Item value="pending">
-            Pending
-          </SegmentedToggleGroup.Item>
-          <SegmentedToggleGroup.Item value="approved">
-            Approved
-          </SegmentedToggleGroup.Item>
-          <SegmentedToggleGroup.Item value="rejected">
-            Rejected
-          </SegmentedToggleGroup.Item>
-          <SegmentedToggleGroup.Item value="all">
-            All
-          </SegmentedToggleGroup.Item>
-        </SegmentedToggleGroup.Root>
+          <SegmentedControlItem id="pending">Pending</SegmentedControlItem>
+          <SegmentedControlItem id="approved">Approved</SegmentedControlItem>
+          <SegmentedControlItem id="rejected">Rejected</SegmentedControlItem>
+          <SegmentedControlItem id="all">All</SegmentedControlItem>
+        </SegmentedControl>
 
         <div className="flex items-center gap-3">
           {submissions.length > 0 ? (
-            <div className="hidden items-center gap-2 text-body-micro-regular text-text-tertiary lg:flex">
+            <div className="hidden items-center gap-2 text-caption-1-regular text-text-tertiary lg:flex">
               <span className="inline-flex items-center gap-1">
                 <Kbd>J</Kbd>
                 <Kbd>K</Kbd>
@@ -464,62 +484,98 @@ function VerificationQueueTab({
               ) : null}
             </div>
           ) : null}
-          <Button
-            type="button"
-            mode="ghost"
+          <LoadingButton
+            variant="secondary"
             size="small"
-            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-            loading={{ isLoading: refreshing }}
+            leadingIcon={RiRefreshLine}
+            isLoading={refreshing}
+            type="button"
             onClick={onRefresh}
           >
             Refresh
-          </Button>
+          </LoadingButton>
         </div>
       </div>
 
       {loading ? (
-        <SkeletonGroup
-          label="Loading subscription submissions"
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading subscription submissions"
           className="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]"
         >
-          <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+          <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div key={idx} className="flex flex-col gap-1.5 px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
-                  <SkeletonText variant="text-body-small-medium" width="136px" />
-                  <Skeleton width="76px" height="18px" className="shrink-0 rounded-full" />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "136px" }}
+                  />
+                  <Skeleton
+                    className="shrink-0 rounded-full"
+                    style={{ width: "76px", height: "18px" }}
+                  />
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <SkeletonText variant="text-body-micro-regular" width="112px" />
-                  <SkeletonText variant="text-body-small-medium" width="56px" className="w-auto" />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "112px" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5 w-auto"
+                    style={{ width: "56px" }}
+                  />
                 </div>
-                <SkeletonText variant="text-body-micro-regular" width="160px" />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "160px" }}
+                />
               </div>
             ))}
           </div>
-          <Card
-            padding="md"
-            className="flex min-w-0 flex-col gap-5 border border-border-gray bg-bg-primary shadow-none"
-          >
+          <div className="flex min-w-0 flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <SkeletonText variant="text-body-regular-medium" width="180px" />
-                <SkeletonText variant="text-body-mini-regular" width="220px" />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "180px" }}
+                />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "220px" }}
+                />
               </div>
-              <SkeletonText variant="text-title-mini-medium" width="76px" className="w-auto shrink-0" />
+              <Skeleton
+                shape="text"
+                className="h-3.5 w-auto shrink-0"
+                style={{ width: "76px" }}
+              />
             </div>
-            <Skeleton height="160px" className="rounded-lg" />
+            <Skeleton className="rounded-lg" style={{ height: "160px" }} />
             <div className="flex flex-wrap justify-end gap-2">
-              <Skeleton width="84px" height="32px" className="rounded-md" />
-              <Skeleton width="104px" height="32px" className="rounded-md" />
+              <Skeleton
+                className="rounded-md"
+                style={{ width: "84px", height: "32px" }}
+              />
+              <Skeleton
+                className="rounded-md"
+                style={{ width: "104px", height: "32px" }}
+              />
             </div>
-          </Card>
-        </SkeletonGroup>
+          </div>
+        </div>
       ) : submissions.length === 0 ? (
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-usage"
             size="page"
-            icon="receipt"
             title="No subscription submissions"
             description="Merchant subscription bank transfers awaiting review appear here."
           />
@@ -527,13 +583,13 @@ function VerificationQueueTab({
       ) : (
         <div
           aria-busy={switching}
-          className={cn(
+          className={cx(
             "grid items-start gap-4 transition-opacity duration-150 ease-out motion-reduce:transition-none lg:grid-cols-[22rem_minmax(0,1fr)]",
             switching && "opacity-60"
           )}
         >
           <div className="flex min-w-0 flex-col gap-3">
-            <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+            <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
               {submissions.map((item) => {
                 const isSelected = selected?.id === item.id
                 const meta = SUBMISSION_STATUS_META[item.status]
@@ -542,32 +598,33 @@ function VerificationQueueTab({
                     key={item.id}
                     type="button"
                     onClick={() => onSelect(item.id)}
-                    className={cn(
-                      "flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-start transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    className={cx(
+                      "flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-start transition-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset",
                       isSelected
-                        ? "bg-brand-tint-hover"
-                        : "hover:bg-brand-tint-subtle"
+                        ? "bg-background-tertiary-default"
+                        : "hover:bg-background-secondary-default"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-body-small-medium text-text-primary">
+                      <span className="truncate text-body-medium text-text-primary">
                         {item.storeName ?? item.storeId.slice(0, 8)}
                       </span>
-                      <Badge
-                        title={meta.label}
-                        type={meta.type}
-                        size="micro"
-                      />
+                      <Chip variant="caption" color={chipColor(meta.type)}>
+                        {meta.label}
+                      </Chip>
                     </div>
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate font-mono text-body-micro-regular text-text-secondary">
+                      <span className="truncate font-mono text-caption-1-regular text-text-secondary">
                         {item.invoiceNumber ?? item.transactionRef}
                       </span>
-                      <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
-                        {formatMinor(item.transferredAmountMinor, item.currency)}
+                      <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
+                        {formatMinor(
+                          item.transferredAmountMinor,
+                          item.currency
+                        )}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-body-micro-regular text-text-tertiary">
+                    <div className="flex items-center justify-between gap-2 text-caption-1-regular text-text-tertiary">
                       <span className="truncate">
                         {item.planCode ?? "plan"} · {item.billingCycle ?? ""}
                       </span>
@@ -581,51 +638,50 @@ function VerificationQueueTab({
             </div>
 
             {hasMore ? (
-              <Button
-                type="button"
-                mode="secondary"
+              <LoadingButton
+                variant="secondary"
                 size="small"
-                iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-                loading={{ isLoading: loadingMore }}
+                leadingIcon={RiRefreshLine}
+                isLoading={loadingMore}
+                type="button"
                 onClick={onLoadMore}
               >
                 Load more
-              </Button>
+              </LoadingButton>
             ) : null}
           </div>
 
           {selected ? (
-            <Card
-              padding="md"
-              className="flex min-w-0 flex-col gap-5 border border-border-gray bg-bg-primary shadow-none"
-            >
+            <div className="flex min-w-0 flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="wrap-anywhere text-body-regular-medium text-text-primary">
+                    <h2 className="text-headline-medium wrap-anywhere text-text-primary">
                       {selected.storeName ?? selected.storeId}
                     </h2>
-                    <Badge
-                      title={SUBMISSION_STATUS_META[selected.status].label}
-                      type={SUBMISSION_STATUS_META[selected.status].type}
-                      size="small"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(
+                        SUBMISSION_STATUS_META[selected.status].type
+                      )}
+                    >
+                      {SUBMISSION_STATUS_META[selected.status].label}
+                    </Chip>
                     {selected.duplicateSlipCount > 0 ? (
-                      <Badge
-                        title={`Duplicate slip (${selected.duplicateSlipCount})`}
-                        type="amber"
-                        size="small"
-                      />
+                      <Chip
+                        variant="caption"
+                        color="yellow"
+                      >{`Duplicate slip (${selected.duplicateSlipCount})`}</Chip>
                     ) : null}
                   </div>
-                  <span className="wrap-anywhere text-body-mini-regular text-text-secondary">
+                  <span className="text-body-2-regular wrap-anywhere text-text-secondary">
                     {selected.ownerEmail ?? selected.storeSlug ?? ""} · Invoice{" "}
                     <span className="font-mono">{selected.invoiceNumber}</span>
                   </span>
                 </div>
 
                 <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
-                  <span className="text-title-mini-medium text-text-primary tabular-nums">
+                  <span className="text-title-3-medium text-text-primary tabular-nums">
                     {formatMinor(
                       selected.transferredAmountMinor,
                       selected.currency
@@ -633,31 +689,30 @@ function VerificationQueueTab({
                   </span>
                   {selected.invoiceAmountMinor !== undefined &&
                   selected.invoiceCurrency ? (
-                    <Badge
-                      title={
+                    <Chip
+                      variant="caption"
+                      color={
                         selected.transferredAmountMinor ===
                           selected.invoiceAmountMinor &&
                         selected.currency === selected.invoiceCurrency
-                          ? "Exact invoice match"
-                          : `Expected ${formatMinor(selected.invoiceAmountMinor, selected.invoiceCurrency)}`
+                          ? "lime"
+                          : "rose"
                       }
-                      type={
-                        selected.transferredAmountMinor ===
-                          selected.invoiceAmountMinor &&
-                        selected.currency === selected.invoiceCurrency
-                          ? "green"
-                          : "red"
-                      }
-                      size="micro"
-                    />
+                    >
+                      {selected.transferredAmountMinor ===
+                        selected.invoiceAmountMinor &&
+                      selected.currency === selected.invoiceCurrency
+                        ? "Exact invoice match"
+                        : `Expected ${formatMinor(selected.invoiceAmountMinor, selected.invoiceCurrency)}`}
+                    </Chip>
                   ) : null}
                 </div>
               </div>
 
-              <div className="grid gap-3 rounded-xl bg-bg-secondary p-3.5 text-body-mini-regular sm:grid-cols-2">
+              <div className="grid gap-3 rounded-xl bg-background-secondary-default p-3.5 text-body-2-regular sm:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-text-tertiary">Transaction ref</span>
-                  <span className="wrap-anywhere font-mono text-text-primary">
+                  <span className="font-mono wrap-anywhere text-text-primary">
                     {selected.transactionRef}
                   </span>
                 </div>
@@ -686,10 +741,10 @@ function VerificationQueueTab({
 
               {selected.hasSlipImage ? (
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-body-mini-medium text-text-secondary">
+                  <span className="text-body-2-medium text-text-secondary">
                     Private transfer slip
                   </span>
-                  <div className="h-72 overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
+                  <div className="h-72 overflow-hidden rounded-lg bg-background-secondary-default ring-1 ring-border-button-default ring-inset">
                     <LightboxImage
                       src={`/api/admin/billing/submissions/${encodeURIComponent(selected.id)}/slip`}
                       alt={`Transfer slip for ${selected.invoiceNumber ?? selected.id}`}
@@ -701,7 +756,7 @@ function VerificationQueueTab({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg bg-bg-secondary px-3.5 py-2.5 text-body-mini-regular text-text-secondary">
+                <div className="rounded-lg bg-background-secondary-default px-3.5 py-2.5 text-body-2-regular text-text-secondary">
                   No transfer screenshot attached — verify transaction reference
                   against HangBong bank statement.
                 </div>
@@ -713,11 +768,8 @@ function VerificationQueueTab({
                     label="Bank statement reference (optional on approve)"
                     placeholder="Match ref from HangBong bank statement"
                     value={bankStatementRef}
-                    onChange={(event) =>
-                      setBankStatementRef(event.target.value)
-                    }
+                    onChange={(value) => setBankStatementRef(value)}
                     inputClassName="font-mono"
-                    reserveFeedbackSpace
                   />
                   <Textarea
                     ref={reviewNoteRef}
@@ -725,7 +777,7 @@ function VerificationQueueTab({
                     placeholder="Verified incoming ABA credit or explain rejection reason"
                     rows={2}
                     value={reviewNote}
-                    onChange={(event) => setReviewNote(event.target.value)}
+                    onChange={(value) => setReviewNote(value)}
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
                     {REJECTION_REASON_PRESETS.map((preset) => (
@@ -736,54 +788,46 @@ function VerificationQueueTab({
                           setReviewNote(preset)
                           reviewNoteRef.current?.focus()
                         }}
-                        className="cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        className="cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                       >
-                        <Tag
-                          className={cn(
-                            "text-body-micro-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
-                            reviewNote.trim() === preset
-                              ? "border border-transparent bg-fill-primary text-text-inverse"
-                              : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
-                          )}
-                        >
+                        <Chip variant="caption" color="soft">
                           {preset}
-                        </Tag>
+                        </Chip>
                       </button>
                     ))}
                   </div>
                   {reviewError ? (
-                    <p className="text-body-mini-regular text-red-emphasis">
+                    <p className="text-body-2-regular text-text-error-primary">
                       {reviewError}
                     </p>
                   ) : null}
                   <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-                    <Button
-                      type="button"
-                      mode="destructive"
+                    <LoadingButton
+                      variant="danger"
                       size="small"
-                      iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
-                      loading={{ isLoading: submitting === "rejected" }}
+                      leadingIcon={RiCloseLine}
+                      isLoading={submitting === "rejected"}
+                      type="button"
                       disabled={Boolean(submitting)}
                       onClick={() => void handleReview("rejected")}
                     >
                       Reject submission
-                    </Button>
-                    <Button
+                    </LoadingButton>
+                    <LoadingButton
+                      size="small"
+                      leadingIcon={RiCheckLine}
+                      isLoading={submitting === "approved"}
                       ref={approveButtonRef}
                       type="button"
-                      mode="primary"
-                      size="small"
-                      iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-                      loading={{ isLoading: submitting === "approved" }}
                       disabled={Boolean(submitting)}
                       onClick={() => void handleReview("approved")}
                     >
                       Approve & activate plan
-                    </Button>
+                    </LoadingButton>
                   </div>
                 </div>
               ) : selected.status !== "pending" ? (
-                <div className="rounded-lg bg-bg-secondary px-3.5 py-2.5 text-body-mini-regular text-text-secondary">
+                <div className="rounded-lg bg-background-secondary-default px-3.5 py-2.5 text-body-2-regular text-text-secondary">
                   Reviewed{" "}
                   {selected.reviewedAt
                     ? formatDateTime(selected.reviewedAt)
@@ -794,7 +838,7 @@ function VerificationQueueTab({
                   {selected.reviewNote ? ` · ${selected.reviewNote}` : ""}
                 </div>
               ) : null}
-            </Card>
+            </div>
           ) : null}
         </div>
       )}
@@ -814,7 +858,9 @@ function PlatformQrsTab({
   onChanged: () => Promise<void>
 }) {
   const [dialogOpen, setDialogOpen] = React.useState(false)
-  const [editing, setEditing] = React.useState<PlatformQrAccountDto | null>(null)
+  const [editing, setEditing] = React.useState<PlatformQrAccountDto | null>(
+    null
+  )
   const [archiveTarget, setArchiveTarget] =
     React.useState<PlatformQrAccountDto | null>(null)
   const [archiving, setArchiving] = React.useState(false)
@@ -831,13 +877,11 @@ function PlatformQrsTab({
         })
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await onChanged()
-      toast.success({
-        heading: `${account.bankName} (${account.currency}) set as default`,
-      })
+      toast.success(`${account.bankName} (${account.currency}) set as default`)
     } finally {
       setBusyId(null)
     }
@@ -854,13 +898,11 @@ function PlatformQrsTab({
         patchAdminPlatformQrAccount(account.id, { active })
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await onChanged()
-      toast.success({
-        heading: active ? "HangBong QR enabled" : "HangBong QR paused",
-      })
+      toast.success(active ? "HangBong QR enabled" : "HangBong QR paused")
     } finally {
       setBusyId(null)
     }
@@ -874,11 +916,11 @@ function PlatformQrsTab({
         deleteAdminPlatformQrAccount(archiveTarget.id)
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await onChanged()
-      toast.success({ heading: `${archiveTarget.bankName} QR archived` })
+      toast.success(`${archiveTarget.bankName} QR archived`)
       setArchiveTarget(null)
     } finally {
       setArchiving(false)
@@ -888,16 +930,15 @@ function PlatformQrsTab({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-body-small-regular text-text-secondary">
+        <span className="text-body-regular text-text-secondary">
           HangBong bank QR codes shown exclusively on merchant subscription
           invoices.
         </span>
         {canWrite ? (
           <Button
-            type="button"
-            mode="primary"
             size="small"
-            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+            leadingIcon={RiAddLine}
+            type="button"
             onClick={() => {
               setEditing(null)
               setDialogOpen(true)
@@ -909,31 +950,36 @@ function PlatformQrsTab({
       </div>
 
       {loading ? (
-        <SkeletonGroup
-          label="Loading platform QR accounts"
-          className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary"
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading platform QR accounts"
+          className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full"
         >
           {Array.from({ length: 2 }).map((_, idx) => (
             <div key={idx} className="flex items-center gap-3 p-4">
-              <Skeleton width="64px" height="64px" className="rounded-lg" />
+              <Skeleton
+                className="rounded-lg"
+                style={{ width: "64px", height: "64px" }}
+              />
               <div className="flex flex-1 flex-col gap-1.5">
-                <Skeleton width="180px" height="16px" />
-                <Skeleton width="240px" height="14px" />
+                <Skeleton style={{ width: "180px", height: "16px" }} />
+                <Skeleton style={{ width: "240px", height: "14px" }} />
               </div>
             </div>
           ))}
-        </SkeletonGroup>
+        </div>
       ) : accounts.length === 0 ? (
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="drop-files"
             size="page"
-            icon="qr-code"
             title="No HangBong QR accounts configured"
             description="Add a HangBong bank QR so merchants can pay subscription invoices via bank transfer."
           />
         </div>
       ) : (
-        <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+        <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
           {accounts.map((account) => {
             const safeUrl = toSafeMediaUrl(account.qrImageUrl)
             const isBusy = busyId === account.id
@@ -943,7 +989,7 @@ function PlatformQrsTab({
                 className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-text-white p-1.5 ring-1 ring-inset ring-border">
+                  <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1.5 ring-1 ring-border-button-default ring-inset">
                     {safeUrl ? (
                       <LightboxImage
                         src={safeUrl}
@@ -955,37 +1001,39 @@ function PlatformQrsTab({
                         className="size-full object-contain"
                       />
                     ) : (
-                      <QrCodeIcon
+                      <RiQrCodeLine
                         aria-hidden="true"
-                        className="size-6 text-text-black"
+                        className="size-6 text-black"
                       />
                     )}
                   </div>
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-body-small-medium text-text-primary">
+                      <span className="truncate text-body-medium text-text-primary">
                         {account.bankName}
                       </span>
-                      <Badge
-                        title={account.currency}
-                        type="gray"
-                        size="micro"
-                      />
+                      <Chip variant="caption" color="soft">
+                        {account.currency}
+                      </Chip>
                       {account.isDefault ? (
-                        <Badge title="Default" type="blue" size="micro" />
+                        <Chip variant="caption" color="blue">
+                          Default
+                        </Chip>
                       ) : null}
                       {!account.active ? (
-                        <Badge title="Paused" type="amber" size="micro" />
+                        <Chip variant="caption" color="yellow">
+                          Paused
+                        </Chip>
                       ) : null}
                     </div>
-                    <span className="truncate text-body-mini-regular text-text-secondary">
+                    <span className="truncate text-body-2-regular text-text-secondary">
                       {account.accountName}
                       {account.accountNumberMasked
                         ? ` · ${account.accountNumberMasked}`
                         : ""}
                     </span>
                     {account.instructions ? (
-                      <span className="line-clamp-1 text-body-micro-regular text-text-tertiary">
+                      <span className="line-clamp-1 text-caption-1-regular text-text-tertiary">
                         {account.instructions}
                       </span>
                     ) : null}
@@ -995,54 +1043,51 @@ function PlatformQrsTab({
                 {canWrite ? (
                   <div className="flex items-center gap-3 sm:shrink-0">
                     <Switch
-                      checked={account.active}
-                      disabled={Boolean(busyId)}
                       aria-label={`Toggle ${account.bankName} ${account.currency}`}
-                      onCheckedChange={(checked) =>
+                      isSelected={account.active}
+                      onChange={(checked) =>
                         void handleToggleActive(account, checked)
                       }
+                      isDisabled={Boolean(busyId)}
                     />
-                    <Dropdown.Root>
-                      <Dropdown.Trigger asChild>
-                        <Button
+                    <ActionMenu
+                      aria-label={`Actions for ${account.bankName} ${account.currency} QR`}
+                      trigger={
+                        <IconButton
+                          icon={RiMoreLine}
+                          isLoading={isBusy}
                           type="button"
-                          mode="ghost"
-                          size="icon-sm"
-                          loading={{ isLoading: isBusy }}
                           disabled={Boolean(busyId)}
                           aria-label={`Actions for ${account.bankName} ${account.currency} QR`}
+                        />
+                      }
+                    >
+                      {!account.isDefault ? (
+                        <ActionMenuItem
+                          icon={RiStarLine}
+                          onAction={() => void handleSetDefault(account)}
                         >
-                          <EllipsisIcon aria-hidden="true" className="size-4" />
-                        </Button>
-                      </Dropdown.Trigger>
-                      <Dropdown.Content align="end">
-                        {!account.isDefault ? (
-                          <Dropdown.Item
-                            start="star"
-                            onSelect={() => void handleSetDefault(account)}
-                          >
-                            Set as default
-                          </Dropdown.Item>
-                        ) : null}
-                        <Dropdown.Item
-                          start="edit"
-                          onSelect={() => {
-                            setEditing(account)
-                            setDialogOpen(true)
-                          }}
-                        >
-                          Edit
-                        </Dropdown.Item>
-                        <Dropdown.Separator />
-                        <Dropdown.Item
-                          destructive
-                          start="trash"
-                          onSelect={() => setArchiveTarget(account)}
-                        >
-                          Archive
-                        </Dropdown.Item>
-                      </Dropdown.Content>
-                    </Dropdown.Root>
+                          Set as default
+                        </ActionMenuItem>
+                      ) : null}
+                      <ActionMenuItem
+                        icon={RiPencilLine}
+                        onAction={() => {
+                          setEditing(account)
+                          setDialogOpen(true)
+                        }}
+                      >
+                        Edit
+                      </ActionMenuItem>
+                      <ActionMenuSeparator />
+                      <ActionMenuItem
+                        icon={RiDeleteBinLine}
+                        variant="danger"
+                        onAction={() => setArchiveTarget(account)}
+                      >
+                        Archive
+                      </ActionMenuItem>
+                    </ActionMenu>
                   </div>
                 ) : null}
               </div>
@@ -1061,19 +1106,19 @@ function PlatformQrsTab({
         }}
       />
 
-      <ConfirmDialog
-        open={Boolean(archiveTarget)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(archiveTarget)}
         onOpenChange={(open) => {
           if (!open && !archiving) setArchiveTarget(null)
         }}
-        variant="destructive"
         title="Archive HangBong QR account"
         description={
           archiveTarget
             ? `Archive ${archiveTarget.bankName} (${archiveTarget.accountName})? Existing invoices keep their snapshot.`
             : ""
         }
-        confirmText="Archive QR"
+        confirmLabel="Archive QR"
         isLoading={archiving}
         onConfirm={handleArchive}
       />
@@ -1094,32 +1139,24 @@ function PlatformQrEditorDialog({
 }) {
   const [saving, setSaving] = React.useState(false)
   return (
-    <Dialog
-      open={open}
+    <Modal
+      isOpen={open}
       onOpenChange={(next) => {
         if (!next && saving) return
         onOpenChange(next)
       }}
     >
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        {open ? (
-          <PlatformQrEditorForm
-            key={account?.id ?? "new"}
-            account={account}
-            saving={saving}
-            setSaving={setSaving}
-            onClose={() => onOpenChange(false)}
-            onSaved={onSaved}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      {open ? (
+        <PlatformQrEditorForm
+          key={account?.id ?? "new"}
+          account={account}
+          saving={saving}
+          setSaving={setSaving}
+          onClose={() => onOpenChange(false)}
+          onSaved={onSaved}
+        />
+      ) : null}
+    </Modal>
   )
 }
 
@@ -1192,7 +1229,7 @@ function PlatformQrEditorForm({
         return
       }
       setQrImageUrl(res.data.url)
-      toast.success({ heading: "HangBong QR image uploaded" })
+      toast.success("HangBong QR image uploaded")
     } catch {
       setError(
         "Could not read the image file. Choose another PNG, JPEG, or WebP image (up to 5 MB) and try again."
@@ -1230,9 +1267,7 @@ function PlatformQrEditorForm({
         setError(res.message)
         return
       }
-      toast.success({
-        heading: account ? "HangBong QR updated" : "HangBong QR created",
-      })
+      toast.success(account ? "HangBong QR updated" : "HangBong QR created")
       await onSaved()
     } finally {
       setSaving(false)
@@ -1243,23 +1278,15 @@ function PlatformQrEditorForm({
 
   return (
     <>
-      <DialogHeader divider>
-        <div className="flex items-start justify-between gap-3">
-          <DialogTitle>
-            {account ? "Edit HangBong QR account" : "Add HangBong QR account"}
-          </DialogTitle>
-          <DialogCloseButton disabled={saving || uploading} />
-        </div>
-        <DialogDescription>
-          Used strictly for HangBong platform subscription billing — never for
-          merchant store orders.
-        </DialogDescription>
-      </DialogHeader>
+      <ModalHeader
+        title={account ? "Edit HangBong QR account" : "Add HangBong QR account"}
+        description="Used strictly for HangBong platform subscription billing — never for merchant store orders."
+      />
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <DialogBody className="flex flex-col gap-4">
+        <ModalBody className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
+            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-2 ring-1 ring-border-button-default ring-inset">
               {safePreview ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -1268,9 +1295,9 @@ function PlatformQrEditorForm({
                   className="block size-full object-contain"
                 />
               ) : (
-                <QrCodeIcon
+                <RiQrCodeLine
                   aria-hidden="true"
-                  className="size-8 text-text-black"
+                  className="size-8 text-black"
                 />
               )}
             </div>
@@ -1282,17 +1309,18 @@ function PlatformQrEditorForm({
                 className="hidden"
                 onChange={(event) => void handleFileChange(event)}
               />
-              <Button
+              <LoadingButton
+                variant="secondary"
+                size="small"
+                leadingIcon={RiUpload2Line}
+                isLoading={uploading}
                 type="button"
-                mode="secondary"
-                iconStart={<UploadIcon aria-hidden="true" />}
-                loading={{ isLoading: uploading }}
                 disabled={saving || uploading}
                 onClick={() => fileRef.current?.click()}
               >
                 {qrImageUrl ? "Replace QR image" : "Upload QR image"}
-              </Button>
-              <span className="text-body-micro-regular text-text-tertiary">
+              </LoadingButton>
+              <span className="text-caption-1-regular text-text-tertiary">
                 PNG, JPEG, or WebP up to 5 MB.
               </span>
             </div>
@@ -1303,17 +1331,15 @@ function PlatformQrEditorForm({
               label="Bank name"
               placeholder="ABA Bank"
               value={bankName}
-              onChange={(event) => setBankName(event.target.value)}
-              required
-              reserveFeedbackSpace
+              isRequired
+              onChange={(value) => setBankName(value)}
             />
             <Input
               label="Account name"
               placeholder="HANGBONG CO., LTD."
               value={accountName}
-              onChange={(event) => setAccountName(event.target.value)}
-              required
-              reserveFeedbackSpace
+              isRequired
+              onChange={(value) => setAccountName(value)}
             />
           </div>
 
@@ -1322,36 +1348,25 @@ function PlatformQrEditorForm({
               label="Masked account number (optional)"
               placeholder="*** 001 234"
               value={accountNumberMasked}
-              onChange={(event) => setAccountNumberMasked(event.target.value)}
-              reserveFeedbackSpace
+              onChange={(value) => setAccountNumberMasked(value)}
             />
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-mini-medium text-text-secondary">
+              <span className="text-body-2-medium text-text-secondary">
                 Currency
               </span>
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  fullSizeAndButtonWithChevronToTheRight
-                  aria-label={`${
-                    currency === "KHR" ? "KHR (៛)" : "USD ($)"
-                  } — platform QR currency`}
-                >
-                  {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="start" fullWidth>
-                  <Dropdown.RadioGroup
-                    value={currency}
-                    onValueChange={(next) => setCurrency(next as Currency)}
-                  >
-                    <Dropdown.RadioItem value="USD" className="transition-none">
-                      USD ($)
-                    </Dropdown.RadioItem>
-                    <Dropdown.RadioItem value="KHR" className="transition-none">
-                      KHR (៛)
-                    </Dropdown.RadioItem>
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
+              <Select
+                aria-label={`${
+                  currency === "KHR" ? "KHR (៛)" : "USD ($)"
+                } — platform QR currency`}
+                selectedKey={currency}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setCurrency(next as Currency)
+                }}
+              >
+                <SelectItem id="USD">USD ($)</SelectItem>
+                <SelectItem id="KHR">KHR (៛)</SelectItem>
+              </Select>
             </div>
           </div>
 
@@ -1359,44 +1374,47 @@ function PlatformQrEditorForm({
             label="Instructions"
             rows={2}
             value={instructions}
-            onChange={(event) => setInstructions(event.target.value)}
+            onChange={(value) => setInstructions(value)}
           />
 
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3 py-2.5">
-            <span className="text-body-small-medium text-text-primary">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-background-secondary-default px-3 py-2.5">
+            <span className="text-body-medium text-text-primary">
               Default for {currency} invoices
             </span>
             <Switch
-              checked={isDefault}
               aria-label={`Default HangBong QR for ${currency}`}
-              onCheckedChange={setIsDefault}
+              isSelected={isDefault}
+              onChange={setIsDefault}
             />
           </div>
 
           {error ? (
-            <p className="text-body-mini-regular text-red-emphasis">{error}</p>
+            <p className="text-body-2-regular text-text-error-primary">
+              {error}
+            </p>
           ) : null}
-        </DialogBody>
+        </ModalBody>
 
-        <DialogFooter divider>
+        <ModalFooter>
           <Button
+            variant="secondary"
+            size="small"
             type="button"
-            mode="ghost"
             disabled={saving || uploading}
             onClick={onClose}
           >
             Cancel
           </Button>
-          <Button
+          <LoadingButton
+            size="small"
+            leadingIcon={RiQrCodeLine}
+            isLoading={saving}
             type="submit"
-            mode="primary"
-            iconStart={<QrCodeIcon aria-hidden="true" />}
-            loading={{ isLoading: saving }}
             disabled={saving || uploading}
           >
             {account ? "Save changes" : "Save HangBong QR"}
-          </Button>
-        </DialogFooter>
+          </LoadingButton>
+        </ModalFooter>
       </form>
     </>
   )
@@ -1445,125 +1463,128 @@ function RevenueAndPlansTab({
             type="date"
             label="From"
             value={from}
-            onChange={(event) => onFromChange(event.target.value)}
             className="w-40"
+            onChange={(value) => onFromChange(value)}
           />
           <Input
             type="date"
             label="To"
             value={to}
-            onChange={(event) => onToChange(event.target.value)}
             className="w-40"
+            onChange={(value) => onToChange(value)}
           />
         </div>
-        <Button
-          mode="secondary"
-          iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
-          asChild
+        <ButtonLink
+          variant="secondary"
+          size="small"
+          leadingIcon={RiDownloadLine}
+          href={exportHref}
+          download
         >
-          <a href={exportHref} download>
-            Export CSV
-          </a>
-        </Button>
+          Export CSV
+        </ButtonLink>
       </div>
 
       {revenueLoading ? (
-        <SkeletonGroup
-          label="Loading platform revenue"
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading platform revenue"
           className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
         >
           {Array.from({ length: 4 }).map((_, idx) => (
-            <Card
+            <div
               key={idx}
-              padding="md"
-              className="flex flex-col gap-1 border border-border-gray bg-bg-primary shadow-none"
+              className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5"
             >
-              <SkeletonText variant="text-body-mini-medium" width="128px" />
-              <SkeletonText variant="text-title-small-medium" width="96px" />
-              <SkeletonText variant="text-body-micro-regular" width="112px" />
-            </Card>
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "128px" }}
+              />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "96px" }}
+              />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "112px" }}
+              />
+            </div>
           ))}
-        </SkeletonGroup>
+        </div>
       ) : revenue ? (
         <div
           aria-busy={revenueSwitching}
-          className={cn(
+          className={cx(
             "grid gap-4 transition-opacity duration-150 ease-out motion-reduce:transition-none sm:grid-cols-2 lg:grid-cols-4",
             revenueSwitching && "opacity-60"
           )}
         >
-          <Card
-            padding="md"
-            className="flex flex-col gap-1 border border-border-gray bg-bg-primary shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
+          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <span className="text-body-2-medium text-text-secondary">
               Subscription revenue (USD)
             </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
+            <span className="text-title-1-medium text-text-primary tabular-nums">
               {formatMinor(revenue.totalsByCurrency.USD.collectedMinor, "USD")}
             </span>
-            <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="text-caption-1-regular text-text-tertiary tabular-nums">
               {revenue.totalsByCurrency.USD.invoiceCount} paid invoices
             </span>
-          </Card>
+          </div>
 
-          <Card
-            padding="md"
-            className="flex flex-col gap-1 border border-border-gray bg-bg-primary shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
+          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <span className="text-body-2-medium text-text-secondary">
               Subscription revenue (KHR)
             </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
+            <span className="text-title-1-medium text-text-primary tabular-nums">
               {formatMinor(revenue.totalsByCurrency.KHR.collectedMinor, "KHR")}
             </span>
-            <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="text-caption-1-regular text-text-tertiary tabular-nums">
               {revenue.totalsByCurrency.KHR.invoiceCount} paid invoices
             </span>
-          </Card>
+          </div>
 
-          <Card
-            padding="md"
-            className="flex flex-col gap-1 border border-border-gray bg-bg-primary shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
+          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <span className="text-body-2-medium text-text-secondary">
               Estimated MRR (USD)
             </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
+            <span className="text-title-1-medium text-text-primary tabular-nums">
               {formatMinor(revenue.mrrEstimatedUsdMinor, "USD")}
             </span>
-            <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="text-caption-1-regular text-text-tertiary tabular-nums">
               Starter {revenue.activeSubscriptionsByPlan.starter} · Growth{" "}
               {revenue.activeSubscriptionsByPlan.growth} · Pro{" "}
               {revenue.activeSubscriptionsByPlan.pro}
             </span>
-          </Card>
+          </div>
 
-          <Card
-            padding="md"
-            className="flex flex-col gap-1 border border-border-gray bg-bg-primary shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
+          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <span className="text-body-2-medium text-text-secondary">
               Attention required
             </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
+            <span className="text-title-1-medium text-text-primary tabular-nums">
               {revenue.pendingSubmissionsCount}
             </span>
-            <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="text-caption-1-regular text-text-tertiary tabular-nums">
               Pending review · {revenue.expiringSoonCount} expiring in 7d
             </span>
-          </Card>
+          </div>
         </div>
       ) : null}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-body-regular-medium text-text-primary">
+        <h2 className="text-headline-medium text-text-primary">
           Subscription plans & limits
         </h2>
         {plansLoading ? (
-          <SkeletonGroup
-            label="Loading subscription plans"
-            className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading subscription plans"
+            className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full"
           >
             {Array.from({ length: 3 }).map((_, idx) => (
               <div
@@ -1571,58 +1592,80 @@ function RevenueAndPlansTab({
                 className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
               >
                 <div className="flex flex-col gap-1">
-                  <SkeletonText variant="text-body-small-medium" width="112px" />
-                  <SkeletonText variant="text-body-micro-regular" width="72px" />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "112px" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "72px" }}
+                  />
                 </div>
                 <div className="flex items-center gap-4">
-                  <SkeletonText variant="text-body-small-regular" width="64px" className="w-auto" />
-                  <SkeletonText variant="text-body-small-regular" width="64px" className="w-auto" />
-                  <Skeleton width="52px" height="24px" className="rounded-md" />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5 w-auto"
+                    style={{ width: "64px" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5 w-auto"
+                    style={{ width: "64px" }}
+                  />
+                  <Skeleton
+                    className="rounded-md"
+                    style={{ width: "52px", height: "24px" }}
+                  />
                 </div>
               </div>
             ))}
-          </SkeletonGroup>
+          </div>
         ) : (
           <>
-            <div className="flex flex-col divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+            <div className="flex flex-col divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:hidden">
               {plans.map((plan) => (
-                <div key={plan.code} className="flex flex-col gap-2.5 px-4 py-3">
+                <div
+                  key={plan.code}
+                  className="flex flex-col gap-2.5 px-4 py-3"
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-col">
-                      <span className="wrap-anywhere text-body-small-medium text-text-primary">
+                      <span className="text-body-medium wrap-anywhere text-text-primary">
                         {plan.name}
                       </span>
-                      <span className="wrap-anywhere font-mono text-body-micro-regular text-text-tertiary">
+                      <span className="font-mono text-caption-1-regular wrap-anywhere text-text-tertiary">
                         {plan.code}
                       </span>
                     </div>
                     {canWritePlans ? (
                       <Button
+                        variant="secondary"
+                        size="xs"
+                        leadingIcon={RiPencilLine}
                         type="button"
-                        mode="ghost"
-                        size="micro"
-                        iconStart={<HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" />}
                         onClick={() => setEditingPlan(plan)}
                       >
                         Edit
                       </Button>
                     ) : null}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-mini-regular text-text-secondary tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-2-regular text-text-secondary tabular-nums">
                     <span>
                       Monthly:{" "}
-                      <span className="text-body-mini-medium text-text-primary">
+                      <span className="text-body-2-medium text-text-primary">
                         {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
                       </span>
                     </span>
                     <span>
                       Yearly:{" "}
-                      <span className="text-body-mini-medium text-text-primary">
+                      <span className="text-body-2-medium text-text-primary">
                         {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
                       </span>
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-mini-regular text-text-secondary tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary tabular-nums">
                     <span>
                       {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
                       {plan.maxStores} stores
@@ -1640,82 +1683,78 @@ function RevenueAndPlansTab({
               tabIndex={0}
               role="region"
               aria-label="Subscription plans table"
-              className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
+              className="hidden overflow-x-auto rounded-3xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
             >
-              <table className="w-full min-w-160 table-fixed border-collapse text-start">
-                <colgroup>
-                  <col className="w-36" />
-                  <col className="w-28" />
-                  <col className="w-28" />
-                  <col className="w-36" />
-                  <col className="w-32" />
-                  <col className="w-24" />
-                </colgroup>
-                <thead>
-                  <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                    <th className="px-4 py-2.5 font-medium">Plan</th>
-                    <th className="px-4 py-2.5 text-end font-medium">Monthly</th>
-                    <th className="px-4 py-2.5 text-end font-medium">Yearly</th>
-                    <th className="px-4 py-2.5 font-medium">Quotas</th>
-                    <th className="px-4 py-2.5 font-medium">Capabilities</th>
-                    <th className="px-4 py-2.5 text-end font-medium">Edit</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-gray">
+              <Table
+                aria-label="Subscription plans table"
+                className="w-full min-w-160 table-fixed"
+              >
+                <TableHeader>
+                  <TableColumn isRowHeader className="w-36">
+                    Plan
+                  </TableColumn>
+                  <TableColumn className="w-28 text-end">Monthly</TableColumn>
+                  <TableColumn className="w-28 text-end">Yearly</TableColumn>
+                  <TableColumn className="w-36">Quotas</TableColumn>
+                  <TableColumn className="w-32">Capabilities</TableColumn>
+                  <TableColumn className="w-24 text-end">Edit</TableColumn>
+                </TableHeader>
+                <TableBody>
                   {plans.map((plan) => (
-                    <tr
+                    <TableRow
                       key={plan.code}
-                      className="transition-none hover:bg-brand-tint-subtle"
+                      id={plan.code}
+                      className="cursor-pointer hover:bg-background-secondary-default"
                     >
-                      <td className="px-4 py-3">
+                      <TableCell>
                         <div className="flex min-w-0 flex-col">
-                          <span className="block truncate text-body-small-medium text-text-primary">
+                          <span className="block truncate text-body-medium text-text-primary">
                             {plan.name}
                           </span>
-                          <span className="block truncate font-mono text-body-micro-regular text-text-tertiary">
+                          <span className="block truncate font-mono text-caption-1-regular text-text-tertiary">
                             {plan.code}
                           </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-end text-body-small-medium text-text-primary tabular-nums">
+                      </TableCell>
+                      <TableCell className="text-end tabular-nums">
                         {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
-                      </td>
-                      <td className="px-4 py-3 text-end text-body-small-medium text-text-primary tabular-nums">
+                      </TableCell>
+                      <TableCell className="text-end tabular-nums">
                         {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
-                      </td>
-                      <td className="px-4 py-3 text-body-mini-regular text-text-secondary tabular-nums">
-                        <span className="block truncate">
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        <span className="block whitespace-normal">
                           {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
                           {plan.maxStores} stores
                         </span>
-                      </td>
-                      <td className="px-4 py-3 text-body-mini-regular text-text-secondary">
+                      </TableCell>
+                      <TableCell>
                         <span className="block truncate">
                           {plan.khqrTier}
                           {plan.walletEnabled ? " · wallet" : ""}
                         </span>
-                      </td>
-                      <td className="px-4 py-3 text-end">
+                      </TableCell>
+                      <TableCell className="text-end">
                         {canWritePlans ? (
                           <Button
+                            variant="secondary"
+                            size="xs"
+                            leadingIcon={RiPencilLine}
                             type="button"
-                            mode="ghost"
-                            size="micro"
-                            iconStart={<HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" />}
                             onClick={() => setEditingPlan(plan)}
                           >
                             Edit
                           </Button>
                         ) : (
-                          <span className="text-body-micro-regular text-text-tertiary">
+                          <span className="text-caption-1-regular text-text-tertiary">
                             —
                           </span>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </>
         )}
@@ -1744,31 +1783,23 @@ function PlanEditorDialog({
 }) {
   const [saving, setSaving] = React.useState(false)
   return (
-    <Dialog
-      open={Boolean(plan)}
+    <Modal
+      isOpen={Boolean(plan)}
       onOpenChange={(next) => {
         if (!next && !saving) onClose()
       }}
     >
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        {plan ? (
-          <PlanEditorForm
-            key={plan.code}
-            plan={plan}
-            saving={saving}
-            setSaving={setSaving}
-            onClose={onClose}
-            onSaved={onSaved}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      {plan ? (
+        <PlanEditorForm
+          key={plan.code}
+          plan={plan}
+          saving={saving}
+          setSaving={setSaving}
+          onClose={onClose}
+          onSaved={onSaved}
+        />
+      ) : null}
+    </Modal>
   )
 }
 
@@ -1838,7 +1869,7 @@ function PlanEditorForm({
         setError(res.message)
         return
       }
-      toast.success({ heading: `${plan.name} plan updated` })
+      toast.success(`${plan.name} plan updated`)
       await onSaved()
     } finally {
       setSaving(false)
@@ -1847,135 +1878,110 @@ function PlanEditorForm({
 
   return (
     <>
-      <DialogHeader divider>
-        <div className="flex items-start justify-between gap-3">
-          <DialogTitle>Edit {plan.name} plan</DialogTitle>
-          <DialogCloseButton disabled={saving} />
-        </div>
-        <DialogDescription>
-          Changes apply to newly created invoices and plan activations.
-        </DialogDescription>
-      </DialogHeader>
+      <ModalHeader
+        title={<>Edit {plan.name} plan</>}
+        description="Changes apply to newly created invoices and plan activations."
+      />
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <DialogBody className="flex flex-col gap-3">
+        <ModalBody className="flex flex-col gap-3">
           <Input
             label="Plan display name"
             value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
-            reserveFeedbackSpace
+            isRequired
+            onChange={(value) => setName(value)}
           />
           <div className="grid items-start gap-3 sm:grid-cols-2">
-            <Input
+            <NumberInput
               label="Monthly price (USD)"
-              type="number"
               min="0"
               step="0.01"
               value={monthlyUsd}
-              onChange={(event) => setMonthlyUsd(event.target.value)}
+              onChange={(value) => setMonthlyUsd(value)}
               inputClassName="font-mono tabular-nums"
-              reserveFeedbackSpace
             />
-            <Input
+            <NumberInput
               label="Yearly price (USD)"
-              type="number"
               min="0"
               step="0.01"
               value={yearlyUsd}
-              onChange={(event) => setYearlyUsd(event.target.value)}
+              onChange={(value) => setYearlyUsd(value)}
               inputClassName="font-mono tabular-nums"
-              reserveFeedbackSpace
             />
           </div>
           <div className="grid items-start gap-3 sm:grid-cols-2">
-            <Input
+            <NumberInput
               label="Max products"
-              type="number"
               min="1"
               value={maxProducts}
-              onChange={(event) => setMaxProducts(event.target.value)}
+              onChange={(value) => setMaxProducts(value)}
               inputClassName="font-mono tabular-nums"
-              reserveFeedbackSpace
             />
-            <Input
+            <NumberInput
               label="Max staff"
-              type="number"
               min="1"
               value={maxStaff}
-              onChange={(event) => setMaxStaff(event.target.value)}
+              onChange={(value) => setMaxStaff(value)}
               inputClassName="font-mono tabular-nums"
-              reserveFeedbackSpace
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <span className="text-body-mini-medium text-text-secondary">
+            <span className="text-body-2-medium text-text-secondary">
               KHQR tier
             </span>
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                fullSizeAndButtonWithChevronToTheRight
-                aria-label={`${
-                  khqrTier === "tier2"
-                    ? "Tier 2 (Automated Bakong)"
-                    : "Tier 1 (Standard / Manual QR)"
-                } — KHQR tier`}
-              >
-                {khqrTier === "tier2"
+            <Select
+              aria-label={`${
+                khqrTier === "tier2"
                   ? "Tier 2 (Automated Bakong)"
-                  : "Tier 1 (Standard / Manual QR)"}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="start" fullWidth>
-                <Dropdown.RadioGroup
-                  value={khqrTier}
-                  onValueChange={(next) =>
-                    setKhqrTier(next as "tier1" | "tier2")
-                  }
-                >
-                  <Dropdown.RadioItem value="tier1" className="transition-none">
-                    Tier 1 (Standard / Manual QR)
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="tier2" className="transition-none">
-                    Tier 2 (Automated Bakong)
-                  </Dropdown.RadioItem>
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+                  : "Tier 1 (Standard / Manual QR)"
+              } — KHQR tier`}
+              selectedKey={khqrTier}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                setKhqrTier(next as "tier1" | "tier2")
+              }}
+            >
+              <SelectItem id="tier1">Tier 1 (Standard / Manual QR)</SelectItem>
+              <SelectItem id="tier2">Tier 2 (Automated Bakong)</SelectItem>
+            </Select>
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3 py-2.5">
-            <span className="text-body-small-medium text-text-primary">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-background-secondary-default px-3 py-2.5">
+            <span className="text-body-medium text-text-primary">
               Customer wallet enabled
             </span>
             <Switch
-              checked={walletEnabled}
               aria-label="Customer wallet enabled"
-              onCheckedChange={setWalletEnabled}
+              isSelected={walletEnabled}
+              onChange={setWalletEnabled}
             />
           </div>
           {error ? (
-            <p className="text-body-mini-regular text-red-emphasis">{error}</p>
+            <p className="text-body-2-regular text-text-error-primary">
+              {error}
+            </p>
           ) : null}
-        </DialogBody>
+        </ModalBody>
 
-        <DialogFooter divider>
+        <ModalFooter>
           <Button
+            variant="secondary"
+            size="small"
             type="button"
-            mode="ghost"
             disabled={saving}
             onClick={onClose}
           >
             Cancel
           </Button>
-          <Button
+          <LoadingButton
+            size="small"
+            leadingIcon={RiCheckLine}
+            isLoading={saving}
             type="submit"
-            mode="primary"
-            iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-            loading={{ isLoading: saving }}
             disabled={saving}
           >
             Save plan
-          </Button>
-        </DialogFooter>
+          </LoadingButton>
+        </ModalFooter>
       </form>
     </>
   )

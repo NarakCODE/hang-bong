@@ -2,12 +2,10 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import type { StructuredLocationInputDto } from "@hangbong/contracts"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dialog } from "@workspace/ui/components/ui/dialog"
-import { Input } from "@workspace/ui/components/ui/input"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { toast } from "@/lib/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -20,7 +18,6 @@ import {
   type PaymentMode,
   type StoreWorkspace,
 } from "@/lib/hangbong-types"
-import type { StructuredLocationInputDto } from "@hangbong/contracts"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
@@ -150,9 +147,7 @@ export interface SettingsWorkspaceContextValue {
   openDeleteStoreModal: () => void
   runSettingsAction: (
     action: "reconnect" | "disconnect",
-    patch: Parameters<
-      ReturnType<typeof useHangBong>["updateStoreSettings"]
-    >[0]
+    patch: Parameters<ReturnType<typeof useHangBong>["updateStoreSettings"]>[0]
   ) => Promise<void>
 }
 
@@ -182,11 +177,7 @@ export function SettingsWorkspaceProvider({
   )
 }
 
-function SettingsWorkspaceInner({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const access = useAccess()
   const impersonation = useImpersonationSession()
@@ -292,8 +283,7 @@ function SettingsWorkspaceInner({
     )
   const autoSave = useSerializedAutoSave(550)
   const botConnecting = isActionPending("store:bot-connect")
-  const settingsBusy =
-    pendingAction !== null || isActionPending("store:bot")
+  const settingsBusy = pendingAction !== null || isActionPending("store:bot")
 
   const canManageBot = hasStorePermission(role, "settings:bot")
   const canManageStore = hasStorePermission(role, "settings:payment")
@@ -698,8 +688,7 @@ function SettingsWorkspaceInner({
     try {
       const result = await runServerAction(() => deleteStore(activeStore.id))
       if (!result.ok) {
-        toast.error({
-          heading: "Could not delete store",
+        toast.error("Could not delete store", {
           description: result.message,
         })
         return
@@ -711,7 +700,7 @@ function SettingsWorkspaceInner({
       access?.removeStore(activeStore.id)
       resetPrivateQueries(getBrowserQueryClient())
       setDeleteOpen(false)
-      toast.success({ heading: `Deleted ${activeStore.name}` })
+      toast.success(`Deleted ${activeStore.name}`)
       router.push(remainingStores.length > 0 ? "/dashboard" : "/onboarding")
       router.refresh()
     } finally {
@@ -739,7 +728,10 @@ function SettingsWorkspaceInner({
       if (url) {
         setPaymentMode("static_qr")
         setStaticQrImageUrl(url)
-        flushStoreSave({ paymentMode: "static_qr", staticQrImageUrl: url }, false)
+        flushStoreSave(
+          { paymentMode: "static_qr", staticQrImageUrl: url },
+          false
+        )
       }
     } finally {
       uploadingQrRef.current = false
@@ -830,17 +822,17 @@ function SettingsWorkspaceInner({
         isKm={locale === "km"}
       />
 
-      <ConfirmDialog
-        open={deleteOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={deleteOpen}
         onOpenChange={(nextOpen) => {
           if (!deletingRef.current) setDeleteOpen(nextOpen)
         }}
-        variant="destructive"
         isLoading={deleting}
         title={`Delete ${activeStore.name}?`}
         description="This disconnects the Telegram bot, removes storefront access, and frees your storefront slug for reuse."
-        confirmText="Delete store"
-        cancelText="Cancel"
+        confirmLabel="Delete store"
+        cancelLabel="Cancel"
         onConfirm={() => void handleConfirmDeleteStore()}
       />
     </SettingsWorkspaceContext.Provider>

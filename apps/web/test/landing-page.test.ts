@@ -19,8 +19,6 @@ test("SaasLandingPage renders English and Khmer locales cleanly without Bakong K
   assert.match(signedOutHtml, /\/landing\/hero-1\.jpeg/)
   assert.match(signedOutHtml, /\/editorial\/arch-steering-commerce\.jpg/)
   assert.match(signedOutHtml, /\/landing\/hero-3\.jpeg/)
-  assert.match(signedOutHtml, /hero-black-fade/)
-  assert.match(signedOutHtml, /hero-demo-fade/)
   assert.doesNotMatch(signedOutHtml, /bg-text-black/)
   assert.match(
     signedOutHtml,
@@ -41,17 +39,14 @@ test("SaasLandingPage renders English and Khmer locales cleanly without Bakong K
   assert.match(signedOutHtml, /href="\/login"/)
   assert.match(signedOutHtml, /href="\/signup\?next=\/onboarding"/)
   assert.match(signedOutHtml, /<header[^>]*data-floating-header="true"[^>]*class="[^"]*\bfixed\b/)
-  assert.match(signedOutHtml, /floating-glass-nav/)
   assert.match(signedOutHtml, /id="main-content"[^>]*scroll-mt-24/)
   assert.match(signedOutHtml, /min-h-dvh/)
-  assert.match(signedOutHtml, /bg-bg-base/)
+  // Buttons inside the product previews are pictures: they take no clicks or focus.
+  assert.match(signedOutHtml, /<span inert="">(?:(?!<\/span><\/button>).)*Send reminder/)
+  assert.match(signedOutHtml, /<div inert=""(?:(?!<\/div>).)*Create product/)
   assert.match(signedOutHtml, /pt-24[^>]*sm:pt-28/)
   assert.match(signedOutHtml, /mt-auto[^>]*scroll-mt-24/)
-  assert.match(signedOutHtml, /hero-demo-fade rounded-t-2xl/)
   assert.doesNotMatch(signedOutHtml, /class="dark flex max-w-3xl/)
-  assert.match(signedOutHtml, /<span[^>]*data-slot="button-content"[^>]*>Get started<\/span>/)
-  assert.match(signedOutHtml, /<span[^>]*data-slot="button"[^>]*>Send reminder<\/span>/)
-  assert.match(signedOutHtml, /<span[^>]*data-slot="button"[^>]*>.*Create product<\/span>/)
   assert.doesNotMatch(signedOutHtml, /khqr|bakong/i)
 
   const signedInHtml = renderToStaticMarkup(

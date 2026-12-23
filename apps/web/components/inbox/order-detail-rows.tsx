@@ -8,27 +8,42 @@ import {
   type DeliveryRateDto,
   type DeliveryZoneDto,
 } from "@hangbong/contracts"
-import { StoreIcon, TruckIcon } from "lucide-react"
+import {
+  RiArrowDownSLine,
+  RiCheckLine,
+  RiStore2Line,
+  RiTruckLine,
+} from "@remixicon/react"
 
-import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+import {
+  SearchMenu,
+  type SearchMenuItem,
+} from "@workspace/ui/components/base/dropdown/search-menu"
+import {
+  Popover,
+  PopoverTrigger,
+} from "@workspace/ui/components/base/popover/popover"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Input } from "@workspace/ui/components/base/input/input"
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSection,
+  ActionMenuSeparator,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { cx } from "@workspace/ui/utils/cx"
 import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
 import type { DeliveryChoice } from "@/lib/inbox-order-form"
 import type { DraftPaymentMethod } from "@/lib/inbox-order-state"
-import { cn } from "@/lib/utils"
 
 export type DeliveryRateOption = {
   provider: DeliveryProviderDto
   rate: DeliveryRateDto
 }
 
-const TRIGGER =
-  "min-w-0 flex-1 px-2.25 text-base font-normal sm:text-body-small-regular"
-
-const FIELD_SURFACE =
-  "flex min-h-8 min-w-0 flex-1 items-center rounded-md px-2.5 py-1 transition-none hover:bg-control-hover has-[:focus-visible]:bg-bg-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+const ROW_TRIGGER = "min-w-0 flex-1 justify-between"
+const FREE_DELIVERY_ID = "free-delivery"
 
 function RowLabel({
   isKm,
@@ -37,8 +52,8 @@ function RowLabel({
 }: React.ComponentProps<"label"> & { isKm: boolean }) {
   return (
     <label
-      className={cn(
-        "w-18 shrink-0 text-body-small-regular text-text-tertiary",
+      className={cx(
+        "w-18 shrink-0 text-body-regular text-text-tertiary",
         isKm && "leading-relaxed",
         className
       )}
@@ -66,48 +81,43 @@ export function OrderTextRow({
   maxLength?: number
   inputMode?: "tel" | "decimal"
   autoFocus?: boolean
-  error?: boolean
 }) {
   const id = React.useId()
   return (
     <div className="flex items-start gap-1">
-      <RowLabel htmlFor={id} isKm={isKm} className={isKm ? "py-1" : "py-1.75"}>
+      <RowLabel
+        id={`${id}-label`}
+        htmlFor={id}
+        isKm={isKm}
+        className={multiline ? "py-2.5" : "py-1.5"}
+      >
         {label}
       </RowLabel>
-      <div className={FIELD_SURFACE}>
-        {multiline ? (
-          <Textarea
-            id={id}
-            variant="chromeless"
-            size="small"
-            rows={1}
-            value={value}
-            placeholder={props.placeholder}
-            maxLength={props.maxLength}
-            onChange={(event) =>
-              onChange(event.target.value.replace(/\s*\n\s*/g, " "))
-            }
-          />
-        ) : (
-          <Input
-            id={id}
-            variant="chromeless"
-            inputClassName="p-0"
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            {...props}
-          />
-        )}
-      </div>
+      {multiline ? (
+        <Textarea
+          id={id}
+          aria-labelledby={`${id}-label`}
+          className="min-w-0 flex-1"
+          size="small"
+          rows={1}
+          autoResize
+          value={value}
+          placeholder={props.placeholder}
+          maxLength={props.maxLength}
+          onChange={(value) => onChange(value.replace(/\s*\n\s*/g, " "))}
+        />
+      ) : (
+        <Input
+          id={id}
+          aria-labelledby={`${id}-label`}
+          className="min-w-0 flex-1"
+          size="small"
+          value={value}
+          {...props}
+          onChange={(value) => onChange(value)}
+        />
+      )}
     </div>
-  )
-}
-
-function CheckEnd({ selected }: { selected: boolean }) {
-  return selected ? (
-    { name: "check", className: "text-text-secondary" }
-  ) : (
-    <span aria-hidden="true" className="size-4 shrink-0" />
   )
 }
 
@@ -159,134 +169,142 @@ export function DeliveryRow({
           ? customLabel
           : flatLabel
 
-  const choose = (next: DeliveryChoice) => {
-    onChange(next)
-    setOpen(false)
-  }
   const truck = (
-    <TruckIcon
+    <RiTruckLine
       aria-hidden="true"
       className="size-4 shrink-0 text-text-tertiary"
     />
   )
   const store = (
-    <StoreIcon
+    <RiStore2Line
       aria-hidden="true"
       className="size-4 shrink-0 text-text-tertiary"
     />
   )
   const option = (
-    optionValue: DeliveryChoice,
+    id: string,
     name: string,
     start: React.ReactElement,
     fee: string,
-    keywords: string[] = []
-  ) => (
-    <Combobox.Item
-      key={optionValue}
-      value={optionValue}
-      keywords={[name, ...keywords]}
-      disableTooltip
-      start={start}
-      end={CheckEnd({ selected: value === optionValue })}
-      childrenClassName="flex items-center justify-between gap-2"
-      onSelect={() => choose(optionValue)}
-    >
-      <span className={cn("truncate", isKm && "leading-relaxed")}>{name}</span>
-      <span className="shrink-0 text-text-tertiary tabular-nums">{fee}</span>
-    </Combobox.Item>
-  )
+    keywords: readonly (string | null | undefined)[] = []
+  ): SearchMenuItem => ({
+    id,
+    textValue: [name, ...keywords].filter(Boolean).join(" "),
+    content: (
+      <>
+        {start}
+        <span
+          className={cx("min-w-0 flex-1 truncate", isKm && "leading-relaxed")}
+        >
+          {name}
+        </span>
+        <span className="shrink-0 text-text-tertiary tabular-nums">{fee}</span>
+      </>
+    ),
+  })
+
+  const items: SearchMenuItem[] = [
+    ...(pickupEnabled || value === "pickup"
+      ? [option("pickup", pickupLabel, store, "", ["pickup"])]
+      : []),
+    ...rates.map(({ provider, rate }) =>
+      option(
+        `rate:${rate.id}`,
+        `${provider.name} · ${rate.name}`,
+        <DeliveryProviderLogo
+          code={provider.code}
+          name={provider.name}
+          size="xs"
+        />,
+        rate.feeCollectionMode === "pay_to_courier"
+          ? isKm
+            ? `${formatMinor(rate.feeMinor, rate.currency)} ឱ្យអ្នកដឹក`
+            : `${formatMinor(rate.feeMinor, rate.currency)} to courier`
+          : formatMinor(rate.feeMinor, rate.currency),
+        [provider.nameKm, rate.nameKm]
+      )
+    ),
+    ...zones.map((zone) =>
+      option(
+        `zone:${zone.id}`,
+        zone.name,
+        truck,
+        formatMinor(zone.feeMinor, zone.currency ?? orderCurrency),
+        [zone.nameKm, "zone"]
+      )
+    ),
+    option(
+      "fallback",
+      flatLabel,
+      truck,
+      formatMinor(flatFeeMinor, flatFeeCurrency)
+    ),
+    ...(canOverrideFee ? [option("manual", customLabel, truck, "")] : []),
+    ...(canOverrideFee && value !== "pickup"
+      ? [
+          {
+            id: FREE_DELIVERY_ID,
+            textValue: freeLabel,
+            isPinned: true,
+            content: (
+              <>
+                <RiCheckLine
+                  aria-hidden="true"
+                  className={cx(
+                    "size-4 shrink-0 text-accent-500",
+                    !freeShipping && "invisible"
+                  )}
+                />
+                <span className={cx(isKm && "leading-relaxed")}>
+                  {freeLabel}
+                </span>
+              </>
+            ),
+          },
+        ]
+      : []),
+  ]
 
   return (
     <div className="flex items-center gap-1">
       <RowLabel id={`${id}-label`} htmlFor={id} isKm={isKm}>
         {isKm ? "ដឹកជញ្ជូន" : "Delivery"}
       </RowLabel>
-      <Combobox.Root open={open} onOpenChange={setOpen}>
-        <Combobox.Trigger
+      <PopoverTrigger isOpen={open} onOpenChange={setOpen}>
+        <Button
           id={id}
+          type="button"
+          variant="secondary"
+          size="small"
+          trailingIcon={RiArrowDownSLine}
           aria-labelledby={`${id}-label ${id}`}
-          fullSizeAndButtonWithChevronToTheRight
-          mode="ghost"
-          className={TRIGGER}
+          className={ROW_TRIGGER}
         >
           {label}
-        </Combobox.Trigger>
-        <Combobox.Content align="end" size={320} sideOffset={4}>
-          <Combobox.Command defaultValue={value}>
-            <Combobox.Input
-              placeholder={
-                isKm ? "ស្វែងរកក្រុមហ៊ុនដឹក..." : "Search delivery options"
-              }
-              autoFocus
-            />
-            <Combobox.List height={280}>
-              <Combobox.Empty>
-                {isKm ? "រកមិនឃើញ" : "No delivery options found"}
-              </Combobox.Empty>
-              <Combobox.Group>
-                {pickupEnabled || value === "pickup"
-                  ? option("pickup", pickupLabel, store, "", ["pickup"])
-                  : null}
-                {rates.map(({ provider, rate }) =>
-                  option(
-                    `rate:${rate.id}`,
-                    `${provider.name} · ${rate.name}`,
-                    <DeliveryProviderLogo
-                      code={provider.code}
-                      name={provider.name}
-                      size="xs"
-                    />,
-                    rate.feeCollectionMode === "pay_to_courier"
-                      ? isKm
-                        ? `${formatMinor(rate.feeMinor, rate.currency)} ឱ្យអ្នកដឹក`
-                        : `${formatMinor(rate.feeMinor, rate.currency)} to courier`
-                      : formatMinor(rate.feeMinor, rate.currency),
-                    [provider.nameKm, rate.nameKm]
-                  )
-                )}
-                {zones.map((zone) =>
-                  option(
-                    `zone:${zone.id}`,
-                    zone.name,
-                    truck,
-                    formatMinor(zone.feeMinor, zone.currency ?? orderCurrency),
-                    [zone.nameKm, "zone"]
-                  )
-                )}
-                {option(
-                  "fallback",
-                  flatLabel,
-                  truck,
-                  formatMinor(flatFeeMinor, flatFeeCurrency)
-                )}
-                {canOverrideFee
-                  ? option("manual", customLabel, truck, "", ["manual"])
-                  : null}
-              </Combobox.Group>
-              {canOverrideFee && value !== "pickup" ? (
-                <Combobox.Group className="border-t border-border-gray pt-1">
-                  <Combobox.Item
-                    value="free-delivery"
-                    keywords={[freeLabel, "free"]}
-                    disableTooltip
-                    start={
-                      <span aria-hidden="true" className="size-4 shrink-0" />
-                    }
-                    end={CheckEnd({ selected: freeShipping })}
-                    onSelect={() => {
-                      onFreeShippingChange(!freeShipping)
-                      setOpen(false)
-                    }}
-                  >
-                    {freeLabel}
-                  </Combobox.Item>
-                </Combobox.Group>
-              ) : null}
-            </Combobox.List>
-          </Combobox.Command>
-        </Combobox.Content>
-      </Combobox.Root>
+        </Button>
+        <Popover
+          placement="bottom end"
+          offset={4}
+          aria-label={isKm ? "ដឹកជញ្ជូន" : "Delivery"}
+          className="w-80 rounded-2xl p-1"
+          dialogClassName="gap-1 p-0"
+        >
+          <SearchMenu
+            aria-label={isKm ? "ជម្រើសដឹកជញ្ជូន" : "Delivery options"}
+            // Free delivery is on top of the chosen carrier, not instead of it.
+            selectionMode="multiple"
+            selectedIds={freeShipping ? [value, FREE_DELIVERY_ID] : [value]}
+            items={items}
+            placeholder={isKm ? "ស្វែងរកក្រុមហ៊ុនដឹក..." : "Search delivery options"}
+            clearLabel={isKm ? "សម្អាត" : "Clear search"}
+            onAction={(next) => {
+              if (next === FREE_DELIVERY_ID) onFreeShippingChange(!freeShipping)
+              else onChange(next as DeliveryChoice)
+              setOpen(false)
+            }}
+          />
+        </Popover>
+      </PopoverTrigger>
     </div>
   )
 }
@@ -348,66 +366,70 @@ export function PaymentRow({
       <RowLabel id={`${id}-label`} htmlFor={id} isKm={isKm}>
         {isKm ? "ទូទាត់" : "Payment"}
       </RowLabel>
-      <Dropdown.Root>
-        <Dropdown.Trigger
-          id={id}
-          aria-labelledby={`${id}-label ${id}`}
-          fullSizeAndButtonWithChevronToTheRight
-          mode="ghost"
-          className={TRIGGER}
-        >
-          {selected?.label ?? "KHQR"}
-          {value === "khqr_direct" && !sendKhqr
-            ? isKm
-              ? " · មិនផ្ញើតំណ"
-              : " · link not sent"
-            : ""}
-        </Dropdown.Trigger>
-        <Dropdown.Content
-          align="end"
-          fullWidth
-          sideOffset={4}
-          restoreTriggerFocus
-        >
-          <Dropdown.RadioGroup
-            value={value}
-            onValueChange={(next) => onChange(next as DraftPaymentMethod)}
+      <ActionMenu
+        aria-label={isKm ? "ទូទាត់" : "Payment"}
+        trigger={
+          <Button
+            type="button"
+            variant="secondary"
+            size="small"
+            trailingIcon={RiArrowDownSLine}
+            className={ROW_TRIGGER}
+            id={id}
+            aria-labelledby={`${id}-label ${id}`}
           >
-            {options.map((option) => (
-              <Dropdown.RadioItem
-                key={option.value}
-                value={option.value}
-                disabled={option.unavailable !== null}
-                disableTooltip
-                childrenClassName="flex items-center justify-between gap-3"
-              >
-                <span className={cn("truncate", isKm && "leading-relaxed")}>
-                  {option.label}
+            {selected?.label ?? "KHQR"}
+            {value === "khqr_direct" && !sendKhqr
+              ? isKm
+                ? " · មិនផ្ញើតំណ"
+                : " · link not sent"
+              : ""}
+          </Button>
+        }
+      >
+        <ActionMenuSection
+          selectionMode="single"
+          selectedKeys={[value]}
+          onSelectionChange={(keys) => {
+            const [next] = keys
+            if (next != null)
+              ((next) => onChange(next as DraftPaymentMethod))(String(next))
+          }}
+        >
+          {options.map((option) => (
+            <ActionMenuItem
+              id={option.value}
+              key={option.value}
+              isDisabled={option.unavailable !== null}
+            >
+              <span className={cx("truncate", isKm && "leading-relaxed")}>
+                {option.label}
+              </span>
+              {option.unavailable ? (
+                <span className="ms-auto shrink-0 ps-3 text-body-2-regular">
+                  {option.unavailable}
                 </span>
-                {option.unavailable ? (
-                  <span className="shrink-0 text-body-mini-regular">
-                    {option.unavailable}
-                  </span>
-                ) : null}
-              </Dropdown.RadioItem>
-            ))}
-          </Dropdown.RadioGroup>
-          {value === "khqr_direct" ? (
-            <>
-              <Dropdown.Separator />
-              <Dropdown.CheckboxItem
-                checked={sendKhqr}
-                onCheckedChange={(checked) =>
-                  onSendKhqrChange(checked === true)
-                }
-                onSelect={(event) => event.preventDefault()}
-              >
+              ) : null}
+            </ActionMenuItem>
+          ))}
+        </ActionMenuSection>
+        {value === "khqr_direct" ? (
+          <>
+            <ActionMenuSeparator />
+            <ActionMenuSection
+              selectionMode="multiple"
+              selectedKeys={sendKhqr ? ["send-khqr"] : []}
+              onSelectionChange={(keys) =>
+                onSendKhqrChange([...keys].includes("send-khqr"))
+              }
+            >
+              <ActionMenuItem id="send-khqr">
                 {isKm ? "ផ្ញើតំណទូទាត់ទៅការជជែក" : "Send payment link to chat"}
-              </Dropdown.CheckboxItem>
-            </>
-          ) : null}
-        </Dropdown.Content>
-      </Dropdown.Root>
+              </ActionMenuItem>
+            </ActionMenuSection>
+          </>
+        ) : null}
+      </ActionMenu>
     </div>
   )
 }

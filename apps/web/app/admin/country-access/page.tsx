@@ -6,31 +6,27 @@ import type {
   AdminGeoVerificationTokenResultDto,
   CountryAccessMode,
 } from "@hangbong/contracts"
-import { CopyIcon, XIcon } from "lucide-react"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { RepeatIcon } from "@hugeicons/core-free-icons"
+import { RiCloseLine, RiFileCopyLine, RiRefreshLine } from "@remixicon/react"
 
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
+import { Radio, RadioGroup } from "@workspace/ui/components/base/radio/radio"
+import { Checkbox } from "@workspace/ui/components/base/checkbox/checkbox"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/ui/card"
-import { Checkbox } from "@workspace/ui/components/ui/checkbox"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Tag } from "@workspace/ui/components/ui/pill-tag"
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
-import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { runServerAction, useAdminCountryAccess } from "@/hooks"
 import {
@@ -42,6 +38,7 @@ import { hasPlatformPermission } from "@/lib/admin-types"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { createAdminScope } from "@/lib/query/scope"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
 
 const TTL_OPTIONS = [
   { value: "900", label: "15 min" },
@@ -50,7 +47,7 @@ const TTL_OPTIONS = [
   { value: "86400", label: "24 hours" },
 ] as const
 
-function modeBadgeType(mode: CountryAccessMode): BadgeType {
+function modeChipTone(mode: CountryAccessMode): ChipTone {
   switch (mode) {
     case "enforce":
       return "green"
@@ -126,7 +123,9 @@ function PolicyOverrideForm({
     if (saving || resetting) return
     const allowedCountries = allowAll ? ["*"] : countryCodes
     if (allowedCountries.length === 0) {
-      setCodeError("Add at least one 2-letter country code or enable all countries.")
+      setCodeError(
+        "Add at least one 2-letter country code or enable all countries."
+      )
       return
     }
     setCodeError(null)
@@ -136,12 +135,11 @@ function PolicyOverrideForm({
         updateAdminCountryAccess({ mode, allowedCountries })
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       await onUpdated()
-      toast.success({
-        heading: "Country access override saved",
+      toast.success("Country access override saved", {
         description: `Mode set to ${formatModeLabel(result.data.config.mode)}.`,
       })
     } finally {
@@ -155,13 +153,12 @@ function PolicyOverrideForm({
     try {
       const result = await runServerAction(() => resetAdminCountryAccess())
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setResetConfirmOpen(false)
       await onUpdated()
-      toast.success({
-        heading: "Policy reset to env defaults",
+      toast.success("Policy reset to env defaults", {
         description: `Reverted to ${formatModeLabel(result.data.config.mode)}.`,
       })
     } finally {
@@ -171,43 +168,39 @@ function PolicyOverrideForm({
 
   return (
     <>
-      <Card
-        padding="md"
-        className="border border-border-gray bg-bg-primary shadow-none"
-      >
-        <CardHeader>
-          <CardTitle className="text-body-regular-medium text-text-primary">
+      <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-headline-medium text-text-primary">
             Runtime policy override
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="pt-4">
+          </h2>
+        </div>
+        <div className="pt-4">
           <form onSubmit={handleSave} className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 Enforcement mode
               </span>
               <RadioGroup
                 orientation="horizontal"
                 value={mode}
-                onValueChange={(next) => setMode(next as CountryAccessMode)}
                 aria-label="Geo-access enforcement mode"
                 className="flex flex-wrap gap-4"
+                onChange={(next) => setMode(next as CountryAccessMode)}
               >
-                <RadioGroupItem value="off">Off</RadioGroupItem>
-                <RadioGroupItem value="monitor">Monitor</RadioGroupItem>
-                <RadioGroupItem value="enforce">Enforce</RadioGroupItem>
+                <Radio value="off">Off</Radio>
+                <Radio value="monitor">Monitor</Radio>
+                <Radio value="enforce">Enforce</Radio>
               </RadioGroup>
             </div>
 
-            <div className="flex flex-col gap-3 border-t border-border-gray pt-4">
-              <span className="text-body-small-medium text-text-primary">
+            <div className="flex flex-col gap-3 border-t border-border-button-default pt-4">
+              <span className="text-body-medium text-text-primary">
                 Allowed ISO countries
               </span>
 
               <Checkbox
-                disablePadding
-                checked={allowAll}
-                onCheckedChange={(checked) => {
+                isSelected={allowAll}
+                onChange={(checked) => {
                   setAllowAll(checked === true)
                   setCodeError(null)
                 }}
@@ -219,25 +212,30 @@ function PolicyOverrideForm({
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {countryCodes.length === 0 ? (
-                      <span className="text-body-mini-regular text-text-tertiary">
+                      <span className="text-body-2-regular text-text-tertiary">
                         No country codes added yet.
                       </span>
                     ) : (
                       countryCodes.map((code) => (
-                        <Tag
+                        <Chip
+                          variant="caption"
+                          color="soft"
                           key={code}
-                          className="gap-1 border border-border-gray bg-bg-secondary font-mono text-body-mini-medium text-text-primary"
+                          className="gap-1"
                         >
                           <span>{code}</span>
                           <button
                             type="button"
                             aria-label={`Remove ${code}`}
                             onClick={() => handleRemoveCode(code)}
-                            className="inline-flex cursor-pointer items-center justify-center rounded-full text-text-tertiary hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            className="inline-flex cursor-pointer items-center justify-center rounded-full text-text-tertiary hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                           >
-                            <XIcon aria-hidden="true" className="size-3" />
+                            <RiCloseLine
+                              aria-hidden="true"
+                              className="size-3"
+                            />
                           </button>
-                        </Tag>
+                        </Chip>
                       ))
                     )}
                   </div>
@@ -249,26 +247,26 @@ function PolicyOverrideForm({
                         maxLength={2}
                         placeholder="e.g. KH"
                         aria-label="Add 2-letter ISO country code"
-                        error={Boolean(codeError)}
                         errorMessage={codeError ?? undefined}
-                        reserveFeedbackSpace
-                        inputClassName="font-mono"
-                        onChange={(event) => {
-                          setCodeInput(event.target.value.toUpperCase())
-                          if (codeError) setCodeError(null)
-                        }}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
                             event.preventDefault()
                             handleAddCode()
                           }
                         }}
+                        onChange={(value) => {
+                          setCodeInput(value.toUpperCase())
+                          if (codeError) setCodeError(null)
+                        }}
+                        isInvalid={Boolean(codeError)}
+                        validationBehavior="aria"
+                        inputClassName="font-mono"
                       />
                     </div>
                     <Button
+                      variant="secondary"
+                      size="small"
                       type="button"
-                      mode="secondary"
-                      size="regular"
                       onClick={handleAddCode}
                     >
                       Add code
@@ -278,48 +276,47 @@ function PolicyOverrideForm({
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-gray pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-button-default pt-4">
               {policy.config.source === "override" ? (
                 <Button
-                  type="button"
-                  mode="ghost"
+                  variant="secondary"
                   size="small"
+                  type="button"
                   disabled={saving || resetting}
                   onClick={() => setResetConfirmOpen(true)}
-                  className="text-red-emphasis hover:bg-red-muted-fill"
+                  className="text-text-error-primary hover:bg-status-rose-background"
                 >
                   Reset to env defaults
                 </Button>
               ) : (
-                <span className="text-body-mini-regular text-text-tertiary">
+                <span className="text-body-2-regular text-text-tertiary">
                   Env default: {formatModeLabel(policy.config.envDefaults.mode)}{" "}
                   ({policy.config.envDefaults.allowedCountries.join(", ")})
                 </span>
               )}
 
-              <Button
-                type="submit"
-                mode="primary"
+              <LoadingButton
                 size="small"
-                loading={{ isLoading: saving }}
+                isLoading={saving}
+                type="submit"
                 disabled={resetting}
               >
                 Save override
-              </Button>
+              </LoadingButton>
             </div>
           </form>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
-      <ConfirmDialog
-        open={resetConfirmOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={resetConfirmOpen}
         onOpenChange={(open) => {
           if (!resetting) setResetConfirmOpen(open)
         }}
-        variant="destructive"
         title="Reset country access policy?"
         description="Clears the runtime override and restores the environment default mode and allowed countries."
-        confirmText="Reset to env defaults"
+        confirmLabel="Reset to env defaults"
         isLoading={resetting}
         onConfirm={() => void handleReset()}
       />
@@ -391,7 +388,7 @@ export default function AdminCountryAccessPage() {
         })
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setIssuedToken(result.data)
@@ -401,8 +398,7 @@ export default function AdminCountryAccessPage() {
           queryKey: [...queryKeys.adminScope(adminScope), "audit-logs"],
         })
       }
-      toast.success({
-        heading: "Geo verification token issued",
+      toast.success("Geo verification token issued", {
         description: "Copy the token now — it is only shown once.",
       })
     } finally {
@@ -414,9 +410,9 @@ export default function AdminCountryAccessPage() {
     if (!issuedToken?.token) return
     try {
       await navigator.clipboard.writeText(issuedToken.token)
-      toast.success({ heading: "Token copied to clipboard" })
+      toast.success("Token copied to clipboard")
     } catch {
-      toast.warning({ heading: "Could not access clipboard" })
+      toast.warning("Could not access clipboard")
     }
   }
 
@@ -426,122 +422,118 @@ export default function AdminCountryAccessPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-title-mini-medium text-text-primary">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-title-1-medium text-text-primary">
           Country access policy
         </h1>
-        <Button
-          type="button"
-          mode="ghost"
+        <LoadingButton
+          variant="secondary"
           size="small"
-          iconStart={
-            <HugeiconsIcon
-              icon={RepeatIcon}
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          }
-          loading={{ isLoading: policyQuery.refreshing }}
+          leadingIcon={RiRefreshLine}
+          isLoading={policyQuery.refreshing}
+          type="button"
           onClick={() => void policyQuery.refresh()}
         >
           Refresh
-        </Button>
+        </LoadingButton>
       </div>
 
       {policyQuery.loading ? (
-        <SkeletonGroup
-          label="Loading country access policy"
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading country access policy"
           className="flex flex-col gap-4"
         >
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
+          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
             <div className="grid gap-4 sm:grid-cols-4">
               {Array.from({ length: 4 }).map((_, idx) => (
                 <div key={idx} className="flex flex-col gap-1.5">
-                  <SkeletonText variant="text-body-mini-regular" width="84px" />
-                  <Skeleton width="96px" height="22px" className="rounded-full" />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "84px" }}
+                  />
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "96px", height: "22px" }}
+                  />
                 </div>
               ))}
             </div>
-          </Card>
-          <Skeleton height="200px" className="rounded-xl" />
-        </SkeletonGroup>
+          </div>
+          <Skeleton className="rounded-xl" style={{ height: "200px" }} />
+        </div>
       ) : policyQuery.error && !policy ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
-          <span className="text-body-small-regular text-red-emphasis">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-status-rose-background px-4 py-3">
+          <span className="text-body-regular text-text-error-primary">
             {policyQuery.error.message}
           </span>
-          <Button
-            type="button"
-            mode="secondary"
-            secondarySurface="page"
+          <LoadingButton
+            variant="secondary"
             size="small"
-            iconStart="refresh"
-            loading={{ isLoading: policyQuery.refreshing }}
+            leadingIcon={RiRefreshLine}
+            isLoading={policyQuery.refreshing}
+            type="button"
             onClick={() => void policyQuery.refresh()}
           >
             Retry
-          </Button>
+          </LoadingButton>
         </div>
       ) : !policy ? (
         <EmptyState
+          figure="no-usage"
           size="page"
-          icon="timeline"
           title="Policy unavailable"
           description="Could not load the effective country access configuration."
         />
       ) : (
         <>
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
+          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-headline-medium text-text-primary">
                 Effective geo-access policy
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-5 pt-4">
+              </h2>
+            </div>
+            <div className="flex flex-col gap-5 pt-4">
               <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="flex flex-col gap-1">
-                  <dt className="text-body-mini-regular text-text-tertiary">
+                  <dt className="text-body-2-regular text-text-tertiary">
                     Active mode
                   </dt>
                   <dd>
-                    <Badge
-                      title={formatModeLabel(policy.config.mode)}
-                      type={modeBadgeType(policy.config.mode)}
-                      size="micro"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(modeChipTone(policy.config.mode))}
+                    >
+                      {formatModeLabel(policy.config.mode)}
+                    </Chip>
                   </dd>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <dt className="text-body-mini-regular text-text-tertiary">
+                  <dt className="text-body-2-regular text-text-tertiary">
                     Policy source
                   </dt>
                   <dd>
-                    <Badge
-                      title={
-                        policy.config.source === "override"
-                          ? "Runtime override"
-                          : "Env defaults"
+                    <Chip
+                      variant="caption"
+                      color={
+                        policy.config.source === "override" ? "purple" : "soft"
                       }
-                      type={
-                        policy.config.source === "override" ? "purple" : "gray"
-                      }
-                      size="micro"
-                    />
+                    >
+                      {policy.config.source === "override"
+                        ? "Runtime override"
+                        : "Env defaults"}
+                    </Chip>
                   </dd>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <dt className="text-body-mini-regular text-text-tertiary">
+                  <dt className="text-body-2-regular text-text-tertiary">
                     Allowed countries
                   </dt>
-                  <dd className="truncate font-mono text-body-small-medium text-text-primary">
+                  <dd className="truncate font-mono text-body-medium text-text-primary">
                     {policy.config.allowedCountries.includes("*")
                       ? "All countries (*)"
                       : policy.config.allowedCountries.join(", ")}
@@ -549,52 +541,51 @@ export default function AdminCountryAccessPage() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <dt className="text-body-mini-regular text-text-tertiary">
+                  <dt className="text-body-2-regular text-text-tertiary">
                     Last updated
                   </dt>
-                  <dd className="text-body-small-regular text-text-primary tabular-nums">
+                  <dd className="text-body-regular text-text-primary tabular-nums">
                     {formatDateTime(policy.config.updatedAt)}
                   </dd>
                 </div>
               </dl>
 
-              <div className="flex flex-col gap-2.5 border-t border-border-gray pt-4">
-                <h2 className="text-body-small-medium text-text-primary">
+              <div className="flex flex-col gap-2.5 border-t border-border-button-default pt-4">
+                <h2 className="text-body-medium text-text-primary">
                   Registered market capabilities
                 </h2>
 
                 {policy.markets.length === 0 ? (
                   <EmptyState
+                    figure="no-files"
                     size="inline"
-                    icon="shopping"
                     title="No markets registered"
                     description="Supported market capabilities appear here."
                   />
                 ) : (
                   <>
-                    <div className="flex flex-col divide-y divide-border-gray sm:hidden">
+                    <div className="flex flex-col divide-y divide-separator-border sm:hidden">
                       {policy.markets.map((market) => (
                         <div
                           key={market.countryCode}
                           className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-body-small-medium text-text-primary">
+                            <span className="text-body-medium text-text-primary">
                               {market.name} ({market.countryCode})
                             </span>
-                            <Badge
-                              title={
-                                market.signupEnabled ? "Enabled" : "Disabled"
-                              }
-                              type={market.signupEnabled ? "green" : "gray"}
-                              size="micro"
-                            />
+                            <Chip
+                              variant="caption"
+                              color={market.signupEnabled ? "lime" : "soft"}
+                            >
+                              {market.signupEnabled ? "Enabled" : "Disabled"}
+                            </Chip>
                           </div>
-                          <span className="text-body-mini-regular text-text-secondary">
+                          <span className="text-body-2-regular text-text-secondary">
                             Default {market.defaultCurrency} ·{" "}
                             {market.supportedCurrencies.join(", ")}
                           </span>
-                          <span className="truncate font-mono text-body-micro-regular text-text-tertiary">
+                          <span className="truncate font-mono text-caption-1-regular text-text-tertiary">
                             {market.supportedPaymentRails.join(", ")}
                           </span>
                         </div>
@@ -605,80 +596,76 @@ export default function AdminCountryAccessPage() {
                       tabIndex={0}
                       role="region"
                       aria-label="Market capabilities table"
-                      className="hidden overflow-x-auto focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:block"
+                      className="hidden overflow-x-auto focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
                     >
-                      <table className="w-full min-w-160 table-fixed border-collapse text-start">
-                        <colgroup>
-                          <col className="w-40" />
-                          <col className="w-28" />
-                          <col className="w-32" />
-                          <col className="w-56" />
-                          <col className="w-28" />
-                        </colgroup>
-                        <thead>
-                          <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                            <th className="px-3 py-2 font-medium">Market</th>
-                            <th className="px-3 py-2 font-medium">Default</th>
-                            <th className="px-3 py-2 font-medium">
-                              Currencies
-                            </th>
-                            <th className="px-3 py-2 font-medium">
-                              Payment rails
-                            </th>
-                            <th className="px-3 py-2 text-end font-medium">
-                              Signups
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border-gray">
+                      <Table
+                        aria-label="Market capabilities table"
+                        className="w-full min-w-160 table-fixed"
+                      >
+                        <TableHeader>
+                          <TableColumn isRowHeader className="w-40">
+                            Market
+                          </TableColumn>
+                          <TableColumn className="w-28">Default</TableColumn>
+                          <TableColumn className="w-32">Currencies</TableColumn>
+                          <TableColumn className="w-56">
+                            Payment rails
+                          </TableColumn>
+                          <TableColumn className="w-28 text-end">
+                            Signups
+                          </TableColumn>
+                        </TableHeader>
+                        <TableBody>
                           {policy.markets.map((market) => (
-                            <tr
+                            <TableRow
                               key={market.countryCode}
-                              className="transition-none hover:bg-brand-tint-subtle"
+                              id={market.countryCode}
+                              className="cursor-pointer hover:bg-background-secondary-default"
                             >
-                              <td className="px-3 py-2.5">
-                                <span className="block truncate text-body-small-medium text-text-primary">
+                              <TableCell>
+                                <span className="block truncate text-body-medium text-text-primary">
                                   {market.name}{" "}
-                                  <span className="font-mono text-body-mini-regular text-text-tertiary">
+                                  <span className="font-mono text-body-2-regular text-text-tertiary">
                                     {market.countryCode}
                                   </span>
                                 </span>
-                              </td>
-                              <td className="px-3 py-2.5 font-mono text-body-mini-medium text-text-primary">
-                                {market.defaultCurrency}
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <span className="block truncate font-mono text-body-mini-regular text-text-secondary">
+                              </TableCell>
+                              <TableCell>{market.defaultCurrency}</TableCell>
+                              <TableCell>
+                                <span className="block truncate font-mono text-body-2-regular text-text-secondary">
                                   {market.supportedCurrencies.join(", ")}
                                 </span>
-                              </td>
-                              <td className="px-3 py-2.5">
+                              </TableCell>
+                              <TableCell>
                                 <span
-                                  title={market.supportedPaymentRails.join(", ")}
-                                  className="block truncate font-mono text-body-mini-regular text-text-secondary"
+                                  title={market.supportedPaymentRails.join(
+                                    ", "
+                                  )}
+                                  className="block truncate font-mono text-body-2-regular text-text-secondary"
                                 >
                                   {market.supportedPaymentRails.join(", ")}
                                 </span>
-                              </td>
-                              <td className="px-3 py-2.5 text-end">
-                                <Badge
-                                  title={
-                                    market.signupEnabled ? "Enabled" : "Disabled"
-                                  }
-                                  type={market.signupEnabled ? "green" : "gray"}
-                                  size="micro"
-                                />
-                              </td>
-                            </tr>
+                              </TableCell>
+                              <TableCell className="text-end">
+                                <Chip
+                                  variant="caption"
+                                  color={market.signupEnabled ? "lime" : "soft"}
+                                >
+                                  {market.signupEnabled
+                                    ? "Enabled"
+                                    : "Disabled"}
+                                </Chip>
+                              </TableCell>
+                            </TableRow>
                           ))}
-                        </tbody>
-                      </table>
+                        </TableBody>
+                      </Table>
                     </div>
                   </>
                 )}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
           {canManagePolicy ? (
             <div className="grid gap-6 lg:grid-cols-2">
@@ -688,16 +675,13 @@ export default function AdminCountryAccessPage() {
                 onUpdated={invalidatePolicyQueries}
               />
 
-              <Card
-                padding="md"
-                className="border border-border-gray bg-bg-primary shadow-none"
-              >
-                <CardHeader>
-                  <CardTitle className="text-body-regular-medium text-text-primary">
+              <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-headline-medium text-text-primary">
                     Geo verification bypass token
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-5 pt-4">
+                  </h2>
+                </div>
+                <div className="flex flex-col gap-5 pt-4">
                   <form
                     onSubmit={handleIssueToken}
                     className="flex flex-col gap-3.5"
@@ -708,45 +692,38 @@ export default function AdminCountryAccessPage() {
                         maxLength={2}
                         placeholder="e.g. KH"
                         value={tokenCountryCode}
-                        error={Boolean(tokenCountryError)}
                         errorMessage={tokenCountryError ?? undefined}
-                        reserveFeedbackSpace
-                        inputClassName="font-mono"
-                        onChange={(event) => {
-                          setTokenCountryCode(event.target.value.toUpperCase())
+                        onChange={(value) => {
+                          setTokenCountryCode(value.toUpperCase())
                           if (tokenCountryError) setTokenCountryError(null)
                         }}
+                        isInvalid={Boolean(tokenCountryError)}
+                        validationBehavior="aria"
+                        inputClassName="font-mono"
                       />
 
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-body-small-medium text-text-primary">
+                        <span className="text-body-medium text-text-primary">
                           Token lifetime
                         </span>
-                        <Dropdown.Root>
-                          <Dropdown.Trigger
-                            fullSizeAndButtonWithChevronToTheRight
-                            aria-label={`${activeTtlLabel} — token lifetime`}
-                            className="w-full"
-                          >
-                            {activeTtlLabel}
-                          </Dropdown.Trigger>
-                          <Dropdown.Content fullWidth align="start">
-                            <Dropdown.RadioGroup
-                              value={ttlSeconds}
-                              onValueChange={setTtlSeconds}
+                        <Select
+                          aria-label={`${activeTtlLabel} — token lifetime`}
+                          className="w-full"
+                          selectedKey={ttlSeconds}
+                          onSelectionChange={(key) =>
+                            setTtlSeconds(String(key))
+                          }
+                        >
+                          {TTL_OPTIONS.map((option) => (
+                            <SelectItem
+                              id={option.value}
+                              key={option.value}
+                              textValue={option.label}
                             >
-                              {TTL_OPTIONS.map((option) => (
-                                <Dropdown.RadioItem
-                                  key={option.value}
-                                  value={option.value}
-                                  className="transition-none"
-                                >
-                                  {option.label}
-                                </Dropdown.RadioItem>
-                              ))}
-                            </Dropdown.RadioGroup>
-                          </Dropdown.Content>
-                        </Dropdown.Root>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </Select>
                       </div>
                     </div>
 
@@ -754,44 +731,41 @@ export default function AdminCountryAccessPage() {
                       label="Note (optional)"
                       placeholder="Ticket reference or merchant onboarding verification"
                       value={tokenNote}
-                      reserveFeedbackSpace
-                      onChange={(event) => setTokenNote(event.target.value)}
+                      onChange={(value) => setTokenNote(value)}
                     />
 
                     <div className="flex justify-end">
-                      <Button
-                        type="submit"
-                        mode="secondary"
+                      <LoadingButton
+                        variant="secondary"
                         size="small"
-                        loading={{ isLoading: issuingToken }}
+                        isLoading={issuingToken}
+                        type="submit"
                       >
                         Issue bypass token
-                      </Button>
+                      </LoadingButton>
                     </div>
                   </form>
 
                   {issuedToken ? (
-                    <div className="flex flex-col gap-2.5 rounded-lg bg-bg-secondary p-3.5">
+                    <div className="flex flex-col gap-2.5 rounded-lg bg-background-secondary-default p-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-body-mini-medium text-text-primary">
+                        <span className="text-body-2-medium text-text-primary">
                           Generated bypass token
                         </span>
                         <Button
+                          variant="secondary"
+                          size="xs"
+                          leadingIcon={RiFileCopyLine}
                           type="button"
-                          mode="secondary"
-                          size="micro"
-                          iconStart={
-                            <CopyIcon aria-hidden="true" className="size-3.5" />
-                          }
                           onClick={() => void handleCopyToken()}
                         >
                           Copy token
                         </Button>
                       </div>
-                      <code className="block break-all font-mono text-body-mini-regular text-text-primary">
+                      <code className="block font-mono text-body-2-regular break-all text-text-primary">
                         {issuedToken.token}
                       </code>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-body-micro-regular text-text-tertiary tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-caption-1-regular text-text-tertiary tabular-nums">
                         <span>
                           Country scope: {issuedToken.countryCode ?? "Any"}
                         </span>
@@ -801,11 +775,11 @@ export default function AdminCountryAccessPage() {
                       </div>
                     </div>
                   ) : null}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-bg-secondary px-4 py-3 text-body-small-regular text-text-secondary">
+            <div className="rounded-xl bg-background-secondary-default px-4 py-3 text-body-regular text-text-secondary">
               Read-only view. Super admin permission is required to override
               country access policy or issue bypass tokens.
             </div>

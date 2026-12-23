@@ -4,27 +4,26 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  CreditCardIcon,
-  DeliveryTruck01Icon,
-  Message01Icon,
-  Notification03Icon,
-  PaintBoardIcon,
-  Plug01Icon,
-  QrCodeIcon,
-  Store01Icon,
-  User02Icon,
-  UserGroupIcon,
-  WebhookIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { PrinterIcon, TagIcon } from "lucide-react"
+  RiArrowLeftSLine,
+  RiArrowRightSLine,
+  RiBankCardLine,
+  RiChat3Line,
+  RiGroupLine,
+  RiNotification3Line,
+  RiPaletteLine,
+  RiPlugLine,
+  RiPriceTag3Line,
+  RiPrinterLine,
+  RiQrCodeLine,
+  RiStore2Line,
+  RiTruckLine,
+  RiUserLine,
+  RiWebhookLine,
+} from "@remixicon/react"
 
-import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
-import { Kbd } from "@workspace/ui/components/ui/kbd"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { Kbd } from "@workspace/ui/components/base/kbd/kbd"
+import { cx } from "@workspace/ui/utils/cx"
 import {
   DashboardInlineError,
   DashboardQueryError,
@@ -40,10 +39,7 @@ import {
   resolveDashboardRouteTitle,
 } from "@/lib/browser-tab"
 import { hasStorePermission, NAV_LABELS } from "@/lib/hangbong-types"
-import {
-  firstMerchantHref,
-  merchantRouteAllowed,
-} from "@/lib/models/access"
+import { firstMerchantHref, merchantRouteAllowed } from "@/lib/models/access"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { prefetchDashboardRoute } from "@/lib/query/prefetch"
 import { createMerchantScope } from "@/lib/query/scope"
@@ -57,104 +53,25 @@ import {
   type SettingsNavItem,
   type SettingsSectionId,
 } from "@/lib/settings-navigation"
-import { cn } from "@/lib/utils"
-
-const ITEM_HEIGHT = 36
-const ITEM_GAP = 4
-const GROUP_LABEL_HEIGHT = 28
-const GROUP_GAP = 16
 
 const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
-  profile: (
-    <HugeiconsIcon
-      icon={User02Icon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
-  appearance: (
-    <HugeiconsIcon
-      icon={PaintBoardIcon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
+  profile: <RiUserLine aria-hidden="true" className="size-5 shrink-0" />,
+  appearance: <RiPaletteLine aria-hidden="true" className="size-5 shrink-0" />,
   notifications: (
-    <HugeiconsIcon
-      icon={Notification03Icon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
+    <RiNotification3Line aria-hidden="true" className="size-5 shrink-0" />
   ),
-  store: (
-    <HugeiconsIcon
-      icon={Store01Icon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
-  team: (
-    <HugeiconsIcon
-      icon={UserGroupIcon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
-  billing: (
-    <HugeiconsIcon
-      icon={CreditCardIcon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
-  channels: (
-    <HugeiconsIcon
-      icon={Plug01Icon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
-  payments: (
-    <HugeiconsIcon
-      icon={QrCodeIcon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
-  delivery: (
-    <HugeiconsIcon
-      icon={DeliveryTruck01Icon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
-  printing: <PrinterIcon aria-hidden="true" className="size-4 shrink-0" />,
-  labels: <TagIcon aria-hidden="true" className="size-4 shrink-0" />,
+  store: <RiStore2Line aria-hidden="true" className="size-5 shrink-0" />,
+  team: <RiGroupLine aria-hidden="true" className="size-5 shrink-0" />,
+  billing: <RiBankCardLine aria-hidden="true" className="size-5 shrink-0" />,
+  channels: <RiPlugLine aria-hidden="true" className="size-5 shrink-0" />,
+  payments: <RiQrCodeLine aria-hidden="true" className="size-5 shrink-0" />,
+  delivery: <RiTruckLine aria-hidden="true" className="size-5 shrink-0" />,
+  printing: <RiPrinterLine aria-hidden="true" className="size-5 shrink-0" />,
+  labels: <RiPriceTag3Line aria-hidden="true" className="size-5 shrink-0" />,
   "quick-replies": (
-    <HugeiconsIcon
-      icon={Message01Icon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
+    <RiChat3Line aria-hidden="true" className="size-5 shrink-0" />
   ),
-  webhooks: (
-    <HugeiconsIcon
-      icon={WebhookIcon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
+  webhooks: <RiWebhookLine aria-hidden="true" className="size-5 shrink-0" />,
 }
 
 const GROUP_LABELS: Record<SettingsNavGroup, { en: string; km: string }> = {
@@ -213,9 +130,9 @@ export function SettingsShell({
     return () => window.clearTimeout(timer)
   }, [pendingSection])
 
-  const [navInputMode, setNavInputMode] = React.useState<"pointer" | "keyboard">(
-    "pointer"
-  )
+  const [navInputMode, setNavInputMode] = React.useState<
+    "pointer" | "keyboard"
+  >("pointer")
   const [searchQuery, setSearchQuery] = React.useState("")
   const navLinkRefs = React.useRef<Array<HTMLAnchorElement | null>>([])
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null)
@@ -262,7 +179,8 @@ export function SettingsShell({
     const needle = searchQuery.trim().toLowerCase()
     if (!needle) return visibleItems
     return visibleItems.filter((item) => {
-      const haystack = `${item.labelEn} ${item.labelKm} ${item.keywords}`.toLowerCase()
+      const haystack =
+        `${item.labelEn} ${item.labelKm} ${item.keywords}`.toLowerCase()
       return haystack.includes(needle)
     })
   }, [searchQuery, visibleItems])
@@ -378,24 +296,6 @@ export function SettingsShell({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  const { itemTopById, activeTop } = React.useMemo(() => {
-    const map = new Map<SettingsSectionId, number>()
-    let y = 0
-    groupedSections.forEach((section, groupIdx) => {
-      if (groupIdx > 0) y += GROUP_GAP
-      y += GROUP_LABEL_HEIGHT
-      section.items.forEach((item, itemIdx) => {
-        if (itemIdx > 0) y += ITEM_GAP
-        map.set(item.id, y)
-        y += ITEM_HEIGHT
-      })
-    })
-    return {
-      itemTopById: map,
-      activeTop: activeSection ? (map.get(activeSection) ?? null) : null,
-    }
-  }, [activeSection, groupedSections])
-
   const orderedItems = React.useMemo(
     () => groupedSections.flatMap((section) => section.items),
     [groupedSections]
@@ -493,27 +393,22 @@ export function SettingsShell({
           }
         }}
         onKeyDown={(event) => handleDesktopNavKeyDown(event, index)}
-        className={cn(
-          "relative z-10 flex h-9 items-center gap-2 rounded-md px-2 text-body-small-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        className={cx(
+          "flex items-center gap-2 rounded-2lg p-2 text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
           isActive
-            ? "text-text-primary"
-            : cn(
-                "text-text-secondary hover:bg-control-hover hover:text-text-primary",
+            ? "bg-background-secondary-hover text-text-primary"
+            : cx(
+                "text-text-secondary hover:bg-background-secondary-hover/60",
                 navInputMode === "keyboard"
                   ? "transition-none"
                   : "transition-colors duration-150 ease-out motion-reduce:transition-none"
               )
         )}
       >
-        <span
-          className={cn(
-            "shrink-0",
-            isActive ? "text-text-primary" : "text-text-tertiary"
-          )}
-        >
+        <span className="shrink-0 text-foreground-icon-secondary">
           {SECTION_ICONS[item.id]}
         </span>
-        <span className={cn("truncate", locale === "km" && "leading-relaxed")}>
+        <span className={cx("truncate", locale === "km" && "leading-relaxed")}>
           {label}
         </span>
       </Link>
@@ -524,38 +419,33 @@ export function SettingsShell({
 
   return (
     <div
-      className={cn(
-        "flex w-full bg-bg-base text-text-primary",
+      className={cx(
+        "flex w-full bg-background-full text-text-primary",
         isFullBleedSection ? "h-dvh overflow-hidden" : "min-h-svh"
       )}
     >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-70 focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-70 focus:rounded-md focus:border focus:border-border-button-default focus:bg-background-full focus:px-3 focus:py-2 focus:text-body-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
         {locale === "km" ? "រំលងទៅខ្លឹមសារចម្បង" : "Skip to main content"}
       </a>
-      <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-e border-border-gray bg-bg-sidebar md:flex">
-        <div className="flex flex-col gap-2 p-2">
+      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-e border-separator-border bg-background-secondary-default md:flex">
+        <div className="flex flex-col gap-2.5 p-2.5">
           <div className="flex items-center justify-between gap-1">
             <Link
               href={backHref}
               onClick={handleBackClick}
               onMouseEnter={() => handlePrefetch(backHref)}
               onFocus={() => handlePrefetch(backHref)}
-              className="inline-flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              className="inline-flex h-8 min-w-0 items-center gap-2 rounded-2lg px-2 text-body-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
             >
-              <HugeiconsIcon
-                icon={ArrowLeft01Icon}
-                strokeWidth={1.75}
+              <RiArrowLeftSLine
                 aria-hidden="true"
                 className="size-4 shrink-0"
               />
               <span
-                className={cn(
-                  "truncate",
-                  locale === "km" && "leading-relaxed"
-                )}
+                className={cx("truncate", locale === "km" && "leading-relaxed")}
               >
                 {backLabel}
               </span>
@@ -569,7 +459,6 @@ export function SettingsShell({
           <div ref={searchContainerRef} className="relative">
             <SearchField
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={
                 locale === "km" ? "ស្វែងរកការកំណត់..." : "Search settings"
               }
@@ -580,58 +469,41 @@ export function SettingsShell({
                   event.currentTarget.blur()
                 }
               }}
+              onChange={(value) => setSearchQuery(value)}
             />
             {!searchQuery ? (
-              <Kbd className="pointer-events-none absolute top-1/2 end-2.5 -translate-y-1/2">
+              <Kbd className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2">
                 /
               </Kbd>
             ) : null}
           </div>
         </div>
 
-        <ScrollArea
-          className="min-h-0 flex-1"
-          viewportClassName="scroll-fade overscroll-contain px-2 pt-1 pb-4"
-        >
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pt-1 pb-4">
           <nav
             aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
-            style={{ "--item-height": `${ITEM_HEIGHT}px` } as React.CSSProperties}
-            className="relative flex flex-col"
+            className="flex flex-col gap-5"
           >
-            {activeTop !== null && itemTopById.size > 0 ? (
-              <ActiveBar
-                top={activeTop}
-                className={
-                  navInputMode === "keyboard" ? "transition-none" : undefined
-                }
-              />
-            ) : null}
-
             {groupedSections.length === 0 ? (
-              <span className="px-2 py-3 text-body-mini-regular text-text-tertiary">
+              <span className="px-2 py-3 text-body-2-regular text-text-tertiary">
                 {locale === "km" ? "រកមិនឃើញ" : "No matching settings"}
               </span>
             ) : (
-              groupedSections.map((section, groupIdx) => {
+              groupedSections.map((section) => {
                 const label =
                   locale === "km"
                     ? GROUP_LABELS[section.group].km
                     : GROUP_LABELS[section.group].en
                 return (
-                  <div
-                    key={section.group}
-                    className={cn("flex flex-col", groupIdx > 0 && "mt-4")}
-                  >
-                    <div className="flex h-7 items-center px-2">
-                      <span
-                        className={cn(
-                          "truncate text-body-mini-medium text-text-tertiary",
-                          locale === "km" && "leading-relaxed"
-                        )}
-                      >
-                        {label}
-                      </span>
-                    </div>
+                  <div key={section.group} className="flex flex-col gap-1.5">
+                    <span
+                      className={cx(
+                        "truncate px-2 text-body-medium text-text-secondary",
+                        locale === "km" && "leading-relaxed"
+                      )}
+                    >
+                      {label}
+                    </span>
                     <div className="flex flex-col gap-1">
                       {section.items.map((item) => {
                         const idx = runningIndex
@@ -644,21 +516,25 @@ export function SettingsShell({
               })
             )}
           </nav>
-        </ScrollArea>
+        </div>
 
         {activeStore.name ? (
-          <div className="border-t border-border-gray p-2">
+          <div className="border-t border-separator-border p-2.5">
             <div className="flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5">
               <span
-                className={cn(
-                  "truncate text-body-small-medium text-text-primary",
+                className={cx(
+                  "truncate text-body-medium text-text-primary",
                   locale === "km" && "leading-relaxed"
                 )}
               >
                 {activeStore.name}
               </span>
-              <span className="truncate text-body-mini-regular text-text-tertiary">
-                {activeStore.slug ? `@${activeStore.slug}` : locale === "km" ? "ការកំណត់ហាង" : "Store settings"}
+              <span className="truncate text-body-2-regular text-text-tertiary">
+                {activeStore.slug
+                  ? `@${activeStore.slug}`
+                  : locale === "km"
+                    ? "ការកំណត់ហាង"
+                    : "Store settings"}
               </span>
             </div>
           </div>
@@ -668,26 +544,21 @@ export function SettingsShell({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {banner}
 
-        <div className="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-border-gray bg-bg-primary px-4 py-3 md:hidden">
+        <div className="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-border-button-default bg-background-full px-4 py-3 md:hidden">
           <div className="flex items-center justify-between gap-2">
             <Link
               href={backHref}
               onClick={handleBackClick}
               onMouseEnter={() => handlePrefetch(backHref)}
               onFocus={() => handlePrefetch(backHref)}
-              className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary motion-reduce:transition-none"
+              className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-body-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-background-secondary-default hover:text-text-primary motion-reduce:transition-none"
             >
-              <HugeiconsIcon
-                icon={ArrowLeft01Icon}
-                strokeWidth={2}
+              <RiArrowLeftSLine
                 aria-hidden="true"
                 className="size-4 shrink-0"
               />
               <span
-                className={cn(
-                  "truncate",
-                  locale === "km" && "leading-relaxed"
-                )}
+                className={cx("truncate", locale === "km" && "leading-relaxed")}
               >
                 {backLabel}
               </span>
@@ -696,8 +567,8 @@ export function SettingsShell({
               <span
                 role="status"
                 aria-live="polite"
-                className={cn(
-                  "max-w-32 truncate text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                className={cx(
+                  "max-w-32 truncate text-end text-body-2-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
                   saveStatus === "idle" ? "opacity-0" : "opacity-100"
                 )}
               >
@@ -713,7 +584,7 @@ export function SettingsShell({
               ref={mobileNavRef}
               onScroll={updateMobileNavScroll}
               aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
-              className="flex items-center gap-1 overflow-x-auto overflow-y-hidden px-4 pb-0.5 scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex scroll-px-4 items-center gap-1 overflow-x-auto overflow-y-hidden px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {visibleItems.map((item) => {
                 const isActive = item.id === activeSection
@@ -741,22 +612,21 @@ export function SettingsShell({
                         setPendingSection({ from: pathname, section: item.id })
                       }
                     }}
-                    className={cn(
-                      "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                    className={cx(
+                      "flex h-9 shrink-0 items-center gap-1.5 rounded-2lg px-2.5 text-body-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
                       isActive
-                        ? "bg-fill-quinary text-text-primary"
-                        : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
+                        ? "bg-background-tertiary-default text-text-primary"
+                        : "text-text-secondary hover:bg-background-secondary-default"
                     )}
                   >
-                    <span
-                      className={cn(
-                        "shrink-0",
-                        isActive ? "text-text-primary" : "text-text-tertiary"
-                      )}
-                    >
+                    <span className="shrink-0 text-foreground-icon-secondary">
                       {SECTION_ICONS[item.id]}
                     </span>
-                    <span className={locale === "km" ? "leading-relaxed" : undefined}>
+                    <span
+                      className={
+                        locale === "km" ? "leading-relaxed" : undefined
+                      }
+                    >
                       {label}
                     </span>
                   </Link>
@@ -766,47 +636,43 @@ export function SettingsShell({
             {mobileNavScroll.canScrollLeft ? (
               <button
                 type="button"
-                aria-label={locale === "km" ? "រំកិលទៅឆ្វេង" : "Scroll settings left"}
+                aria-label={
+                  locale === "km" ? "រំកិលទៅឆ្វេង" : "Scroll settings left"
+                }
                 onClick={() => {
                   const prefersReduced =
                     typeof window !== "undefined" &&
-                    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                    window.matchMedia("(prefers-reduced-motion: reduce)")
+                      .matches
                   mobileNavRef.current?.scrollBy({
                     left: -160,
                     behavior: prefersReduced ? "auto" : "smooth",
                   })
                 }}
-                className="absolute inset-y-0 start-0 flex w-8 items-center justify-center border-e border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="absolute inset-y-0 start-0 flex w-8 items-center justify-center border-e border-border-button-default bg-background-full/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
               >
-                <HugeiconsIcon
-                  icon={ArrowLeft01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                  className="size-4"
-                />
+                <RiArrowLeftSLine aria-hidden="true" className="size-4" />
               </button>
             ) : null}
             {mobileNavScroll.canScrollRight ? (
               <button
                 type="button"
-                aria-label={locale === "km" ? "រំកិលទៅស្តាំ" : "Scroll settings right"}
+                aria-label={
+                  locale === "km" ? "រំកិលទៅស្តាំ" : "Scroll settings right"
+                }
                 onClick={() => {
                   const prefersReduced =
                     typeof window !== "undefined" &&
-                    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                    window.matchMedia("(prefers-reduced-motion: reduce)")
+                      .matches
                   mobileNavRef.current?.scrollBy({
                     left: 160,
                     behavior: prefersReduced ? "auto" : "smooth",
                   })
                 }}
-                className="absolute inset-y-0 end-0 flex w-8 items-center justify-center border-s border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="absolute inset-y-0 end-0 flex w-8 items-center justify-center border-s border-border-button-default bg-background-full/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
               >
-                <HugeiconsIcon
-                  icon={ArrowRight01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                  className="size-4"
-                />
+                <RiArrowRightSLine aria-hidden="true" className="size-4" />
               </button>
             ) : null}
           </div>
@@ -851,15 +717,15 @@ export function SettingsShell({
           <main
             id="main-content"
             tabIndex={-1}
-            className={cn(
+            className={cx(
               "mx-auto flex w-full flex-1 scroll-pt-28 flex-col gap-5 px-4 py-6 outline-none sm:px-8 md:scroll-pt-8 md:pt-8 md:pb-10",
               isWideSection ? "max-w-6xl" : "max-w-3xl"
             )}
           >
             <header className="flex items-baseline justify-between gap-4">
               <h1
-                className={cn(
-                  "min-w-0 flex-1 wrap-anywhere text-title-small-medium text-text-primary",
+                className={cx(
+                  "min-w-0 flex-1 text-title-1-medium wrap-anywhere text-text-primary",
                   locale === "km" && "leading-relaxed"
                 )}
               >
@@ -868,8 +734,8 @@ export function SettingsShell({
               <span
                 role="status"
                 aria-live="polite"
-                className={cn(
-                  "hidden min-w-28 shrink-0 whitespace-nowrap text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
+                className={cx(
+                  "hidden min-w-28 shrink-0 text-end text-body-2-medium whitespace-nowrap text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
                   saveStatus === "idle" ? "opacity-0" : "opacity-100"
                 )}
               >

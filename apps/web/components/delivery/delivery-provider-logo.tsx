@@ -2,10 +2,10 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { TruckIcon } from "lucide-react"
+import { RiTruckLine } from "@remixicon/react"
 
+import { cx } from "@workspace/ui/utils/cx"
 import { getDeliveryProviderLogoUrl } from "@/lib/delivery-logos"
-import { cn } from "@/lib/utils"
 
 export type DeliveryProviderLogoSize = "xs" | "sm" | "md"
 
@@ -26,7 +26,7 @@ export interface DeliveryProviderLogoProps {
   className?: string
 }
 
-/** Framed square carrier mark with hairline inset ring, or unboxed TruckIcon fallback for custom/unknown providers. */
+/** Framed square carrier mark with hairline inset ring, or unboxed truck icon fallback for custom/unknown providers. */
 export function DeliveryProviderLogo({
   code,
   name,
@@ -43,8 +43,8 @@ export function DeliveryProviderLogo({
   if (showImage && logoUrl) {
     return (
       <span
-        className={cn(
-          "relative inline-flex shrink-0 overflow-hidden bg-bg-secondary ring-1 ring-inset ring-border",
+        className={cx(
+          "relative inline-flex shrink-0 overflow-hidden bg-background-secondary-default ring-1 ring-border-button-default ring-inset",
           spec.frame,
           className
         )}
@@ -70,13 +70,13 @@ export function DeliveryProviderLogo({
       role={decorative ? undefined : "img"}
       aria-label={decorative ? undefined : label}
       aria-hidden={decorative ? true : undefined}
-      className={cn(
+      className={cx(
         "inline-flex shrink-0 items-center justify-center text-text-secondary",
         spec.box,
         className
       )}
     >
-      <TruckIcon aria-hidden="true" className={cn("shrink-0", spec.icon)} />
+      <RiTruckLine aria-hidden="true" className={cx("shrink-0", spec.icon)} />
     </span>
   )
 }

@@ -3,37 +3,24 @@ import test from "node:test"
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import {
-  DEFAULT_TOAST_DURATION,
-  toast,
-  Toaster,
-} from "@workspace/ui/components/ui/toast"
 import { AppToaster } from "@/components/app-toaster"
-import { ThemeProvider } from "@/components/theme-provider"
+import { toast } from "@/lib/toast"
 
-test("AppToaster renders Sonner viewport and toast API handles legacy, progress, and Sonner calls", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(ThemeProvider, null, React.createElement(AppToaster))
-  )
-  assert.match(html, /aria-label="Notifications/)
-  assert.match(
-    renderToStaticMarkup(React.createElement(Toaster)),
-    /aria-label="Notifications/
-  )
-  assert.equal(DEFAULT_TOAST_DURATION, 3500)
+test("AppToaster renders nothing on the server and toast calls return ids", () => {
+  assert.equal(renderToStaticMarkup(React.createElement(AppToaster)), "")
 
-  const legacyId = toast({ heading: "Saved", description: "Store updated" })
-  const successId = toast.success("Published")
-  const progressId = toast.progress({
-    heading: "Uploading",
-    description: "1 of 2",
-    progress: 50,
-  })
-  assert.ok(legacyId)
-  assert.ok(successId)
-  assert.ok(progressId)
+  const ids = [
+    toast("Saved", { description: "Store updated" }),
+    toast.success("Published"),
+    toast.error("Upload failed", { duration: 0 }),
+    toast.info("Copied", { id: "copied" }),
+    toast.warning("Check the price", {
+      action: { label: "View", onClick: () => undefined },
+    }),
+  ]
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(ids[3], "copied")
 
-  toast.updateProgress(progressId, 100, "Done")
-  toast.dismiss(progressId)
+  toast.dismiss(ids[0])
   toast.dismiss()
 })

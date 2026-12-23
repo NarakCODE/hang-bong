@@ -4,12 +4,13 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Input } from "@workspace/ui/components/ui/input"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { cx } from "@workspace/ui/utils/cx"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
 import { LANDING_COPY } from "@/components/marketing/landing-copy"
+import { SectionHeading } from "@/components/marketing/marketing-parts"
 import type { Locale } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
   const router = useRouter()
@@ -32,40 +33,17 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
       <section
         id="start"
         aria-labelledby="start-heading"
-        className="scroll-mt-24 bg-bg-base py-16 text-text-primary sm:py-24"
+        className="scroll-mt-24 py-16 text-text-primary sm:py-24"
       >
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center px-4 text-center sm:px-6">
-          <span
-            className={cn(
-              "inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-border-gray bg-bg-primary px-3 py-1 text-body-mini-regular text-text-secondary",
-              isKm && "leading-relaxed"
-            )}
-          >
-            <span className="font-medium text-text-primary">
-              {copy.pillLead}
-            </span>
-            <span>{copy.pillTrail}</span>
-          </span>
-
-          <h2
+          <SectionHeading
             id="start-heading"
-            className={cn(
-              "mt-6 max-w-xl text-3xl font-medium tracking-tight text-balance sm:text-5xl",
-              isKm && "leading-relaxed"
-            )}
-          >
-            <span className="block text-text-primary">
-              {copy.headingLine1}
-            </span>
-            <span className="block text-text-secondary">
-              {copy.headingLine2}
-            </span>
-          </h2>
-
-          <p className="mt-4 max-w-md text-body-regular leading-relaxed text-text-secondary">
-            {copy.subtitle}
-          </p>
-
+            line1={copy.headingLine1}
+            line2={copy.headingLine2}
+            subtitle={copy.subtitle}
+            pill={{ lead: copy.pillLead, trail: copy.pillTrail }}
+            isKm={isKm}
+          />
           <form
             onSubmit={handleSubmit}
             className="mt-8 flex w-full max-w-md flex-col gap-2 sm:flex-row sm:items-start"
@@ -75,16 +53,16 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
                 type="email"
                 name="email"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
                 placeholder={copy.emailPlaceholder}
                 aria-label={copy.emailLabel}
-                reserveFeedbackSpace={false}
-                required
+                isRequired
+                onChange={(value) => setEmail(value)}
               />
             </div>
             <Button
+              variant="secondary"
+              size="small"
               type="submit"
-              mode="secondary"
               className="w-full shrink-0 sm:w-auto"
             >
               {copy.submitCta}
@@ -95,7 +73,7 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
 
       <footer
         id="footer"
-        className="scroll-mt-24 border-t border-border-gray bg-bg-base text-text-primary"
+        className="scroll-mt-24 border-t border-separator-border bg-background-full text-text-primary"
       >
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
           <div className="grid grid-cols-2 gap-8 py-12 sm:grid-cols-3 md:grid-cols-12">
@@ -103,14 +81,14 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
               <Link
                 href="/"
                 aria-label="HangBong home"
-                className="inline-flex w-fit items-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex w-fit items-center outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
               >
                 <HangBongLogo
                   variant="cobalt"
                   className="h-5 w-auto dark:text-text-primary"
                 />
               </Link>
-              <p className="max-w-xs text-body-small-regular text-text-secondary">
+              <p className="max-w-xs text-body-regular text-text-secondary">
                 {copy.tagline}
               </p>
             </div>
@@ -121,8 +99,8 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
                 className="flex flex-col gap-2.5 md:col-span-2"
               >
                 <h3
-                  className={cn(
-                    "text-body-mini-medium text-text-tertiary",
+                  className={cx(
+                    "text-body-2-medium text-text-tertiary",
                     isKm && "leading-relaxed"
                   )}
                 >
@@ -133,7 +111,7 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
                     <li key={link.label}>
                       <Link
                         href={link.href}
-                        className="text-body-small-regular text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                        className="text-body-regular text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus-ring motion-reduce:transition-none"
                       >
                         {link.label}
                       </Link>
@@ -144,8 +122,8 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
             ))}
           </div>
 
-          <div className="flex flex-col gap-4 border-t border-border-gray py-6 text-body-mini-regular text-text-tertiary sm:flex-row sm:items-center sm:justify-between">
-            <small className="order-2 text-body-mini-regular sm:order-1">
+          <div className="flex flex-col gap-4 border-t border-separator-border py-6 text-body-2-regular text-text-tertiary sm:flex-row sm:items-center sm:justify-between">
+            <small className="order-2 text-body-2-regular sm:order-1">
               {copy.copyright}
             </small>
             <nav

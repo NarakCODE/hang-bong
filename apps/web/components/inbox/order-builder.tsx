@@ -15,21 +15,25 @@ import {
   type StoreDeliverySettingsBundle,
 } from "@hangbong/contracts"
 import {
-  Add01Icon,
-  Delete02Icon,
-  FloppyDiskIcon,
-  MinusSignIcon,
-  MoreHorizontalIcon,
-  SentIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+  RiAddLine,
+  RiDeleteBinLine,
+  RiMoreLine,
+  RiSave3Line,
+  RiSendPlane2Line,
+  RiSubtractLine,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { SearchResults } from "@workspace/ui/components/base/dropdown/search-menu"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSeparator,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   containsKhmer,
@@ -42,7 +46,9 @@ import {
 } from "@/components/inbox/order-detail-rows"
 import {
   CustomItemForm,
-  OrderProductResults,
+  CUSTOM_ITEM_ID,
+  OrderProductNote,
+  orderProductItems,
   useOrderCatalog,
 } from "@/components/inbox/order-product-picker"
 import { runServerAction } from "@/hooks"
@@ -72,7 +78,7 @@ import {
   updateDraftLineQty,
   type DraftOrderLine,
 } from "@/lib/inbox-order-state"
-import { cn } from "@/lib/utils"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 export type OrderBuilderProps = {
   storeId: string
@@ -266,7 +272,6 @@ export function OrderBuilder({
         : null)
 
   // Adding items
-  const searchRef = React.useRef<HTMLInputElement | null>(null)
   const [query, setQuery] = React.useState("")
   const [browsing, setBrowsing] = React.useState(false)
   const [customTitle, setCustomTitle] = React.useState<string | null>(null)
@@ -280,6 +285,8 @@ export function OrderBuilder({
   const addingCustom = customTitle !== null
   const picking =
     !addingCustom && (lines.length === 0 || browsing || query.trim().length > 0)
+
+  const catalog = orderProductItems(products, query, isKm)
 
   const closePicker = () => {
     setQuery("")
@@ -346,7 +353,7 @@ export function OrderBuilder({
     ) {
       onRefreshDeliverySettings?.()
     }
-    toast.warning({ heading: result.message })
+    toast.warning(result.message)
   }
 
   const saveDraft = async (): Promise<OrderDraft | null> => {
@@ -393,15 +400,15 @@ export function OrderBuilder({
     run("save", async () => {
       const isUpdate = draft !== null
       if (!(await saveDraft())) return
-      toast.success({
-        heading: isUpdate
+      toast.success(
+        isUpdate
           ? isKm
             ? "បានកែប្រែព្រាងការបញ្ជាទិញ"
             : "Order draft updated"
           : isKm
             ? "បានរក្សាទុកព្រាងការបញ្ជាទិញ"
-            : "Order draft saved",
-      })
+            : "Order draft saved"
+      )
     })
 
   const handleSendSummary = () =>
@@ -427,9 +434,9 @@ export function OrderBuilder({
         })
       )
       if (sent) {
-        toast.success({
-          heading: isKm ? "បានផ្ញើសង្ខេបទៅការជជែក" : "Order summary sent to chat",
-        })
+        toast.success(
+          isKm ? "បានផ្ញើសង្ខេបទៅការជជែក" : "Order summary sent to chat"
+        )
       }
     })
 
@@ -447,12 +454,14 @@ export function OrderBuilder({
       )
     )
     if (!res.ok) {
-      toast.warning({
-        heading: isKm
+      toast.warning(
+        isKm
           ? "បានបង្កើតការបញ្ជាទិញ ប៉ុន្តែមិនអាចផ្ញើ KHQR"
           : "Order created, but KHQR link failed",
-        description: res.message,
-      })
+        {
+          description: res.message,
+        }
+      )
       return undefined
     }
     const { paymentRequest, message, conversation: updated } = res.data
@@ -502,15 +511,15 @@ export function OrderBuilder({
           : undefined
       onDraftConfirmed({ ...res.data, paymentRequestResult })
       onSelectDraft(null)
-      toast.success({
-        heading: paymentRequestResult
+      toast.success(
+        paymentRequestResult
           ? isKm
             ? "បានបង្កើតការបញ្ជាទិញ និងផ្ញើ KHQR"
             : "Order confirmed and KHQR sent"
           : isKm
             ? "បានបញ្ជាក់ការបញ្ជាទិញ"
-            : "Order created",
-      })
+            : "Order created"
+      )
     })
 
   // Leaving the open order
@@ -535,9 +544,7 @@ export function OrderBuilder({
       onDraftCancelled(res.data)
       onSelectDraft(null)
       setCancelTarget(null)
-      toast.success({
-        heading: isKm ? "បានបោះបង់ព្រាង" : "Order draft cancelled",
-      })
+      toast.success(isKm ? "បានបោះបង់ព្រាង" : "Order draft cancelled")
     })
 
   const busy = pending !== null
@@ -563,130 +570,84 @@ export function OrderBuilder({
   return (
     <>
       {activeDrafts.length > 0 ? (
-        <div className="flex h-10 shrink-0 items-center border-b border-border-gray px-2">
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              fullSizeAndButtonWithChevronToTheRight
-              mode="ghost"
-              size="small"
-              className="w-full"
-              disabled={busy}
-            >
-              {draft
-                ? isKm
-                  ? `ព្រាង៖ ${draftTitle(draft)}`
-                  : `Draft: ${draftTitle(draft)}`
-                : isKm
-                  ? `ការបញ្ជាទិញថ្មី · ព្រាង ${activeDrafts.length}`
-                  : `New order · ${activeDrafts.length} ${activeDrafts.length === 1 ? "draft" : "drafts"}`}
-            </Dropdown.Trigger>
-            <Dropdown.Content align="start" fullWidth sideOffset={4}>
-              <Dropdown.RadioGroup
-                value={draft?.id ?? "new"}
-                onValueChange={(next) =>
-                  requestOrder(
-                    activeDrafts.find((item) => item.id === next) ?? null
-                  )
-                }
+        <div className="flex shrink-0 items-center px-3 pt-3">
+          <Select
+            size="sm"
+            aria-label={isKm ? "ការបញ្ជាទិញ" : "Order"}
+            className="w-full"
+            isDisabled={busy}
+            selectedKey={draft?.id ?? "new"}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              requestOrder(
+                activeDrafts.find((item) => item.id === next) ?? null
+              )
+            }}
+          >
+            <SelectItem id="new" textValue={isKm ? "ការបញ្ជាទិញថ្មី" : "New order"}>
+              {isKm ? "ការបញ្ជាទិញថ្មី" : "New order"}
+            </SelectItem>
+            {activeDrafts.map((item) => (
+              <SelectItem
+                id={item.id}
+                key={item.id}
+                textValue={draftTitle(item)}
               >
-                <Dropdown.RadioItem value="new">
-                  {isKm ? "ការបញ្ជាទិញថ្មី" : "New order"}
-                </Dropdown.RadioItem>
-                {activeDrafts.map((item) => (
-                  <Dropdown.RadioItem
-                    key={item.id}
-                    value={item.id}
-                    disableTooltip
-                    childrenClassName="flex items-center justify-between gap-3"
-                  >
-                    <span
-                      className={cn(
-                        "truncate",
-                        containsKhmer(draftTitle(item)) && "leading-relaxed"
-                      )}
-                    >
-                      {draftTitle(item)}
-                    </span>
-                    <span className="shrink-0 text-text-tertiary tabular-nums">
-                      {formatMinor(item.totalMinor, item.currency)}
-                    </span>
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+                <span
+                  className={cx(
+                    "truncate",
+                    containsKhmer(draftTitle(item)) && "leading-relaxed"
+                  )}
+                >
+                  {draftTitle(item)}
+                </span>
+                <span className="shrink-0 text-text-tertiary tabular-nums">
+                  {formatMinor(item.totalMinor, item.currency)}
+                </span>
+              </SelectItem>
+            ))}
+          </Select>
         </div>
       ) : null}
 
-      {/* The search command captures Enter and arrow keys, so only the search and its results live inside it. */}
-      <Combobox.Command
-        shouldFilter={false}
-        inert={busy}
-        className={cn("group/search", !picking && "flex-none")}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) {
-            setBrowsing(false)
-          }
+      <SearchResults
+        aria-label={isKm ? "ទំនិញ" : "Products"}
+        isDisabled={busy}
+        isOpen={picking}
+        onOpenChange={(open) => {
+          if (open) setCustomTitle(null)
+          setBrowsing(open)
         }}
-      >
-        <Combobox.Input
-          ref={searchRef}
-          value={query}
-          onValueChange={(next) => {
-            setQuery(next)
-            setCustomTitle(null)
-          }}
-          onClear={() => setQuery("")}
-          clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear search"}
-          classNameWrapper="h-11 shrink-0 px-4"
-          className={cn(
-            "text-base sm:text-body-small-regular",
-            isKm && "leading-relaxed"
-          )}
-          aria-label={isKm ? "បន្ថែមទំនិញ" : "Add products"}
-          placeholder={
-            isKm ? "បន្ថែមទំនិញតាមឈ្មោះ ឬ SKU" : "Add a product by name or SKU"
+        value={query}
+        onChange={(next) => {
+          setQuery(next)
+          if (next) setCustomTitle(null)
+        }}
+        placeholder={
+          isKm ? "បន្ថែមទំនិញតាមឈ្មោះ ឬ SKU" : "Add a product by name or SKU"
+        }
+        clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear search"}
+        items={catalog.items}
+        onAction={(id) => {
+          if (id === CUSTOM_ITEM_ID) {
+            setCustomTitle(query.trim())
+            closePicker()
+            return
           }
-          onClick={() => {
-            setCustomTitle(null)
-            setBrowsing(true)
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" && !picking) setBrowsing(true)
-            if (event.key === "Enter" && !picking) event.preventDefault()
-            if (event.key === "Escape" && (query || browsing)) closePicker()
-          }}
-        />
-        {picking ? (
-          <ScrollArea
-            className="min-h-0 flex-1"
-            viewportClassName="scroll-py-2"
-            // Keeps focus in the search field, so the next product can be typed.
-            onMouseDown={(event) => event.preventDefault()}
-          >
-            <Combobox.List
-              height="none"
-              className="overflow-visible p-2"
-              label={isKm ? "ទំនិញ" : "Products"}
-            >
-              <OrderProductResults
-                products={products}
-                searching={searching}
-                query={query}
-                isKm={isKm}
-                onAdd={handleAdd}
-                onAddCustom={() => {
-                  setCustomTitle(query.trim())
-                  closePicker()
-                }}
-              />
-            </Combobox.List>
-          </ScrollArea>
-        ) : null}
-      </Combobox.Command>
+          const picked = catalog.variants.get(id)
+          if (picked) handleAdd(picked.product, picked.variant)
+        }}
+        note={
+          products.length === 0 ? (
+            <OrderProductNote searching={searching} query={query} isKm={isKm} />
+          ) : null
+        }
+        className={cx("px-3 pt-3", picking ? "flex-1" : "flex-none")}
+        listClassName="py-2"
+      />
 
       {picking ? null : (
-        <ScrollArea className="min-h-0 min-w-0 flex-1" inert={busy}>
+        <div inert={busy} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           {addingCustom ? (
             <CustomItemForm
               initialTitle={customTitle}
@@ -715,14 +676,14 @@ export function OrderBuilder({
                       <div className="flex min-w-0 flex-1 flex-col">
                         <span
                           title={line.title}
-                          className={cn(
-                            "truncate text-body-small-medium text-text-primary",
+                          className={cx(
+                            "truncate text-body-medium text-text-primary",
                             containsKhmer(line.title) && "leading-relaxed"
                           )}
                         >
                           {line.title}
                         </span>
-                        <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                        <span className="text-body-2-regular text-text-tertiary tabular-nums">
                           {formatMinor(line.unitPriceMinor, currency)}
                           {atLimit && line.kind === "catalog"
                             ? isKm
@@ -731,11 +692,12 @@ export function OrderBuilder({
                             : ""}
                         </span>
                       </div>
-                      <div className="flex shrink-0 items-center rounded-md bg-bg-secondary">
-                        <Button
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <IconButton
+                          icon={
+                            line.qty === 1 ? RiDeleteBinLine : RiSubtractLine
+                          }
                           type="button"
-                          mode="ghost"
-                          size="icon-sm"
                           aria-label={
                             line.qty === 1
                               ? isKm
@@ -746,20 +708,13 @@ export function OrderBuilder({
                                 : `Decrease quantity for ${line.title}`
                           }
                           onClick={() => changeQty(line, -1)}
-                        >
-                          <HugeiconsIcon
-                            icon={line.qty === 1 ? Delete02Icon : MinusSignIcon}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        </Button>
-                        <span className="min-w-6 text-center text-body-small-medium text-text-primary tabular-nums">
+                        />
+                        <span className="min-w-6 text-center text-body-medium text-text-primary tabular-nums">
                           {line.qty}
                         </span>
-                        <Button
+                        <IconButton
+                          icon={RiAddLine}
                           type="button"
-                          mode="ghost"
-                          size="icon-sm"
                           disabled={atLimit}
                           aria-label={
                             isKm
@@ -767,15 +722,9 @@ export function OrderBuilder({
                               : `Increase quantity for ${line.title}`
                           }
                           onClick={() => changeQty(line, 1)}
-                        >
-                          <HugeiconsIcon
-                            icon={Add01Icon}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        </Button>
+                        />
                       </div>
-                      <span className="min-w-16 shrink-0 text-right text-body-small-medium text-text-primary tabular-nums">
+                      <span className="min-w-16 shrink-0 text-right text-body-medium text-text-primary tabular-nums">
                         {formatMinor(line.qty * line.unitPriceMinor, currency)}
                       </span>
                     </li>
@@ -785,13 +734,13 @@ export function OrderBuilder({
               {lineFeedback ? (
                 <p
                   role="status"
-                  className="px-4 pb-2 text-body-mini-regular text-amber-emphasis"
+                  className="px-4 pb-2 text-body-2-regular text-status-yellow-text"
                 >
                   {lineFeedback}
                 </p>
               ) : null}
 
-              <div className="flex flex-col gap-0.5 border-t border-border-gray py-2 pr-2 pl-4">
+              <div className="flex flex-col gap-2 border-t border-border-button-default px-4 py-3">
                 <DeliveryRow
                   isKm={isKm}
                   value={form.delivery}
@@ -864,28 +813,25 @@ export function OrderBuilder({
               </div>
             </div>
           )}
-        </ScrollArea>
+        </div>
       )}
 
       {lines.length > 0 || draft ? (
-        <div className="flex shrink-0 flex-col gap-3 border-t border-border-gray px-4 py-3">
+        <div className="flex shrink-0 flex-col gap-3 border-t border-border-button-default px-4 py-3">
           <div className="flex flex-col gap-0.5">
             <div className="flex items-baseline justify-between gap-2 text-text-primary">
               <span
-                className={cn(
-                  "text-body-small-medium",
-                  isKm && "leading-relaxed"
-                )}
+                className={cx("text-body-medium", isKm && "leading-relaxed")}
               >
                 {isKm ? "សរុប" : "Total"}
               </span>
-              <span className="text-title-mini-medium tabular-nums">
+              <span className="text-title-3-medium tabular-nums">
                 {formatMinor(totals.totalMinor, currency)}
               </span>
             </div>
             <p
-              className={cn(
-                "text-body-mini-regular text-text-tertiary tabular-nums",
+              className={cx(
+                "text-body-2-regular text-text-tertiary tabular-nums",
                 isKm && "leading-relaxed"
               )}
             >
@@ -893,8 +839,8 @@ export function OrderBuilder({
             </p>
             {freeDeliveryGapMinor > 0 && lines.length > 0 ? (
               <p
-                className={cn(
-                  "text-body-mini-regular text-text-tertiary tabular-nums",
+                className={cx(
+                  "text-body-2-regular text-text-tertiary tabular-nums",
                   isKm && "leading-relaxed"
                 )}
               >
@@ -908,8 +854,8 @@ export function OrderBuilder({
           {blocker ? (
             <p
               role="status"
-              className={cn(
-                "text-body-mini-regular text-amber-emphasis",
+              className={cx(
+                "text-body-2-regular text-status-yellow-text",
                 isKm && "leading-relaxed"
               )}
             >
@@ -918,13 +864,13 @@ export function OrderBuilder({
           ) : null}
 
           <div className="flex gap-2">
-            <Button
+            <LoadingButton
+              size="small"
+              isLoading={pending === "confirm"}
               type="button"
-              mode="primary"
-              className="min-w-0 flex-1"
-              loading={{ isLoading: pending === "confirm" }}
               disabled={busy || Boolean(blocker)}
               onClick={() => void handleConfirm()}
+              className="min-w-0 flex-1"
             >
               {form.paymentMethod === "khqr_direct" && form.sendKhqr
                 ? isKm
@@ -933,106 +879,96 @@ export function OrderBuilder({
                 : isKm
                   ? "បញ្ជាក់ការបញ្ជាទិញ"
                   : "Confirm order"}
-            </Button>
-            <Dropdown.Root>
-              <Dropdown.Trigger asChild>
-                <Button
+            </LoadingButton>
+            <ActionMenu
+              placement="top end"
+              aria-label={isKm ? "សកម្មភាពបន្ថែម" : "More order actions"}
+              trigger={
+                <LoadingButton
+                  variant="secondary"
+                  iconOnly
+                  leadingIcon={RiMoreLine}
+                  isLoading={busy && pending !== "confirm"}
                   type="button"
-                  mode="secondary"
-                  size="icon"
                   aria-label={isKm ? "សកម្មភាពបន្ថែម" : "More order actions"}
-                  loading={{ isLoading: busy && pending !== "confirm" }}
                   disabled={busy}
-                >
-                  <HugeiconsIcon
-                    icon={MoreHorizontalIcon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </Button>
-              </Dropdown.Trigger>
-              <Dropdown.Content
-                align="end"
-                side="top"
-                size={208}
-                sideOffset={6}
-                restoreTriggerFocus
+                />
+              }
+            >
+              <ActionMenuItem
+                icon={RiSendPlane2Line}
+                onAction={() => void handleSendSummary()}
+                isDisabled={!canSave}
+                textValue={isKm ? "ផ្ញើសង្ខេបទៅការជជែក" : "Send summary to chat"}
               >
-                <Dropdown.Item
-                  disabled={!canSave}
-                  start={
-                    <HugeiconsIcon
-                      icon={SentIcon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  }
-                  onSelect={() => void handleSendSummary()}
-                >
-                  {isKm ? "ផ្ញើសង្ខេបទៅការជជែក" : "Send summary to chat"}
-                </Dropdown.Item>
-                <Dropdown.Item
-                  disabled={!canSave}
-                  start={
-                    <HugeiconsIcon
-                      icon={FloppyDiskIcon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  }
-                  onSelect={() => void handleSave()}
-                >
-                  {draft
+                {isKm ? "ផ្ញើសង្ខេបទៅការជជែក" : "Send summary to chat"}
+              </ActionMenuItem>
+              <ActionMenuItem
+                icon={RiSave3Line}
+                onAction={() => void handleSave()}
+                isDisabled={!canSave}
+                textValue={
+                  draft
                     ? isKm
                       ? "រក្សាទុកការកែប្រែ"
                       : "Save changes"
                     : isKm
                       ? "រក្សាទុកព្រាង"
-                      : "Save draft"}
-                </Dropdown.Item>
-                <Dropdown.Separator />
-                <Dropdown.Item
-                  destructive
-                  start={
-                    <HugeiconsIcon
-                      icon={Delete02Icon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  }
-                  onSelect={() =>
-                    draft ? setCancelTarget(draft) : requestOrder(null)
-                  }
-                >
-                  {draft
+                      : "Save draft"
+                }
+              >
+                {draft
+                  ? isKm
+                    ? "រក្សាទុកការកែប្រែ"
+                    : "Save changes"
+                  : isKm
+                    ? "រក្សាទុកព្រាង"
+                    : "Save draft"}
+              </ActionMenuItem>
+              <ActionMenuSeparator />
+              <ActionMenuItem
+                icon={RiDeleteBinLine}
+                variant="danger"
+                onAction={() =>
+                  draft ? setCancelTarget(draft) : requestOrder(null)
+                }
+                textValue={
+                  draft
                     ? isKm
                       ? "បោះបង់ព្រាង"
                       : "Cancel draft"
                     : isKm
                       ? "សម្អាតការបញ្ជាទិញ"
-                      : "Clear order"}
-                </Dropdown.Item>
-              </Dropdown.Content>
-            </Dropdown.Root>
+                      : "Clear order"
+                }
+              >
+                {draft
+                  ? isKm
+                    ? "បោះបង់ព្រាង"
+                    : "Cancel draft"
+                  : isKm
+                    ? "សម្អាតការបញ្ជាទិញ"
+                    : "Clear order"}
+              </ActionMenuItem>
+            </ActionMenu>
           </div>
         </div>
       ) : null}
 
-      <ConfirmDialog
-        open={cancelTarget !== null}
+      <ConfirmModal
+        variant="danger"
+        isOpen={cancelTarget !== null}
         onOpenChange={(open) => {
           if (!open && pending !== "cancel") setCancelTarget(null)
         }}
-        variant="destructive"
-        overlayZIndex={inDrawer ? "drawer" : "dialog"}
         title={isKm ? "បោះបង់ព្រាងការបញ្ជាទិញ?" : "Cancel order draft?"}
         description={
           isKm
             ? "សកម្មភាពនេះនឹងបោះបង់ព្រាងនេះ និងបញ្ចេញស្តុកដែលបានបម្រុងទុក។"
             : "This cancels the saved order draft and releases any reserved stock."
         }
-        confirmText={isKm ? "បោះបង់ព្រាង" : "Cancel draft"}
-        cancelText={isKm ? "រក្សាទុក" : "Keep draft"}
+        confirmLabel={isKm ? "បោះបង់ព្រាង" : "Cancel draft"}
+        cancelLabel={isKm ? "រក្សាទុក" : "Keep draft"}
         isLoading={pending === "cancel"}
         onConfirm={() => {
           if (cancelTarget) void handleCancelDraft(cancelTarget)

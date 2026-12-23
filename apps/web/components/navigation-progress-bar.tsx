@@ -3,7 +3,7 @@
 import * as React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 
-import { cn } from "@/lib/utils"
+import { cx } from "@workspace/ui/utils/cx"
 
 const NAV_START_EVENT = "hangbong:nav-start"
 const FAILSAFE_TIMEOUT_MS = 8000
@@ -149,7 +149,7 @@ function NavigationProgressBarInner() {
   return (
     <div
       aria-hidden="true"
-      className={cn(
+      className={cx(
         "pointer-events-none fixed inset-x-0 top-0 z-80 h-0.5 transition-opacity duration-150 ease-out motion-reduce:transition-none",
         visible ? "opacity-100" : "opacity-0"
       )}

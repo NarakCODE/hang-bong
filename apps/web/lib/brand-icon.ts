@@ -31,23 +31,23 @@ export const HANG_BONG_MARK_VARIANTS: Record<
 > = {
   cobalt: {
     tileClass: "fill-brand-mark",
-    markClass: "fill-text-white",
+    markClass: "fill-white",
   },
   dark: {
     tileClass: "fill-brand-mark-ink",
     markClass: "fill-brand-mark",
   },
   outline: {
-    tileClass: "fill-text-white",
+    tileClass: "fill-white",
     markClass: "fill-brand-mark",
   },
   local: {
-    tileClass: "fill-amber-base dark:fill-bg-tertiary",
-    markClass: "fill-text-black dark:fill-text-white",
-    borderClass: "stroke-transparent dark:stroke-border-gray",
+    tileClass: "fill-brand-local dark:fill-brand-mark-ink",
+    markClass: "fill-brand-mark-ink dark:fill-white",
+    borderClass: "stroke-transparent dark:stroke-white/10",
     borderWidth: 8,
-    badgeHaloClass: "fill-amber-base dark:fill-bg-tertiary",
-    badgeDotClass: "fill-brand-cobalt dark:fill-amber-base",
+    badgeHaloClass: "fill-brand-local dark:fill-brand-mark-ink",
+    badgeDotClass: "fill-brand-mark dark:fill-brand-local",
   },
 }
 

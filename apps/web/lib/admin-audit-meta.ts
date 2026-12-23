@@ -1,14 +1,16 @@
-import type { BadgeType } from "@workspace/ui/components/ui/badge"
-
 import type { KnownPlatformAuditAction } from "@/lib/admin-types"
+import type { ChipTone } from "@/lib/chip-color"
 
 export interface AuditActionMeta {
   label: string
   shortLabel: string
-  type: BadgeType
+  type: ChipTone
 }
 
-export const AUDIT_ACTION_META: Record<KnownPlatformAuditAction, AuditActionMeta> = {
+export const AUDIT_ACTION_META: Record<
+  KnownPlatformAuditAction,
+  AuditActionMeta
+> = {
   "store.suspend": {
     label: "store.suspend",
     shortLabel: "Suspended",

@@ -10,36 +10,37 @@ import type {
   SubscriptionPlanCode,
   SubscriptionPlanDto,
 } from "@hangbong/contracts"
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
-  ArrowDownRight01Icon,
-  ArrowUpRightIcon,
-  BarChartIcon,
-  CreditCardIcon,
-  EyeIcon,
-  Globe02Icon,
-  InboxIcon,
-  MinusSignIcon,
-  PackageIcon,
-  QrCodeIcon,
-  RepeatIcon,
-  Store01Icon,
-  Tick02Icon,
-  UserGroupIcon,
-} from "@hugeicons/core-free-icons";
+  RiArrowRightDownLine,
+  RiArrowRightUpLine,
+  RiBankCardLine,
+  RiBarChartLine,
+  RiBox3Line,
+  RiCheckLine,
+  RiEyeLine,
+  RiGlobalLine,
+  RiGroupLine,
+  RiInboxLine,
+  RiQrCodeLine,
+  RiRefreshLine,
+  RiStore2Line,
+  RiSubtractLine,
+  type RemixiconComponentType,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Card } from "@workspace/ui/components/ui/card"
 import {
   Popover,
-  PopoverContent,
-  PopoverDescription,
   PopoverHeader,
-  PopoverTitle,
   PopoverTrigger,
-} from "@workspace/ui/components/ui/popover"
-import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
+} from "@workspace/ui/components/base/popover/popover"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { cx } from "@workspace/ui/utils/cx"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
 import {
   buildPlanColumns,
   getWideTableColumnWidths,
@@ -50,16 +51,16 @@ import {
   type PlanFeatureRowSpec,
   type PlanMatrixCategoryId,
 } from "@/lib/billing-plan-matrix"
-import { cn } from "@/lib/utils"
+import { chipColor } from "@/lib/chip-color"
 
-const CATEGORY_ICONS: Record<PlanMatrixCategoryId, IconSvgElement> = {
-  store_management: Store01Icon,
-  sales_channels: Globe02Icon,
-  inbox_automation: InboxIcon,
-  orders_inventory: PackageIcon,
-  payments_delivery: CreditCardIcon,
-  analytics_reporting: BarChartIcon,
-  team_permissions: UserGroupIcon,
+const CATEGORY_ICONS: Record<PlanMatrixCategoryId, RemixiconComponentType> = {
+  store_management: RiStore2Line,
+  sales_channels: RiGlobalLine,
+  inbox_automation: RiInboxLine,
+  orders_inventory: RiBox3Line,
+  payments_delivery: RiBankCardLine,
+  analytics_reporting: RiBarChartLine,
+  team_permissions: RiGroupLine,
 }
 
 export interface SubscriptionPlanMatrixProps {
@@ -81,18 +82,20 @@ export interface SubscriptionPlanMatrixProps {
   className?: string
 }
 
-function resolveActionIcon(column: PlanColumnModel): React.ReactNode {
+function resolveActionIcon(
+  column: PlanColumnModel
+): RemixiconComponentType | undefined {
   switch (column.actionKind) {
     case "upgrade":
-      return <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={1.75} aria-hidden="true" />
+      return RiArrowRightUpLine
     case "downgrade":
-      return <HugeiconsIcon icon={ArrowDownRight01Icon} strokeWidth={1.75} aria-hidden="true" />
+      return RiArrowRightDownLine
     case "renew":
-      return <HugeiconsIcon icon={RepeatIcon} strokeWidth={1.75} aria-hidden="true" />
+      return RiRefreshLine
     case "pending_payment":
-      return <HugeiconsIcon icon={QrCodeIcon} strokeWidth={1.75} aria-hidden="true" />
+      return RiQrCodeLine
     case "pending_review":
-      return <HugeiconsIcon icon={EyeIcon} strokeWidth={1.75} aria-hidden="true" />
+      return RiEyeLine
     default:
       return undefined
   }
@@ -124,29 +127,18 @@ function PlanCtaButton({
 
   return (
     <div className="flex flex-col">
-      {isLoading || icon ? (
-        <Button
-          type="button"
-          mode={column.ctaMode}
-          iconStart={icon ?? <HugeiconsIcon icon={CreditCardIcon} strokeWidth={1.75} aria-hidden="true" />}
-          loading={isLoading ? { isLoading: true } : undefined}
-          disabled={column.ctaDisabled}
-          aria-label={column.ctaAriaLabel}
-          onClick={handleClick}
-        >
-          {column.ctaLabel}
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          mode={column.ctaMode}
-          disabled={column.ctaDisabled}
-          aria-label={column.ctaAriaLabel}
-          onClick={handleClick}
-        >
-          {column.ctaLabel}
-        </Button>
-      )}
+      <LoadingButton
+        variant={column.ctaMode}
+        size="small"
+        leadingIcon={icon}
+        isLoading={isLoading}
+        type="button"
+        disabled={column.ctaDisabled}
+        aria-label={column.ctaAriaLabel}
+        onClick={handleClick}
+      >
+        {column.ctaLabel}
+      </LoadingButton>
     </div>
   )
 }
@@ -161,32 +153,32 @@ function FeatureLabelCell({
   return (
     <th
       scope="row"
-      className={cn(
-        "border-t border-border-gray py-2.5 pr-4 text-left align-middle font-normal",
+      className={cx(
+        "border-t border-border-button-default py-2.5 pr-4 text-left align-middle font-normal",
         row.indented ? (compact ? "pl-7" : "pl-9") : "pl-4"
       )}
     >
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className={cn(
-              "inline max-w-full cursor-pointer text-left underline decoration-text-tertiary decoration-dotted underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:decoration-text-secondary focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-              row.indented
-                ? "text-body-small-regular text-text-secondary"
-                : "text-body-small-regular text-text-primary"
-            )}
-          >
-            {row.label}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" side="top" sideOffset={6}>
-          <PopoverHeader>
-            <PopoverTitle>{row.label}</PopoverTitle>
-            <PopoverDescription>{row.description}</PopoverDescription>
-          </PopoverHeader>
-        </PopoverContent>
-      </Popover>
+      <PopoverTrigger>
+        <button
+          type="button"
+          className={cx(
+            "inline max-w-full cursor-pointer text-left underline decoration-text-tertiary decoration-dotted underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:decoration-text-secondary focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
+            row.indented
+              ? "text-body-regular text-text-secondary"
+              : "text-body-regular text-text-primary"
+          )}
+        >
+          {row.label}
+        </button>
+        <Popover
+          placement="top start"
+          offset={6}
+          className="w-72"
+          dialogClassName="p-2"
+        >
+          <PopoverHeader title={row.label} description={row.description} />
+        </Popover>
+      </PopoverTrigger>
     </th>
   )
 }
@@ -199,21 +191,27 @@ function FeatureValueCell({
   planName: string
 }) {
   return (
-    <td className="border-t border-l border-border-gray px-3 py-2.5 text-center align-middle">
+    <td className="border-t border-l border-border-button-default px-3 py-2.5 text-center align-middle">
       {value.kind === "boolean" ? (
         value.included ? (
           <span className="inline-flex items-center justify-center">
-            <HugeiconsIcon icon={Tick02Icon} strokeWidth={1.75} aria-hidden="true" className="size-4 text-green-emphasis" />
+            <RiCheckLine
+              aria-hidden="true"
+              className="size-4 text-status-lime-text"
+            />
             <span className="sr-only">Included in {planName}</span>
           </span>
         ) : (
           <span className="inline-flex items-center justify-center">
-            <HugeiconsIcon icon={MinusSignIcon} strokeWidth={1.75} aria-hidden="true" className="size-4 text-text-tertiary" />
+            <RiSubtractLine
+              aria-hidden="true"
+              className="size-4 text-text-tertiary"
+            />
             <span className="sr-only">Not included in {planName}</span>
           </span>
         )
       ) : (
-        <span className="text-body-small-medium text-text-primary tabular-nums">
+        <span className="text-body-medium text-text-primary tabular-nums">
           {value.label}
         </span>
       )}
@@ -232,27 +230,27 @@ function CategoryHeaderRow({
 }) {
   const Icon = CATEGORY_ICONS[category.id]
   return (
-    <tr className="bg-bg-secondary">
+    <tr className="bg-background-secondary-default">
       <th
         scope="colgroup"
         colSpan={colSpan}
-        className={cn(
+        className={cx(
           "px-4 py-3.5 text-left font-normal",
-          !isFirst && "border-t border-border-gray"
+          !isFirst && "border-t border-border-button-default"
         )}
       >
         <div className="flex items-center gap-3">
           <div
             data-slot="card"
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border-gray bg-control-bg text-text-primary"
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border-button-default bg-background-full text-text-primary"
           >
-            <HugeiconsIcon icon={Icon} strokeWidth={1.75} aria-hidden="true" className="size-4" />
+            <Icon aria-hidden="true" className="size-4" />
           </div>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-body-regular-medium text-text-primary">
+            <span className="text-headline-medium text-text-primary">
               {category.title}
             </span>
-            <span className="text-body-mini-regular text-text-secondary">
+            <span className="text-body-2-regular text-text-secondary">
               {category.description}
             </span>
           </div>
@@ -277,29 +275,27 @@ function PlanHeaderSummary({
     <div className="flex h-full flex-col justify-between gap-3">
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-body-regular-medium text-text-primary">
+          <span className="truncate text-headline-medium text-text-primary">
             {column.plan.name}
           </span>
           {column.badgeTitle && column.badgeType ? (
-            <Badge
-              title={column.badgeTitle}
-              type={column.badgeType}
-              size="micro"
-            />
+            <Chip variant="caption" color={chipColor(column.badgeType)}>
+              {column.badgeTitle}
+            </Chip>
           ) : null}
         </div>
         <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-          <span className="text-title-mini-medium text-text-primary tabular-nums">
+          <span className="text-title-3-medium text-text-primary tabular-nums">
             {column.formattedPrice}
           </span>
           {column.periodSuffix ? (
-            <span className="text-body-mini-regular text-text-tertiary">
+            <span className="text-body-2-regular text-text-tertiary">
               {column.periodSuffix}
             </span>
           ) : null}
         </div>
         {column.helperNote ? (
-          <span className="truncate text-body-micro-regular text-text-tertiary tabular-nums">
+          <span className="truncate text-caption-1-regular text-text-tertiary tabular-nums">
             {column.helperNote}
           </span>
         ) : null}
@@ -381,21 +377,19 @@ export function SubscriptionPlanMatrix({
   return (
     <section
       aria-labelledby="subscription-plan-matrix-heading"
-      className={cn(
-        "mx-auto flex w-full max-w-6xl flex-col gap-6 @container/pricing",
+      className={cx(
+        "@container/pricing mx-auto flex w-full max-w-6xl flex-col gap-6",
         className
       )}
     >
       <div className="mx-auto flex max-w-xl flex-col items-center gap-2 text-center">
         <h2
           id="subscription-plan-matrix-heading"
-          className="text-title-small-medium text-text-primary"
+          className="text-title-1-medium text-text-primary"
         >
           {heading}
         </h2>
-        <p className="text-body-small-regular text-text-secondary">
-          {description}
-        </p>
+        <p className="text-body-regular text-text-secondary">{description}</p>
         {headerControls ? (
           <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
             {headerControls}
@@ -403,10 +397,7 @@ export function SubscriptionPlanMatrix({
         ) : null}
       </div>
 
-      <Card
-        padding="none"
-        className="overflow-clip border border-border-gray shadow-none"
-      >
+      <div className="overflow-clip rounded-3xl border border-border-button-default bg-background-full">
         <div className="hidden @3xl/pricing:block">
           <table className="w-full table-fixed border-separate border-spacing-0 text-left">
             <colgroup>
@@ -419,16 +410,16 @@ export function SubscriptionPlanMatrix({
               <tr>
                 <th
                   scope="col"
-                  className={cn(
-                    "sticky z-10 border-b border-border-gray bg-bg-primary px-4 py-4 text-left align-bottom font-normal",
+                  className={cx(
+                    "sticky z-10 border-b border-border-button-default bg-background-full px-4 py-4 text-left align-bottom font-normal",
                     stickyTopClassName
                   )}
                 >
                   <div className="flex flex-col gap-1">
-                    <span className="text-body-small-medium text-text-primary">
+                    <span className="text-body-medium text-text-primary">
                       Features
                     </span>
-                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                    <span className="text-body-2-regular text-text-tertiary tabular-nums">
                       1 USD = {usdToKhrRate.toLocaleString("en-US")} KHR
                     </span>
                   </div>
@@ -437,8 +428,8 @@ export function SubscriptionPlanMatrix({
                   <th
                     key={col.plan.code}
                     scope="col"
-                    className={cn(
-                      "sticky z-10 border-b border-l border-border-gray bg-bg-primary px-4 py-4 text-left align-top font-normal",
+                    className={cx(
+                      "sticky z-10 border-b border-l border-border-button-default bg-background-full px-4 py-4 text-left align-top font-normal",
                       stickyTopClassName
                     )}
                   >
@@ -463,7 +454,7 @@ export function SubscriptionPlanMatrix({
                   {category.rows.map((row) => (
                     <tr
                       key={row.id}
-                      className="transition-none hover:bg-brand-tint-subtle"
+                      className="transition-none hover:bg-background-secondary-default"
                     >
                       <FeatureLabelCell row={row} />
                       {columns.map((col) => (
@@ -484,61 +475,62 @@ export function SubscriptionPlanMatrix({
         {activeCompactColumn ? (
           <div className="@3xl/pricing:hidden">
             <div
-              className={cn(
-                "sticky z-10 flex flex-col gap-3 border-b border-border-gray bg-bg-primary px-4 py-3.5",
+              className={cx(
+                "sticky z-10 flex flex-col gap-3 border-b border-border-button-default bg-background-full px-4 py-3.5",
                 stickyTopClassName
               )}
             >
               <div className="flex justify-center">
-                <div className="inline-flex max-w-full rounded-lg bg-bg-secondary p-1">
-                  <SegmentedTabs.Root
-                    size="small"
-                    value={activeCompactColumn.plan.code}
-                    onValueChange={(next) =>
-                      setSelectedPlanCode(next as SubscriptionPlanCode)
-                    }
+                <div className="inline-flex max-w-full rounded-lg bg-background-secondary-default p-1">
+                  <SegmentedControl
+                    aria-label="Select subscription plan"
+                    selectedKeys={[activeCompactColumn.plan.code]}
+                    onSelectionChange={(keys) => {
+                      const [next] = keys
+                      if (next != null)
+                        setSelectedPlanCode(next as SubscriptionPlanCode)
+                    }}
                   >
-                    <SegmentedTabs.List aria-label="Select subscription plan">
-                      {columns.map((col) => (
-                        <SegmentedTabs.Trigger
-                          key={col.plan.code}
-                          value={col.plan.code}
-                        >
-                          {col.plan.name}
-                        </SegmentedTabs.Trigger>
-                      ))}
-                    </SegmentedTabs.List>
-                  </SegmentedTabs.Root>
+                    {columns.map((col) => (
+                      <SegmentedControlItem
+                        key={col.plan.code}
+                        id={col.plan.code}
+                      >
+                        {col.plan.name}
+                      </SegmentedControlItem>
+                    ))}
+                  </SegmentedControl>
                 </div>
               </div>
 
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-body-regular-medium text-text-primary">
+                    <span className="text-headline-medium text-text-primary">
                       {activeCompactColumn.plan.name}
                     </span>
                     {activeCompactColumn.badgeTitle &&
                     activeCompactColumn.badgeType ? (
-                      <Badge
-                        title={activeCompactColumn.badgeTitle}
-                        type={activeCompactColumn.badgeType}
-                        size="micro"
-                      />
+                      <Chip
+                        variant="caption"
+                        color={chipColor(activeCompactColumn.badgeType)}
+                      >
+                        {activeCompactColumn.badgeTitle}
+                      </Chip>
                     ) : null}
                   </div>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-title-mini-medium text-text-primary tabular-nums">
+                    <span className="text-title-3-medium text-text-primary tabular-nums">
                       {activeCompactColumn.formattedPrice}
                     </span>
                     {activeCompactColumn.periodSuffix ? (
-                      <span className="text-body-mini-regular text-text-tertiary">
+                      <span className="text-body-2-regular text-text-tertiary">
                         {activeCompactColumn.periodSuffix}
                       </span>
                     ) : null}
                   </div>
                 </div>
-                <span className="shrink-0 text-right text-body-micro-regular text-text-tertiary tabular-nums">
+                <span className="shrink-0 text-right text-caption-1-regular text-text-tertiary tabular-nums">
                   {activeCompactColumn.helperNote ??
                     `1 USD = ${usdToKhrRate.toLocaleString("en-US")} KHR`}
                 </span>
@@ -574,7 +566,7 @@ export function SubscriptionPlanMatrix({
                     {category.rows.map((row) => (
                       <tr
                         key={row.id}
-                        className="transition-none hover:bg-brand-tint-subtle"
+                        className="transition-none hover:bg-background-secondary-default"
                       >
                         <FeatureLabelCell row={row} compact />
                         <FeatureValueCell
@@ -589,7 +581,7 @@ export function SubscriptionPlanMatrix({
             </table>
           </div>
         ) : null}
-      </Card>
+      </div>
     </section>
   )
 }

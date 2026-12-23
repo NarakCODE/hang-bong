@@ -2,38 +2,38 @@
 
 import * as React from "react"
 import NextImage from "next/image"
+import { RiAddLine } from "@remixicon/react"
+
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Button } from "@workspace/ui/components/base/buttons/button"
 import {
-  Badge,
-  Button,
-  Caption,
-  Cell,
-  CompactPagination,
-  IconButton,
-  Input,
-  Modal,
-  Section,
-  Text,
-  Title,
-} from "@telegram-apps/telegram-ui"
-import { Icon24Close } from "@telegram-apps/telegram-ui/dist/icons/24/close"
-import { LightboxImage } from "@/components/ui/image-lightbox"
+  Drawer,
+  DrawerBody,
+  DrawerFooter,
+  DrawerHeader,
+} from "@workspace/ui/components/base/drawer/drawer"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { cx } from "@workspace/ui/utils/cx"
+import {
+  khmerLeading,
+  QuantityStepper,
+  ShopChoiceList,
+  ShopSection,
+} from "@/components/storefront/shop-parts"
 import {
   triggerHaptic,
   useTelegramBackButton,
 } from "@/components/storefront/telegram-webapp"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import type { ProductRecord } from "@/lib/api/schemas"
 import { formatMoney } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import type { TelegramPlatform } from "@/lib/storefront-helpers"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, MinusSignIcon, Add01Icon } from "@hugeicons/core-free-icons";
 
 interface ProductDetailModalProps {
   product: ProductRecord | null
   variantId: string | null
   imageIdx: number
   currency: "USD" | "KHR"
-  platform: TelegramPlatform
   inTelegram: boolean
   cart: Record<string, number>
   cartCount: number
@@ -54,7 +54,6 @@ export function ProductDetailModal({
   variantId,
   imageIdx,
   currency,
-  platform,
   inTelegram,
   cart,
   cartCount,
@@ -121,18 +120,21 @@ export function ProductDetailModal({
     safeImageIdxRef.current = safeImageIdx
   }, [safeImageIdx])
 
-  const scrollCarouselTo = React.useCallback((nextIdx: number) => {
-    onSelectImage(nextIdx)
-    const el = carouselRef.current
-    if (!el || el.clientWidth <= 0) return
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    el.scrollTo({
-      left: nextIdx * el.clientWidth,
-      behavior: prefersReduced ? "auto" : "smooth",
-    })
-  }, [onSelectImage])
+  const scrollCarouselTo = React.useCallback(
+    (nextIdx: number) => {
+      onSelectImage(nextIdx)
+      const el = carouselRef.current
+      if (!el || el.clientWidth <= 0) return
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      el.scrollTo({
+        left: nextIdx * el.clientWidth,
+        behavior: prefersReduced ? "auto" : "smooth",
+      })
+    },
+    [onSelectImage]
+  )
 
   const productId = product?.id
   React.useEffect(() => {
@@ -163,57 +165,64 @@ export function ProductDetailModal({
     }
   }
 
+  const goToCart = () => {
+    triggerHaptic("light")
+    if (onViewCart) onViewCart()
+    else onCheckout()
+  }
+  const viewCartLabel = `View cart (${cartCount}) · ${formatMoney(cartSubtotalMinor ?? cartTotalMinor, currency)}`
+
   return (
-    <Modal
-      open={Boolean(product)}
+    <Drawer
+      placement="bottom"
+      isOpen={Boolean(product)}
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      header={
-        <Modal.Header
-          after={
-            <Modal.Close>
-              <IconButton
-                type="button"
-                mode="plain"
-                size="s"
-                aria-label="Close product details"
-              >
-                <Icon24Close />
-              </IconButton>
-            </Modal.Close>
-          }
-        >
-          {renderedProduct?.name}
-        </Modal.Header>
-      }
+      overlayClassName="pb-[max(0.5rem,var(--tma-safe-bottom))]"
+      className="mx-auto w-full max-w-lg"
     >
       {renderedProduct && renderedVariant ? (
-        <div className="mx-auto flex w-full max-w-lg flex-col">
-          <div className="hangbong-tma-sheet-scroll flex flex-col gap-4 px-4 pb-8 pt-2">
+        <>
+          <DrawerHeader
+            title={
+              <span className={khmerLeading(renderedProduct.name)}>
+                {renderedProduct.name}
+              </span>
+            }
+            description={
+              renderedProduct.nameKm &&
+              renderedProduct.nameKm !== renderedProduct.name ? (
+                <span lang="km" className="leading-relaxed">
+                  {renderedProduct.nameKm}
+                </span>
+              ) : null
+            }
+            closeLabel="Close product details"
+          />
+          <DrawerBody className="flex flex-col gap-5">
             {detailPhotos.length > 0 ? (
-              <div className="flex flex-col items-center gap-2.5">
+              <div className="flex flex-col gap-2">
                 <div
                   ref={carouselRef}
                   onScroll={handleCarouselScroll}
-                  className="hangbong-tma-carousel hangbong-tma-scroll-rail hangbong-tma-hero aspect-square w-full"
+                  className="tma-rail snap-x snap-mandatory rounded-2xl bg-background-secondary-default"
                 >
                   {detailPhotos.map((photoUrl, idx) => (
                     <div
                       key={`${photoUrl}-slide-${idx}`}
-                      className="aspect-square w-full shrink-0"
+                      className="aspect-square w-full shrink-0 snap-start snap-always"
                     >
                       <LightboxImage
                         src={photoUrl}
                         alt={`${renderedProduct.name} ${idx + 1}`}
                         width={480}
                         height={480}
-                        gallery={detailPhotos.map((url, gIdx) => ({
+                        gallery={detailPhotos.map((url, galleryIdx) => ({
                           src: url,
-                          alt: `${renderedProduct.name} ${gIdx + 1}`,
+                          alt: `${renderedProduct.name} ${galleryIdx + 1}`,
                         }))}
                         initialIndex={idx}
-                        overDrawer
                         buttonClassName="size-full"
                         className="size-full object-cover"
                       />
@@ -221,269 +230,158 @@ export function ProductDetailModal({
                   ))}
                 </div>
                 {detailPhotos.length > 1 ? (
-                  <>
-                    <CompactPagination mode="default">
-                      {detailPhotos.map((url, idx) => (
-                        <CompactPagination.Item
-                          key={`${url}-dot-${idx}`}
-                          selected={idx === safeImageIdx}
-                          aria-label={`View image ${idx + 1}`}
-                          onClick={() => {
-                            triggerHaptic("selection")
-                            scrollCarouselTo(idx)
-                          }}
-                        >
-                          {`Image ${idx + 1}`}
-                        </CompactPagination.Item>
-                      ))}
-                    </CompactPagination>
-                    <div className="hangbong-tma-scroll-rail flex w-full gap-2 overflow-x-auto pb-0.5">
-                      {detailPhotos.map((url, idx) => (
-                        <button
-                          key={`${url}-thumb-${idx}`}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic("selection")
-                            scrollCarouselTo(idx)
-                          }}
-                          aria-label={`Select photo ${idx + 1}`}
-                          data-selected={idx === safeImageIdx ? "true" : "false"}
-                          className="hangbong-tma-thumb hangbong-tma-pressable size-12 shrink-0 cursor-pointer"
-                        >
-                          <NextImage
-                            src={url}
-                            alt={`${renderedProduct.name} ${idx + 1}`}
-                            width={48}
-                            height={48}
-                            unoptimized
-                            className="size-full object-cover"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </>
+                  <div className="tma-rail gap-2 p-0.5">
+                    {detailPhotos.map((url, idx) => (
+                      <button
+                        key={`${url}-thumb-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic("selection")
+                          scrollCarouselTo(idx)
+                        }}
+                        aria-label={`View photo ${idx + 1} of ${detailPhotos.length}`}
+                        aria-pressed={idx === safeImageIdx}
+                        className={cx(
+                          "ease size-12 shrink-0 cursor-pointer overflow-hidden rounded-lg transition-opacity duration-150 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+                          idx === safeImageIdx
+                            ? "ring-2 ring-accent-500"
+                            : "opacity-70"
+                        )}
+                      >
+                        <NextImage
+                          src={url}
+                          alt=""
+                          width={48}
+                          height={48}
+                          unoptimized
+                          className="size-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-              {platform !== "ios" ? (
-                <Title level="3" weight="2" Component="h2">
-                  {renderedProduct.name}
-                </Title>
-              ) : null}
-              {renderedProduct.nameKm &&
-              renderedProduct.nameKm !== renderedProduct.name ? (
-                <Caption level="1" lang="km" className="leading-relaxed">
-                  {renderedProduct.nameKm}
-                </Caption>
-              ) : null}
-
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1">
-                <div className="flex flex-col gap-0.5">
-                  <Title
-                    level="2"
-                    weight="2"
-                    Component="span"
-                    className="tabular-nums"
-                  >
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <span className="text-title-2-semibold text-text-primary tabular-nums">
                     {formatMoney(renderedVariant.priceMinor, currency)}
-                  </Title>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge
-                    type="number"
-                    mode={detailOut ? "critical" : "secondary"}
-                    className="m-0 shrink-0 tabular-nums"
+                  </span>
+                  <span
+                    className={cx(
+                      "text-body-regular text-text-secondary",
+                      khmerLeading(renderedVariant.title)
+                    )}
                   >
-                    {detailOut
-                      ? "Sold out"
-                      : `${renderedVariant.availableQty} available`}
-                  </Badge>
-                </div>
+                    {renderedVariant.title}
+                  </span>
+                </p>
+                <Chip
+                  variant="caption"
+                  color={detailOut ? "rose" : "soft"}
+                  className="tabular-nums"
+                >
+                  {detailOut
+                    ? "Sold out"
+                    : `${renderedVariant.availableQty} available`}
+                </Chip>
               </div>
+              {renderedProduct.description ? (
+                <p className="max-w-prose text-body-regular leading-relaxed whitespace-pre-line text-text-secondary">
+                  {renderedProduct.description}
+                </p>
+              ) : null}
             </div>
 
-            {renderedProduct.description ? (
-              <Caption
-                level="1"
-                className="max-w-prose whitespace-pre-line leading-relaxed"
-              >
-                {renderedProduct.description}
-              </Caption>
-            ) : null}
-
-            {renderedProduct.variants.length > 0 ? (
-              <Section
-                header={
-                  renderedProduct.variants.length > 1 ? "Variants" : "Variant"
-                }
-              >
-                {renderedProduct.variants.map((variant) => {
-                  const selected = variant.id === renderedVariant.id
-                  const variantQty = cart[variant.id] ?? 0
-                  const variantStock =
-                    variant.availableQty > 0
-                      ? `${formatMoney(variant.priceMinor, currency)} · ${variant.availableQty} available`
-                      : `${formatMoney(variant.priceMinor, currency)} · Sold out`
-                  return (
-                    <Cell
-                      key={variant.id}
-                      Component="button"
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic("selection")
-                        onSelectVariant(variant.id)
-                      }}
-                      subtitle={variantStock}
-                      after={
-                        <div className="flex min-w-14 items-center justify-end gap-2">
-                          {variantQty > 0 ? (
-                            <Badge
-                              type="number"
-                              mode="primary"
-                              className="m-0 min-w-6 justify-center tabular-nums"
-                            >
-                              {variantQty}
-                            </Badge>
-                          ) : null}
-                          <span className="flex size-4 shrink-0 items-center justify-center">
-                            {selected ? (
-                              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
-                            ) : null}
-                          </span>
-                        </div>
-                      }
-                      className="w-full text-left"
-                    >
-                      {variant.title}
-                    </Cell>
-                  )
-                })}
-              </Section>
+            {renderedProduct.variants.length > 1 ? (
+              <ShopSection title="Options">
+                <ShopChoiceList
+                  label="Options"
+                  value={renderedVariant.id}
+                  onChange={onSelectVariant}
+                  choices={renderedProduct.variants.map((variant) => {
+                    const inCart = cart[variant.id] ?? 0
+                    return {
+                      id: variant.id,
+                      title: variant.title,
+                      hint: `${formatMoney(variant.priceMinor, currency)} · ${
+                        variant.availableQty > 0
+                          ? `${variant.availableQty} available`
+                          : "Sold out"
+                      }`,
+                      after:
+                        inCart > 0 ? (
+                          <Chip variant="caption" color="soft">
+                            {inCart} in cart
+                          </Chip>
+                        ) : null,
+                    }
+                  })}
+                />
+              </ShopSection>
             ) : null}
 
             {onItemNoteChange ? (
-              <Section header="Special request (optional)">
-                <Input
-                  placeholder="e.g. No onions, less ice, gift wrap"
-                  maxLength={240}
-                  value={itemNote}
-                  onChange={(event) =>
-                    onItemNoteChange(renderedVariant.id, event.target.value)
-                  }
-                />
-              </Section>
+              <Input
+                label="Special request (optional)"
+                placeholder="e.g. No onions, less ice, gift wrap"
+                maxLength={240}
+                value={itemNote}
+                onChange={(next) => onItemNoteChange(renderedVariant.id, next)}
+              />
             ) : null}
-          </div>
+          </DrawerBody>
 
-          <div className="hangbong-tma-modal-footer sticky bottom-0 flex items-center gap-3 px-4 pt-3">
-            {detailOut ? (
-              cartCount > 0 ? (
-                <Button
-                  type="button"
-                  mode="filled"
-                  size="l"
-                  stretched
-                  className="tabular-nums"
-                  onClick={() => {
-                    triggerHaptic("light")
-                    if (onViewCart) {
-                      onViewCart()
-                    } else {
-                      onCheckout()
-                    }
-                  }}
-                >
-                  View cart ({cartCount}) ·{" "}
-                  {formatMoney(cartSubtotalMinor ?? cartTotalMinor, currency)}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  mode="gray"
-                  size="l"
-                  stretched
-                  onClick={onClose}
-                >
-                  Close
-                </Button>
-              )
-            ) : detailQty === 0 ? (
+          <DrawerFooter className="flex-row items-center">
+            {!detailOut && detailQty === 0 ? (
               <Button
-                type="button"
-                mode="filled"
-                size="l"
-                stretched
-                before={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-4" />}
-                className="tabular-nums"
+                leadingIcon={RiAddLine}
+                className="h-11 flex-1 tabular-nums"
                 onClick={handleAddToCart}
               >
-                Add to cart · {formatMoney(renderedVariant.priceMinor, currency)}
+                {`Add to cart · ${formatMoney(renderedVariant.priceMinor, currency)}`}
               </Button>
             ) : (
               <>
-                <div className="flex items-center gap-2">
-                  <IconButton
-                    type="button"
-                    mode="gray"
-                    size="m"
-                    aria-label="Decrease quantity"
-                    onClick={() => {
-                      triggerHaptic("light")
+                {!detailOut ? (
+                  <QuantityStepper
+                    name={renderedProduct.name}
+                    size="medium"
+                    qty={detailQty}
+                    max={renderedVariant.availableQty}
+                    onStep={(delta) =>
                       onUpdateCart(
                         renderedVariant.id,
-                        -1,
+                        delta,
                         renderedVariant.availableQty
                       )
-                    }}
-                  >
-                    <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
-                  </IconButton>
-                  <Text weight="2" className="min-w-6 text-center tabular-nums">
-                    {detailQty}
-                  </Text>
-                  <IconButton
-                    type="button"
-                    mode="bezeled"
-                    size="m"
-                    disabled={detailQty >= renderedVariant.availableQty}
-                    aria-label="Increase quantity"
-                    onClick={() => {
-                      triggerHaptic("light")
-                      onUpdateCart(
-                        renderedVariant.id,
-                        1,
-                        renderedVariant.availableQty
-                      )
-                    }}
-                  >
-                    <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
-                  </IconButton>
-                </div>
-                <Button
-                  type="button"
-                  mode="filled"
-                  size="l"
-                  stretched
-                  className="tabular-nums"
-                  onClick={() => {
-                    triggerHaptic("light")
-                    if (onViewCart) {
-                      onViewCart()
-                    } else {
-                      onCheckout()
                     }
-                  }}
-                >
-                  View cart ({cartCount}) ·{" "}
-                  {formatMoney(cartSubtotalMinor ?? cartTotalMinor, currency)}
-                </Button>
+                    className="h-11 px-0.5"
+                  />
+                ) : null}
+                {cartCount > 0 ? (
+                  <Button
+                    className="h-11 min-w-0 flex-1 tabular-nums"
+                    onClick={goToCart}
+                  >
+                    {viewCartLabel}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    className="h-11 flex-1"
+                    onClick={onClose}
+                  >
+                    Close
+                  </Button>
+                )}
               </>
             )}
-          </div>
-        </div>
+          </DrawerFooter>
+        </>
       ) : null}
-    </Modal>
+    </Drawer>
   )
 }

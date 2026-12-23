@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Button } from "@workspace/ui/components/ui/button"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { RiCloseLine, RiEyeLine, RiRefreshLine } from "@remixicon/react"
+
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { toast } from "@/lib/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
 import { runServerAction } from "@/hooks"
 import {
@@ -15,8 +17,6 @@ import {
   setImpersonationSession,
   useImpersonationSession,
 } from "@/lib/impersonation-session"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { EyeIcon, RepeatIcon } from "@hugeicons/core-free-icons"
 
 function formatRemaining(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -67,7 +67,7 @@ export function ImpersonationBanner() {
         })
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       const parsedExpiry = Date.parse(result.data.expiresAt)
@@ -79,8 +79,7 @@ export function ImpersonationBanner() {
           : parsedExpiry,
       })
       setNowMs(Date.now())
-      toast.success({
-        heading: "Support session renewed",
+      toast.success("Support session renewed", {
         description: `Viewing ${impersonation.storeName} for another 15 minutes.`,
       })
     } finally {
@@ -98,7 +97,7 @@ export function ImpersonationBanner() {
         revokeStoreImpersonation(impersonation.id)
       ).catch(() => null)
       clearImpersonationSession()
-      toast({ heading: "Exited read-only support mode" })
+      toast("Exited read-only support mode")
       router.push("/admin/stores")
     } finally {
       exitingRef.current = false
@@ -109,15 +108,10 @@ export function ImpersonationBanner() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-border bg-amber-muted-fill px-4 py-2 text-amber-emphasis"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-transparent bg-status-yellow-background px-4 py-2 text-status-yellow-text"
     >
-      <div className="flex min-w-0 items-center gap-2 text-body-mini-medium">
-        <HugeiconsIcon
-          icon={EyeIcon}
-          strokeWidth={2}
-          aria-hidden="true"
-          className="size-4 shrink-0"
-        />
+      <div className="flex min-w-0 items-center gap-2 text-body-2-medium">
+        <RiEyeLine aria-hidden="true" className="size-4 shrink-0" />
         <StoreLogo
           src={impersonation.storeLogoUrl}
           name={impersonation.storeName}
@@ -126,42 +120,34 @@ export function ImpersonationBanner() {
         <span className="truncate">
           Read-only support mode — viewing {impersonation.storeName}
         </span>
-        <span className="hidden text-body-mini-regular tabular-nums sm:inline">
+        <span className="hidden text-body-2-regular tabular-nums sm:inline">
           · {formatRemaining(remainingMs)} remaining
         </span>
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <Button
+        <LoadingButton
+          variant="secondary"
+          size="xs"
+          leadingIcon={RiRefreshLine}
+          isLoading={renewing}
           type="button"
-          mode="secondary"
-          secondarySurface="page"
-          size="micro"
-          iconStart={
-            <HugeiconsIcon
-              icon={RepeatIcon}
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          }
           disabled={exiting}
-          loading={{ isLoading: renewing }}
           onClick={() => void handleRenew()}
         >
           Renew 15m
-        </Button>
-        <Button
+        </LoadingButton>
+        <LoadingButton
+          variant="secondary"
+          size="xs"
+          leadingIcon={RiCloseLine}
+          isLoading={exiting}
           type="button"
-          mode="secondary"
-          secondarySurface="page"
-          size="micro"
-          iconStart="x"
           disabled={renewing}
-          loading={{ isLoading: exiting }}
           onClick={() => void handleExit()}
         >
           Exit session
-        </Button>
+        </LoadingButton>
       </div>
     </div>
   )

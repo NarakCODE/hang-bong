@@ -11,29 +11,28 @@ import {
   type SubscriptionInvoiceStatus,
 } from "@hangbong/contracts"
 import {
-  QrCodeIcon,
-  UploadIcon,
-} from "lucide-react"
+  RiFileTextLine,
+  RiQrCodeLine,
+  RiRefreshLine,
+  RiUpload2Line,
+} from "@remixicon/react"
 
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Card } from "@workspace/ui/components/ui/card"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+  Modal,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+} from "@workspace/ui/components/base/modal/modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { cx } from "@workspace/ui/utils/cx"
+import { ProgressBar } from "@workspace/ui/components/base/progress/progress"
+import { toast } from "@/lib/toast"
 import { SubscriptionPlanMatrix } from "@/components/billing/subscription-plan-matrix"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { LightboxImage } from "@/components/ui/image-lightbox"
@@ -50,13 +49,11 @@ import { computeYearlySavingsPercent } from "@/lib/billing-plan-matrix"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { File01Icon, RepeatIcon } from "@hugeicons/core-free-icons";
+import { chipColor, type ChipTone } from "@/lib/chip-color"
 
 const INVOICE_STATUS_META: Record<
   SubscriptionInvoiceStatus,
-  { label: string; type: BadgeType }
+  { label: string; type: ChipTone }
 > = {
   open: { label: "Awaiting payment", type: "amber" },
   awaiting_verification: { label: "Under review", type: "blue" },
@@ -66,7 +63,7 @@ const INVOICE_STATUS_META: Record<
   expired: { label: "Expired", type: "gray" },
 }
 
-const SUB_STATUS_META: Record<string, { label: string; type: BadgeType }> = {
+const SUB_STATUS_META: Record<string, { label: string; type: ChipTone }> = {
   active: { label: "Active", type: "green" },
   trialing: { label: "Trial", type: "blue" },
   past_due: { label: "Past due", type: "amber" },
@@ -108,11 +105,7 @@ function readFileBase64(file: File): Promise<string> {
   })
 }
 
-export function BillingWorkspace({
-  embedded = false,
-}: {
-  embedded?: boolean
-}) {
+export function BillingWorkspace({ embedded = false }: { embedded?: boolean }) {
   const { activeStore, role } = useHangBong()
   const impersonation = useImpersonationSession()
   const canManageBilling =
@@ -173,14 +166,12 @@ export function BillingWorkspace({
         })
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateBilling()
       setActiveInvoice(res.data)
-      toast.success({
-        heading: `Invoice ${res.data.invoiceNumber} created`,
-      })
+      toast.success(`Invoice ${res.data.invoiceNumber} created`)
     } finally {
       setCreatingPlan(null)
     }
@@ -189,20 +180,32 @@ export function BillingWorkspace({
   if (billingQuery.loading) {
     return (
       <div
-        className={cn(
+        className={cx(
           "flex flex-1 flex-col gap-6",
           !embedded && "mx-auto w-full max-w-6xl p-4 md:p-6"
         )}
       >
-        <SkeletonGroup label="Loading billing overview" className="flex flex-col gap-4">
-          <Skeleton width="220px" height="28px" />
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading billing overview"
+          className="flex flex-col gap-4"
+        >
+          <Skeleton style={{ width: "220px", height: "28px" }} />
           <div className="grid gap-4 md:grid-cols-3">
             {Array.from({ length: 3 }).map((_, idx) => (
-              <Skeleton key={idx} width="100%" height="140px" className="rounded-xl" />
+              <Skeleton
+                key={idx}
+                className="rounded-xl"
+                style={{ width: "100%", height: "140px" }}
+              />
             ))}
           </div>
-          <Skeleton width="100%" height="240px" className="rounded-xl" />
-        </SkeletonGroup>
+          <Skeleton
+            className="rounded-xl"
+            style={{ width: "100%", height: "240px" }}
+          />
+        </div>
       </div>
     )
   }
@@ -210,30 +213,31 @@ export function BillingWorkspace({
   if (billingQuery.error || !overview) {
     return (
       <div
-        className={cn(
+        className={cx(
           "flex flex-1 flex-col",
           !embedded && "mx-auto w-full max-w-3xl p-4 md:p-6"
         )}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-status-rose-background px-4 py-3">
           <div className="flex flex-col gap-0.5">
-            <span className="text-body-small-medium text-red-emphasis">
+            <span className="text-body-medium text-text-error-primary">
               Could not load subscription billing
             </span>
-            <span className="text-body-mini-regular text-red-emphasis">
+            <span className="text-body-2-regular text-text-error-primary">
               {billingQuery.error?.message ??
                 "Billing details are temporarily unavailable."}
             </span>
           </div>
-          <Button
+          <LoadingButton
+            variant="secondary"
+            size="small"
+            leadingIcon={RiRefreshLine}
+            isLoading={billingQuery.refreshing}
             type="button"
-            mode="secondary"
-            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-            loading={{ isLoading: billingQuery.refreshing }}
             onClick={() => void billingQuery.refresh()}
           >
             Retry
-          </Button>
+          </LoadingButton>
         </div>
       </div>
     )
@@ -242,7 +246,7 @@ export function BillingWorkspace({
   const sub = overview.subscription
   const subBadge = SUB_STATUS_META[sub.status] ?? {
     label: sub.status,
-    type: "gray" as BadgeType,
+    type: "gray" as ChipTone,
   }
   const usdRate = overview.usdToKhrRate
   const yearlySavingsPercent = computeYearlySavingsPercent(overview.plans)
@@ -270,7 +274,7 @@ export function BillingWorkspace({
 
   return (
     <div
-      className={cn(
+      className={cx(
         "flex flex-1 flex-col gap-6",
         !embedded && "mx-auto w-full max-w-6xl p-4 md:p-6"
       )}
@@ -278,90 +282,72 @@ export function BillingWorkspace({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5">
           {!embedded ? (
-            <h1 className="text-title-mini-medium text-text-primary">
+            <h1 className="text-title-3-medium text-text-primary">
               Subscription & billing
             </h1>
           ) : null}
-          <Badge title={subBadge.label} type={subBadge.type} size="small" />
+          <Chip variant="caption" color={chipColor(subBadge.type)}>
+            {subBadge.label}
+          </Chip>
           {sub.isExpiringSoon && sub.daysRemaining !== null ? (
-            <Badge
-              title={`Expires in ${sub.daysRemaining}d`}
-              type="amber"
-              size="small"
-            />
+            <Chip
+              variant="caption"
+              color="yellow"
+            >{`Expires in ${sub.daysRemaining}d`}</Chip>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              buttonWithChevron
-              aria-label={`${billingCycle === "yearly" ? yearlyLabel : "Monthly"} — Billing cycle`}
-              className="min-w-36 justify-between"
-            >
-              {billingCycle === "yearly" ? yearlyLabel : "Monthly"}
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={180}>
-              <Dropdown.RadioGroup
-                value={billingCycle}
-                onValueChange={(next) =>
-                  setBillingCycle(next as SubscriptionBillingCycle)
-                }
-              >
-                <Dropdown.RadioItem value="monthly">
-                  Monthly
-                </Dropdown.RadioItem>
-                <Dropdown.RadioItem value="yearly">
-                  {yearlyLabel}
-                </Dropdown.RadioItem>
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+          <Select
+            aria-label={`${billingCycle === "yearly" ? yearlyLabel : "Monthly"} — Billing cycle`}
+            className="min-w-36 justify-between"
+            selectedKey={billingCycle}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setBillingCycle(next as SubscriptionBillingCycle)
+            }}
+          >
+            <SelectItem id="monthly">Monthly</SelectItem>
+            <SelectItem id="yearly" textValue={yearlyLabel}>
+              {yearlyLabel}
+            </SelectItem>
+          </Select>
 
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              buttonWithChevron
-              aria-label={`${payCurrency === "KHR" ? "KHR (៛)" : "USD ($)"} — Payment currency`}
-              className="min-w-28 justify-between"
-            >
-              {payCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={140}>
-              <Dropdown.RadioGroup
-                value={payCurrency}
-                onValueChange={(next) => setPayCurrency(next as Currency)}
-              >
-                <Dropdown.RadioItem value="USD">
-                  USD ($)
-                </Dropdown.RadioItem>
-                <Dropdown.RadioItem value="KHR">
-                  KHR (៛)
-                </Dropdown.RadioItem>
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+          <Select
+            aria-label={`${payCurrency === "KHR" ? "KHR (៛)" : "USD ($)"} — Payment currency`}
+            className="min-w-28 justify-between"
+            selectedKey={payCurrency}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setPayCurrency(next as Currency)
+            }}
+          >
+            <SelectItem id="USD">USD ($)</SelectItem>
+            <SelectItem id="KHR">KHR (៛)</SelectItem>
+          </Select>
         </div>
       </div>
 
       {openInvoice ? (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-border bg-amber-muted-fill px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl border border-transparent bg-status-yellow-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
-            <span className="text-body-small-medium text-amber-emphasis">
+            <span className="text-body-medium text-status-yellow-text">
               {openInvoice.status === "awaiting_verification"
                 ? `Invoice ${openInvoice.invoiceNumber} is under review`
                 : openInvoice.status === "rejected"
                   ? `Invoice ${openInvoice.invoiceNumber} proof was rejected`
                   : `Invoice ${openInvoice.invoiceNumber} awaiting transfer`}
             </span>
-            <span className="text-body-mini-regular text-amber-emphasis tabular-nums">
+            <span className="text-body-2-regular text-status-yellow-text tabular-nums">
               {openInvoice.planName} ({openInvoice.billingCycle}) ·{" "}
               {formatMinor(openInvoice.amountMinor, openInvoice.currency)} · Due{" "}
               {formatDateShort(openInvoice.dueAt)}
             </span>
           </div>
           <Button
+            variant="secondary"
+            size="small"
+            leadingIcon={RiQrCodeLine}
             type="button"
-            mode="secondary"
-            iconStart={<QrCodeIcon aria-hidden="true" />}
             onClick={() => setActiveInvoice(openInvoice)}
           >
             {openInvoice.status === "awaiting_verification"
@@ -372,23 +358,20 @@ export function BillingWorkspace({
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card
-          padding="md"
-          className="flex flex-col justify-between gap-4 border border-border-gray bg-bg-primary shadow-none"
-        >
+        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
           <div className="flex flex-col gap-1">
-            <span className="text-body-mini-medium text-text-secondary">
+            <span className="text-body-2-medium text-text-secondary">
               Current plan
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="text-title-small-medium text-text-primary">
+              <span className="text-title-1-medium text-text-primary">
                 {currentPlan?.name ?? sub.planCode}
               </span>
-              <span className="text-body-mini-regular text-text-tertiary">
+              <span className="text-body-2-regular text-text-tertiary">
                 {sub.billingCycle}
               </span>
             </div>
-            <span className="text-body-mini-regular text-text-secondary tabular-nums">
+            <span className="text-body-2-regular text-text-secondary tabular-nums">
               {sub.currentPeriodEnd
                 ? `Renews / expires ${formatDateShort(sub.currentPeriodEnd)}${sub.daysRemaining !== null ? ` (${sub.daysRemaining}d left)` : ""}`
                 : sub.planCode === "free"
@@ -396,7 +379,7 @@ export function BillingWorkspace({
                   : "Active plan — no expiration"}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-body-micro-regular text-text-tertiary">
+          <div className="flex flex-wrap items-center gap-2 text-caption-1-regular text-text-tertiary">
             <span>
               KHQR:{" "}
               {overview.entitlement.khqrTier === "tier2"
@@ -408,13 +391,10 @@ export function BillingWorkspace({
               Wallet: {overview.entitlement.walletEnabled ? "Enabled" : "Off"}
             </span>
           </div>
-        </Card>
+        </div>
 
-        <Card
-          padding="md"
-          className="flex flex-col gap-3 border border-border-gray bg-bg-primary shadow-none lg:col-span-2"
-        >
-          <span className="text-body-mini-medium text-text-secondary">
+        <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5 lg:col-span-2">
+          <span className="text-body-2-medium text-text-secondary">
             Plan usage & entitlements
           </span>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -426,19 +406,19 @@ export function BillingWorkspace({
               return (
                 <div key={item.label} className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-body-mini-regular text-text-secondary">
+                    <span className="text-body-2-regular text-text-secondary">
                       {item.label}
                     </span>
-                    <span className="text-body-mini-medium text-text-primary tabular-nums">
+                    <span className="text-body-2-medium text-text-primary tabular-nums">
                       {item.used} / {item.limit}
                     </span>
                   </div>
-                  <LinearProgress value={pct} />
+                  <ProgressBar aria-label={item.label} value={pct} />
                 </div>
               )
             })}
           </div>
-        </Card>
+        </div>
       </div>
 
       <SubscriptionPlanMatrix
@@ -456,32 +436,33 @@ export function BillingWorkspace({
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-body-regular-medium text-text-primary">
+          <h2 className="text-headline-medium text-text-primary">
             Billing invoices & payment history
           </h2>
-          <Button
+          <LoadingButton
+            variant="secondary"
+            size="small"
+            leadingIcon={RiRefreshLine}
+            isLoading={billingQuery.refreshing}
             type="button"
-            mode="ghost"
-            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-            loading={{ isLoading: billingQuery.refreshing }}
             onClick={() => void billingQuery.refresh()}
           >
             Refresh
-          </Button>
+          </LoadingButton>
         </div>
 
         {overview.invoices.length === 0 ? (
-          <div className="rounded-xl border border-border-gray bg-bg-primary p-4">
+          <div className="rounded-xl border border-border-button-default bg-background-full p-4">
             <EmptyState
+              figure="no-usage"
               size="inline"
-              icon="receipt"
               title="No subscription invoices yet"
               description="Select a paid plan above to generate a HangBong QR invoice and submit your bank transfer proof."
             />
           </div>
         ) : (
           <>
-            <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+            <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full sm:hidden">
               {overview.invoices.map((inv) => {
                 const statusMeta = INVOICE_STATUS_META[inv.status]
                 const canPay =
@@ -490,39 +471,34 @@ export function BillingWorkspace({
                 return (
                   <div key={inv.id} className="flex flex-col gap-2.5 p-3.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="min-w-0 truncate font-mono text-body-small-medium text-text-primary tabular-nums">
+                      <span className="min-w-0 truncate font-mono text-body-medium text-text-primary tabular-nums">
                         {inv.invoiceNumber}
                       </span>
-                      <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
+                      <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
                         {formatMinor(inv.amountMinor, inv.currency)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-body-small-regular text-text-secondary">
+                      <span className="min-w-0 truncate text-body-regular text-text-secondary">
                         {inv.planName} · {inv.billingCycle}
                       </span>
-                      <Badge
-                        title={statusMeta.label}
-                        type={statusMeta.type}
-                        size="small"
-                      />
+                      <Chip
+                        variant="caption"
+                        color={chipColor(statusMeta.type)}
+                      >
+                        {statusMeta.label}
+                      </Chip>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-body-micro-regular text-text-tertiary tabular-nums">
+                      <span className="min-w-0 truncate text-caption-1-regular text-text-tertiary tabular-nums">
                         {formatDateShort(inv.periodStart)} –{" "}
                         {formatDateShort(inv.periodEnd)}
                       </span>
                       <Button
+                        variant="secondary"
+                        size="xs"
+                        leadingIcon={canPay ? RiQrCodeLine : RiFileTextLine}
                         type="button"
-                        mode={canPay ? "secondary" : "ghost"}
-                        size="micro"
-                        iconStart={
-                          canPay ? (
-                            <QrCodeIcon aria-hidden="true" />
-                          ) : (
-                            <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" />
-                          )
-                        }
                         onClick={() => setActiveInvoice(inv)}
                       >
                         {canPay ? "Pay invoice" : "Details"}
@@ -537,7 +513,7 @@ export function BillingWorkspace({
               tabIndex={0}
               role="region"
               aria-label="Billing invoices table"
-              className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
+              className="hidden overflow-x-auto rounded-xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
             >
               <table className="w-full table-fixed border-collapse text-left">
                 <colgroup>
@@ -549,16 +525,20 @@ export function BillingWorkspace({
                   <col className="w-[14%]" />
                 </colgroup>
                 <thead>
-                  <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
+                  <tr className="border-b border-border-button-default text-body-2-medium text-text-secondary">
                     <th className="px-4 py-2.5 font-medium">Invoice</th>
                     <th className="px-4 py-2.5 font-medium">Plan</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Amount</th>
+                    <th className="px-4 py-2.5 text-right font-medium">
+                      Amount
+                    </th>
                     <th className="px-4 py-2.5 font-medium">Status</th>
                     <th className="px-4 py-2.5 font-medium">Period</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Action</th>
+                    <th className="px-4 py-2.5 text-right font-medium">
+                      Action
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-gray">
+                <tbody className="divide-y divide-separator-border">
                   {overview.invoices.map((inv) => {
                     const statusMeta = INVOICE_STATUS_META[inv.status]
                     const canPay =
@@ -567,34 +547,35 @@ export function BillingWorkspace({
                     return (
                       <tr
                         key={inv.id}
-                        className="transition-none hover:bg-brand-tint-subtle"
+                        className="transition-none hover:bg-background-secondary-default"
                       >
                         <td className="px-4 py-3">
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="block truncate font-mono text-body-small-medium text-text-primary tabular-nums">
+                            <span className="block truncate font-mono text-body-medium text-text-primary tabular-nums">
                               {inv.invoiceNumber}
                             </span>
-                            <span className="block truncate text-body-micro-regular text-text-tertiary">
+                            <span className="block truncate text-caption-1-regular text-text-tertiary">
                               {formatDateShort(inv.createdAt)}
                             </span>
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="block truncate text-body-small-regular text-text-primary">
+                          <span className="block truncate text-body-regular text-text-primary">
                             {inv.planName} · {inv.billingCycle}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                        <td className="px-4 py-3 text-right text-body-medium text-text-primary tabular-nums">
                           {formatMinor(inv.amountMinor, inv.currency)}
                         </td>
                         <td className="px-4 py-3">
-                          <Badge
-                            title={statusMeta.label}
-                            type={statusMeta.type}
-                            size="small"
-                          />
+                          <Chip
+                            variant="caption"
+                            color={chipColor(statusMeta.type)}
+                          >
+                            {statusMeta.label}
+                          </Chip>
                         </td>
-                        <td className="px-4 py-3 text-body-mini-regular text-text-secondary tabular-nums">
+                        <td className="px-4 py-3 text-body-2-regular text-text-secondary tabular-nums">
                           <span className="block truncate">
                             {formatDateShort(inv.periodStart)} –{" "}
                             {formatDateShort(inv.periodEnd)}
@@ -602,16 +583,10 @@ export function BillingWorkspace({
                         </td>
                         <td className="px-4 py-3 text-right">
                           <Button
+                            variant="secondary"
+                            size="xs"
+                            leadingIcon={canPay ? RiQrCodeLine : RiFileTextLine}
                             type="button"
-                            mode={canPay ? "secondary" : "ghost"}
-                            size="micro"
-                            iconStart={
-                              canPay ? (
-                                <QrCodeIcon aria-hidden="true" />
-                              ) : (
-                                <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" />
-                              )
-                            }
                             onClick={() => setActiveInvoice(inv)}
                           >
                             {canPay ? "Pay invoice" : "Details"}
@@ -669,35 +644,27 @@ function BillingInvoiceDialog({
   const [submitting, setSubmitting] = React.useState(false)
 
   return (
-    <Dialog
-      open={Boolean(invoice)}
+    <Modal
+      isOpen={Boolean(invoice)}
       onOpenChange={(next) => {
         if (!next && !submitting) onClose()
       }}
     >
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        {display ? (
-          <BillingInvoiceDialogBody
-            key={display.id}
-            invoice={display}
-            storeId={storeId}
-            platformQrs={platformQrs}
-            canManageBilling={canManageBilling}
-            impersonationSessionId={impersonationSessionId}
-            submitting={submitting}
-            setSubmitting={setSubmitting}
-            onClose={onClose}
-            onSubmitted={onSubmitted}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      {display ? (
+        <BillingInvoiceDialogBody
+          key={display.id}
+          invoice={display}
+          storeId={storeId}
+          platformQrs={platformQrs}
+          canManageBilling={canManageBilling}
+          impersonationSessionId={impersonationSessionId}
+          submitting={submitting}
+          setSubmitting={setSubmitting}
+          onClose={onClose}
+          onSubmitted={onSubmitted}
+        />
+      ) : null}
+    </Modal>
   )
 }
 
@@ -743,14 +710,15 @@ function BillingInvoiceDialogBody({
   const [formError, setFormError] = React.useState<string | null>(null)
   const fileRef = React.useRef<HTMLInputElement | null>(null)
 
-  const selectedQr =
-    platformQrs.find((qr) => qr.id === selectedQrId) ?? null
+  const selectedQr = platformQrs.find((qr) => qr.id === selectedQrId) ?? null
   const qrBankName = selectedQr?.bankName ?? invoice.qrBankName
   const qrAccountName = selectedQr?.accountName ?? invoice.qrAccountName
   const qrAccountNumberMasked =
     selectedQr?.accountNumberMasked ?? invoice.qrAccountNumberMasked
   const qrInstructions = selectedQr?.instructions ?? invoice.qrInstructions
-  const qrImageUrl = toSafeMediaUrl(selectedQr?.qrImageUrl ?? invoice.qrImageUrl)
+  const qrImageUrl = toSafeMediaUrl(
+    selectedQr?.qrImageUrl ?? invoice.qrImageUrl
+  )
 
   const statusMeta = INVOICE_STATUS_META[invoice.status]
   const canSubmit =
@@ -781,9 +749,7 @@ function BillingInvoiceDialogBody({
     try {
       const base64 = await readFileBase64(file)
       setSlipBase64(base64)
-      setSlipContentType(
-        file.type as NonNullable<typeof slipContentType>
-      )
+      setSlipContentType(file.type as NonNullable<typeof slipContentType>)
       setSlipFileName(file.name)
       setFormError(null)
     } catch {
@@ -823,8 +789,7 @@ function BillingInvoiceDialogBody({
         setFormError(res.message)
         return
       }
-      toast.success({
-        heading: "Subscription transfer proof submitted",
+      toast.success("Subscription transfer proof submitted", {
         description:
           "HangBong billing will review your transfer and activate your plan.",
       })
@@ -836,73 +801,56 @@ function BillingInvoiceDialogBody({
 
   return (
     <>
-      <DialogHeader divider>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <DialogTitle className="font-mono tabular-nums">
-              {invoice.invoiceNumber}
-            </DialogTitle>
-            <Badge
-              title={statusMeta.label}
-              type={statusMeta.type}
-              size="small"
-            />
-          </div>
-          <DialogCloseButton disabled={submitting} />
-        </div>
-        <DialogDescription>
-          {invoice.planName} ({invoice.billingCycle}) ·{" "}
-          {formatMinor(invoice.amountMinor, invoice.currency)} · Due{" "}
-          {formatDateShort(invoice.dueAt)}
-        </DialogDescription>
-      </DialogHeader>
+      <ModalHeader
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="tabular-nums">{invoice.invoiceNumber}</span>
+            <Chip variant="caption" color={chipColor(statusMeta.type)}>
+              {statusMeta.label}
+            </Chip>
+          </span>
+        }
+        description={
+          <>
+            {invoice.planName} ({invoice.billingCycle}) ·{" "}
+            {formatMinor(invoice.amountMinor, invoice.currency)} · Due{" "}
+            {formatDateShort(invoice.dueAt)}
+          </>
+        }
+      />
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <DialogBody className="flex flex-col gap-4">
+        <ModalBody className="flex flex-col gap-4">
           {invoice.latestSubmission?.status === "rejected" &&
           invoice.latestSubmission.reviewNote ? (
-            <div className="rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis">
-              Previous submission rejected: {invoice.latestSubmission.reviewNote}
+            <div className="rounded-lg bg-status-rose-background px-3.5 py-2.5 text-body-2-regular text-text-error-primary">
+              Previous submission rejected:{" "}
+              {invoice.latestSubmission.reviewNote}
             </div>
           ) : null}
 
           {canSubmit && platformQrs.length > 1 ? (
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-mini-medium text-text-secondary">
+              <span className="text-body-2-medium text-text-secondary">
                 HangBong bank QR
               </span>
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  fullSizeAndButtonWithChevronToTheRight
-                  aria-label={`${selectedQr ? `${selectedQr.bankName} · ${selectedQr.accountName} (${selectedQr.currency})` : "Select HangBong QR"} — HangBong bank QR`}
-                >
-                  {selectedQr
-                    ? `${selectedQr.bankName} · ${selectedQr.accountName} (${selectedQr.currency})`
-                    : "Select HangBong QR"}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="start" fullWidth>
-                  <Dropdown.RadioGroup
-                    value={selectedQrId}
-                    onValueChange={setSelectedQrId}
-                  >
-                    {platformQrs.map((qr) => (
-                      <Dropdown.RadioItem
-                        key={qr.id}
-                        value={qr.id}
-                        className="transition-none"
-                      >
-                        {qr.bankName} · {qr.accountName} ({qr.currency})
-                      </Dropdown.RadioItem>
-                    ))}
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
+              <Select
+                aria-label="HangBong bank QR"
+                selectedKey={selectedQrId}
+                onSelectionChange={(key) => setSelectedQrId(String(key))}
+              >
+                {platformQrs.map((qr) => (
+                  <SelectItem id={qr.id} key={qr.id}>
+                    {qr.bankName} · {qr.accountName} ({qr.currency})
+                  </SelectItem>
+                ))}
+              </Select>
             </div>
           ) : null}
 
-          <div className="flex flex-col items-center gap-3 rounded-xl bg-bg-secondary p-4">
+          <div className="flex flex-col items-center gap-3 rounded-xl bg-background-secondary-default p-4">
             {qrImageUrl ? (
-              <div className="flex items-center justify-center rounded-xl bg-text-white p-3 text-text-black ring-1 ring-inset ring-border">
+              <div className="flex items-center justify-center rounded-xl bg-white p-3 text-black ring-1 ring-border-button-default ring-inset">
                 <LightboxImage
                   src={qrImageUrl}
                   alt={`HangBong ${qrBankName ?? "bank"} QR`}
@@ -914,24 +862,24 @@ function BillingInvoiceDialogBody({
                 />
               </div>
             ) : (
-              <div className="rounded-lg bg-bg-primary px-4 py-3 text-body-mini-regular text-text-secondary">
+              <div className="rounded-lg bg-background-full px-4 py-3 text-body-2-regular text-text-secondary">
                 HangBong bank QR is not configured yet. Contact support for bank
                 transfer details.
               </div>
             )}
             <div className="flex flex-col items-center gap-0.5 text-center">
-              <span className="text-title-mini-medium text-text-primary tabular-nums">
+              <span className="text-title-3-medium text-text-primary tabular-nums">
                 {formatMinor(invoice.amountMinor, invoice.currency)}
               </span>
               {qrBankName || qrAccountName ? (
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   {qrBankName}
                   {qrAccountName ? ` · ${qrAccountName}` : ""}
                   {qrAccountNumberMasked ? ` · ${qrAccountNumberMasked}` : ""}
                 </span>
               ) : null}
               {qrInstructions ? (
-                <span className="max-w-prose text-body-mini-regular text-text-secondary">
+                <span className="max-w-prose text-body-2-regular text-text-secondary">
                   {qrInstructions}
                 </span>
               ) : null}
@@ -940,7 +888,7 @@ function BillingInvoiceDialogBody({
 
           {canSubmit ? (
             <div className="flex flex-col gap-3">
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 Submit transfer evidence
               </span>
               <div className="grid items-start gap-3 sm:grid-cols-2">
@@ -948,26 +896,23 @@ function BillingInvoiceDialogBody({
                   label="Transaction reference"
                   placeholder="ABA-20261206-88421"
                   value={transactionRef}
-                  onChange={(event) => setTransactionRef(event.target.value)}
+                  isRequired
+                  onChange={(value) => setTransactionRef(value)}
                   inputClassName="font-mono"
-                  required
-                  reserveFeedbackSpace
                 />
                 <Input
                   label="Sender bank"
                   placeholder="ABA Bank"
                   value={senderBankName}
-                  onChange={(event) => setSenderBankName(event.target.value)}
-                  required
-                  reserveFeedbackSpace
+                  isRequired
+                  onChange={(value) => setSenderBankName(value)}
                 />
               </div>
               <Input
                 label="Sender account name (optional)"
                 placeholder="SOKHA COFFEE CO."
                 value={senderAccountName}
-                onChange={(event) => setSenderAccountName(event.target.value)}
-                reserveFeedbackSpace
+                onChange={(value) => setSenderAccountName(value)}
               />
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -978,36 +923,37 @@ function BillingInvoiceDialogBody({
                   onChange={(event) => void handleFileChange(event)}
                 />
                 <Button
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiUpload2Line}
                   type="button"
-                  mode="secondary"
-                  iconStart={<UploadIcon aria-hidden="true" />}
                   onClick={() => fileRef.current?.click()}
                 >
                   {slipFileName ? "Replace screenshot" : "Upload transfer slip"}
                 </Button>
                 {slipFileName ? (
-                  <span className="truncate text-body-mini-regular text-text-secondary">
+                  <span className="truncate text-body-2-regular text-text-secondary">
                     {slipFileName}
                   </span>
                 ) : null}
               </div>
               {formError ? (
-                <p className="text-body-mini-regular text-red-emphasis">
+                <p className="text-body-2-regular text-text-error-primary">
                   {formError}
                 </p>
               ) : null}
             </div>
           ) : invoice.latestSubmission ? (
-            <div className="flex flex-col gap-2 rounded-xl bg-bg-secondary p-3.5">
+            <div className="flex flex-col gap-2 rounded-xl bg-background-secondary-default p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   Submitted transfer
                 </span>
-                <span className="font-mono text-body-mini-regular text-text-secondary">
+                <span className="font-mono text-body-2-regular text-text-secondary">
                   {invoice.latestSubmission.transactionRef}
                 </span>
               </div>
-              <span className="text-body-mini-regular text-text-secondary">
+              <span className="text-body-2-regular text-text-secondary">
                 {invoice.latestSubmission.senderBankName}
                 {invoice.latestSubmission.senderAccountName
                   ? ` · ${invoice.latestSubmission.senderAccountName}`
@@ -1019,7 +965,7 @@ function BillingInvoiceDialogBody({
                 )}
               </span>
               {slipProxyUrl ? (
-                <div className="h-44 overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border">
+                <div className="h-44 overflow-hidden rounded-lg bg-background-full ring-1 ring-border-button-default ring-inset">
                   <LightboxImage
                     src={slipProxyUrl}
                     alt={`Transfer slip for ${invoice.invoiceNumber}`}
@@ -1032,29 +978,30 @@ function BillingInvoiceDialogBody({
               ) : null}
             </div>
           ) : null}
-        </DialogBody>
+        </ModalBody>
 
-        <DialogFooter divider>
+        <ModalFooter>
           <Button
+            variant="secondary"
+            size="small"
             type="button"
-            mode="ghost"
             disabled={submitting}
             onClick={onClose}
           >
             Close
           </Button>
           {canSubmit ? (
-            <Button
+            <LoadingButton
+              size="small"
+              leadingIcon={RiUpload2Line}
+              isLoading={submitting}
               type="submit"
-              mode="primary"
-              iconStart={<UploadIcon aria-hidden="true" />}
-              loading={{ isLoading: submitting }}
               disabled={submitting}
             >
               Submit payment proof
-            </Button>
+            </LoadingButton>
           ) : null}
-        </DialogFooter>
+        </ModalFooter>
       </form>
     </>
   )

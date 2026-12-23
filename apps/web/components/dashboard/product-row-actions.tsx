@@ -2,21 +2,26 @@
 
 import * as React from "react"
 import { buildProductDeepLink } from "@hangbong/contracts"
-import { EllipsisIcon } from "lucide-react"
-
-import { Button } from "@workspace/ui/components/ui/button"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu"
-import { toast } from "@workspace/ui/components/ui/toast"
+  RiArchiveLine,
+  RiBox3Line,
+  RiDeleteBinLine,
+  RiEyeLine,
+  RiLinkM,
+  RiMoreLine,
+  RiPencilLine,
+  RiSendPlane2Line,
+} from "@remixicon/react"
+
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSection,
+  ActionMenuSeparator,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { toast } from "@/lib/toast"
 import type { ProductRecord, ProductVariant } from "@/lib/hangbong-types"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { Package01Icon, SentIcon } from "@hugeicons/core-free-icons"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 const MENU_ICON_CLASS =
   "size-4 shrink-0 text-text-secondary group-data-[highlighted]/item:text-text-primary"
@@ -71,7 +76,7 @@ export function ProductRowActions({
     if (!botUsername) return
     const url = buildProductDeepLink(botUsername, product.id)
     void navigator.clipboard.writeText(url).then(() => {
-      toast.success({ heading: "Product link copied" })
+      toast.success("Product link copied")
     })
   }
 
@@ -86,110 +91,88 @@ export function ProductRowActions({
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
+    <ActionMenu
+      aria-label={`Actions for ${product.name}`}
+      trigger={
+        <IconButton
+          icon={RiMoreLine}
+          isLoading={isRowPending}
           type="button"
-          mode="ghost"
-          size="icon-sm"
-          loading={{ isLoading: isRowPending }}
           aria-label={`Actions for ${product.name}`}
-          className="text-text-secondary transition-[background-color,color] duration-150 ease-out hover:text-text-primary data-[state=open]:bg-control-selected data-[state=open]:text-text-primary motion-reduce:transition-none"
-        >
-          <EllipsisIcon aria-hidden="true" className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={6}
-        size={208}
-        className="border border-border-gray"
-      >
-        {hasPrimaryGroup ? (
-          <DropdownMenuGroup>
-            {canEditCatalog ? (
-              <DropdownMenuItem
-                start="edit"
-                onSelect={() => onEdit(product.id)}
-              >
-                Edit product
-              </DropdownMenuItem>
-            ) : null}
-            {canAdjustStock ? (
-              <DropdownMenuItem
-                start={
-                  <HugeiconsIcon
-                    icon={Package01Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className={MENU_ICON_CLASS}
-                  />
-                }
-                onSelect={() => onAdjustStock(product, variant)}
-              >
-                Adjust stock
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuGroup>
-        ) : null}
-
-        {hasPrimaryGroup && hasSecondaryGroup ? (
-          <DropdownMenuSeparator />
-        ) : null}
-
-        {hasSecondaryGroup ? (
-          <DropdownMenuGroup>
-            {hasBotLink ? (
-              <DropdownMenuItem start="link" onSelect={handleCopyLink}>
-                Copy Telegram link
-              </DropdownMenuItem>
-            ) : null}
-            {canPostChannel ? (
-              <DropdownMenuItem
-                start={
-                  <HugeiconsIcon
-                    icon={SentIcon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className={MENU_ICON_CLASS}
-                  />
-                }
-                disabled={postingChannel}
-                onSelect={handlePostChannel}
-              >
-                {product.telegramChannelMessageId
+        />
+      }
+    >
+      {hasPrimaryGroup ? (
+        <ActionMenuSection>
+          {canEditCatalog ? (
+            <ActionMenuItem
+              icon={RiPencilLine}
+              onAction={() => onEdit(product.id)}
+            >
+              Edit product
+            </ActionMenuItem>
+          ) : null}
+          {canAdjustStock ? (
+            <ActionMenuItem
+              icon={RiBox3Line}
+              onAction={() => onAdjustStock(product, variant)}
+            >
+              Adjust stock
+            </ActionMenuItem>
+          ) : null}
+        </ActionMenuSection>
+      ) : null}
+      {hasPrimaryGroup && hasSecondaryGroup ? <ActionMenuSeparator /> : null}
+      {hasSecondaryGroup ? (
+        <ActionMenuSection>
+          {hasBotLink ? (
+            <ActionMenuItem icon={RiLinkM} onAction={handleCopyLink}>
+              Copy Telegram link
+            </ActionMenuItem>
+          ) : null}
+          {canPostChannel ? (
+            <ActionMenuItem
+              icon={RiSendPlane2Line}
+              onAction={handlePostChannel}
+              isDisabled={postingChannel}
+              textValue={
+                product.telegramChannelMessageId
                   ? "Repost to channel"
-                  : "Post to channel"}
-              </DropdownMenuItem>
-            ) : null}
-            {canEditCatalog ? (
-              <DropdownMenuItem
-                start={product.active ? "archive" : "eye"}
-                disabled={isTogglingPublish}
-                onSelect={() => onTogglePublish(product)}
-              >
-                {product.active ? "Move to draft" : "Publish"}
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuGroup>
-        ) : null}
-
-        {canEditCatalog ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem
-                start="trash"
-                variant="destructive"
-                disabled={isTogglingPublish}
-                onSelect={() => onDelete(product)}
-              >
-                Delete product
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+                  : "Post to channel"
+              }
+            >
+              {product.telegramChannelMessageId
+                ? "Repost to channel"
+                : "Post to channel"}
+            </ActionMenuItem>
+          ) : null}
+          {canEditCatalog ? (
+            <ActionMenuItem
+              icon={product.active ? RiArchiveLine : RiEyeLine}
+              onAction={() => onTogglePublish(product)}
+              isDisabled={isTogglingPublish}
+              textValue={product.active ? "Move to draft" : "Publish"}
+            >
+              {product.active ? "Move to draft" : "Publish"}
+            </ActionMenuItem>
+          ) : null}
+        </ActionMenuSection>
+      ) : null}
+      {canEditCatalog ? (
+        <>
+          <ActionMenuSeparator />
+          <ActionMenuSection>
+            <ActionMenuItem
+              icon={RiDeleteBinLine}
+              variant="danger"
+              onAction={() => onDelete(product)}
+              isDisabled={isTogglingPublish}
+            >
+              Delete product
+            </ActionMenuItem>
+          </ActionMenuSection>
+        </>
+      ) : null}
+    </ActionMenu>
   )
 }
