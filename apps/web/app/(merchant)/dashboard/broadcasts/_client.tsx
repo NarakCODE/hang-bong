@@ -20,7 +20,6 @@ import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -55,6 +54,13 @@ import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { chipColor } from "@/lib/chip-color"
 import { ButtonNextLink } from "@/components/ui/links"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSkeleton,
+} from "@/components/ui/data-table"
 import { ListPagination } from "@/components/ui/list-pagination"
 
 type StatusFilter = "all" | BroadcastStatus
@@ -459,19 +465,6 @@ function BroadcastsWorkspaceInner() {
         </div>
 
         <div className="flex flex-col gap-3">
-          <div className="w-full sm:max-w-sm">
-            <SearchField
-              value={searchInput}
-              placeholder={
-                isKm
-                  ? "ស្វែងរកឈ្មោះសារជាក្រុម ឬខ្លឹមសារសារ"
-                  : "Search broadcast name or message"
-              }
-              clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear broadcast search"}
-              onChange={(value) => setSearchInput(value)}
-            />
-          </div>
-
           <SegmentedControl
             className="max-w-full self-start overflow-x-auto"
             aria-label={isKm ? "តម្រងស្ថានភាពផ្ញើសារ" : "Broadcast status filters"}
@@ -513,245 +506,277 @@ function BroadcastsWorkspaceInner() {
           />
         ) : null}
 
-        {broadcastsQuery.loading ? (
-          <DashboardListSkeleton
-            label={isKm ? "កំពុងផ្ទុកសារជាក្រុម" : "Loading broadcasts"}
-            rows={5}
-          />
-        ) : broadcastsQuery.error && broadcasts.length === 0 ? (
-          <DashboardQueryError
-            title={isKm ? "មិនអាចផ្ទុកសារជាក្រុមបានទេ" : "Could not load broadcasts"}
-            message={broadcastsQuery.error.message}
-            onRetry={() => void broadcastsQuery.refresh()}
-            retrying={broadcastsQuery.refreshing}
-          />
-        ) : broadcasts.length === 0 ? (
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
-            {debouncedQuery || statusFilter !== "all" ? (
-              <EmptyState
-                figure="no-results"
-                size="section"
-                title={
-                  isKm ? "រកមិនឃើញសារជាក្រុមដែលត្រូវគ្នាទេ" : "No matching broadcasts"
-                }
-                description={
-                  isKm
-                    ? "សូមសម្អាតពាក្យស្វែងរក ឬប្តូរតម្រងស្ថានភាព។"
-                    : "Try clearing your search or switching the status tab."
-                }
-                actions={
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    onClick={() => {
-                      setSearchInput("")
-                      setDebouncedQuery("")
-                      setStatusFilter("all")
-                      setPage(1)
-                    }}
-                  >
-                    {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
-                  </Button>
-                }
-              />
-            ) : !activeStore.botConnected ? (
-              <EmptyState
-                figure="no-prompts"
-                size="section"
-                title={
-                  isKm
-                    ? "សូមភ្ជាប់បូត Telegram ជាមុនសិន"
-                    : "Connect your Telegram bot first"
-                }
-                description={
-                  canManageBot
-                    ? isKm
-                      ? "បន្ទាប់ពីភ្ជាប់បូត Telegram ហើយអតិថិជនចុច /start អ្នកអាចផ្ញើសារតាមក្រុមគោលដៅនៅទីនេះបាន។"
-                      : "Once your Telegram bot is connected and customers tap /start, you can send targeted broadcasts here."
-                    : isKm
-                      ? "សុំឱ្យម្ចាស់ហាងភ្ជាប់បូត Telegram ជាមុនសិន។ បន្ទាប់ពីអតិថិជនចុច /start អ្នកអាចផ្ញើសារតាមក្រុមគោលដៅនៅទីនេះបាន។"
-                      : "Ask a store owner to connect your Telegram bot first. Once connected and customers tap /start, you can send targeted broadcasts here."
-                }
-                actions={
-                  canManageBot ? (
-                    <Button
-                      size="small"
-                      type="button"
-                      onClick={() => setConnectBotOpen(true)}
-                    >
-                      {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <EmptyState
-                figure="no-prompts"
-                size="section"
-                title={isKm ? "មិនទាន់មានសារជាក្រុមទេ" : "No broadcasts sent yet"}
-                description={
-                  isKm
-                    ? "ផ្ញើទៅកាន់អតិថិជនដែលបានចុច /start អតិថិជនទិញម្តងទៀត ឬតាមស្លាក CRM ជាក់លាក់។"
-                    : "Reach customers who tapped /start, repeat buyers, or specific CRM label segments."
-                }
-                actions={
-                  canSend ? (
-                    <ButtonNextLink
-                      size="small"
-                      leadingIcon={RiMegaphoneLine}
-                      href="/dashboard/broadcasts/new"
-                    >
-                      {isKm ? "បង្កើតសារជាក្រុមដំបូង" : "Create first broadcast"}
-                    </ButtonNextLink>
-                  ) : undefined
-                }
-              />
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:hidden">
-              {broadcasts.map((item) => {
-                const statusMeta = STATUS_BADGE[item.status]
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedBroadcast(item)
-                      setSelectedId(item.id)
-                    }}
-                    className="flex w-full flex-col gap-2 p-3.5 text-start transition-none hover:bg-background-secondary-default"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-body-medium text-text-primary">
-                        {item.title}
-                      </span>
-                      <Chip
-                        variant="caption"
-                        color={chipColor(statusMeta.type)}
-                        className="shrink-0"
-                      >
-                        {isKm ? statusMeta.labelKm : statusMeta.label}
-                      </Chip>
-                    </div>
-                    <p className="line-clamp-2 text-body-2-regular text-text-secondary">
-                      {item.messageText}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-caption-1-regular text-text-tertiary tabular-nums">
-                      <span>
-                        {isKm
-                          ? AUDIENCE_LABELS[item.audienceMode].titleKm
-                          : AUDIENCE_LABELS[item.audienceMode].title}
-                      </span>
-                      <span>
-                        {item.status === "scheduled" && item.scheduledAt
-                          ? `${isKm ? "កំណត់ផ្ញើ" : "Scheduled"} ${formatBroadcastDateTime(item.scheduledAt, isKm)}`
-                          : `${item.sentCount}/${item.totalRecipients} ${isKm ? "បានផ្ញើ" : "sent"}${item.failedCount > 0 ? ` · ${item.failedCount} ${isKm ? "បរាជ័យ" : "failed"}` : ""}`}
-                      </span>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="hidden overflow-x-auto rounded-3xl border border-border-button-default bg-background-full md:block">
-              <Table
-                aria-label={isKm ? "សារជាក្រុម" : "Broadcasts"}
-                className="table-fixed"
-              >
-                <TableHeader>
-                  <TableColumn isRowHeader className="w-[34%]">
-                    {isKm ? "សារជាក្រុម" : "Broadcast"}
-                  </TableColumn>
-                  <TableColumn className="w-[22%]">
-                    {isKm ? "អ្នកទទួល" : "Audience"}
-                  </TableColumn>
-                  <TableColumn className="w-[16%] text-end">
-                    {isKm ? "ការដឹកជញ្ជូន" : "Delivery"}
-                  </TableColumn>
-                  <TableColumn className="w-[12%]">
-                    {isKm ? "ស្ថានភាព" : "Status"}
-                  </TableColumn>
-                  <TableColumn className="w-[16%] text-end">
-                    {isKm ? "កាលបរិច្ឆេទ" : "Time"}
-                  </TableColumn>
-                </TableHeader>
-                <TableBody>
-                  {broadcasts.map((item) => {
-                    const statusMeta = STATUS_BADGE[item.status]
-                    return (
-                      <TableRow
-                        key={item.id}
-                        id={item.id}
-                        onAction={() => {
-                          setSelectedBroadcast(item)
-                          setSelectedId(item.id)
-                        }}
-                        className="cursor-pointer hover:bg-background-secondary-default"
-                      >
-                        <TableCell>
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedBroadcast(item)
-                                setSelectedId(item.id)
-                              }}
-                              className="w-fit max-w-full cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                            >
-                              {item.title}
-                            </button>
-                            <span className="truncate text-body-2-regular text-text-tertiary">
-                              {item.messageText}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span className="block truncate text-body-regular text-text-secondary">
-                            {isKm
-                              ? AUDIENCE_LABELS[item.audienceMode].titleKm
-                              : AUDIENCE_LABELS[item.audienceMode].title}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-end whitespace-nowrap tabular-nums">
-                          {item.sentCount}/{item.totalRecipients}
-                          {item.failedCount > 0 ? (
-                            <span className="ms-1 text-caption-1-regular text-text-tertiary">
-                              ({item.failedCount} {isKm ? "បរាជ័យ" : "failed"})
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <Chip
-                            variant="caption"
-                            color={chipColor(statusMeta.type)}
-                          >
-                            {isKm ? statusMeta.labelKm : statusMeta.label}
-                          </Chip>
-                        </TableCell>
-                        <TableCell className="text-end whitespace-nowrap tabular-nums">
-                          {item.status === "scheduled" && item.scheduledAt
-                            ? formatBroadcastDateTime(item.scheduledAt, isKm)
-                            : formatBroadcastDateTime(item.createdAt, isKm)}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            <ListPagination
-              page={page}
-              limit={20}
-              totalItems={totalItems}
-              onPageChange={setPage}
-              isLoading={broadcastsQuery.isPlaceholderData}
-              aria-label={isKm ? "ទំព័រសារជាក្រុម" : "Broadcasts pagination"}
+        <DataTableCard
+          label={isKm ? "លទ្ធផលសរុប" : "Total results"}
+          count={
+            isKm
+              ? `${totalItems} សារ`
+              : `${totalItems} ${totalItems === 1 ? "broadcast" : "broadcasts"}`
+          }
+          countLoading={broadcastsQuery.loading}
+          isBusy={broadcastsQuery.isPlaceholderData}
+          search={
+            <DataTableSearch
+              value={searchInput}
+              placeholder={isKm ? "ស្វែងរកសារ" : "Search broadcasts"}
+              aria-label={
+                isKm
+                  ? "ស្វែងរកឈ្មោះសារជាក្រុម ឬខ្លឹមសារសារ"
+                  : "Search broadcast name or message"
+              }
+              clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear broadcast search"}
+              onChange={(value) => setSearchInput(value)}
             />
-          </>
-        )}
+          }
+          footer={
+            totalItems > 20 ? (
+              <ListPagination
+                page={page}
+                limit={20}
+                totalItems={totalItems}
+                onPageChange={setPage}
+                isLoading={broadcastsQuery.isPlaceholderData}
+                aria-label={isKm ? "ទំព័រសារជាក្រុម" : "Broadcasts pagination"}
+              />
+            ) : undefined
+          }
+        >
+          {broadcastsQuery.loading ? (
+            <DataTableSkeleton
+              label={isKm ? "កំពុងផ្ទុកសារជាក្រុម" : "Loading broadcasts"}
+              columns={5}
+            />
+          ) : broadcastsQuery.error && broadcasts.length === 0 ? (
+            <DashboardQueryError
+              title={
+                isKm ? "មិនអាចផ្ទុកសារជាក្រុមបានទេ" : "Could not load broadcasts"
+              }
+              message={broadcastsQuery.error.message}
+              onRetry={() => void broadcastsQuery.refresh()}
+              retrying={broadcastsQuery.refreshing}
+              framed={false}
+            />
+          ) : broadcasts.length === 0 ? (
+            <DataTableMessage>
+              {debouncedQuery || statusFilter !== "all" ? (
+                <EmptyState
+                  figure="no-results"
+                  size="section"
+                  title={
+                    isKm
+                      ? "រកមិនឃើញសារជាក្រុមដែលត្រូវគ្នាទេ"
+                      : "No matching broadcasts"
+                  }
+                  description={
+                    isKm
+                      ? "សូមសម្អាតពាក្យស្វែងរក ឬប្តូរតម្រងស្ថានភាព។"
+                      : "Try clearing your search or switching the status tab."
+                  }
+                  actions={
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      onClick={() => {
+                        setSearchInput("")
+                        setDebouncedQuery("")
+                        setStatusFilter("all")
+                        setPage(1)
+                      }}
+                    >
+                      {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
+                    </Button>
+                  }
+                />
+              ) : !activeStore.botConnected ? (
+                <EmptyState
+                  figure="no-prompts"
+                  size="section"
+                  title={
+                    isKm
+                      ? "សូមភ្ជាប់បូត Telegram ជាមុនសិន"
+                      : "Connect your Telegram bot first"
+                  }
+                  description={
+                    canManageBot
+                      ? isKm
+                        ? "បន្ទាប់ពីភ្ជាប់បូត Telegram ហើយអតិថិជនចុច /start អ្នកអាចផ្ញើសារតាមក្រុមគោលដៅនៅទីនេះបាន។"
+                        : "Once your Telegram bot is connected and customers tap /start, you can send targeted broadcasts here."
+                      : isKm
+                        ? "សុំឱ្យម្ចាស់ហាងភ្ជាប់បូត Telegram ជាមុនសិន។ បន្ទាប់ពីអតិថិជនចុច /start អ្នកអាចផ្ញើសារតាមក្រុមគោលដៅនៅទីនេះបាន។"
+                        : "Ask a store owner to connect your Telegram bot first. Once connected and customers tap /start, you can send targeted broadcasts here."
+                  }
+                  actions={
+                    canManageBot ? (
+                      <Button
+                        size="small"
+                        type="button"
+                        onClick={() => setConnectBotOpen(true)}
+                      >
+                        {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <EmptyState
+                  figure="no-prompts"
+                  size="section"
+                  title={isKm ? "មិនទាន់មានសារជាក្រុមទេ" : "No broadcasts sent yet"}
+                  description={
+                    isKm
+                      ? "ផ្ញើទៅកាន់អតិថិជនដែលបានចុច /start អតិថិជនទិញម្តងទៀត ឬតាមស្លាក CRM ជាក់លាក់។"
+                      : "Reach customers who tapped /start, repeat buyers, or specific CRM label segments."
+                  }
+                  actions={
+                    canSend ? (
+                      <ButtonNextLink
+                        size="small"
+                        leadingIcon={RiMegaphoneLine}
+                        href="/dashboard/broadcasts/new"
+                      >
+                        {isKm ? "បង្កើតសារជាក្រុមដំបូង" : "Create first broadcast"}
+                      </ButtonNextLink>
+                    ) : undefined
+                  }
+                />
+              )}
+            </DataTableMessage>
+          ) : (
+            <>
+              <DataTableList className="md:hidden">
+                {broadcasts.map((item) => {
+                  const statusMeta = STATUS_BADGE[item.status]
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedBroadcast(item)
+                        setSelectedId(item.id)
+                      }}
+                      className="flex w-full flex-col gap-2 px-3 py-3.5 text-start transition-none hover:bg-background-secondary-default"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-body-medium text-text-primary">
+                          {item.title}
+                        </span>
+                        <Chip
+                          variant="caption"
+                          color={chipColor(statusMeta.type)}
+                          className="shrink-0"
+                        >
+                          {isKm ? statusMeta.labelKm : statusMeta.label}
+                        </Chip>
+                      </div>
+                      <p className="line-clamp-2 text-body-2-regular text-text-secondary">
+                        {item.messageText}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-caption-1-regular text-text-tertiary tabular-nums">
+                        <span>
+                          {isKm
+                            ? AUDIENCE_LABELS[item.audienceMode].titleKm
+                            : AUDIENCE_LABELS[item.audienceMode].title}
+                        </span>
+                        <span>
+                          {item.status === "scheduled" && item.scheduledAt
+                            ? `${isKm ? "កំណត់ផ្ញើ" : "Scheduled"} ${formatBroadcastDateTime(item.scheduledAt, isKm)}`
+                            : `${item.sentCount}/${item.totalRecipients} ${isKm ? "បានផ្ញើ" : "sent"}${item.failedCount > 0 ? ` · ${item.failedCount} ${isKm ? "បរាជ័យ" : "failed"}` : ""}`}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </DataTableList>
+
+              <div className="hidden md:block">
+                <Table
+                  aria-label={isKm ? "សារជាក្រុម" : "Broadcasts"}
+                  className="table-fixed"
+                >
+                  <TableHeader>
+                    <TableColumn isRowHeader className="w-[34%]">
+                      {isKm ? "សារជាក្រុម" : "Broadcast"}
+                    </TableColumn>
+                    <TableColumn className="w-[22%]">
+                      {isKm ? "អ្នកទទួល" : "Audience"}
+                    </TableColumn>
+                    <TableColumn className="w-[16%] text-end">
+                      {isKm ? "ការដឹកជញ្ជូន" : "Delivery"}
+                    </TableColumn>
+                    <TableColumn className="w-[12%]">
+                      {isKm ? "ស្ថានភាព" : "Status"}
+                    </TableColumn>
+                    <TableColumn className="w-[16%] text-end">
+                      {isKm ? "កាលបរិច្ឆេទ" : "Time"}
+                    </TableColumn>
+                  </TableHeader>
+                  <TableBody>
+                    {broadcasts.map((item) => {
+                      const statusMeta = STATUS_BADGE[item.status]
+                      return (
+                        <TableRow
+                          key={item.id}
+                          id={item.id}
+                          onAction={() => {
+                            setSelectedBroadcast(item)
+                            setSelectedId(item.id)
+                          }}
+                          className="cursor-pointer hover:bg-background-secondary-default"
+                        >
+                          <TableCell>
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedBroadcast(item)
+                                  setSelectedId(item.id)
+                                }}
+                                className="w-fit max-w-full cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                              >
+                                {item.title}
+                              </button>
+                              <span className="truncate text-body-2-regular text-text-tertiary">
+                                {item.messageText}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className="block truncate">
+                              {isKm
+                                ? AUDIENCE_LABELS[item.audienceMode].titleKm
+                                : AUDIENCE_LABELS[item.audienceMode].title}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap tabular-nums">
+                            {item.sentCount}/{item.totalRecipients}
+                            {item.failedCount > 0 ? (
+                              <span className="ms-1 text-caption-1-regular text-text-tertiary">
+                                ({item.failedCount} {isKm ? "បរាជ័យ" : "failed"})
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <Chip
+                              variant="bold"
+                              color={chipColor(statusMeta.type)}
+                            >
+                              {isKm ? statusMeta.labelKm : statusMeta.label}
+                            </Chip>
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap tabular-nums">
+                            {item.status === "scheduled" && item.scheduledAt
+                              ? formatBroadcastDateTime(item.scheduledAt, isKm)
+                              : formatBroadcastDateTime(item.createdAt, isKm)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </DataTableCard>
       </div>
 
       <BroadcastDetailSheet

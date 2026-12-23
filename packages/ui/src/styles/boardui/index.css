@@ -51,6 +51,25 @@
 .bui-table th.text-end {
   text-align: end;
 }
+.bui-table th.text-center {
+  text-align: center;
+}
+
+/* A table that starts its card: the card's own border is the top line. */
+[data-slot="data-table-card"][data-plain]
+  :is(.bui-table th, [data-slot="data-table-skeleton-head"]) {
+  border-top: 0;
+}
+
+/* Headings are as tall as BoardUI's sortable ones, also without the arrow. */
+.bui-table:not(.bui-table-sm) th {
+  height: 45px;
+}
+
+/* Tick boxes sit in the middle of their row. */
+.bui-table :is(th, td) > label {
+  vertical-align: middle;
+}
 
 /* Fields keep their height; the taller line stops Khmer marks being cut off. */
 input,

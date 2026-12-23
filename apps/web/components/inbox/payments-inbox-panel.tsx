@@ -13,14 +13,12 @@ import {
   RiCheckLine,
   RiCloseLine,
   RiFileCopyLine,
-  RiMoreLine,
   RiRefreshLine,
 } from "@remixicon/react"
 
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Tab, TabList, Tabs } from "@workspace/ui/components/base/tabs/tabs"
-import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
@@ -60,7 +58,13 @@ import {
 } from "@/lib/api/chat-commerce"
 import type { Locale } from "@/lib/hangbong-types"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
-import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSkeleton,
+  RowMenuButton,
+} from "@/components/ui/data-table"
 
 export type PaymentRequestStatusFilter = "all" | PaymentRequestStatus
 export type PaymentRequestCurrencyFilter = "all" | Currency
@@ -455,379 +459,16 @@ export function PaymentsInboxPanel({
           </TabList>
         </Tabs>
 
-        {loading && requests.length === 0 ? (
-          <div className="flex flex-col divide-y divide-separator-border rounded-xl border border-border-button-default bg-background-full p-4">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between gap-4 py-3"
-              >
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5"
-                    style={{ width: "40%" }}
-                  />
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5"
-                    style={{ width: "25%" }}
-                  />
-                </div>
-                <Skeleton className="h-6 w-20 rounded-full" />
-              </div>
-            ))}
-          </div>
-        ) : error && requests.length === 0 ? (
-          <div className="rounded-xl border border-border-button-default bg-background-full p-6">
-            <EmptyState
-              figure="no-results"
-              size="section"
-              title="Could not load payment requests"
-              description={error}
-              actions={
-                <Button
-                  variant="secondary"
-                  size="small"
-                  leadingIcon={RiRefreshLine}
-                  type="button"
-                  onClick={onRefresh}
-                >
-                  Retry
-                </Button>
-              }
-            />
-          </div>
-        ) : visibleRequests.length === 0 ? (
-          <div className="rounded-xl border border-border-button-default bg-background-full p-6">
-            <EmptyState
-              figure="no-results"
-              size="section"
-              title="No matching payment requests"
-              description="Send a KHQR payment request from any customer thread to track payment status here."
-            />
-          </div>
-        ) : (
-          <>
-            {/* Mobile cards (< md) */}
-            <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full md:hidden">
-              {visibleRequests.map((req) => {
-                const statusMeta = STATUS_BADGE[req.status]
-                const sourceLabel = formatVerificationSourceLabel(
-                  req.verificationSource
-                )
-                const isProvider = isPaymentVerificationSourceProvider(
-                  req.verificationSource
-                )
-                const canCheck =
-                  canCheckPayment &&
-                  req.khqrTier === "tier2" &&
-                  (req.status === "pending" || req.status === "review_required")
-                const canConfirm =
-                  canVerifyPayment &&
-                  (req.status === "pending" || req.status === "review_required")
-
-                return (
-                  <div key={req.id} className="flex flex-col gap-2.5 p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="min-w-0 truncate text-body-medium text-text-primary">
-                        {req.title}
-                      </span>
-                      <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
-                        {formatMinor(req.amountMinor, req.currency)}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Chip
-                        variant="caption"
-                        color={chipColor(statusMeta.type)}
-                      >
-                        {locale === "km"
-                          ? statusMeta.labelKm
-                          : statusMeta.label}
-                      </Chip>
-                      {sourceLabel ? (
-                        <Chip
-                          variant="caption"
-                          color={isProvider ? "lime" : "blue"}
-                        >
-                          {locale === "km"
-                            ? isProvider
-                              ? "ផ្ទៀងផ្ទាត់ដោយ Bakong"
-                              : "បញ្ជាក់ដោយបុគ្គលិក"
-                            : sourceLabel}
-                        </Chip>
-                      ) : null}
-                      <span className="text-caption-1-regular text-text-tertiary tabular-nums">
-                        {req.verifiedAt
-                          ? `${locale === "km" ? "ផ្ទៀងផ្ទាត់" : "Verified"} ${formatTimestamp(req.verifiedAt)}`
-                          : `${locale === "km" ? "ផុតកំណត់" : "Expires"} ${formatTimestamp(req.expiresAt)}`}
-                      </span>
-                    </div>
-
-                    {req.auditNote ? (
-                      <p className="text-body-2-regular text-text-secondary">
-                        {locale === "km" ? "កំណត់ត្រា៖" : "Audit note:"}{" "}
-                        {req.auditNote}
-                      </p>
-                    ) : null}
-
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      {req.conversationId ? (
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          leadingIcon={RiChat3Line}
-                          type="button"
-                          onClick={() =>
-                            onOpenConversation(req.conversationId!)
-                          }
-                        >
-                          {locale === "km" ? "បើកជជែក" : "Open chat"}
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        leadingIcon={RiFileCopyLine}
-                        type="button"
-                        onClick={() => handleCopyPayLink(req)}
-                      >
-                        {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
-                      </Button>
-                      {canCheck ? (
-                        <LoadingButton
-                          variant="secondary"
-                          size="xs"
-                          leadingIcon={RiRefreshLine}
-                          isLoading={checkingId === req.id}
-                          type="button"
-                          disabled={checkingId !== null}
-                          onClick={() => void handleCheckBakong(req)}
-                        >
-                          {locale === "km" ? "ពិនិត្យ Bakong" : "Check Bakong"}
-                        </LoadingButton>
-                      ) : null}
-                      {canConfirm ? (
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          leadingIcon={RiCheckLine}
-                          type="button"
-                          onClick={() => openConfirmModal(req)}
-                        >
-                          {locale === "km" ? "បញ្ជាក់បានបង់" : "Confirm paid"}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            {/* Desktop table (>= md) */}
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Payment requests table"
-              className="hidden overflow-x-auto rounded-xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none md:block"
-            >
-              <Table
-                aria-label="Payment requests table"
-                className="w-full table-fixed"
-              >
-                <TableHeader>
-                  <TableColumn isRowHeader className="w-[24%]">
-                    Payment
-                  </TableColumn>
-                  <TableColumn className="w-[13%] text-end">
-                    Amount
-                  </TableColumn>
-                  <TableColumn className="w-[14%]">Status</TableColumn>
-                  <TableColumn className="w-[21%]">Verification</TableColumn>
-                  <TableColumn className="w-[14%]">Time</TableColumn>
-                  <TableColumn className="w-[14%] text-end">
-                    Actions
-                  </TableColumn>
-                </TableHeader>
-                <TableBody>
-                  {visibleRequests.map((req) => {
-                    const statusMeta = STATUS_BADGE[req.status]
-                    const sourceLabel = formatVerificationSourceLabel(
-                      req.verificationSource
-                    )
-                    const isProvider = isPaymentVerificationSourceProvider(
-                      req.verificationSource
-                    )
-                    const canCheck =
-                      canCheckPayment &&
-                      req.khqrTier === "tier2" &&
-                      (req.status === "pending" ||
-                        req.status === "review_required")
-                    const canConfirm =
-                      canVerifyPayment &&
-                      (req.status === "pending" ||
-                        req.status === "review_required")
-
-                    return (
-                      <TableRow
-                        key={req.id}
-                        id={req.id}
-                        className="cursor-pointer hover:bg-background-secondary-default"
-                      >
-                        <TableCell>
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="truncate text-body-medium text-text-primary">
-                              {req.title}
-                            </span>
-                            <span className="truncate font-mono text-caption-1-regular text-text-tertiary">
-                              {req.orderId
-                                ? `Order ${req.orderId.slice(0, 8)}`
-                                : req.khqrTier === "tier2"
-                                  ? "Dynamic KHQR"
-                                  : "Static KHQR"}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-end">
-                          <div className="flex flex-col items-end gap-0.5">
-                            <span className="text-body-medium whitespace-nowrap text-text-primary tabular-nums">
-                              {formatMinor(req.amountMinor, req.currency)}
-                            </span>
-                            <span className="text-caption-1-regular text-text-tertiary">
-                              {req.currency}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            variant="caption"
-                            color={chipColor(statusMeta.type)}
-                          >
-                            {locale === "km"
-                              ? statusMeta.labelKm
-                              : statusMeta.label}
-                          </Chip>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex min-w-0 flex-col gap-1">
-                            {sourceLabel ? (
-                              <Chip
-                                variant="caption"
-                                color={isProvider ? "lime" : "blue"}
-                              >
-                                {locale === "km"
-                                  ? isProvider
-                                    ? "ផ្ទៀងផ្ទាត់ដោយ Bakong"
-                                    : "បញ្ជាក់ដោយបុគ្គលិក"
-                                  : sourceLabel}
-                              </Chip>
-                            ) : (
-                              <span className="text-body-2-regular text-text-tertiary">
-                                {locale === "km"
-                                  ? "មិនទាន់ផ្ទៀងផ្ទាត់"
-                                  : "Unverified"}
-                              </span>
-                            )}
-                            {req.auditNote ? (
-                              <span
-                                title={req.auditNote}
-                                className="truncate text-caption-1-regular text-text-secondary"
-                              >
-                                {req.auditNote}
-                              </span>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                        <TableCell className="tabular-nums">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="truncate">
-                              {req.verifiedAt
-                                ? formatTimestamp(req.verifiedAt)
-                                : formatTimestamp(req.expiresAt)}
-                            </span>
-                            <span className="text-caption-1-regular text-text-tertiary">
-                              {req.verifiedAt ? "Verified" : "Expires"}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-end">
-                          <div className="flex items-center justify-end gap-1">
-                            {canCheck ? (
-                              <LoadingButton
-                                variant="secondary"
-                                size="xs"
-                                leadingIcon={RiRefreshLine}
-                                isLoading={checkingId === req.id}
-                                type="button"
-                                disabled={checkingId !== null}
-                                onClick={() => void handleCheckBakong(req)}
-                              >
-                                Check
-                              </LoadingButton>
-                            ) : null}
-
-                            <ActionMenu
-                              aria-label={`Actions for ${req.title}`}
-                              trigger={
-                                <IconButton
-                                  icon={RiMoreLine}
-                                  type="button"
-                                  aria-label={`Actions for ${req.title}`}
-                                />
-                              }
-                            >
-                              {req.conversationId ? (
-                                <ActionMenuItem
-                                  onAction={() =>
-                                    onOpenConversation(req.conversationId!)
-                                  }
-                                >
-                                  Open conversation
-                                </ActionMenuItem>
-                              ) : null}
-                              <ActionMenuItem
-                                icon={RiFileCopyLine}
-                                onAction={() => handleCopyPayLink(req)}
-                              >
-                                Copy pay link
-                              </ActionMenuItem>
-                              {canCheck ? (
-                                <ActionMenuItem
-                                  icon={RiRefreshLine}
-                                  onAction={() => void handleCheckBakong(req)}
-                                >
-                                  Check Bakong
-                                </ActionMenuItem>
-                              ) : null}
-                              {canConfirm ? (
-                                <>
-                                  <ActionMenuItem
-                                    icon={RiCheckLine}
-                                    onAction={() => openConfirmModal(req)}
-                                  >
-                                    Confirm paid
-                                  </ActionMenuItem>
-                                  <ActionMenuItem
-                                    icon={RiCloseLine}
-                                    onAction={() => openRejectModal(req)}
-                                  >
-                                    Reject payment
-                                  </ActionMenuItem>
-                                </>
-                              ) : null}
-                            </ActionMenu>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            {hasMore ? (
+        <DataTableCard
+          label={locale === "km" ? "លទ្ធផលសរុប" : "Total results"}
+          count={
+            locale === "km"
+              ? `${visibleRequests.length} សំណើ`
+              : `${visibleRequests.length} ${visibleRequests.length === 1 ? "request" : "requests"}${hasMore ? " loaded" : ""}`
+          }
+          countLoading={loading && requests.length === 0}
+          footer={
+            visibleRequests.length > 0 && hasMore ? (
               <div className="flex justify-center">
                 <LoadingButton
                   variant="secondary"
@@ -840,9 +481,364 @@ export function PaymentsInboxPanel({
                   Load more payments
                 </LoadingButton>
               </div>
-            ) : null}
-          </>
-        )}
+            ) : undefined
+          }
+        >
+          {loading && requests.length === 0 ? (
+            <DataTableSkeleton
+              label="Loading payment requests"
+              rows={4}
+              columns={6}
+            />
+          ) : error && requests.length === 0 ? (
+            <DataTableMessage>
+              <EmptyState
+                figure="no-results"
+                size="section"
+                title="Could not load payment requests"
+                description={error}
+                actions={
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiRefreshLine}
+                    type="button"
+                    onClick={onRefresh}
+                  >
+                    Retry
+                  </Button>
+                }
+              />
+            </DataTableMessage>
+          ) : visibleRequests.length === 0 ? (
+            <DataTableMessage>
+              <EmptyState
+                figure="no-results"
+                size="section"
+                title="No matching payment requests"
+                description="Send a KHQR payment request from any customer thread to track payment status here."
+              />
+            </DataTableMessage>
+          ) : (
+            <>
+              {/* Mobile cards (< md) */}
+              <DataTableList className="md:hidden">
+                {visibleRequests.map((req) => {
+                  const statusMeta = STATUS_BADGE[req.status]
+                  const sourceLabel = formatVerificationSourceLabel(
+                    req.verificationSource
+                  )
+                  const isProvider = isPaymentVerificationSourceProvider(
+                    req.verificationSource
+                  )
+                  const canCheck =
+                    canCheckPayment &&
+                    req.khqrTier === "tier2" &&
+                    (req.status === "pending" ||
+                      req.status === "review_required")
+                  const canConfirm =
+                    canVerifyPayment &&
+                    (req.status === "pending" ||
+                      req.status === "review_required")
+
+                  return (
+                    <div
+                      key={req.id}
+                      className="flex flex-col gap-2.5 px-3 py-4"
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 truncate text-body-medium text-text-primary">
+                          {req.title}
+                        </span>
+                        <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
+                          {formatMinor(req.amountMinor, req.currency)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Chip
+                          variant="caption"
+                          color={chipColor(statusMeta.type)}
+                        >
+                          {locale === "km"
+                            ? statusMeta.labelKm
+                            : statusMeta.label}
+                        </Chip>
+                        {sourceLabel ? (
+                          <Chip
+                            variant="caption"
+                            color={isProvider ? "lime" : "blue"}
+                          >
+                            {locale === "km"
+                              ? isProvider
+                                ? "ផ្ទៀងផ្ទាត់ដោយ Bakong"
+                                : "បញ្ជាក់ដោយបុគ្គលិក"
+                              : sourceLabel}
+                          </Chip>
+                        ) : null}
+                        <span className="text-caption-1-regular text-text-tertiary tabular-nums">
+                          {req.verifiedAt
+                            ? `${locale === "km" ? "ផ្ទៀងផ្ទាត់" : "Verified"} ${formatTimestamp(req.verifiedAt)}`
+                            : `${locale === "km" ? "ផុតកំណត់" : "Expires"} ${formatTimestamp(req.expiresAt)}`}
+                        </span>
+                      </div>
+
+                      {req.auditNote ? (
+                        <p className="text-body-2-regular text-text-secondary">
+                          {locale === "km" ? "កំណត់ត្រា៖" : "Audit note:"}{" "}
+                          {req.auditNote}
+                        </p>
+                      ) : null}
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {req.conversationId ? (
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            leadingIcon={RiChat3Line}
+                            type="button"
+                            onClick={() =>
+                              onOpenConversation(req.conversationId!)
+                            }
+                          >
+                            {locale === "km" ? "បើកជជែក" : "Open chat"}
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          leadingIcon={RiFileCopyLine}
+                          type="button"
+                          onClick={() => handleCopyPayLink(req)}
+                        >
+                          {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
+                        </Button>
+                        {canCheck ? (
+                          <LoadingButton
+                            variant="secondary"
+                            size="xs"
+                            leadingIcon={RiRefreshLine}
+                            isLoading={checkingId === req.id}
+                            type="button"
+                            disabled={checkingId !== null}
+                            onClick={() => void handleCheckBakong(req)}
+                          >
+                            {locale === "km" ? "ពិនិត្យ Bakong" : "Check Bakong"}
+                          </LoadingButton>
+                        ) : null}
+                        {canConfirm ? (
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            leadingIcon={RiCheckLine}
+                            type="button"
+                            onClick={() => openConfirmModal(req)}
+                          >
+                            {locale === "km" ? "បញ្ជាក់បានបង់" : "Confirm paid"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  )
+                })}
+              </DataTableList>
+
+              {/* Desktop table (>= md) */}
+              <div className="hidden md:block">
+                <Table
+                  aria-label="Payment requests table"
+                  className="w-full table-fixed"
+                >
+                  <TableHeader>
+                    <TableColumn isRowHeader className="w-[22%]">
+                      Payment
+                    </TableColumn>
+                    <TableColumn className="w-[12%] text-end">
+                      Amount
+                    </TableColumn>
+                    <TableColumn className="w-[15%]">Status</TableColumn>
+                    <TableColumn className="w-[19%]">Verification</TableColumn>
+                    <TableColumn className="w-[18%]">Time</TableColumn>
+                    <TableColumn className="w-[14%] text-end">
+                      Actions
+                    </TableColumn>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleRequests.map((req) => {
+                      const statusMeta = STATUS_BADGE[req.status]
+                      const sourceLabel = formatVerificationSourceLabel(
+                        req.verificationSource
+                      )
+                      const isProvider = isPaymentVerificationSourceProvider(
+                        req.verificationSource
+                      )
+                      const canCheck =
+                        canCheckPayment &&
+                        req.khqrTier === "tier2" &&
+                        (req.status === "pending" ||
+                          req.status === "review_required")
+                      const canConfirm =
+                        canVerifyPayment &&
+                        (req.status === "pending" ||
+                          req.status === "review_required")
+
+                      return (
+                        <TableRow
+                          key={req.id}
+                          id={req.id}
+                          className="cursor-pointer hover:bg-background-secondary-default"
+                        >
+                          <TableCell>
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <span className="truncate text-body-medium text-text-primary">
+                                {req.title}
+                              </span>
+                              <span className="truncate font-mono text-caption-1-regular text-text-tertiary">
+                                {req.orderId
+                                  ? `Order ${req.orderId.slice(0, 8)}`
+                                  : req.khqrTier === "tier2"
+                                    ? "Dynamic KHQR"
+                                    : "Static KHQR"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-end">
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span className="text-body-medium whitespace-nowrap text-text-primary tabular-nums">
+                                {formatMinor(req.amountMinor, req.currency)}
+                              </span>
+                              <span className="text-caption-1-regular text-text-tertiary">
+                                {req.currency}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Chip
+                              variant="bold"
+                              color={chipColor(statusMeta.type)}
+                            >
+                              {locale === "km"
+                                ? statusMeta.labelKm
+                                : statusMeta.label}
+                            </Chip>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex min-w-0 flex-col gap-2.5">
+                              {sourceLabel ? (
+                                <Chip
+                                  variant="bold"
+                                  color={isProvider ? "lime" : "blue"}
+                                >
+                                  {locale === "km"
+                                    ? isProvider
+                                      ? "ផ្ទៀងផ្ទាត់ដោយ Bakong"
+                                      : "បញ្ជាក់ដោយបុគ្គលិក"
+                                    : sourceLabel}
+                                </Chip>
+                              ) : (
+                                <span className="text-body-2-regular text-text-tertiary">
+                                  {locale === "km"
+                                    ? "មិនទាន់ផ្ទៀងផ្ទាត់"
+                                    : "Unverified"}
+                                </span>
+                              )}
+                              {req.auditNote ? (
+                                <span
+                                  title={req.auditNote}
+                                  className="truncate text-caption-1-regular text-text-secondary"
+                                >
+                                  {req.auditNote}
+                                </span>
+                              ) : null}
+                            </div>
+                          </TableCell>
+                          <TableCell className="tabular-nums">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="truncate">
+                                {req.verifiedAt
+                                  ? formatTimestamp(req.verifiedAt)
+                                  : formatTimestamp(req.expiresAt)}
+                              </span>
+                              <span className="text-caption-1-regular text-text-tertiary">
+                                {req.verifiedAt ? "Verified" : "Expires"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-end">
+                            <div className="flex items-center justify-end gap-2.5">
+                              {canCheck ? (
+                                <LoadingButton
+                                  variant="secondary"
+                                  size="small"
+                                  leadingIcon={RiRefreshLine}
+                                  isLoading={checkingId === req.id}
+                                  type="button"
+                                  disabled={checkingId !== null}
+                                  onClick={() => void handleCheckBakong(req)}
+                                >
+                                  Check
+                                </LoadingButton>
+                              ) : null}
+
+                              <ActionMenu
+                                aria-label={`Actions for ${req.title}`}
+                                trigger={
+                                  <RowMenuButton
+                                    aria-label={`Actions for ${req.title}`}
+                                  />
+                                }
+                              >
+                                {req.conversationId ? (
+                                  <ActionMenuItem
+                                    onAction={() =>
+                                      onOpenConversation(req.conversationId!)
+                                    }
+                                  >
+                                    Open conversation
+                                  </ActionMenuItem>
+                                ) : null}
+                                <ActionMenuItem
+                                  icon={RiFileCopyLine}
+                                  onAction={() => handleCopyPayLink(req)}
+                                >
+                                  Copy pay link
+                                </ActionMenuItem>
+                                {canCheck ? (
+                                  <ActionMenuItem
+                                    icon={RiRefreshLine}
+                                    onAction={() => void handleCheckBakong(req)}
+                                  >
+                                    Check Bakong
+                                  </ActionMenuItem>
+                                ) : null}
+                                {canConfirm ? (
+                                  <>
+                                    <ActionMenuItem
+                                      icon={RiCheckLine}
+                                      onAction={() => openConfirmModal(req)}
+                                    >
+                                      Confirm paid
+                                    </ActionMenuItem>
+                                    <ActionMenuItem
+                                      icon={RiCloseLine}
+                                      onAction={() => openRejectModal(req)}
+                                    >
+                                      Reject payment
+                                    </ActionMenuItem>
+                                  </>
+                                ) : null}
+                              </ActionMenu>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </DataTableCard>
       </div>
 
       <Modal

@@ -92,6 +92,11 @@ import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableSkeleton,
+} from "@/components/ui/data-table"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type BillingTab = "queue" | "qrs" | "revenue"
@@ -1579,185 +1584,153 @@ function RevenueAndPlansTab({
         <h2 className="text-headline-medium text-text-primary">
           Subscription plans & limits
         </h2>
-        {plansLoading ? (
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Loading subscription plans"
-            className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full"
-          >
-            {Array.from({ length: 3 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-              >
-                <div className="flex flex-col gap-1">
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5"
-                    style={{ width: "112px" }}
-                  />
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5"
-                    style={{ width: "72px" }}
-                  />
-                </div>
-                <div className="flex items-center gap-4">
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5 w-auto"
-                    style={{ width: "64px" }}
-                  />
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5 w-auto"
-                    style={{ width: "64px" }}
-                  />
-                  <Skeleton
-                    className="rounded-md"
-                    style={{ width: "52px", height: "24px" }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="flex flex-col divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:hidden">
-              {plans.map((plan) => (
-                <div
-                  key={plan.code}
-                  className="flex flex-col gap-2.5 px-4 py-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 flex-col">
-                      <span className="text-body-medium wrap-anywhere text-text-primary">
-                        {plan.name}
+        <DataTableCard>
+          {plansLoading ? (
+            <DataTableSkeleton
+              label="Loading subscription plans"
+              rows={4}
+              columns={6}
+            />
+          ) : (
+            <>
+              <DataTableList className="sm:hidden">
+                {plans.map((plan) => (
+                  <div
+                    key={plan.code}
+                    className="flex flex-col gap-2.5 px-3 py-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 flex-col">
+                        <span className="text-body-medium wrap-anywhere text-text-primary">
+                          {plan.name}
+                        </span>
+                        <span className="font-mono text-caption-1-regular wrap-anywhere text-text-tertiary">
+                          {plan.code}
+                        </span>
+                      </div>
+                      {canWritePlans ? (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          leadingIcon={RiPencilLine}
+                          type="button"
+                          onClick={() => setEditingPlan(plan)}
+                        >
+                          Edit
+                        </Button>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-2-regular text-text-secondary tabular-nums">
+                      <span>
+                        Monthly:{" "}
+                        <span className="text-body-2-medium text-text-primary">
+                          {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
+                        </span>
                       </span>
-                      <span className="font-mono text-caption-1-regular wrap-anywhere text-text-tertiary">
-                        {plan.code}
+                      <span>
+                        Yearly:{" "}
+                        <span className="text-body-2-medium text-text-primary">
+                          {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
+                        </span>
                       </span>
                     </div>
-                    {canWritePlans ? (
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        leadingIcon={RiPencilLine}
-                        type="button"
-                        onClick={() => setEditingPlan(plan)}
-                      >
-                        Edit
-                      </Button>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-2-regular text-text-secondary tabular-nums">
-                    <span>
-                      Monthly:{" "}
-                      <span className="text-body-2-medium text-text-primary">
-                        {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary tabular-nums">
+                      <span>
+                        {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
+                        {plan.maxStores} stores
                       </span>
-                    </span>
-                    <span>
-                      Yearly:{" "}
-                      <span className="text-body-2-medium text-text-primary">
-                        {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
+                      <span>
+                        {plan.khqrTier}
+                        {plan.walletEnabled ? " · wallet" : ""}
                       </span>
-                    </span>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary tabular-nums">
-                    <span>
-                      {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
-                      {plan.maxStores} stores
-                    </span>
-                    <span>
-                      {plan.khqrTier}
-                      {plan.walletEnabled ? " · wallet" : ""}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </DataTableList>
 
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Subscription plans table"
-              className="hidden overflow-x-auto rounded-3xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
-            >
-              <Table
-                aria-label="Subscription plans table"
-                className="w-full min-w-160 table-fixed"
-              >
-                <TableHeader>
-                  <TableColumn isRowHeader className="w-36">
-                    Plan
-                  </TableColumn>
-                  <TableColumn className="w-28 text-end">Monthly</TableColumn>
-                  <TableColumn className="w-28 text-end">Yearly</TableColumn>
-                  <TableColumn className="w-36">Quotas</TableColumn>
-                  <TableColumn className="w-32">Capabilities</TableColumn>
-                  <TableColumn className="w-24 text-end">Edit</TableColumn>
-                </TableHeader>
-                <TableBody>
-                  {plans.map((plan) => (
-                    <TableRow
-                      key={plan.code}
-                      id={plan.code}
-                      className="cursor-pointer hover:bg-background-secondary-default"
-                    >
-                      <TableCell>
-                        <div className="flex min-w-0 flex-col">
-                          <span className="block truncate text-body-medium text-text-primary">
-                            {plan.name}
-                          </span>
-                          <span className="block truncate font-mono text-caption-1-regular text-text-tertiary">
-                            {plan.code}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-end tabular-nums">
-                        {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
-                      </TableCell>
-                      <TableCell className="text-end tabular-nums">
-                        {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        <span className="block whitespace-normal">
-                          {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
-                          {plan.maxStores} stores
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="block truncate">
-                          {plan.khqrTier}
-                          {plan.walletEnabled ? " · wallet" : ""}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-end">
-                        {canWritePlans ? (
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            leadingIcon={RiPencilLine}
-                            type="button"
-                            onClick={() => setEditingPlan(plan)}
+              <div className="hidden sm:block">
+                <Table
+                  aria-label="Subscription plans table"
+                  className="w-full min-w-160 table-fixed"
+                >
+                  <TableHeader>
+                    <TableColumn isRowHeader className="w-36">
+                      Plan
+                    </TableColumn>
+                    <TableColumn className="w-28 text-end">Monthly</TableColumn>
+                    <TableColumn className="w-28 text-end">Yearly</TableColumn>
+                    <TableColumn className="w-36">Quotas</TableColumn>
+                    <TableColumn className="w-32">Capabilities</TableColumn>
+                    <TableColumn className="w-24 text-end">Edit</TableColumn>
+                  </TableHeader>
+                  <TableBody>
+                    {plans.map((plan) => (
+                      <TableRow key={plan.code} id={plan.code}>
+                        <TableCell>
+                          <div className="flex min-w-0 flex-col">
+                            <span className="block truncate text-body-medium text-text-primary">
+                              {plan.name}
+                            </span>
+                            <span className="block truncate font-mono text-caption-1-regular text-text-tertiary">
+                              {plan.code}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-end">
+                          <Chip
+                            variant="subtle"
+                            color="gray"
+                            className="tabular-nums"
                           >
-                            Edit
-                          </Button>
-                        ) : (
-                          <span className="text-caption-1-regular text-text-tertiary">
-                            —
+                            {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
+                          </Chip>
+                        </TableCell>
+                        <TableCell className="text-end">
+                          <Chip
+                            variant="subtle"
+                            color="gray"
+                            className="tabular-nums"
+                          >
+                            {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
+                          </Chip>
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          <span className="block whitespace-normal">
+                            {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
+                            {plan.maxStores} stores
                           </span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </>
-        )}
+                        </TableCell>
+                        <TableCell>
+                          <span className="block truncate">
+                            {plan.khqrTier}
+                            {plan.walletEnabled ? " · wallet" : ""}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-end">
+                          {canWritePlans ? (
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              leadingIcon={RiPencilLine}
+                              type="button"
+                              onClick={() => setEditingPlan(plan)}
+                            >
+                              Edit
+                            </Button>
+                          ) : (
+                            <span className="text-caption-1-regular text-text-tertiary">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </DataTableCard>
       </section>
 
       <PlanEditorDialog

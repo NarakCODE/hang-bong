@@ -3,6 +3,14 @@
 import * as React from "react"
 import { RiCheckLine } from "@remixicon/react"
 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import {
   hasStorePermission,
@@ -10,6 +18,7 @@ import {
   type StorePermission,
   type StoreRole,
 } from "@/lib/hangbong-types"
+import { DataTableCard, DataTableList } from "@/components/ui/data-table"
 
 const MATRIX_ROLES: readonly StoreRole[] = [
   "owner",
@@ -63,126 +72,130 @@ export function RolePermissionsMatrix({
           </Select>
         </div>
 
-        <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
-          {groups.map((group) => (
-            <div key={group.id} className="divide-y divide-separator-border">
-              <div className="bg-background-secondary-default/60 px-3.5 py-2 text-body-2-medium text-text-secondary">
-                {group.title}
+        <DataTableCard>
+          <DataTableList>
+            {groups.map((group) => (
+              <div key={group.id} className="divide-y divide-separator-border">
+                <div className="bg-background-secondary-default px-3 py-2 text-body-2-medium text-text-tertiary">
+                  {group.title}
+                </div>
+                {group.permissions.map((perm) => {
+                  const allowed = hasStorePermission(mobileRole, perm)
+                  return (
+                    <div
+                      key={perm}
+                      className="flex items-center justify-between gap-3 px-3 py-2.5"
+                    >
+                      <span className="min-w-0 text-body-regular text-text-primary">
+                        {labels[perm]}
+                      </span>
+                      <span className="shrink-0">
+                        {allowed ? (
+                          <>
+                            <RiCheckLine
+                              className="size-4 text-text-primary"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only">Allowed</span>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className="text-body-regular text-text-tertiary"
+                              aria-hidden="true"
+                            >
+                              —
+                            </span>
+                            <span className="sr-only">Not allowed</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
-              {group.permissions.map((perm) => {
-                const allowed = hasStorePermission(mobileRole, perm)
-                return (
-                  <div
-                    key={perm}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                  >
-                    <span className="min-w-0 text-body-regular text-text-primary">
-                      {labels[perm]}
-                    </span>
-                    <span className="shrink-0">
-                      {allowed ? (
-                        <>
-                          <RiCheckLine
-                            className="size-4 text-text-primary"
-                            aria-hidden="true"
-                          />
-                          <span className="sr-only">Allowed</span>
-                        </>
-                      ) : (
-                        <>
-                          <span
-                            className="text-body-regular text-text-tertiary"
-                            aria-hidden="true"
-                          >
-                            —
-                          </span>
-                          <span className="sr-only">Not allowed</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
+            ))}
+          </DataTableList>
+        </DataTableCard>
       </div>
 
       {/* Desktop (>= sm): full RBAC matrix */}
-      <div className="hidden overflow-hidden rounded-xl border border-border-button-default bg-background-full sm:block">
-        <table className="w-full table-fixed border-collapse text-left">
-          <thead>
-            <tr className="border-b border-border-button-default bg-background-secondary-default/60 text-body-2-medium text-text-secondary">
-              <th className="w-[40%] px-4 py-3 font-medium">Permission</th>
+      <div className="hidden sm:block">
+        <DataTableCard>
+          <Table
+            aria-label="Permissions by role"
+            className="w-full table-fixed"
+          >
+            <TableHeader>
+              <TableColumn isRowHeader className="w-[35%]">
+                Permission
+              </TableColumn>
               {MATRIX_ROLES.map((role) => (
-                <th
-                  key={role}
-                  className="w-[12%] px-2 py-3 text-center font-medium"
-                >
+                <TableColumn key={role} className="w-[13%] text-center">
                   <span className="block truncate">
                     {STORE_ROLE_META[role].label}
                   </span>
-                </th>
+                </TableColumn>
               ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-separator-border">
-            {groups.map((group) => (
-              <React.Fragment key={group.id}>
-                <tr className="bg-background-secondary-default/40">
-                  <td
-                    colSpan={MATRIX_ROLES.length + 1}
-                    className="px-4 py-2 text-body-2-medium text-text-secondary"
+            </TableHeader>
+            <TableBody>
+              {groups.map((group) => (
+                <React.Fragment key={group.id}>
+                  <TableRow
+                    id={`group-${group.id}`}
+                    className="bg-background-secondary-default"
                   >
-                    {group.title}
-                  </td>
-                </tr>
-                {group.permissions.map((perm) => (
-                  <tr
-                    key={perm}
-                    className="transition-none hover:bg-background-secondary-default"
-                  >
-                    <td className="px-4 py-3 text-body-regular text-text-primary">
-                      <span className="block truncate">{labels[perm]}</span>
-                    </td>
-                    {MATRIX_ROLES.map((role) => {
-                      const allowed = hasStorePermission(role, perm)
-                      return (
-                        <td key={role} className="px-2 py-3 text-center">
-                          <div className="flex items-center justify-center">
-                            {allowed ? (
-                              <>
-                                <RiCheckLine
-                                  className="size-4 text-text-primary"
-                                  aria-hidden="true"
-                                />
-                                <span className="sr-only">
-                                  {STORE_ROLE_META[role].label}: allowed
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span
-                                  className="text-body-regular text-text-tertiary"
-                                  aria-hidden="true"
-                                >
-                                  —
-                                </span>
-                                <span className="sr-only">
-                                  {STORE_ROLE_META[role].label}: not allowed
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
+                    <TableCell
+                      colSpan={MATRIX_ROLES.length + 1}
+                      className="text-text-tertiary"
+                    >
+                      {group.title}
+                    </TableCell>
+                  </TableRow>
+                  {group.permissions.map((perm) => (
+                    <TableRow key={perm} id={perm}>
+                      <TableCell>
+                        <span className="block truncate">{labels[perm]}</span>
+                      </TableCell>
+                      {MATRIX_ROLES.map((role) => {
+                        const allowed = hasStorePermission(role, perm)
+                        return (
+                          <TableCell key={role}>
+                            <div className="flex items-center justify-center">
+                              {allowed ? (
+                                <>
+                                  <RiCheckLine
+                                    className="size-4 text-text-primary"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="sr-only">
+                                    {STORE_ROLE_META[role].label}: allowed
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span
+                                    className="text-body-regular text-text-tertiary"
+                                    aria-hidden="true"
+                                  >
+                                    —
+                                  </span>
+                                  <span className="sr-only">
+                                    {STORE_ROLE_META[role].label}: not allowed
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        )
+                      })}
+                    </TableRow>
+                  ))}
+                </React.Fragment>
+              ))}
+            </TableBody>
+          </Table>
+        </DataTableCard>
       </div>
     </div>
   )

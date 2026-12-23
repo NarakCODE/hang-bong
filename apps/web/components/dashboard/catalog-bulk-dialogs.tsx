@@ -33,6 +33,7 @@ import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { NumberInput } from "@workspace/ui/components/base/input/number-input"
 import { Input } from "@workspace/ui/components/base/input/input"
 import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { cx } from "@workspace/ui/utils/cx"
 import { Checkbox } from "@workspace/ui/components/base/checkbox/checkbox"
 import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -441,8 +442,10 @@ export function ImportCatalogCsvDialog({
                 />
               </div>
             ) : (
-              <div className="overflow-hidden rounded-lg border border-border-button-default">
+              <div className="overflow-hidden rounded-2xl border border-border-table">
                 <div
+                  data-slot="data-table-card"
+                  data-plain=""
                   role="region"
                   aria-label="CSV import preview"
                   tabIndex={0}
@@ -1097,10 +1100,12 @@ export function BatchEditDialog({
                 </div>
               ) : (
                 <div
+                  data-slot="data-table-card"
+                  data-plain=""
                   role="region"
                   aria-label="Batch edit variants list"
                   tabIndex={0}
-                  className="max-h-72 scroll-pt-9 overflow-y-auto rounded-lg border border-border-button-default"
+                  className="max-h-72 scroll-pt-9 overflow-y-auto rounded-2xl border border-border-table"
                 >
                   <Table
                     aria-label="Batch edit variants list"
@@ -1149,7 +1154,10 @@ export function BatchEditDialog({
                             key={variant.id}
                             id={variant.id}
                             onAction={() => toggleVariant(variant.id)}
-                            className="cursor-pointer hover:bg-background-secondary-default"
+                            className={cx(
+                              "cursor-pointer hover:bg-background-secondary-default",
+                              isPicked && "bg-background-secondary-default"
+                            )}
                           >
                             <TableCell>
                               <Checkbox

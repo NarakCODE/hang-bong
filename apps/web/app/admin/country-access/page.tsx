@@ -39,6 +39,7 @@ import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { createAdminScope } from "@/lib/query/scope"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
+import { DataTableCard, DataTableList } from "@/components/ui/data-table"
 
 const TTL_OPTIONS = [
   { value: "900", label: "15 min" },
@@ -563,12 +564,12 @@ export default function AdminCountryAccessPage() {
                     description="Supported market capabilities appear here."
                   />
                 ) : (
-                  <>
-                    <div className="flex flex-col divide-y divide-separator-border sm:hidden">
+                  <DataTableCard>
+                    <DataTableList className="sm:hidden">
                       {policy.markets.map((market) => (
                         <div
                           key={market.countryCode}
-                          className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0"
+                          className="flex flex-col gap-1 px-3 py-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-body-medium text-text-primary">
@@ -590,14 +591,9 @@ export default function AdminCountryAccessPage() {
                           </span>
                         </div>
                       ))}
-                    </div>
+                    </DataTableList>
 
-                    <div
-                      tabIndex={0}
-                      role="region"
-                      aria-label="Market capabilities table"
-                      className="hidden overflow-x-auto focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
-                    >
+                    <div className="hidden sm:block">
                       <Table
                         aria-label="Market capabilities table"
                         className="w-full min-w-160 table-fixed"
@@ -620,7 +616,6 @@ export default function AdminCountryAccessPage() {
                             <TableRow
                               key={market.countryCode}
                               id={market.countryCode}
-                              className="cursor-pointer hover:bg-background-secondary-default"
                             >
                               <TableCell>
                                 <span className="block truncate text-body-medium text-text-primary">
@@ -648,7 +643,7 @@ export default function AdminCountryAccessPage() {
                               </TableCell>
                               <TableCell className="text-end">
                                 <Chip
-                                  variant="caption"
+                                  variant="bold"
                                   color={market.signupEnabled ? "lime" : "soft"}
                                 >
                                   {market.signupEnabled
@@ -661,7 +656,7 @@ export default function AdminCountryAccessPage() {
                         </TableBody>
                       </Table>
                     </div>
-                  </>
+                  </DataTableCard>
                 )}
               </div>
             </div>

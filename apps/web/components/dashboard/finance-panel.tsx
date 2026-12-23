@@ -34,7 +34,6 @@ import {
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { ResourceIndexTableFrame } from "@/components/dashboard/resource-index-layout"
 import {
   SegmentedBreakdownBar,
   SummarySparkline,
@@ -55,6 +54,7 @@ import {
 } from "@/lib/finance-helpers"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { DataTableCard, DataTableList } from "@/components/ui/data-table"
 
 function parseDownloadFilename(
   header: string | null,
@@ -583,110 +583,109 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
             reconciliationSwitching && "opacity-60"
           )}
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2
-              id="daily-settlements-heading"
-              className="min-w-0 text-headline-medium wrap-anywhere text-text-primary"
-            >
-              Daily settlements
-            </h2>
-            <span className="text-body-2-regular text-text-secondary tabular-nums">
-              {rows.length} {rows.length === 1 ? "entry" : "entries"}
-            </span>
-          </div>
-
-          <div className="divide-y divide-separator-border border-y border-border-button-default sm:hidden">
-            {rows.map((row) => (
-              <div
-                key={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
-                className="flex flex-col gap-2 py-3.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-body-medium text-text-primary tabular-nums">
-                    {row.settlementDate}
-                  </span>
-                  <Chip variant="caption" color="soft">
-                    {formatFinanceMethodLabel(row.paymentMethod)}
-                  </Chip>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-body-2-regular text-text-secondary tabular-nums">
-                    {row.txCount}{" "}
-                    {row.txCount === 1 ? "transaction" : "transactions"}
-                  </span>
-                  <span className="text-body-medium text-text-primary tabular-nums">
-                    {formatMinor(row.netMinor, row.currency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-body-2-regular text-text-tertiary tabular-nums">
-                  <span>Gross {formatMinor(row.grossMinor, row.currency)}</span>
-                  <span>
-                    Refunds {formatMinor(row.refundMinor, row.currency)}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <ResourceIndexTableFrame
-            ariaLabel="Daily settlements table"
-            className="hidden sm:block"
+          <h2
+            id="daily-settlements-heading"
+            className="min-w-0 text-headline-medium wrap-anywhere text-text-primary"
           >
-            <Table
-              aria-label="Daily settlements table"
-              className="w-full min-w-160 table-fixed"
-            >
-              <TableHeader>
-                <TableColumn isRowHeader className="w-[17%]">
-                  Date
-                </TableColumn>
-                <TableColumn className="w-[23%]">Method</TableColumn>
-                <TableColumn className="w-[14%] text-end">
-                  Transactions
-                </TableColumn>
-                <TableColumn className="w-[15%] text-end">Gross</TableColumn>
-                <TableColumn className="w-[15%] text-end">Refunds</TableColumn>
-                <TableColumn className="w-[16%] text-end last:rounded-e-lg">
-                  Net
-                </TableColumn>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow
-                    key={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
-                    id={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
-                    className="cursor-pointer hover:bg-background-secondary-default"
-                  >
-                    <TableCell className="whitespace-nowrap tabular-nums">
+            Daily settlements
+          </h2>
+
+          <DataTableCard
+            label="Total results"
+            count={`${rows.length} ${rows.length === 1 ? "entry" : "entries"}`}
+          >
+            <DataTableList className="sm:hidden">
+              {rows.map((row) => (
+                <div
+                  key={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
+                  className="flex flex-col gap-2 px-3 py-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-body-medium text-text-primary tabular-nums">
                       {row.settlementDate}
-                    </TableCell>
-                    <TableCell>
-                      <span className="block truncate text-body-regular text-text-primary">
-                        {formatFinanceMethodLabel(row.paymentMethod)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-end whitespace-nowrap tabular-nums">
-                      {row.txCount}
-                    </TableCell>
-                    <TableCell className="text-end whitespace-nowrap tabular-nums">
-                      {formatMinor(row.grossMinor, row.currency)}
-                    </TableCell>
-                    <TableCell
-                      className={cx(
-                        "text-end whitespace-nowrap tabular-nums",
-                        row.refundMinor > 0 ? "" : ""
-                      )}
-                    >
-                      {formatMinor(row.refundMinor, row.currency)}
-                    </TableCell>
-                    <TableCell className="text-end whitespace-nowrap tabular-nums">
+                    </span>
+                    <Chip variant="caption" color="soft">
+                      {formatFinanceMethodLabel(row.paymentMethod)}
+                    </Chip>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-body-2-regular text-text-secondary tabular-nums">
+                      {row.txCount}{" "}
+                      {row.txCount === 1 ? "transaction" : "transactions"}
+                    </span>
+                    <span className="text-body-medium text-text-primary tabular-nums">
                       {formatMinor(row.netMinor, row.currency)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </ResourceIndexTableFrame>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-body-2-regular text-text-tertiary tabular-nums">
+                    <span>
+                      Gross {formatMinor(row.grossMinor, row.currency)}
+                    </span>
+                    <span>
+                      Refunds {formatMinor(row.refundMinor, row.currency)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </DataTableList>
+
+            <div className="hidden sm:block">
+              <Table
+                aria-label="Daily settlements table"
+                className="w-full min-w-160 table-fixed"
+              >
+                <TableHeader>
+                  <TableColumn isRowHeader className="w-[17%]">
+                    Date
+                  </TableColumn>
+                  <TableColumn className="w-[23%]">Method</TableColumn>
+                  <TableColumn className="w-[14%] text-end">
+                    Transactions
+                  </TableColumn>
+                  <TableColumn className="w-[15%] text-end">Gross</TableColumn>
+                  <TableColumn className="w-[15%] text-end">
+                    Refunds
+                  </TableColumn>
+                  <TableColumn className="w-[16%] text-end">Net</TableColumn>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow
+                      key={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
+                      id={`${row.settlementDate}:${row.currency}:${row.paymentMethod}`}
+                    >
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        {row.settlementDate}
+                      </TableCell>
+                      <TableCell>
+                        <Chip variant="bold" color="soft">
+                          {formatFinanceMethodLabel(row.paymentMethod)}
+                        </Chip>
+                      </TableCell>
+                      <TableCell className="text-end whitespace-nowrap tabular-nums">
+                        {row.txCount}
+                      </TableCell>
+                      <TableCell className="text-end whitespace-nowrap tabular-nums">
+                        {formatMinor(row.grossMinor, row.currency)}
+                      </TableCell>
+                      <TableCell className="text-end whitespace-nowrap tabular-nums">
+                        {formatMinor(row.refundMinor, row.currency)}
+                      </TableCell>
+                      <TableCell className="text-end whitespace-nowrap">
+                        <Chip
+                          variant="subtle"
+                          color="gray"
+                          className="tabular-nums"
+                        >
+                          {formatMinor(row.netMinor, row.currency)}
+                        </Chip>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </DataTableCard>
         </section>
       )}
     </div>

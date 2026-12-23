@@ -21,7 +21,6 @@ import {
   RiGlobalLine,
   RiGroupLine,
   RiInboxLine,
-  RiQrCodeLine,
   RiRefreshLine,
   RiStore2Line,
   RiSubtractLine,
@@ -36,6 +35,14 @@ import {
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
 import { cx } from "@workspace/ui/utils/cx"
 import {
   SegmentedControl,
@@ -52,6 +59,7 @@ import {
   type PlanMatrixCategoryId,
 } from "@/lib/billing-plan-matrix"
 import { chipColor } from "@/lib/chip-color"
+import { DataTableCard } from "@/components/ui/data-table"
 
 const CATEGORY_ICONS: Record<PlanMatrixCategoryId, RemixiconComponentType> = {
   store_management: RiStore2Line,
@@ -92,8 +100,6 @@ function resolveActionIcon(
       return RiArrowRightDownLine
     case "renew":
       return RiRefreshLine
-    case "pending_payment":
-      return RiQrCodeLine
     case "pending_review":
       return RiEyeLine
     default:
@@ -151,21 +157,13 @@ function FeatureLabelCell({
   compact?: boolean
 }) {
   return (
-    <th
-      scope="row"
-      className={cx(
-        "border-t border-border-button-default py-2.5 pr-4 text-left align-middle font-normal",
-        row.indented ? (compact ? "pl-7" : "pl-9") : "pl-4"
-      )}
-    >
+    <TableCell className={cx(row.indented && (compact ? "ps-6" : "ps-8"))}>
       <PopoverTrigger>
         <button
           type="button"
           className={cx(
-            "inline max-w-full cursor-pointer text-left underline decoration-text-tertiary decoration-dotted underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:decoration-text-secondary focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
-            row.indented
-              ? "text-body-regular text-text-secondary"
-              : "text-body-regular text-text-primary"
+            "inline max-w-full cursor-pointer text-start underline decoration-text-tertiary decoration-dotted underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:decoration-text-secondary focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
+            row.indented ? "text-text-secondary" : "text-text-primary"
           )}
         >
           {row.label}
@@ -179,7 +177,7 @@ function FeatureLabelCell({
           <PopoverHeader title={row.label} description={row.description} />
         </Popover>
       </PopoverTrigger>
-    </th>
+    </TableCell>
   )
 }
 
@@ -191,10 +189,10 @@ function FeatureValueCell({
   planName: string
 }) {
   return (
-    <td className="border-t border-l border-border-button-default px-3 py-2.5 text-center align-middle">
+    <TableCell className="text-center">
       {value.kind === "boolean" ? (
         value.included ? (
-          <span className="inline-flex items-center justify-center">
+          <span className="flex items-center justify-center">
             <RiCheckLine
               aria-hidden="true"
               className="size-4 text-status-lime-text"
@@ -202,7 +200,7 @@ function FeatureValueCell({
             <span className="sr-only">Included in {planName}</span>
           </span>
         ) : (
-          <span className="inline-flex items-center justify-center">
+          <span className="flex items-center justify-center">
             <RiSubtractLine
               aria-hidden="true"
               className="size-4 text-text-tertiary"
@@ -215,30 +213,24 @@ function FeatureValueCell({
           {value.label}
         </span>
       )}
-    </td>
+    </TableCell>
   )
 }
 
 function CategoryHeaderRow({
   category,
   colSpan,
-  isFirst,
 }: {
   category: PlanFeatureCategorySpec
   colSpan: number
-  isFirst?: boolean
 }) {
   const Icon = CATEGORY_ICONS[category.id]
   return (
-    <tr className="bg-background-secondary-default">
-      <th
-        scope="colgroup"
-        colSpan={colSpan}
-        className={cx(
-          "px-4 py-3.5 text-left font-normal",
-          !isFirst && "border-t border-border-button-default"
-        )}
-      >
+    <TableRow
+      id={`category-${category.id}`}
+      className="bg-background-secondary-default"
+    >
+      <TableCell colSpan={colSpan}>
         <div className="flex items-center gap-3">
           <div
             data-slot="card"
@@ -255,8 +247,8 @@ function CategoryHeaderRow({
             </span>
           </div>
         </div>
-      </th>
-    </tr>
+      </TableCell>
+    </TableRow>
   )
 }
 
@@ -397,65 +389,58 @@ export function SubscriptionPlanMatrix({
         ) : null}
       </div>
 
-      <div className="overflow-clip rounded-3xl border border-border-button-default bg-background-full">
+      <DataTableCard>
         <div className="hidden @3xl/pricing:block">
-          <table className="w-full table-fixed border-separate border-spacing-0 text-left">
-            <colgroup>
-              <col style={{ width: `${featurePercent}%` }} />
+          <Table
+            aria-label={heading}
+            className="w-full table-fixed border-separate border-spacing-0"
+            containerClassName="overflow-visible"
+          >
+            <TableHeader>
+              <TableColumn
+                isRowHeader
+                style={{ width: `${featurePercent}%` }}
+                className={cx(
+                  "sticky z-10 align-bottom whitespace-normal shadow-[inset_0_-1px_0_var(--color-separator-border)]",
+                  stickyTopClassName
+                )}
+              >
+                <div className="flex flex-col gap-1">
+                  <span className="text-body-medium text-text-primary">
+                    Features
+                  </span>
+                  <span className="text-body-2-regular text-text-tertiary tabular-nums">
+                    1 USD = {usdToKhrRate.toLocaleString("en-US")} KHR
+                  </span>
+                </div>
+              </TableColumn>
               {columns.map((col) => (
-                <col key={col.plan.code} style={{ width: `${planPercent}%` }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th
-                  scope="col"
+                <TableColumn
+                  key={col.plan.code}
+                  style={{ width: `${planPercent}%` }}
                   className={cx(
-                    "sticky z-10 border-b border-border-button-default bg-background-full px-4 py-4 text-left align-bottom font-normal",
+                    "sticky z-10 align-top whitespace-normal shadow-[inset_0_-1px_0_var(--color-separator-border)]",
                     stickyTopClassName
                   )}
                 >
-                  <div className="flex flex-col gap-1">
-                    <span className="text-body-medium text-text-primary">
-                      Features
-                    </span>
-                    <span className="text-body-2-regular text-text-tertiary tabular-nums">
-                      1 USD = {usdToKhrRate.toLocaleString("en-US")} KHR
-                    </span>
-                  </div>
-                </th>
-                {columns.map((col) => (
-                  <th
-                    key={col.plan.code}
-                    scope="col"
-                    className={cx(
-                      "sticky z-10 border-b border-l border-border-button-default bg-background-full px-4 py-4 text-left align-top font-normal",
-                      stickyTopClassName
-                    )}
-                  >
-                    <PlanHeaderSummary
-                      column={col}
-                      creatingPlan={creatingPlan}
-                      onSelectPlan={onSelectPlan}
-                      onOpenInvoice={onOpenInvoice}
-                    />
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {categories.map((category, categoryIdx) => (
+                  <PlanHeaderSummary
+                    column={col}
+                    creatingPlan={creatingPlan}
+                    onSelectPlan={onSelectPlan}
+                    onOpenInvoice={onOpenInvoice}
+                  />
+                </TableColumn>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {categories.map((category) => (
                 <React.Fragment key={category.id}>
                   <CategoryHeaderRow
                     category={category}
                     colSpan={columns.length + 1}
-                    isFirst={categoryIdx === 0}
                   />
                   {category.rows.map((row) => (
-                    <tr
-                      key={row.id}
-                      className="transition-none hover:bg-background-secondary-default"
-                    >
+                    <TableRow key={row.id} id={row.id}>
                       <FeatureLabelCell row={row} />
                       {columns.map((col) => (
                         <FeatureValueCell
@@ -464,12 +449,12 @@ export function SubscriptionPlanMatrix({
                           planName={col.plan.name}
                         />
                       ))}
-                    </tr>
+                    </TableRow>
                   ))}
                 </React.Fragment>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
 
         {activeCompactColumn ? (
@@ -544,44 +529,39 @@ export function SubscriptionPlanMatrix({
               />
             </div>
 
-            <table className="w-full table-fixed border-separate border-spacing-0 text-left">
-              <colgroup>
-                <col style={{ width: "55%" }} />
-                <col style={{ width: "45%" }} />
-              </colgroup>
-              <thead className="sr-only">
-                <tr>
-                  <th scope="col">Feature</th>
-                  <th scope="col">{activeCompactColumn.plan.name}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {categories.map((category, categoryIdx) => (
+            <Table
+              aria-label={`${activeCompactColumn.plan.name} plan`}
+              className="w-full table-fixed"
+              containerClassName="overflow-visible"
+            >
+              <TableHeader className="sr-only">
+                <TableColumn isRowHeader className="w-[55%]">
+                  Feature
+                </TableColumn>
+                <TableColumn className="w-[45%]">
+                  {activeCompactColumn.plan.name}
+                </TableColumn>
+              </TableHeader>
+              <TableBody>
+                {categories.map((category) => (
                   <React.Fragment key={category.id}>
-                    <CategoryHeaderRow
-                      category={category}
-                      colSpan={2}
-                      isFirst={categoryIdx === 0}
-                    />
+                    <CategoryHeaderRow category={category} colSpan={2} />
                     {category.rows.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="transition-none hover:bg-background-secondary-default"
-                      >
+                      <TableRow key={row.id} id={row.id}>
                         <FeatureLabelCell row={row} compact />
                         <FeatureValueCell
                           value={row.resolve(activeCompactColumn.plan)}
                           planName={activeCompactColumn.plan.name}
                         />
-                      </tr>
+                      </TableRow>
                     ))}
                   </React.Fragment>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         ) : null}
-      </div>
+      </DataTableCard>
     </section>
   )
 }

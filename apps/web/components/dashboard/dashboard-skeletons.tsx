@@ -3,6 +3,7 @@ import { RiErrorWarningLine, RiRefreshLine } from "@remixicon/react"
 
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { cx } from "@workspace/ui/utils/cx"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { PageSkeleton } from "@/components/ui/page-skeleton"
 
@@ -120,14 +121,24 @@ export function DashboardQueryError({
   message,
   onRetry,
   retrying = false,
+  framed = true,
 }: {
   title?: string
   message: string
   onRetry: () => void
   retrying?: boolean
+  /** Off inside a card that already has a border. */
+  framed?: boolean
 }) {
   return (
-    <div className="rounded-xl border border-border-button-default bg-background-full p-6">
+    <div
+      className={cx(
+        "p-6",
+        framed
+          ? "rounded-3xl border border-border-button-default bg-background-full"
+          : "border-t border-separator-border"
+      )}
+    >
       <EmptyState
         figure="no-results"
         size="section"
