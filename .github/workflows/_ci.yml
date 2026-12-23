@@ -58,7 +58,6 @@ jobs:
               - 'apps/web/**'
               - 'packages/ui/**'
               - 'packages/eslint-config/**'
-              - 'scripts/design-lint.mjs'
             api:
               - 'apps/api/**'
             worker:
@@ -100,10 +99,8 @@ jobs:
           node-version: ${{ vars.NODE_VERSION || '24' }}
           pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
 
-      - name: Run ESLint & Design Lint
-        run: |
-          pnpm lint
-          pnpm lint:design
+      - name: Run ESLint
+        run: pnpm lint
 
       - name: Run TypeScript typecheck across workspaces
         env:

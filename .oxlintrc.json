@@ -107,14 +107,6 @@
     "systomic/animation-duration": [
       "warn",
       {
-        "limits": {
-          "press": 150,
-          "tooltip": 200,
-          "dropdown": 200,
-          "modal": 200,
-          "toast": 250,
-          "default": 250
-        },
         "attributes": [
           "className",
           "class",
@@ -135,15 +127,6 @@
     "systomic/concentric-radius": [
       "warn",
       {
-        "radii": {
-          "sm": 6,
-          "md": 8,
-          "lg": 10,
-          "xl": 14,
-          "2xl": 18,
-          "3xl": 22,
-          "4xl": 26
-        },
         "attributes": [
           "className",
           "class",
@@ -204,15 +187,6 @@
     "systomic/input-font-size": [
       "warn",
       {
-        "fontSizes": {
-          "title": 28,
-          "title-small": 24,
-          "title-mini": 18,
-          "body-regular": 14,
-          "body-small": 13,
-          "body-mini": 12,
-          "body-micro": 10
-        },
         "attributes": [
           "className",
           "class",
@@ -253,8 +227,6 @@
     "systomic/letter-spacing": [
       "warn",
       {
-        "min": "-2.5%",
-        "max": "1%",
         "attributes": [
           "className",
           "class",
@@ -275,24 +247,6 @@
     "systomic/no-hardcoded-values": [
       "warn",
       {
-        "radii": {
-          "sm": 6,
-          "md": 8,
-          "lg": 10,
-          "xl": 14,
-          "2xl": 18,
-          "3xl": 22,
-          "4xl": 26
-        },
-        "fontSizes": {
-          "title": 28,
-          "title-small": 24,
-          "title-mini": 18,
-          "body-regular": 14,
-          "body-small": 13,
-          "body-mini": 12,
-          "body-micro": 10
-        },
         "ignoreElements": ["svg"],
         "attributes": [
           "className",

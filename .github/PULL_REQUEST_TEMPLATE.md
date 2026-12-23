@@ -19,7 +19,7 @@
 - [ ] No secrets, tokens, or `.env*` values committed
 
 ## Verification
-- [ ] `pnpm lint && pnpm lint:design`
+- [ ] `pnpm lint`
 - [ ] `pnpm typecheck`
 - [ ] `pnpm test`
 - [ ] `pnpm build`

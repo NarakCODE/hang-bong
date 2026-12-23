@@ -14,7 +14,7 @@ export default defineConfig(
     plugins: { "design-system": outtrue },
     rules: {
       ...outtrue.configs.recommended.rules,
-      // DESIGN.md + scripts/design-lint.mjs require shadow-none/border classes on <Card> and utility composition via cn().
+      // Screens compose utilities through cn() and cx(), and pass layout classes to components.
       "design-system/layout-only-classname": "off",
       // Storefront Mini App and compact inline controls intentionally use native <button>/<input> elements.
       "design-system/no-rebuilt-primitives": "off",
@@ -39,5 +39,5 @@ export default defineConfig(
       "design-system/no-important": "off",
       "design-system/no-reach-in-selectors": "off",
     },
-  },
+  }
 )

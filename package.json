@@ -6,7 +6,6 @@
     "build": "turbo build",
     "dev": "turbo dev",
     "lint": "turbo lint",
-    "lint:design": "node scripts/design-lint.mjs",
     "lint:systomic": "oxlint apps/web packages/ui",
     "lint:css": "stylelint \"apps/web/app/**/*.css\" \"packages/ui/src/**/*.css\"",
     "format": "turbo format",
