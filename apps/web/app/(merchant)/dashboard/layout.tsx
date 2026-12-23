@@ -5,7 +5,6 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { MerchantRouteGuard } from "@/components/auth/route-guard"
 import { DashboardHeader } from "@/components/dashboard/dashboard-header"
 import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 
 export default function DashboardLayout({
   children,
@@ -13,7 +12,7 @@ export default function DashboardLayout({
   children: React.ReactNode
 }>) {
   return (
-    <BoardUIScope>
+    <>
       <AppFrame>
         <AppFrameLayout
           sidebar={<AppSidebar />}
@@ -28,6 +27,6 @@ export default function DashboardLayout({
           <MerchantRouteGuard>{children}</MerchantRouteGuard>
         </AppFrameLayout>
       </AppFrame>
-    </BoardUIScope>
+    </>
   )
 }

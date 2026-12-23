@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="boardui min-h-dvh bg-background-full text-text-primary">
+    <div className="min-h-dvh bg-background-full text-text-primary">
       <header className="border-b border-separator-border">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-5 sm:px-8">
           <Link

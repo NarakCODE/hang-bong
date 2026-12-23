@@ -9,7 +9,7 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 - `apps/worker` (`@hangbong/worker`) — BullMQ background workers (Telegram outbound delivery, KHQR payment polling, reservation expiry).
 - `packages/db` (`@hangbong/db`) — PostgreSQL (Drizzle ORM) schema, migrations, encryption, Bakong KHQR client, and commerce/delivery helpers.
 - `packages/contracts` (`@hangbong/contracts`) — Shared Zod schemas, RBAC permissions, error codes, and domain types.
-- `packages/ui` (`@workspace/ui`) — Shared BoardUI components (`src/components/base`) and tokens (`src/styles/boardui`), plus the NarakUI components that are being replaced (`src/components/ui`).
+- `packages/ui` (`@workspace/ui`) — Shared BoardUI components (`src/components/base`) and tokens (`src/styles/boardui`).
 - `packages/eslint-config` & `packages/typescript-config` — Shared ESLint flat configs and TS bases.
 
 ## Verification Commands
@@ -21,12 +21,11 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 
 ## UI: BoardUI
 
-HangBong is moving from NarakUI to [BoardUI](https://github.com/BoardUI/boardui), one area at a time. BoardUI's own rules apply: `.agents/skills/boardui/SKILL.md`, with its catalog, page patterns, theming and motion references.
+Every screen uses [BoardUI](https://github.com/BoardUI/boardui), and it is the only design system here. BoardUI's own rules apply: `.agents/skills/boardui/SKILL.md`, with its catalog, page patterns, theming and motion references. Do not add shadcn/ui, Radix or a second icon set.
 
-- **Moved so far:** sign in, sign up, forgot and reset password, store invitations, settings, the dashboard (its frame, every page, and the inbox), admin, public pages (landing, legal, error, onboarding, payment, tracking). Next: Telegram shop. Convert a whole area at once and update this line.
-- **One library per page:** wrap a migrated page in `className="boardui"` and do not mix in `@workspace/ui/components/ui/*`, except for shared parts that have not moved yet. Do not add new screens on NarakUI.
 - **Where things are:** import from `@workspace/ui/components/base/*` and merge classes with `cx` from `@workspace/ui/utils/cx`. `packages/ui/boardui.json` sets the paths for `npx boardui@latest add <name>`, which you run inside `packages/ui`. Add only what the area needs, and do not edit upstream files.
-- **Scope:** wrap a migrated route's layout in `BoardUIScope`. It also marks `<html>`, so menus and dialogs that open outside the page get BoardUI's look.
+- **Colors and fonts:** `src/styles/globals.css` adds only the Khmer font, the logo's colors and a few helper classes to BoardUI's tokens. `theme.css`, `typography.css` and `components.css` in `src/styles/boardui` are upstream files; HangBong's changes go in `index.css` beside them.
+- **Telegram shop and staff console:** wrap the page in `TelegramAppShell` (`apps/web/components/storefront/telegram-app-shell.tsx`), which follows Telegram's light or dark mode, safe areas and the merchant's accent color. Its lists, rows and bottom bar are in `shop-parts.tsx` and `shop-dock.tsx`.
 - **HangBong's additions:** `loading-button.tsx` (pending) and `icon-button.tsx` (icon only) in `base/buttons/`, `base/input/number-input.tsx`, `base/dropdown/search-menu.tsx` (searchable list in a menu, or on the page with `SearchResults`), `base/dropdown/action-menu.tsx` (menu of actions), `base/tooltip/hint.tsx` (tooltip on any button), `base/select/select-section.tsx`, `base/chat/` (messages, bubbles, scroller, composer), `base/resizable/`, `base/emoji-picker/`, and `ActionForm`, `ButtonNextLink`, `TextNextLink`, `SearchSelect` (searchable list), `ListPagination`, `PersonAvatar` and `ValueBarChart` in `apps/web/components/ui/`. The dashboard and admin share their sidebar and phone bar from `apps/web/components/app-frame-nav.tsx`. Landing page headings, pills and chat previews are in `components/marketing/marketing-parts.tsx`. `chipColor` in `apps/web/lib/chip-color.ts` maps a status tone to a chip color.
 - **Cards and buttons:** cards are `rounded-3xl border border-border-button-default bg-background-full`; on `bg-background-primary-default`, fields and dividers disappear in dark mode. Quiet buttons are `variant="secondary"`. BoardUI's `ghost` is filled blue, so use it only for the selected state of a toggle.
 - **Forms:** use `ActionForm` for server actions, and `validationBehavior="aria"` on fields whose errors come from state. BoardUI's default blocks the next submit while a server error is showing.

@@ -19,7 +19,7 @@ export function AuthShell({
   children,
 }: AuthShellProps) {
   return (
-    <div className="boardui min-h-dvh bg-background-full lg:grid lg:grid-cols-12">
+    <div className="min-h-dvh bg-background-full lg:grid lg:grid-cols-12">
       <AuthAside logoHref={logoHref} />
 
       <main
@@ -41,7 +41,7 @@ export function AuthShell({
         </div>
 
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-8 lg:py-12">
-          <div className="foundation-row-enter">{children}</div>
+          <div className="page-enter">{children}</div>
         </div>
 
         <footer className="mx-auto w-full max-w-sm text-center">

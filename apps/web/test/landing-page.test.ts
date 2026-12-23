@@ -40,7 +40,6 @@ test("SaasLandingPage renders English and Khmer locales cleanly without Bakong K
   assert.match(signedOutHtml, /href="\/signup\?next=\/onboarding"/)
   assert.match(signedOutHtml, /<header[^>]*data-floating-header="true"[^>]*class="[^"]*\bfixed\b/)
   assert.match(signedOutHtml, /id="main-content"[^>]*scroll-mt-24/)
-  assert.match(signedOutHtml, /class="boardui contents"/)
   assert.match(signedOutHtml, /min-h-dvh/)
   // Buttons inside the product previews are pictures: they take no clicks or focus.
   assert.match(signedOutHtml, /<span inert="">(?:(?!<\/span><\/button>).)*Send reminder/)

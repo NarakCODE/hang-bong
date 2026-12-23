@@ -52,7 +52,7 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     group: "preferences",
     labelEn: "Appearance",
     labelKm: "រូបរាង",
-    keywords: "theme dark light preset blue carbon monochrome glass language khmer english currency usd khr",
+    keywords: "theme dark light language khmer english currency usd khr",
   },
   {
     id: "notifications",

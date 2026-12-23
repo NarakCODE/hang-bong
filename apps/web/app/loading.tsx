@@ -14,9 +14,9 @@ export default function RootLoading() {
   return (
     <div
       role="status"
-      className="boardui flex min-h-svh w-full items-center justify-center bg-background-full p-6"
+      className="flex min-h-svh w-full items-center justify-center bg-background-full p-6"
     >
-      <div className="flex animate-in flex-col items-center gap-4 delay-150 duration-200 ease-out fade-in-0 fill-mode-backwards select-none motion-reduce:animate-none">
+      <div className="page-fade-in flex flex-col items-center gap-4 delay-150 select-none">
         <HangBongMark className="size-12" />
         <span className="animate-pulse text-body-medium text-text-secondary motion-reduce:animate-none">
           {isKm ? "កំពុងផ្ទុក…" : "Loading…"}

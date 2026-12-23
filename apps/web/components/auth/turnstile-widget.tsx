@@ -9,7 +9,7 @@ import {
   TURNSTILE_SCRIPT_SRC,
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
-import { cn } from "@/lib/utils"
+import { cx } from "@workspace/ui/utils/cx"
 
 type TurnstileTheme = "light" | "dark" | "auto"
 
@@ -233,7 +233,7 @@ export function TurnstileWidget({
   const displayError = errorMessage || widgetError
 
   return (
-    <div className={cn("w-full", className)}>
+    <div className={cx("w-full", className)}>
       <input type="hidden" name={inputName} value={token} />
       <div
         ref={containerRef}

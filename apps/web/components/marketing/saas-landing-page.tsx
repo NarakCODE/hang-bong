@@ -24,7 +24,6 @@ import {
   resolveSupportedLocale,
   setLocaleCookie,
 } from "@/src/i18n/config"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 import { ButtonNextLink } from "@/components/ui/links"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
@@ -73,7 +72,7 @@ export function SaasLandingPage({
   }
 
   return (
-    <BoardUIScope>
+    <>
       <div
         className={cx(
           "relative flex min-h-dvh flex-col bg-background-full text-text-primary",
@@ -254,6 +253,6 @@ export function SaasLandingPage({
           <FooterGlow locale={locale} />
         </main>
       </div>
-    </BoardUIScope>
+    </>
   )
 }

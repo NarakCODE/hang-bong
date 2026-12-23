@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { Avatar } from "@workspace/ui/components/ui/avatar"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 
 import { safeCustomerAvatar } from "@/components/inbox/inbox-utils"
 import { mapApiMemberToStaff } from "@/lib/api/mappers"
@@ -66,23 +66,6 @@ test("user and customer avatar helpers use dicebear 11.x jonna seeded URLs with 
   assert.equal(safeCustomerAvatar("r2:stores/s1/customers/123.jpg"), undefined)
   assert.equal(safeCustomerAvatar(null, "Felix"), undefined)
   assert.equal(safeCustomerAvatar(null), undefined)
-
-  const defaultFallbackHtml = renderToStaticMarkup(
-    React.createElement(Avatar, { fallbackText: "Sophea Meas", imageAlt: "Sophea Meas" })
-  )
-  assert.match(
-    defaultFallbackHtml,
-    /src="https:\/\/api\.dicebear\.com\/11\.x\/jonna-kids\/svg\?seed=Sophea%20Meas"/
-  )
-  assert.doesNotMatch(defaultFallbackHtml, />SM</)
-
-  const blankSeedHtml = renderToStaticMarkup(
-    React.createElement(Avatar, { fallbackText: "   " })
-  )
-  assert.match(
-    blankSeedHtml,
-    /src="https:\/\/api\.dicebear\.com\/11\.x\/jonna-kids\/svg\?seed=Felix"/
-  )
 })
 
 test("staff member avatars prefer safe record avatarUrl over DiceBear fallback", () => {
@@ -140,14 +123,20 @@ test("staff member avatars prefer safe record avatarUrl over DiceBear fallback",
   assert.match(fallbackSrc, /^https:\/\/api\.dicebear\.com\/11\.x\/jonna\/svg/)
 
   const customAvatarHtml = renderToStaticMarkup(
-    React.createElement(Avatar, {
-      src: customSrc,
-      fallbackText: withPhoto.name,
-      imageAlt: withPhoto.name,
-    })
+    React.createElement(PersonAvatar, { src: customSrc, name: withPhoto.name })
   )
   assert.match(customAvatarHtml, /src="\/api\/media\/users\/u-1\/avatar\.jpg"/)
   assert.doesNotMatch(customAvatarHtml, /dicebear/)
+
+  // Without a photo the avatar shows the name's first letter, Khmer included.
+  assert.match(
+    renderToStaticMarkup(React.createElement(PersonAvatar, { name: "Narin" })),
+    />N</
+  )
+  assert.match(
+    renderToStaticMarkup(React.createElement(PersonAvatar, { name: "សុខ" })),
+    />សុ</
+  )
 })
 
 test("media proxy serves user avatar keys and rejects private or unsupported roots", async () => {

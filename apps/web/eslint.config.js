@@ -14,7 +14,7 @@ export default defineConfig(
     plugins: { "design-system": outtrue },
     rules: {
       ...outtrue.configs.recommended.rules,
-      // Screens compose utilities through cn() and cx(), and pass layout classes to components.
+      // Screens compose utilities through cx(), and pass layout classes to components.
       "design-system/layout-only-classname": "off",
       // Storefront Mini App and compact inline controls intentionally use native <button>/<input> elements.
       "design-system/no-rebuilt-primitives": "off",
@@ -25,7 +25,7 @@ export default defineConfig(
           "@/": "",
           "@workspace/ui/": "../../packages/ui/src/",
         },
-        primitives: "@workspace/ui/components/ui",
+        primitives: "@workspace/ui/components/base",
       },
     },
   },

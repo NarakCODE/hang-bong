@@ -2,10 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import test from "node:test"
-import * as React from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 
-import { Button } from "@workspace/ui/components/ui/button"
 import { shouldStartNavigationProgress } from "@/components/navigation-progress-bar"
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..")
@@ -75,15 +72,4 @@ test("merchant dashboard and settings layouts stay synchronous under shared (mer
   assert.doesNotMatch(dashboardLayout, /prefetchMerchantLayoutQueries/)
   assert.doesNotMatch(settingsLayout, /getCachedDashboardBootstrap/)
   assert.doesNotMatch(settingsLayout, /prefetchMerchantLayoutQueries/)
-
-  const linkButton = React.createElement(
-    Button,
-    {
-      href: "/settings/store",
-      onClick: () => {},
-    },
-    "Settings"
-  )
-  const html = renderToStaticMarkup(linkButton)
-  assert.match(html, /href="\/settings\/store"/)
 })

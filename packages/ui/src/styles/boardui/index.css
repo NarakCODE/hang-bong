@@ -47,38 +47,22 @@
   }
 }
 
-/* Wrap a migrated page in `.boardui`. NarakUI and BoardUI share the names
- * `text-text-primary`, `-secondary` and `-tertiary`, so inside this scope they
- * resolve to BoardUI's values and the font switches to Inter. Once every page
- * is migrated, move these values to :root and delete the scope. The repeated
- * class outranks NarakUI's theme rules, which also sit on <html>. */
-.boardui,
-html.boardui.boardui.boardui {
-  --text-primary: var(--color-text-primary);
-  --text-secondary: var(--color-text-secondary);
-  --text-tertiary: var(--color-text-tertiary);
-  --font-geist-rounded: var(--font-inter);
-  font-family:
-    var(--font-inter), var(--font-khmer), ui-sans-serif, system-ui, sans-serif;
-  color: var(--color-text-primary);
-}
-
 /* BoardUI's table rule sets every heading to start; numbers align right. */
-.boardui .bui-table th.text-end {
+.bui-table th.text-end {
   text-align: end;
 }
 
 /* Fields keep their height; the taller line stops Khmer marks being cut off. */
-.boardui input,
-.boardui textarea {
+input,
+textarea {
   line-height: 1.7;
 }
 
 /* iOS Safari zooms the page when a focused field is under 16px. */
 @media (max-width: 639px) {
-  .boardui input,
-  .boardui select,
-  .boardui textarea {
+  input,
+  select,
+  textarea {
     font-size: 16px;
   }
 }

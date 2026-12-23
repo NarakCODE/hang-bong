@@ -124,7 +124,7 @@ function SettingsPageSkeleton({
       role="status"
       aria-busy="true"
       aria-label={label}
-      className={cx("page-skeleton-reveal flex flex-col gap-8", className)}
+      className={cx("page-fade-in flex flex-col gap-8", className)}
     >
       {Array.from({ length: 2 }).map((_, groupIndex) => (
         <div key={groupIndex} className="flex flex-col gap-2.5">
@@ -395,7 +395,7 @@ export function PageSkeleton({
         aria-busy="true"
         aria-label={label}
         className={cx(
-          "page-skeleton-reveal flex min-h-svh flex-col bg-background-full",
+          "page-fade-in flex min-h-svh flex-col bg-background-full",
           className
         )}
       >
@@ -438,7 +438,7 @@ export function PageSkeleton({
       role="status"
       aria-busy="true"
       aria-label={label}
-      className="page-skeleton-reveal flex w-full flex-1 flex-col"
+      className="page-fade-in flex w-full flex-1 flex-col"
     >
       {content}
     </div>

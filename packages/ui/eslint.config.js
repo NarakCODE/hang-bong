@@ -16,30 +16,20 @@ export default defineConfig(
     settings: {
       "design-system": {
         alias: { "@workspace/ui/": "src/" },
-        primitives: "src/components/ui",
+        primitives: "src/components/base",
       },
-    },
-  },
-  {
-    files: ["src/components/ui/**/*.{ts,tsx}"],
-    rules: {
-      // Upstream @narakui primitives define arbitrary scale values, numeric pixel size props, and internal slot/important overrides (e.g. ScrollArea [&>div]:block!).
-      "design-system/closed-variants": "off",
-      "design-system/layout-only-classname": "off",
-      "design-system/no-important": "off",
-      "design-system/no-raw-values": "off",
-      "design-system/no-reach-in-selectors": "off",
     },
   },
   {
     files: ["src/components/base/**/*.{ts,tsx}"],
     rules: {
-      // BoardUI source, kept as close to upstream as possible. It replaces the src/components/ui primitives area by area, so names overlap until the migration ends.
+      // BoardUI source, kept as close to upstream as possible.
       "design-system/closed-variants": "off",
       "design-system/layout-only-classname": "off",
       "design-system/no-duplicate-primitives": "off",
       "design-system/no-raw-values": "off",
       "design-system/no-rebuilt-primitives": "off",
+      "design-system/one-way-imports": "off",
       "design-system/wrapped-libraries": "off",
     },
   }

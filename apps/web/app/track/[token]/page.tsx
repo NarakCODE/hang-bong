@@ -15,7 +15,6 @@ import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { StoreLogo } from "@/components/brand/store-logo"
 import { fetchPublicOrderTracking } from "@/lib/api/growth"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 import { ButtonNextLink } from "@/components/ui/links"
 
 const getCachedTracking = cache((token: string) =>
@@ -62,7 +61,7 @@ export default async function PublicOrderTrackingPage({
 
   if (!loaded.ok) {
     return (
-      <BoardUIScope>
+      <>
         <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-background-full px-4 py-10">
           <div className="w-full max-w-md rounded-3xl border border-border-button-default bg-background-full p-6">
             <EmptyState
@@ -73,7 +72,7 @@ export default async function PublicOrderTrackingPage({
             />
           </div>
         </main>
-      </BoardUIScope>
+      </>
     )
   }
 
@@ -87,7 +86,7 @@ export default async function PublicOrderTrackingPage({
     : null
 
   return (
-    <BoardUIScope>
+    <>
       <main className="flex min-h-dvh w-full flex-col items-center bg-background-full px-4 py-8">
         <div className="w-full max-w-lg space-y-4">
           <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
@@ -299,6 +298,6 @@ export default async function PublicOrderTrackingPage({
           </div>
         </div>
       </main>
-    </BoardUIScope>
+    </>
   )
 }

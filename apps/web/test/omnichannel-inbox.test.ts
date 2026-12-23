@@ -12,8 +12,7 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-} from "@workspace/ui/components/ui/resizable"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
+} from "@workspace/ui/components/base/resizable/resizable"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
 import { ConversationList } from "@/components/inbox/conversation-list"
 import { formatCustomerName } from "@/components/inbox/inbox-utils"
@@ -229,11 +228,7 @@ test("resizable panels render SSR markup for inbox split layout", () => {
       React.createElement(
         ResizablePanel,
         { id: "inbox-right-pane", defaultSize: "384px", minSize: 320, maxSize: "45%" },
-        React.createElement(
-          ScrollArea,
-          { className: "min-h-0 flex-1" },
-          React.createElement("div", null, "Right panel")
-        )
+        React.createElement("div", null, "Right panel")
       )
     )
   )
@@ -245,8 +240,6 @@ test("resizable panels render SSR markup for inbox split layout", () => {
   assert.match(html, /data-slot="resizable-handle"[^>]*aria-label="Resize order and customer panel"/)
   assert.match(html, /data-slot="resizable-panel"[^>]*id="inbox-right-pane"/)
   assert.match(html, /flex-basis:384px/)
-  assert.match(html, /data-slot="scroll-area"/)
-  assert.match(html, /data-slot="scroll-area-viewport"/)
 })
 
 test("ChannelBadge renders standard brand SVGs from /brand without custom color badges", () => {

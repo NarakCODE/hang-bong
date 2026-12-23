@@ -6,7 +6,6 @@ import { isNewOAuthPasswordSetupRequired } from "@hangbong/contracts"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
 import { PendingApprovalScreen } from "@/components/onboarding/pending-approval-screen"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 import { loadDashboardBootstrap, readSessionToken } from "@/lib/auth/dal"
 import { isPlatformAdminSession } from "@/lib/models/access"
 import { readAccessClaims } from "@/lib/models/session"
@@ -67,7 +66,7 @@ export default async function OnboardingPage({
       session.user.approvalStatus === "rejected")
   ) {
     return (
-      <BoardUIScope>
+      <>
         <PendingApprovalScreen
           status={session.user.approvalStatus}
           reviewNote={session.user.reviewNote}
@@ -76,7 +75,7 @@ export default async function OnboardingPage({
           avatarUrl={session.user.avatarUrl}
           linkedProviders={session.user.linkedProviders}
         />
-      </BoardUIScope>
+      </>
     )
   }
 
@@ -93,7 +92,7 @@ export default async function OnboardingPage({
       : []
 
   return (
-    <BoardUIScope>
+    <>
       <React.Suspense
         fallback={
           <div className="flex min-h-dvh flex-col bg-background-full">
@@ -138,6 +137,6 @@ export default async function OnboardingPage({
           requiresPasswordSetup={requiresPasswordSetup}
         />
       </React.Suspense>
-    </BoardUIScope>
+    </>
   )
 }

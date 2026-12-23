@@ -15,7 +15,7 @@ export default function GlobalError({
   reset?: () => void
 }) {
   return (
-    <html lang="en" className="boardui font-sans antialiased">
+    <html lang="en" className="font-sans antialiased">
       <body className="bg-background-full text-text-primary">
         <title>Unable to load this page | HangBong</title>
         <ErrorBoundaryView

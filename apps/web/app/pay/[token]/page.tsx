@@ -3,7 +3,6 @@ import type { Metadata } from "next"
 
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { PaymentStatusView } from "@/components/pay/payment-status-view"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 import { fetchPublicPaymentRequest } from "@/lib/api/pay-public"
 import { resolveServerDirectSseOrigin } from "@/lib/realtime/direct-stream"
 
@@ -37,7 +36,7 @@ export default async function PublicPayStatusPage({
 
   if (!loaded.ok) {
     return (
-      <BoardUIScope>
+      <>
         <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-background-full px-4 pt-10 pb-10">
           <div className="w-full max-w-md rounded-3xl border border-border-button-default bg-background-full p-6">
             <EmptyState
@@ -48,16 +47,16 @@ export default async function PublicPayStatusPage({
             />
           </div>
         </main>
-      </BoardUIScope>
+      </>
     )
   }
 
   return (
-    <BoardUIScope>
+    <>
       <PaymentStatusView
         initialPayment={loaded.data}
         directSseOrigin={resolveServerDirectSseOrigin()}
       />
-    </BoardUIScope>
+    </>
   )
 }

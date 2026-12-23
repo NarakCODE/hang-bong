@@ -8,7 +8,6 @@ import {
   setTelegramChromeColor,
   useTelegramWebApp,
 } from "@/components/storefront/telegram-webapp"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 import { applyThemeToDocument } from "@/lib/appearance"
 import type { AccentPreset } from "@/lib/hangbong-types"
 
@@ -46,7 +45,7 @@ export function TelegramAppShell({
   }, [colorScheme, inTelegram])
 
   return (
-    <BoardUIScope>
+    <>
       <div
         data-telegram-app=""
         data-shop-accent={accent}
@@ -57,6 +56,6 @@ export function TelegramAppShell({
       >
         {children}
       </div>
-    </BoardUIScope>
+    </>
   )
 }

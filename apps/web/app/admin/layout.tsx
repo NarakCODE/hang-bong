@@ -6,7 +6,6 @@ import { AdminShell } from "@/components/admin/admin-shell"
 import { AdminRouteGuard } from "@/components/auth/admin-route-guard"
 import { NotificationsProvider } from "@/components/notifications/notifications-provider"
 import { AdminPageSearchProvider } from "@/components/search/page-search"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 import { makeServerQueryClient } from "@/lib/query/client"
 import {
   getCachedAdminSession,
@@ -47,11 +46,11 @@ export default async function AdminLayout({
       >
         <NotificationsProvider principalId={session.user.id}>
           <AdminPageSearchProvider>
-            <BoardUIScope>
+            <>
               <AdminShell>
                 <AdminRouteGuard>{children}</AdminRouteGuard>
               </AdminShell>
-            </BoardUIScope>
+            </>
           </AdminPageSearchProvider>
         </NotificationsProvider>
       </AdminProvider>

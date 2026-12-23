@@ -3,7 +3,6 @@ import Link from "next/link"
 
 import { cx } from "@workspace/ui/utils/cx"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 
 export type StatusTone = "neutral" | "amber" | "red"
 export type StatusVariant = "full" | "embedded"
@@ -120,7 +119,7 @@ export function StatusPage({
   }
 
   return (
-    <BoardUIScope>
+    <>
       <div className="flex min-h-dvh flex-col bg-background-full px-6 py-8 text-text-primary sm:px-12 lg:py-12">
         {showChrome ? (
           <header className="mx-auto flex w-full max-w-md items-center">
@@ -138,6 +137,6 @@ export function StatusPage({
           {content}
         </main>
       </div>
-    </BoardUIScope>
+    </>
   )
 }

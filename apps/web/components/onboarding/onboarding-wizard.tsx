@@ -633,7 +633,7 @@ export function OnboardingWizard({
           aria-label="Store onboarding"
           className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-5 py-8 text-center sm:py-12"
         >
-          <div className="flex w-full animate-in flex-col items-center gap-3 duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none sm:gap-4">
+          <div className="page-enter flex w-full flex-col items-center gap-3 sm:gap-4">
             <OnboardingIllustration
               kind="ready"
               className="size-40 sm:size-48"
@@ -728,7 +728,7 @@ export function OnboardingWizard({
       >
         <div
           key={activeStep}
-          className="animate-in duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none"
+          className="page-enter"
         >
           {activeStep === "password" && passwordRequired ? (
             <form

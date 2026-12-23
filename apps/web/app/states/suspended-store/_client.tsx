@@ -19,7 +19,6 @@ import { cx } from "@workspace/ui/utils/cx"
 import { useTheme } from "@/components/theme-provider"
 import { toast } from "@/lib/toast"
 import { StatusPage } from "@/components/feedback/status-page"
-import { BoardUIScope } from "@/components/ui/boardui-scope"
 import { StoreSwitcher } from "@/components/store-switcher"
 import {
   ALL_STATE_IDS,
@@ -468,7 +467,7 @@ function SuspendedStoreWorkbenchInner() {
   }, [selectState, stateId])
 
   return (
-    <BoardUIScope>
+    <>
       <div className="state-page">
         <div
           className="state-layout"
@@ -613,7 +612,7 @@ function SuspendedStoreWorkbenchInner() {
           </div>
         </div>
       </div>
-    </BoardUIScope>
+    </>
   )
 }
 
