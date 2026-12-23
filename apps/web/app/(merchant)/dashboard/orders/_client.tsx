@@ -3,24 +3,42 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import {
-  CheckIcon,
-  DownloadIcon,
-  EllipsisIcon,
-  PrinterIcon,
-} from "lucide-react"
 import type { ParcelLabelSize } from "@hangbong/contracts"
+import {
+  RiArrowDownSLine,
+  RiCheckLine,
+  RiDownloadLine,
+  RiMoreLine,
+  RiPrinterLine,
+  RiRefreshLine,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Checkbox } from "@workspace/ui/components/ui/checkbox"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Tag } from "@workspace/ui/components/ui/pill-tag"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Hint } from "@workspace/ui/components/base/tooltip/hint"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Tab, TabList, Tabs } from "@workspace/ui/components/base/tabs/tabs"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSection,
+  ActionMenuSeparator,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { Checkbox } from "@workspace/ui/components/base/checkbox/checkbox"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import {
   DashboardInlineError,
   DashboardQueryError,
@@ -62,7 +80,9 @@ import {
   type OrderRecord,
   type OrderStatus,
 } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
+import { chipColor } from "@/lib/chip-color"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type StatusFilter =
   | "all"
@@ -85,44 +105,6 @@ const PAYMENT_METHOD_LABELS: Record<OrderRecord["paymentMethod"], string> = {
   aba_payway: "ABA PayWay",
   cod: "Cash on delivery",
   wallet: "Wallet",
-}
-
-const STATUS_PILL_CLASSES: Record<OrderStatus, string> = {
-  awaiting_verification:
-    "border border-amber-border bg-amber-muted-fill text-amber-emphasis",
-  pending_payment:
-    "border border-border-gray bg-bg-secondary text-text-secondary",
-  partially_paid:
-    "border border-amber-border bg-amber-muted-fill text-amber-emphasis",
-  paid: "border border-green-border bg-green-muted-fill text-green-emphasis",
-  preparing:
-    "border border-blue-border bg-blue-muted-fill text-blue-emphasis",
-  shipped: "border border-cyan-border bg-cyan-muted-fill text-cyan-emphasis",
-  ready_for_pickup:
-    "border border-cyan-border bg-cyan-muted-fill text-cyan-emphasis",
-  completed:
-    "border border-green-border bg-green-muted-fill text-green-emphasis",
-  partially_refunded:
-    "border border-purple-border bg-purple-muted-fill text-purple-emphasis",
-  refunded:
-    "border border-purple-border bg-purple-muted-fill text-purple-emphasis",
-  rejected: "border border-red-border bg-red-muted-fill text-red-emphasis",
-  expired: "border border-border-gray bg-bg-secondary text-text-tertiary",
-}
-
-const STATUS_DOT_CLASSES: Record<OrderStatus, string> = {
-  awaiting_verification: "bg-amber-base",
-  partially_paid: "bg-amber-base",
-  pending_payment: "bg-text-tertiary",
-  expired: "bg-text-tertiary",
-  paid: "bg-green-base",
-  completed: "bg-green-base",
-  preparing: "bg-blue-base",
-  shipped: "bg-cyan-base",
-  ready_for_pickup: "bg-cyan-base",
-  partially_refunded: "bg-purple-base",
-  refunded: "bg-purple-base",
-  rejected: "bg-red-base",
 }
 
 function getSecondaryContact(order: OrderRecord): string | null {
@@ -184,7 +166,8 @@ function buildOrderSparkline(orders: readonly OrderRecord[]): number[] {
   if (orders.length < 2) return []
   const buckets = new Map<string, number>()
   for (const order of orders) {
-    const key = order.createdAt.split(",")[0]?.trim() || order.createdAt.slice(0, 10)
+    const key =
+      order.createdAt.split(",")[0]?.trim() || order.createdAt.slice(0, 10)
     buckets.set(key, (buckets.get(key) ?? 0) + 1)
   }
   const series = Array.from(buckets.values()).reverse()
@@ -193,49 +176,72 @@ function buildOrderSparkline(orders: readonly OrderRecord[]): number[] {
 
 function OrdersTableSkeleton() {
   return (
-    <SkeletonGroup label="Loading orders" className="flex flex-col">
-      <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary md:hidden">
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading orders"
+      className="flex flex-col"
+    >
+      <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:hidden">
         {Array.from({ length: 6 }).map((_, index) => (
           <div key={index} className="flex flex-col gap-2 px-3.5 py-3">
             <div className="flex items-center justify-between gap-2">
-              <Skeleton width="76px" height="16px" />
-              <Skeleton width="88px" height="20px" className="rounded-full" />
+              <Skeleton style={{ width: "76px", height: "16px" }} />
+              <Skeleton
+                className="rounded-full"
+                style={{ width: "88px", height: "20px" }}
+              />
             </div>
             <div className="flex items-center justify-between gap-2">
-              <Skeleton width="128px" height="16px" />
-              <Skeleton width="56px" height="16px" />
+              <Skeleton style={{ width: "128px", height: "16px" }} />
+              <Skeleton style={{ width: "56px", height: "16px" }} />
             </div>
             <div className="flex items-center justify-between gap-2">
-              <Skeleton width="152px" height="14px" />
-              <Skeleton width="84px" height="14px" />
+              <Skeleton style={{ width: "152px", height: "14px" }} />
+              <Skeleton style={{ width: "84px", height: "14px" }} />
             </div>
           </div>
         ))}
       </div>
 
-      <div className="hidden overflow-hidden rounded-xl border border-border-gray bg-bg-primary md:block">
-        <div className="h-10 border-b border-border-gray bg-bg-secondary/60" />
-        <div className="divide-y divide-border-gray">
+      <div className="hidden overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:block">
+        <div className="h-10 border-b border-border-button-default bg-background-secondary-default/60" />
+        <div className="divide-y divide-separator-border">
           {Array.from({ length: 6 }).map((_, index) => (
             <div key={index} className="flex items-center gap-4 px-4 py-3.5">
-              <Skeleton width="88px" height="16px" className="shrink-0" />
+              <Skeleton
+                className="shrink-0"
+                style={{ width: "88px", height: "16px" }}
+              />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Skeleton width="144px" height="16px" />
-                <Skeleton width="96px" height="14px" />
+                <Skeleton style={{ width: "144px", height: "16px" }} />
+                <Skeleton style={{ width: "96px", height: "14px" }} />
               </div>
-              <Skeleton width="104px" height="22px" className="shrink-0 rounded-full" />
+              <Skeleton
+                className="shrink-0 rounded-full"
+                style={{ width: "104px", height: "22px" }}
+              />
               <div className="hidden w-48 flex-col gap-1 lg:flex">
-                <Skeleton width="136px" height="16px" />
-                <Skeleton width="88px" height="14px" />
+                <Skeleton style={{ width: "136px", height: "16px" }} />
+                <Skeleton style={{ width: "88px", height: "14px" }} />
               </div>
-              <Skeleton width="64px" height="16px" className="shrink-0" />
-              <Skeleton width="96px" height="14px" className="shrink-0" />
-              <Skeleton width="28px" height="28px" className="shrink-0 rounded-md" />
+              <Skeleton
+                className="shrink-0"
+                style={{ width: "64px", height: "16px" }}
+              />
+              <Skeleton
+                className="shrink-0"
+                style={{ width: "96px", height: "14px" }}
+              />
+              <Skeleton
+                className="shrink-0 rounded-md"
+                style={{ width: "28px", height: "28px" }}
+              />
             </div>
           ))}
         </div>
       </div>
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -281,8 +287,7 @@ function OrdersPageContent() {
     React.useState<PaymentMethodFilter>("all")
   const [fulfillmentFilter, setFulfillmentFilter] =
     React.useState<FulfillmentModeFilter>("all")
-  const [printFilter, setPrintFilter] =
-    React.useState<PrintStatusFilter>("all")
+  const [printFilter, setPrintFilter] = React.useState<PrintStatusFilter>("all")
   const [search, setSearch] = React.useState("")
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(
     () => new Set()
@@ -351,8 +356,7 @@ function OrdersPageContent() {
               ? "invoice_80mm"
               : "receipt_80mm"
         setQuickPrintTarget({ order, template })
-        toast.info({
-          heading: `Order #${order.orderNumber} paid`,
+        toast.info(`Order #${order.orderNumber} paid`, {
           description: "Opened print preview automatically.",
         })
         break
@@ -510,9 +514,7 @@ function OrdersPageContent() {
     async (size: ParcelLabelSize) => {
       if (selectedVisibleOrders.length === 0 || batchPrinting) return
       if (selectedVisibleOrders.length > 50) {
-        toast.warning({
-          heading: "Select up to 50 orders per batch",
-        })
+        toast.warning("Select up to 50 orders per batch")
         return
       }
       setBatchPrinting(true)
@@ -542,9 +544,9 @@ function OrdersPageContent() {
           })
         }
         clearSelection()
-        toast.success({
-          heading: `Sent ${orderIds.length} parcel ${orderIds.length === 1 ? "sticker" : "stickers"} to print`,
-        })
+        toast.success(
+          `Sent ${orderIds.length} parcel ${orderIds.length === 1 ? "sticker" : "stickers"} to print`
+        )
       } finally {
         setBatchPrinting(false)
       }
@@ -570,13 +572,13 @@ function OrdersPageContent() {
       documentType: "parcel_label",
     })
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return
     }
     clearSelection()
-    toast.success({
-      heading: `Marked ${res.data.updatedCount} ${res.data.updatedCount === 1 ? "order" : "orders"} as printed`,
-    })
+    toast.success(
+      `Marked ${res.data.updatedCount} ${res.data.updatedCount === 1 ? "order" : "orders"} as printed`
+    )
   }, [canBulkPrint, clearSelection, markOrdersPrinted, selectedVisibleOrders])
 
   const hasActiveFilters =
@@ -610,21 +612,21 @@ function OrdersPageContent() {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    toast.success({
-      heading: `Exported ${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"}`,
-    })
+    toast.success(
+      `Exported ${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"}`
+    )
   }, [currency, filteredOrders])
 
   const handleCopyOrderNumber = React.useCallback((orderNumber: string) => {
     void navigator.clipboard.writeText(`#${orderNumber}`).then(() => {
-      toast.success({ heading: `Copied #${orderNumber}` })
+      toast.success(`Copied #${orderNumber}`)
     })
   }, [])
 
   const handleCopyTrackingLink = React.useCallback((trackingToken: string) => {
     const url = `${window.location.origin}/track/${trackingToken}`
     void navigator.clipboard.writeText(url).then(() => {
-      toast.success({ heading: "Tracking link copied" })
+      toast.success("Tracking link copied")
     })
   }, [])
 
@@ -678,8 +680,7 @@ function OrdersPageContent() {
                 ? formatMoney(awaitingVolumeMinor, currency)
                 : undefined,
             tone: (counts.awaiting_verification > 0 ? "amber" : "primary") as
-              | "amber"
-              | "primary",
+              "amber" | "primary",
             loading: ordersStatus.loading,
           },
         ]
@@ -706,14 +707,14 @@ function OrdersPageContent() {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
+          figure="no-files"
           size="page"
-          icon="lock"
           title="Orders are hidden for catalog editors"
           description="Switch to owner, manager, cashier, or fulfillment to view and process orders."
-          action={
-            <Button mode="primary" href="/dashboard/products">
+          actions={
+            <ButtonNextLink size="small" href="/dashboard/products">
               Open catalog
-            </Button>
+            </ButtonNextLink>
           }
         />
       </div>
@@ -735,21 +736,22 @@ function OrdersPageContent() {
           khmer={locale === "km"}
           actions={
             <>
-              <Tooltip content="Refresh orders" side="bottom">
-                <Button
+              <Hint label="Refresh orders" placement="bottom">
+                <LoadingButton
+                  variant="secondary"
+                  iconOnly
+                  size="small"
+                  leadingIcon={RiRefreshLine}
+                  isLoading={ordersStatus.refreshing}
                   type="button"
-                  mode="secondary"
-                  size="icon"
-                  iconStart="refresh"
                   aria-label="Refresh orders"
-                  loading={{ isLoading: ordersStatus.refreshing }}
                   disabled={ordersStatus.loading}
                   onClick={() => void ordersStatus.retry()}
                 />
-              </Tooltip>
+              </Hint>
               {canVerifyPayment && nextSlipOrder ? (
-                <Button
-                  mode="primary"
+                <ButtonNextLink
+                  size="small"
                   href={`/dashboard/orders/${encodeURIComponent(nextSlipOrder.id)}`}
                   onClick={() =>
                     notifyNavigationStart(
@@ -758,7 +760,7 @@ function OrdersPageContent() {
                   }
                 >
                   Verify next slip
-                </Button>
+                </ButtonNextLink>
               ) : null}
             </>
           }
@@ -774,182 +776,119 @@ function OrdersPageContent() {
         <section className="flex flex-col gap-3">
           {showQueueChrome ? (
             <>
-              <Tabs.Root
-                value={filter}
-                onValueChange={(next) => setFilter(next as StatusFilter)}
+              <Tabs
+                selectedKey={filter}
+                onSelectionChange={(next) => setFilter(next as StatusFilter)}
               >
-                <Tabs.List
-                  variant="line"
-                  size="small"
-                  divider="bottom"
-                  aria-label="Filter orders by status"
-                  className="w-full"
-                >
+                <TabList aria-label="Filter orders by status">
                   {statusOptions.map((option) => (
-                    <Tabs.Trigger
-                      key={option.id}
-                      value={option.id}
-                      className="gap-1.5"
-                    >
+                    <Tab key={option.id} id={option.id}>
                       <span>{option.label}</span>
                       {option.id === "awaiting_verification" &&
                       option.count > 0 ? (
-                        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-muted-fill px-1.5 py-0.5 text-body-micro-medium text-amber-emphasis tabular-nums">
+                        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-status-yellow-background px-1.5 py-0.5 text-caption-1-medium text-status-yellow-text tabular-nums">
                           {option.count}
                         </span>
                       ) : (
-                        <span className="min-w-[2ch] text-center text-body-mini-regular text-text-tertiary tabular-nums">
+                        <span className="min-w-[2ch] text-center text-body-2-regular text-text-tertiary tabular-nums">
                           {option.count}
                         </span>
                       )}
-                    </Tabs.Trigger>
+                    </Tab>
                   ))}
-                </Tabs.List>
-              </Tabs.Root>
+                </TabList>
+              </Tabs>
 
               <ResourceIndexToolbar
                 search={
                   <SearchField
                     value={search}
-                    onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search order #, customer, @handle, phone"
                     clearLabel="Clear order search"
+                    onChange={(value) => setSearch(value)}
                   />
                 }
                 filters={
                   <>
                     {!isFulfillmentOnly ? (
-                      <Dropdown.Root>
-                        <Dropdown.Trigger
-                          buttonWithChevron
-                          mode="secondary"
-                          iconStart={
-                            paymentFilter !== "all" ? (
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 shrink-0 rounded-full bg-blue-base"
-                              />
-                            ) : undefined
-                          }
-                          aria-label="Filter orders by payment method"
-                        >
-                          {paymentFilter === "all"
+                      <Select
+                        size="sm"
+                        renderValue={
+                          paymentFilter === "all"
                             ? "Payment"
-                            : PAYMENT_METHOD_LABELS[paymentFilter]}
-                        </Dropdown.Trigger>
-                        <Dropdown.Content align="end" sideOffset={6} size={208}>
-                          <Dropdown.Label>Payment method</Dropdown.Label>
-                          <Dropdown.RadioGroup
-                            value={paymentFilter}
-                            onValueChange={(value) =>
-                              setPaymentFilter(value as PaymentMethodFilter)
-                            }
+                            : PAYMENT_METHOD_LABELS[paymentFilter]
+                        }
+                        aria-label="Filter orders by payment method"
+                        selectedKey={paymentFilter}
+                        onSelectionChange={(key) => {
+                          const value = String(key)
+                          setPaymentFilter(value as PaymentMethodFilter)
+                        }}
+                      >
+                        <SelectItem id="all">All methods</SelectItem>
+                        {(
+                          Object.keys(
+                            PAYMENT_METHOD_LABELS
+                          ) as OrderRecord["paymentMethod"][]
+                        ).map((method) => (
+                          <SelectItem
+                            id={method}
+                            key={method}
+                            textValue={PAYMENT_METHOD_LABELS[method]}
                           >
-                            <Dropdown.RadioItem value="all">
-                              All methods
-                            </Dropdown.RadioItem>
-                            {(
-                              Object.keys(
-                                PAYMENT_METHOD_LABELS
-                              ) as OrderRecord["paymentMethod"][]
-                            ).map((method) => (
-                              <Dropdown.RadioItem key={method} value={method}>
-                                {PAYMENT_METHOD_LABELS[method]}
-                              </Dropdown.RadioItem>
-                            ))}
-                          </Dropdown.RadioGroup>
-                        </Dropdown.Content>
-                      </Dropdown.Root>
+                            {PAYMENT_METHOD_LABELS[method]}
+                          </SelectItem>
+                        ))}
+                      </Select>
                     ) : null}
 
-                    <Dropdown.Root>
-                      <Dropdown.Trigger
-                        buttonWithChevron
-                        mode="secondary"
-                        iconStart={
-                          fulfillmentFilter !== "all" ? (
-                            <span
-                              aria-hidden="true"
-                              className="size-1.5 shrink-0 rounded-full bg-blue-base"
-                            />
-                          ) : undefined
-                        }
-                        aria-label="Filter orders by fulfillment mode"
-                      >
-                        {fulfillmentFilter === "all"
+                    <Select
+                      size="sm"
+                      renderValue={
+                        fulfillmentFilter === "all"
                           ? "Fulfillment"
                           : fulfillmentFilter === "pickup"
                             ? "Pickup"
-                            : "Delivery"}
-                      </Dropdown.Trigger>
-                      <Dropdown.Content align="end" sideOffset={6} size={180}>
-                        <Dropdown.Label>Fulfillment mode</Dropdown.Label>
-                        <Dropdown.RadioGroup
-                          value={fulfillmentFilter}
-                          onValueChange={(value) =>
-                            setFulfillmentFilter(
-                              value as FulfillmentModeFilter
-                            )
-                          }
-                        >
-                          <Dropdown.RadioItem value="all">
-                            All modes
-                          </Dropdown.RadioItem>
-                          <Dropdown.RadioItem value="delivery">
-                            Delivery
-                          </Dropdown.RadioItem>
-                          <Dropdown.RadioItem value="pickup">
-                            Pickup
-                          </Dropdown.RadioItem>
-                        </Dropdown.RadioGroup>
-                      </Dropdown.Content>
-                    </Dropdown.Root>
+                            : "Delivery"
+                      }
+                      aria-label="Filter orders by fulfillment mode"
+                      selectedKey={fulfillmentFilter}
+                      onSelectionChange={(key) => {
+                        const value = String(key)
+                        setFulfillmentFilter(value as FulfillmentModeFilter)
+                      }}
+                    >
+                      <SelectItem id="all">All modes</SelectItem>
+                      <SelectItem id="delivery">Delivery</SelectItem>
+                      <SelectItem id="pickup">Pickup</SelectItem>
+                    </Select>
 
-                    <Dropdown.Root>
-                      <Dropdown.Trigger
-                        buttonWithChevron
-                        mode="secondary"
-                        iconStart={
-                          printFilter !== "all" ? (
-                            <span
-                              aria-hidden="true"
-                              className="size-1.5 shrink-0 rounded-full bg-blue-base"
-                            />
-                          ) : undefined
-                        }
-                        aria-label="Filter orders by print status"
-                      >
-                        {printFilter === "all"
+                    <Select
+                      size="sm"
+                      renderValue={
+                        printFilter === "all"
                           ? "Print status"
                           : printFilter === "unprinted"
                             ? "Unprinted"
-                            : "Printed"}
-                      </Dropdown.Trigger>
-                      <Dropdown.Content align="end" sideOffset={6} size={180}>
-                        <Dropdown.Label>Parcel label status</Dropdown.Label>
-                        <Dropdown.RadioGroup
-                          value={printFilter}
-                          onValueChange={(value) =>
-                            setPrintFilter(value as PrintStatusFilter)
-                          }
-                        >
-                          <Dropdown.RadioItem value="all">
-                            All orders
-                          </Dropdown.RadioItem>
-                          <Dropdown.RadioItem value="unprinted">
-                            Unprinted
-                          </Dropdown.RadioItem>
-                          <Dropdown.RadioItem value="printed">
-                            Printed
-                          </Dropdown.RadioItem>
-                        </Dropdown.RadioGroup>
-                      </Dropdown.Content>
-                    </Dropdown.Root>
+                            : "Printed"
+                      }
+                      aria-label="Filter orders by print status"
+                      selectedKey={printFilter}
+                      onSelectionChange={(key) => {
+                        const value = String(key)
+                        setPrintFilter(value as PrintStatusFilter)
+                      }}
+                    >
+                      <SelectItem id="all">All orders</SelectItem>
+                      <SelectItem id="unprinted">Unprinted</SelectItem>
+                      <SelectItem id="printed">Printed</SelectItem>
+                    </Select>
 
                     {hasActiveFilters ? (
                       <Button
+                        variant="secondary"
+                        size="small"
                         type="button"
-                        mode="ghost"
                         onClick={resetFilters}
                       >
                         Clear
@@ -959,20 +898,17 @@ function OrdersPageContent() {
                 }
                 trailing={
                   filteredOrders.length > 0 ? (
-                    <Tooltip content="Export CSV" side="bottom">
+                    <Hint label="Export CSV" placement="bottom">
                       <Button
+                        variant="secondary"
+                        iconOnly
+                        size="small"
+                        leadingIcon={RiDownloadLine}
                         type="button"
-                        mode="secondary"
-                        size="icon"
                         aria-label="Export orders as CSV"
                         onClick={handleExportCsv}
-                      >
-                        <DownloadIcon
-                          aria-hidden="true"
-                          className="size-4 shrink-0"
-                        />
-                      </Button>
-                    </Tooltip>
+                      />
+                    </Hint>
                   ) : undefined
                 }
               />
@@ -1000,7 +936,7 @@ function OrdersPageContent() {
             <ResourceIndexEmptyFrame>
               <EmptyState
                 size="section"
-                icon={hasActiveFilters ? "no-results" : "no-files"}
+                figure={hasActiveFilters ? "no-results" : "no-files"}
                 title={
                   hasActiveFilters ? "No matching orders" : "No orders yet"
                 }
@@ -1009,24 +945,25 @@ function OrdersPageContent() {
                     ? "Try adjusting your status tab, facet filters, or search query."
                     : "Orders from your Telegram bot and Mini App will appear here as shoppers check out."
                 }
-                action={
+                actions={
                   hasActiveFilters ? (
-                    <Button mode="primary" onClick={resetFilters}>
+                    <Button size="small" onClick={resetFilters}>
                       Reset filters
                     </Button>
                   ) : (
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                      <Button mode="primary" href="/dashboard/products">
+                      <ButtonNextLink size="small" href="/dashboard/products">
                         Manage catalog
-                      </Button>
-                      <Button
+                      </ButtonNextLink>
+                      <LoadingButton
+                        variant="secondary"
+                        size="small"
+                        isLoading={ordersStatus.refreshing}
                         type="button"
-                        mode="secondary"
-                        loading={{ isLoading: ordersStatus.refreshing }}
                         onClick={() => void ordersStatus.retry()}
                       >
                         Refresh
-                      </Button>
+                      </LoadingButton>
                     </div>
                   )
                 }
@@ -1035,64 +972,68 @@ function OrdersPageContent() {
           ) : (
             <>
               {selectedVisibleOrders.length > 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-gray bg-bg-secondary px-3.5 py-2.5">
-                  <span className="text-body-small-medium text-text-primary tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-button-default bg-background-secondary-default px-3.5 py-2.5">
+                  <span className="text-body-medium text-text-primary tabular-nums">
                     {selectedVisibleOrders.length}{" "}
                     {selectedVisibleOrders.length === 1 ? "order" : "orders"}{" "}
                     selected
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Dropdown.Root>
-                      <Dropdown.Trigger
-                        buttonWithChevron
-                        mode="primary"
-                        size="small"
-                        disabled={batchPrinting}
-                        iconStart={<PrinterIcon aria-hidden="true" />}
-                      >
-                        {batchPrinting ? "Preparing..." : "Print parcel stickers"}
-                      </Dropdown.Trigger>
-                      <Dropdown.Content align="end" size={220}>
-                        <Dropdown.Label>Label paper size</Dropdown.Label>
-                        <Dropdown.Item
-                          onSelect={() =>
+                    <ActionMenu
+                      aria-label="Label paper size"
+                      trigger={
+                        <Button
+                          size="small"
+                          leadingIcon={RiPrinterLine}
+                          trailingIcon={RiArrowDownSLine}
+                          disabled={batchPrinting}
+                        >
+                          {batchPrinting
+                            ? "Preparing..."
+                            : "Print parcel stickers"}
+                        </Button>
+                      }
+                    >
+                      <ActionMenuSection title="Label paper size">
+                        <ActionMenuItem
+                          onAction={() =>
                             void handleBatchPrintParcelStickers("100x150")
                           }
                         >
                           100×150mm sticker
-                        </Dropdown.Item>
-                        <Dropdown.Item
-                          onSelect={() =>
+                        </ActionMenuItem>
+                        <ActionMenuItem
+                          onAction={() =>
                             void handleBatchPrintParcelStickers("80mm")
                           }
                         >
                           80mm thermal roll
-                        </Dropdown.Item>
-                        <Dropdown.Item
-                          onSelect={() =>
+                        </ActionMenuItem>
+                        <ActionMenuItem
+                          onAction={() =>
                             void handleBatchPrintParcelStickers("a4_4up")
                           }
                         >
                           A4 sheet (4-up)
-                        </Dropdown.Item>
-                      </Dropdown.Content>
-                    </Dropdown.Root>
+                        </ActionMenuItem>
+                      </ActionMenuSection>
+                    </ActionMenu>
                     {canBulkPrint ? (
-                      <Button
-                        type="button"
-                        mode="secondary"
+                      <LoadingButton
+                        variant="secondary"
                         size="small"
-                        iconStart={<CheckIcon aria-hidden="true" />}
-                        loading={{ isLoading: markOrdersPrinted.pending }}
+                        leadingIcon={RiCheckLine}
+                        isLoading={markOrdersPrinted.pending}
+                        type="button"
                         onClick={() => void handleBulkMarkPrinted()}
                       >
                         Mark as printed
-                      </Button>
+                      </LoadingButton>
                     ) : null}
                     <Button
-                      type="button"
-                      mode="ghost"
+                      variant="secondary"
                       size="small"
+                      type="button"
                       onClick={clearSelection}
                     >
                       Clear
@@ -1101,7 +1042,7 @@ function OrdersPageContent() {
                 </div>
               ) : null}
 
-              <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary md:hidden">
+              <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:hidden">
                 {filteredOrders.map((order) => {
                   const statusMeta = STATUS_BADGE_MAP[order.status]
                   const itemCount = order.items.reduce(
@@ -1116,52 +1057,41 @@ function OrdersPageContent() {
                   return (
                     <div
                       key={order.id}
-                      className="flex items-start gap-2.5 px-3.5 py-3 transition-none hover:bg-brand-tint-subtle"
+                      className="flex items-start gap-2.5 px-3.5 py-3 transition-none hover:bg-background-secondary-default"
                     >
                       {canFulfillOrders ? (
                         <div className="pt-0.5">
                           <Checkbox
-                            disablePadding
-                            checked={isChecked}
-                            onCheckedChange={() =>
-                              toggleOrderSelection(order.id)
-                            }
+                            isSelected={isChecked}
                             aria-label={`Select order #${order.orderNumber}`}
+                            onChange={() => toggleOrderSelection(order.id)}
                           />
                         </div>
                       ) : null}
                       <Link
                         href={orderHref}
                         onClick={() => notifyNavigationStart(orderHref)}
-                        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate font-mono text-body-small-medium text-text-primary tabular-nums">
+                          <span className="min-w-0 truncate font-mono text-body-medium text-text-primary tabular-nums">
                             #{order.orderNumber}
                           </span>
-                          <Tag
-                            className={cn(
-                              "shrink-0 gap-1.5 text-body-micro-medium whitespace-nowrap",
-                              STATUS_PILL_CLASSES[order.status]
-                            )}
+                          <Chip
+                            variant="caption"
+                            color={chipColor(statusMeta.type)}
+                            className="shrink-0"
                           >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                "size-1.5 shrink-0 rounded-full",
-                                STATUS_DOT_CLASSES[order.status]
-                              )}
-                            />
                             {statusMeta.label}
-                          </Tag>
+                          </Chip>
                         </div>
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0 truncate text-body-small-medium text-text-primary">
+                          <span className="min-w-0 truncate text-body-medium text-text-primary">
                             {order.customerName}
                           </span>
                           <span
-                            className={cn(
-                              "shrink-0 text-body-small-medium whitespace-nowrap tabular-nums",
+                            className={cx(
+                              "shrink-0 text-body-medium whitespace-nowrap tabular-nums",
                               isFulfillmentOnly
                                 ? "text-text-tertiary"
                                 : "text-text-primary"
@@ -1170,7 +1100,7 @@ function OrdersPageContent() {
                             {formatMoney(order.totalMinor, currency)}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-body-mini-regular text-text-tertiary">
+                        <div className="flex items-center justify-between gap-2 text-body-2-regular text-text-tertiary">
                           <span className="min-w-0 truncate">
                             {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
                             {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
@@ -1191,51 +1121,39 @@ function OrdersPageContent() {
 
               <ResourceIndexTableFrame
                 ariaLabel="Orders table"
-                className="hidden rounded-xl border border-border-gray bg-bg-primary md:block"
+                className="hidden rounded-3xl border border-border-button-default bg-background-full md:block"
               >
-                <table className="w-full min-w-192 lg:min-w-256 table-fixed border-collapse text-start">
-                  <thead>
-                    <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                      {canFulfillOrders ? (
-                        <th className="w-10 py-2.5 ps-4 pe-1 text-start font-medium">
-                          <Checkbox
-                            disablePadding
-                            checked={allVisibleSelected}
-                            indeterminate={someVisibleSelected}
-                            onCheckedChange={toggleSelectAllVisible}
-                            aria-label="Select all visible orders"
-                          />
-                        </th>
-                      ) : null}
-                      <th
-                        className={cn(
-                          "w-32 py-2.5 pe-3 text-start font-medium",
-                          canFulfillOrders ? "ps-2" : "ps-4"
-                        )}
-                      >
-                        Order
-                      </th>
-                      <th className="w-auto px-3 py-2.5 text-start font-medium">
-                        Customer
-                      </th>
-                      <th className="w-44 px-3 py-2.5 text-start font-medium">
-                        Status
-                      </th>
-                      <th className="hidden w-56 px-3 py-2.5 text-start font-medium lg:table-cell">
-                        Details
-                      </th>
-                      <th className="w-28 px-3 py-2.5 text-end font-medium">
-                        Total
-                      </th>
-                      <th className="w-36 px-3 py-2.5 text-end font-medium">
-                        Created
-                      </th>
-                      <th className="w-12 py-2.5 ps-2 pe-3 text-end font-medium">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-gray">
+                <Table
+                  aria-label="Orders table"
+                  className="w-full min-w-184 table-fixed 2xl:min-w-256"
+                >
+                  <TableHeader>
+                    {canFulfillOrders ? (
+                      <TableColumn className="w-10">
+                        <Checkbox
+                          isSelected={allVisibleSelected}
+                          isIndeterminate={someVisibleSelected}
+                          aria-label="Select all visible orders"
+                          onChange={toggleSelectAllVisible}
+                          slot={null}
+                        />
+                      </TableColumn>
+                    ) : null}
+                    <TableColumn isRowHeader className="w-28">
+                      Order
+                    </TableColumn>
+                    <TableColumn className="w-auto">Customer</TableColumn>
+                    <TableColumn className="w-44">Status</TableColumn>
+                    <TableColumn className="hidden w-56 2xl:table-cell">
+                      Details
+                    </TableColumn>
+                    <TableColumn className="w-28 text-end">Total</TableColumn>
+                    <TableColumn className="w-36 text-end">Created</TableColumn>
+                    <TableColumn className="w-12 text-end">
+                      <span className="sr-only">Actions</span>
+                    </TableColumn>
+                  </TableHeader>
+                  <TableBody>
                     {filteredOrders.map((order) => {
                       const statusMeta = STATUS_BADGE_MAP[order.status]
                       const itemCount = order.items.reduce(
@@ -1268,101 +1186,83 @@ function OrdersPageContent() {
                               : null
 
                       return (
-                        <tr
+                        <TableRow
                           key={order.id}
-                          onClick={() => openOrder(order.id)}
-                          className="group cursor-pointer transition-none hover:bg-brand-tint-subtle"
+                          id={order.id}
+                          onAction={() => openOrder(order.id)}
+                          className="cursor-pointer hover:bg-background-secondary-default"
                         >
                           {canFulfillOrders ? (
-                            <td
-                              className="py-3 ps-4 pe-1 whitespace-nowrap"
-                              onClick={(event) => event.stopPropagation()}
-                            >
+                            <TableCell className="whitespace-nowrap">
                               <Checkbox
-                                disablePadding
-                                checked={selectedIds.has(order.id)}
-                                onCheckedChange={() =>
-                                  toggleOrderSelection(order.id)
-                                }
+                                isSelected={selectedIds.has(order.id)}
                                 aria-label={`Select order #${order.orderNumber}`}
+                                onChange={() => toggleOrderSelection(order.id)}
+                                slot={null}
                               />
-                            </td>
+                            </TableCell>
                           ) : null}
-                          <td
-                            className={cn(
-                              "py-3 pe-3 whitespace-nowrap",
-                              canFulfillOrders ? "ps-2" : "ps-4"
-                            )}
-                          >
+                          <TableCell className="whitespace-nowrap">
                             <Link
                               href={orderHref}
                               onClick={(event) => {
                                 event.stopPropagation()
                                 notifyNavigationStart(orderHref)
                               }}
-                              className="block max-w-full cursor-pointer truncate rounded-sm text-start font-mono text-body-small-medium text-text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="block max-w-full cursor-pointer truncate rounded-sm text-start font-mono text-body-medium text-text-primary tabular-nums focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                             >
                               #{order.orderNumber}
                             </Link>
                             {(order.parcelLabelPrintCount ?? 0) > 0 ? (
-                              <span className="block text-body-micro-regular text-text-tertiary tabular-nums">
+                              <span className="block text-caption-1-regular text-text-tertiary tabular-nums">
                                 Printed ×{order.parcelLabelPrintCount}
                               </span>
                             ) : order.status === "paid" ||
                               order.status === "preparing" ? (
-                              <span className="block text-body-micro-regular text-amber-emphasis">
+                              <span className="block text-caption-1-regular text-status-yellow-text">
                                 Unprinted
                               </span>
                             ) : null}
-                          </td>
-                          <td className="px-3 py-3">
+                          </TableCell>
+                          <TableCell>
                             <div className="flex min-w-0 flex-col gap-0.5">
-                              <span className="truncate text-body-small-medium text-text-primary">
+                              <span className="truncate text-body-medium text-text-primary">
                                 {order.customerName}
                               </span>
                               {secondaryContact ? (
-                                <span className="truncate text-body-mini-regular text-text-tertiary">
+                                <span className="truncate text-body-2-regular text-text-tertiary">
                                   {secondaryContact}
                                 </span>
                               ) : null}
                             </div>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            <Tag
-                              className={cn(
-                                "gap-1.5 text-body-micro-medium",
-                                STATUS_PILL_CLASSES[order.status]
-                              )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <Chip
+                              variant="caption"
+                              color={chipColor(statusMeta.type)}
+                              className="shrink-0"
                             >
-                              <span
-                                aria-hidden="true"
-                                className={cn(
-                                  "size-1.5 shrink-0 rounded-full",
-                                  STATUS_DOT_CLASSES[order.status]
-                                )}
-                              />
                               {statusMeta.label}
-                            </Tag>
-                          </td>
-                          <td className="hidden px-3 py-3 lg:table-cell">
+                            </Chip>
+                          </TableCell>
+                          <TableCell className="hidden 2xl:table-cell">
                             <div className="flex min-w-0 flex-col gap-0.5">
-                              <span className="truncate text-body-small-regular text-text-secondary">
-                                {itemCount}{" "}
-                                {itemCount === 1 ? "item" : "items"}
+                              <span className="truncate text-body-regular text-text-secondary">
+                                {itemCount} {itemCount === 1 ? "item" : "items"}
                                 {order.items[0]?.name
                                   ? ` · ${order.items[0].name}`
                                   : ""}
                               </span>
-                              <span className="truncate text-body-mini-regular text-text-tertiary">
+                              <span className="truncate text-body-2-regular text-text-tertiary">
                                 {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
                                 {fulfillmentLabel}
                               </span>
                             </div>
-                          </td>
-                          <td className="px-3 py-3 text-end whitespace-nowrap">
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap">
                             <span
-                              className={cn(
-                                "text-body-small-medium tabular-nums",
+                              className={cx(
+                                "text-body-medium tabular-nums",
                                 isFulfillmentOnly
                                   ? "text-text-tertiary"
                                   : "text-text-primary"
@@ -1370,159 +1270,146 @@ function OrdersPageContent() {
                             >
                               {formatMoney(order.totalMinor, currency)}
                             </span>
-                          </td>
-                          <td className="px-3 py-3 text-end whitespace-nowrap">
-                            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap">
+                            <span className="text-body-2-regular text-text-tertiary tabular-nums">
                               {order.createdAt}
                             </span>
-                          </td>
-                          <td
-                            className="py-3 ps-2 pe-3 text-end whitespace-nowrap"
-                            onClick={(event) => event.stopPropagation()}
-                          >
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap">
                             <div className="inline-flex">
-                              <Dropdown.Root>
-                                <Dropdown.Trigger asChild>
-                                  <Button
+                              <ActionMenu
+                                aria-label={`Actions for order #${order.orderNumber}`}
+                                trigger={
+                                  <IconButton
+                                    icon={RiMoreLine}
+                                    isLoading={rowPending}
                                     type="button"
-                                    mode="ghost"
-                                    size="icon-sm"
-                                    loading={{ isLoading: rowPending }}
                                     aria-label={`Actions for order #${order.orderNumber}`}
-                                    className="text-text-secondary hover:text-text-primary data-[state=open]:bg-control-selected data-[state=open]:text-text-primary"
+                                  />
+                                }
+                              >
+                                <ActionMenuSection>
+                                  <ActionMenuItem
+                                    onAction={() => openOrder(order.id)}
                                   >
-                                    <EllipsisIcon
-                                      aria-hidden="true"
-                                      className="size-4 shrink-0"
-                                    />
-                                  </Button>
-                                </Dropdown.Trigger>
-                                <Dropdown.Content
-                                  align="end"
-                                  sideOffset={6}
-                                  size={208}
-                                >
-                                  <Dropdown.Group>
-                                    <Dropdown.Item
-                                      onSelect={() => openOrder(order.id)}
-                                    >
-                                      View details
-                                    </Dropdown.Item>
-                                    {canVerifyPayment &&
-                                    order.status === "awaiting_verification" ? (
-                                      <>
-                                        <Dropdown.Item
-                                          onSelect={() =>
-                                            void approveOrderPayment(order.id)
-                                          }
-                                        >
-                                          Approve payment
-                                        </Dropdown.Item>
-                                        <Dropdown.Item
-                                          destructive
-                                          onSelect={() =>
-                                            openRejectDialog(order.id)
-                                          }
-                                        >
-                                          Reject payment slip
-                                        </Dropdown.Item>
-                                      </>
-                                    ) : null}
-                                    {canFulfillOrders && nextFulfillment ? (
-                                      <Dropdown.Item
-                                        onSelect={() =>
-                                          void advanceOrderStatus(
-                                            order.id,
-                                            nextFulfillment.status
-                                          )
+                                    View details
+                                  </ActionMenuItem>
+                                  {canVerifyPayment &&
+                                  order.status === "awaiting_verification" ? (
+                                    <>
+                                      <ActionMenuItem
+                                        onAction={() =>
+                                          void approveOrderPayment(order.id)
                                         }
                                       >
-                                        {nextFulfillment.label}
-                                      </Dropdown.Item>
-                                    ) : null}
-                                  </Dropdown.Group>
-                                  <Dropdown.Separator />
-                                  <Dropdown.Group>
-                                    <Dropdown.Item
-                                      onSelect={() =>
-                                        setQuickPrintTarget({
-                                          order,
-                                          template: "receipt_80mm",
-                                        })
-                                      }
-                                    >
-                                      Print receipt
-                                    </Dropdown.Item>
-                                    <Dropdown.Item
-                                      onSelect={() =>
-                                        setQuickPrintTarget({
-                                          order,
-                                          template: "parcel_100x150",
-                                        })
-                                      }
-                                    >
-                                      Print parcel sticker
-                                    </Dropdown.Item>
-                                    <Dropdown.Item
-                                      onSelect={() =>
-                                        setQuickPrintTarget({
-                                          order,
-                                          template: "invoice_80mm",
-                                        })
-                                      }
-                                    >
-                                      Print invoice
-                                    </Dropdown.Item>
-                                  </Dropdown.Group>
-                                  <Dropdown.Separator />
-                                  <Dropdown.Group>
-                                    <Dropdown.Item
-                                      onSelect={() =>
-                                        handleCopyOrderNumber(order.orderNumber)
-                                      }
-                                    >
-                                      Copy order number
-                                    </Dropdown.Item>
-                                    {order.trackingToken ? (
-                                      <Dropdown.Item
-                                        onSelect={() =>
-                                          handleCopyTrackingLink(
-                                            order.trackingToken!
-                                          )
+                                        Approve payment
+                                      </ActionMenuItem>
+                                      <ActionMenuItem
+                                        variant="danger"
+                                        onAction={() =>
+                                          openRejectDialog(order.id)
                                         }
                                       >
-                                        Copy tracking link
-                                      </Dropdown.Item>
-                                    ) : null}
-                                  </Dropdown.Group>
-                                </Dropdown.Content>
-                              </Dropdown.Root>
+                                        Reject payment slip
+                                      </ActionMenuItem>
+                                    </>
+                                  ) : null}
+                                  {canFulfillOrders && nextFulfillment ? (
+                                    <ActionMenuItem
+                                      onAction={() =>
+                                        void advanceOrderStatus(
+                                          order.id,
+                                          nextFulfillment.status
+                                        )
+                                      }
+                                      textValue={nextFulfillment.label}
+                                    >
+                                      {nextFulfillment.label}
+                                    </ActionMenuItem>
+                                  ) : null}
+                                </ActionMenuSection>
+                                <ActionMenuSeparator />
+                                <ActionMenuSection>
+                                  <ActionMenuItem
+                                    onAction={() =>
+                                      setQuickPrintTarget({
+                                        order,
+                                        template: "receipt_80mm",
+                                      })
+                                    }
+                                  >
+                                    Print receipt
+                                  </ActionMenuItem>
+                                  <ActionMenuItem
+                                    onAction={() =>
+                                      setQuickPrintTarget({
+                                        order,
+                                        template: "parcel_100x150",
+                                      })
+                                    }
+                                  >
+                                    Print parcel sticker
+                                  </ActionMenuItem>
+                                  <ActionMenuItem
+                                    onAction={() =>
+                                      setQuickPrintTarget({
+                                        order,
+                                        template: "invoice_80mm",
+                                      })
+                                    }
+                                  >
+                                    Print invoice
+                                  </ActionMenuItem>
+                                </ActionMenuSection>
+                                <ActionMenuSeparator />
+                                <ActionMenuSection>
+                                  <ActionMenuItem
+                                    onAction={() =>
+                                      handleCopyOrderNumber(order.orderNumber)
+                                    }
+                                  >
+                                    Copy order number
+                                  </ActionMenuItem>
+                                  {order.trackingToken ? (
+                                    <ActionMenuItem
+                                      onAction={() =>
+                                        handleCopyTrackingLink(
+                                          order.trackingToken!
+                                        )
+                                      }
+                                    >
+                                      Copy tracking link
+                                    </ActionMenuItem>
+                                  ) : null}
+                                </ActionMenuSection>
+                              </ActionMenu>
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       )
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </ResourceIndexTableFrame>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-body-mini-regular text-text-tertiary tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-body-2-regular text-text-tertiary tabular-nums">
                 <span>
                   {hasActiveFilters
                     ? `Showing ${filteredOrders.length} of ${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}`
                     : `${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}${ordersStatus.hasMore ? " loaded" : ""}`}
                 </span>
                 {ordersStatus.hasMore ? (
-                  <Button
-                    type="button"
-                    mode="secondary"
+                  <LoadingButton
+                    variant="secondary"
                     size="small"
-                    iconStart="refresh"
-                    loading={{ isLoading: ordersStatus.loadingMore }}
+                    leadingIcon={RiRefreshLine}
+                    isLoading={ordersStatus.loadingMore}
+                    type="button"
                     onClick={() => void ordersStatus.loadMore()}
                   >
                     Load more
-                  </Button>
+                  </LoadingButton>
                 ) : null}
               </div>
             </>

@@ -116,14 +116,13 @@ test("BroadcastFormPage renders two-column layout with single primary submit, lo
   assert.match(html, /scroll-pt-6/)
   assert.match(html, /scroll-pb-28/)
   assert.match(html, /role="radiogroup"/)
-  assert.match(html, /role="radio"/)
-  assert.match(html, /data-slot="tag"/)
+  assert.match(html, /type="radio"/)
   assert.match(html, /aria-pressed="/)
   assert.match(html, /Telegram preview/)
   assert.match(html, /Use bot link/)
   assert.match(html, /role="region"[^>]*aria-label="Broadcast form actions"/)
-  const primaryMatches = html.match(/data-mode="primary"/g) ?? []
-  assert.equal(primaryMatches.length, 1)
+  const submitButtons = html.match(/<button[^>]*type="submit"/g) ?? []
+  assert.equal(submitButtons.length, 1)
   assert.doesNotMatch(html, /<button[^>]*type="submit"[^>]*\sdisabled(?:=|\s|>)/i)
   assert.doesNotMatch(html, /text-text-link/)
   assert.doesNotMatch(
@@ -168,6 +167,6 @@ test("BroadcastFormPage renders edit mode copy, Delete trigger, and Save changes
   assert.match(html, /Edit scheduled broadcast/)
   assert.match(html, /Save changes/)
   assert.match(html, /Delete/)
-  const primaryMatches = html.match(/data-mode="primary"/g) ?? []
-  assert.equal(primaryMatches.length, 1)
+  const submitButtons = html.match(/<button[^>]*type="submit"/g) ?? []
+  assert.equal(submitButtons.length, 1)
 })

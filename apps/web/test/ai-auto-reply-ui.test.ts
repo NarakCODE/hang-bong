@@ -11,7 +11,6 @@ import {
   type InboxConversationItem,
   type InboxMessage,
 } from "@hangbong/contracts"
-import { Badge } from "@workspace/ui/components/ui/badge"
 import { SettingsAiAutoReplySection } from "@/components/dashboard/settings-ai-auto-reply-section"
 import { MessageThread } from "@/components/inbox/message-thread"
 import {
@@ -150,7 +149,10 @@ test("storeRecordSchema and mapStoreRecordToWorkspace support aiAutoReplyConfig"
     aiAutoReplyConfig: undefined,
   })
   const legacyWorkspace = mapStoreRecordToWorkspace(legacyParsed)
-  assert.deepEqual(legacyWorkspace.aiAutoReplyConfig, defaultAiAutoReplyConfig())
+  assert.deepEqual(
+    legacyWorkspace.aiAutoReplyConfig,
+    defaultAiAutoReplyConfig()
+  )
 })
 
 test("buildThreadRenderItems keeps AI messages separate from human outbound messages", () => {
@@ -215,7 +217,7 @@ test("SettingsAiAutoReplySection renders controls, ICT schedule, cap, Khmer text
   )
 
   assert.match(afterHoursHtml, /AI auto-reply/)
-  assert.match(afterHoursHtml, /bg-bot-orb/)
+  assert.match(afterHoursHtml, /role="img" aria-label="AI assistant"/)
   assert.match(afterHoursHtml, /After hours only/)
   assert.match(afterHoursHtml, /Asia\/Phnom_Penh/)
   assert.match(afterHoursHtml, /ICT/)
@@ -397,8 +399,8 @@ test("MessageThread renders AI reply and Needs human badges plus Draft AI reply 
   assert.doesNotMatch(html, /aria-label="Customer details"/)
   assert.doesNotMatch(html, /Order draft/)
   assert.match(html, /data-slot="composer"/)
-  assert.match(html, /data-slot="composer-card"[^>]*data-activity="idle"/)
-  assert.match(html, /data-slot="composer-send-button"/)
+  assert.match(html, /data-slot="composer-card"/)
+  assert.match(html, /aria-label="Send message"/)
 
   const pausedHtml = renderToStaticMarkup(
     React.createElement(MessageThread, {
@@ -440,21 +442,10 @@ test("MessageThread renders AI reply and Needs human badges plus Draft AI reply 
 
   assert.match(
     pausedHtml,
-    /data-slot="composer-top-element"[\s\S]*data-slot="composer-attached-wash"[\s\S]*Bot paused for human handover/
+    /data-slot="composer"[\s\S]*Bot paused for human handover[\s\S]*data-slot="composer-card"/
   )
-  assert.match(html, /border-purple-border/)
-  assert.match(html, /border-orange-border/)
-  assert.match(html, /bg-orange-muted-fill/)
-  assert.doesNotMatch(html, /data-variant="warning"/)
-  assert.match(html, /data-variant="muted"/)
-  assert.match(html, /data-variant="secondary"/)
-  assert.doesNotMatch(html, /data-variant="outline"/)
-  assert.match(html, /data-variant="default"/)
-  assert.match(html, /bg-fill-primary/)
-  assert.match(html, /justify-end/)
-  assert.match(html, /sticky bottom-0/)
-  assert.match(html, /bg-bot-orb/)
-  assert.match(pausedHtml, /bg-bot-orb/)
+  assert.doesNotMatch(html, /Bot paused for human handover/)
+  assert.match(html, /role="img" aria-label="AI assistant"/)
   assert.match(
     html,
     /data-slot="bubble"[^>]*data-variant="secondary"[^>]*data-align="start"[^>]*[\s\S]*?I have flagged this for our staff to check\./
@@ -463,16 +454,4 @@ test("MessageThread renders AI reply and Needs human badges plus Draft AI reply 
     html,
     /data-slot="bubble"[^>]*data-variant="default"[^>]*data-align="end"[^>]*[\s\S]*?Hi Sreymom, checking now\./
   )
-
-  const warningBadgeHtml = renderToStaticMarkup(
-    React.createElement(Badge, {
-      title: "Warning",
-      variant: "warning",
-      iconStart: "warning",
-      size: "micro",
-    })
-  )
-  assert.match(warningBadgeHtml, /data-variant="warning"/)
-  assert.match(warningBadgeHtml, /bg-orange-muted-fill/)
-  assert.match(warningBadgeHtml, /text-orange-emphasis/)
 })

@@ -1,5 +1,4 @@
-Before building or changing UI, read DESIGN.md.
-Always import `cn` from `@workspace/ui/lib/utils` (or `@/lib/utils` in `apps/web`, never `"cn"` directly), use NarakUI design tokens from the theme (`packages/ui/src/styles/globals.css`), and read https://ui.narakcode.dev/llms.txt before adding or customizing `@narakui` components.
+Before building or changing UI, read the "UI: BoardUI" section below and `.agents/skills/boardui/SKILL.md`.
 
 ## Repository Overview
 
@@ -10,22 +9,38 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 - `apps/worker` (`@hangbong/worker`) — BullMQ background workers (Telegram outbound delivery, KHQR payment polling, reservation expiry).
 - `packages/db` (`@hangbong/db`) — PostgreSQL (Drizzle ORM) schema, migrations, encryption, Bakong KHQR client, and commerce/delivery helpers.
 - `packages/contracts` (`@hangbong/contracts`) — Shared Zod schemas, RBAC permissions, error codes, and domain types.
-- `packages/ui` (`@workspace/ui`) — Shared NarakUI primitives and Tailwind v4 design tokens (`src/styles/globals.css`).
-- `packages/eslint-config` & `packages/typescript-config` — Shared ESLint flat configs (including `design-rules.js`) and TS bases.
+- `packages/ui` (`@workspace/ui`) — Shared BoardUI components (`src/components/base`) and tokens (`src/styles/boardui`).
+- `packages/eslint-config` & `packages/typescript-config` — Shared ESLint flat configs and TS bases.
 
 ## Verification Commands
 
 - `pnpm typecheck` — TypeScript check across all apps and packages.
 - `pnpm lint` — ESLint across `apps/web` and `packages/ui`.
-- `pnpm lint:design` — Standalone zero-dep `DESIGN.md` rule check across `apps/web/**/*.{ts,tsx}` (`scripts/design-lint.mjs`; add `--strict` for dark-mode `text-brand-cobalt` contrast and `--css` for non-prototype CSS checks). Skips `packages/ui/**` and `panelo-ui`.
 - `pnpm test` — Unit test suites across workspaces (`apps/api`, `apps/web`).
 - `pnpm build` — Full production build across all workspaces.
 
+## UI: BoardUI
+
+Every screen uses [BoardUI](https://github.com/BoardUI/boardui), and it is the only design system here. BoardUI's own rules apply: `.agents/skills/boardui/SKILL.md`, with its catalog, page patterns, theming and motion references. Do not add shadcn/ui, Radix or a second icon set.
+
+- **Where things are:** import from `@workspace/ui/components/base/*` and merge classes with `cx` from `@workspace/ui/utils/cx`. `packages/ui/boardui.json` sets the paths for `npx boardui@latest add <name>`, which you run inside `packages/ui`. Add only what the area needs, and do not edit upstream files.
+- **Colors and fonts:** `src/styles/globals.css` adds only the Khmer font, the logo's colors and a few helper classes to BoardUI's tokens. `theme.css`, `typography.css` and `components.css` in `src/styles/boardui` are upstream files; HangBong's changes go in `index.css` beside them.
+- **Telegram shop and staff console:** wrap the page in `TelegramAppShell` (`apps/web/components/storefront/telegram-app-shell.tsx`), which follows Telegram's light or dark mode, safe areas and the merchant's accent color. Its lists, rows and bottom bar are in `shop-parts.tsx` and `shop-dock.tsx`.
+- **HangBong's additions:** `loading-button.tsx` (pending) and `icon-button.tsx` (icon only) in `base/buttons/`, `base/input/number-input.tsx`, `base/dropdown/search-menu.tsx` (searchable list in a menu, or on the page with `SearchResults`), `base/dropdown/action-menu.tsx` (menu of actions), `base/tooltip/hint.tsx` (tooltip on any button), `base/select/select-section.tsx`, `base/chat/` (messages, bubbles, scroller, composer), `base/resizable/`, `base/emoji-picker/`, and `ActionForm`, `ButtonNextLink`, `TextNextLink`, `SearchSelect` (searchable list), `ListPagination`, `PersonAvatar` and `ValueBarChart` in `apps/web/components/ui/`. The dashboard and admin share their sidebar and phone bar from `apps/web/components/app-frame-nav.tsx`. Landing page headings, pills and chat previews are in `components/marketing/marketing-parts.tsx`. `chipColor` in `apps/web/lib/chip-color.ts` maps a status tone to a chip color.
+- **Cards and buttons:** cards are `rounded-3xl border border-border-button-default bg-background-full`; on `bg-background-primary-default`, fields and dividers disappear in dark mode. Quiet buttons are `variant="secondary"`. BoardUI's `ghost` is filled blue, so use it only for the selected state of a toggle.
+- **Forms:** use `ActionForm` for server actions, and `validationBehavior="aria"` on fields whose errors come from state. BoardUI's default blocks the next submit while a server error is showing.
+- **Not used:** BoardUI Pro items. Build what the free set lacks from BoardUI tokens and parts.
+
+Product requirements that hold in any design:
+
+- KHQR codes stay dark on a light background, also in dark mode, so phones can scan them.
+- Khmer text needs extra line height (`leading-relaxed`), so stacked consonants and marks do not clip.
+- Prices, quantities and counts use `tabular-nums`, and align right in tables.
+- Every page works at 375px wide without clipping or sideways scrolling.
+
 ## Conventions & Never
 
-- Follow `DESIGN.md` strictly for all `apps/web` UI changes (semantic tokens only, weights 400/500, sentence case, motion `< 300ms`, no gradients or non-floating shadows, no `active:scale-[0.97]` hold shrink). Never create a duplicate `DESIGN_RULES.md` — update `DESIGN.md` instead.
-- Do not treat `apps/web/components/panelo-ui/**` or `apps/web/app/prototypes/**/*.css` as compliant reference patterns (`panelo-ui` is exempt from `design-rules` and `pnpm lint:design`); always pass `shadow-none border border-border-gray` on flat `<Card>`s.
-- Scope UI audit/unslop passes to one route group at a time per `DESIGN.md` ("Audit, Visual Verification & Cut Protocol"): pass lint/typecheck/`--strict` gates, verify light/`.dark`/`375px` screenshots, run the Cut pass, and keep ephemeral screenshots out of git unless explicitly requested.
+- Keep ephemeral screenshots out of git unless explicitly requested.
 - Keep shared UI primitives in `packages/ui` lean; do not add unused components or dependencies.
 - Never modify applied v2.0 Drizzle migrations starting from `packages/db/drizzle/0000_init.sql`; add new idempotent migrations after `0000_init`.
 - Never hardcode secrets, ask for API keys/secrets in chat, or bypass RBAC/auth checks.
@@ -37,12 +52,12 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 
 The user talks only to `@coordinator`. Workers edit only their owned paths and report to `@verifier`. `@verifier` runs on a different model than workers and never edits files. Keep stable rules at the top of prompts for implicit caching.
 
-| Agent             | Spec                               | OWNS                                      | MUST NOT TOUCH                                                                                        | DONE MEANS                                                                                                                                          | REPORTS TO     |
-| ----------------- | ---------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `@data-contracts` | `.agents/agents/data-contracts.md` | `packages/db/**`, `packages/contracts/**` | `packages/db/drizzle/0000_init*`, `apps/**`, `packages/ui/**`, root configs                           | `pnpm --filter @hangbong/contracts --filter @hangbong/db typecheck && pnpm --filter @hangbong/db test`                                              | `@verifier`    |
-| `@backend`        | `.agents/agents/backend.md`        | `apps/api/**`, `apps/worker/**`           | `packages/db/**`, `packages/contracts/**`, `apps/web/**`, `packages/ui/**`                            | `pnpm --filter @hangbong/api --filter @hangbong/worker typecheck && pnpm --filter @hangbong/api --filter @hangbong/worker test`                     | `@verifier`    |
-| `@frontend`       | `.agents/agents/frontend.md`       | `apps/web/**`, `packages/ui/**`           | `apps/api/**`, `apps/worker/**`, `packages/db/**`, `packages/contracts/**`, `scripts/design-lint.mjs` | `pnpm --filter web --filter @workspace/ui typecheck && pnpm --filter web --filter @workspace/ui lint && pnpm lint:design && pnpm --filter web test` | `@verifier`    |
-| `@verifier`       | `.agents/agents/verifier.md`       | Read-only audit across all changed paths  | All files (never edits)                                                                               | Full `pnpm typecheck && pnpm lint && pnpm lint:design && pnpm test && pnpm build` + last 20 lines pasted                                            | `@coordinator` |
+| Agent             | Spec                               | OWNS                                      | MUST NOT TOUCH                                                              | DONE MEANS                                                                                                                      | REPORTS TO     |
+| ----------------- | ---------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `@data-contracts` | `.agents/agents/data-contracts.md` | `packages/db/**`, `packages/contracts/**` | `packages/db/drizzle/0000_init*`, `apps/**`, `packages/ui/**`, root configs | `pnpm --filter @hangbong/contracts --filter @hangbong/db typecheck && pnpm --filter @hangbong/db test`                          | `@verifier`    |
+| `@backend`        | `.agents/agents/backend.md`        | `apps/api/**`, `apps/worker/**`           | `packages/db/**`, `packages/contracts/**`, `apps/web/**`, `packages/ui/**`  | `pnpm --filter @hangbong/api --filter @hangbong/worker typecheck && pnpm --filter @hangbong/api --filter @hangbong/worker test` | `@verifier`    |
+| `@frontend`       | `.agents/agents/frontend.md`       | `apps/web/**`, `packages/ui/**`           | `apps/api/**`, `apps/worker/**`, `packages/db/**`, `packages/contracts/**`  | `pnpm --filter web --filter @workspace/ui typecheck && pnpm --filter web --filter @workspace/ui lint && pnpm --filter web test` | `@verifier`    |
+| `@verifier`       | `.agents/agents/verifier.md`       | Read-only audit across all changed paths  | All files (never edits)                                                     | Full `pnpm typecheck && pnpm lint && pnpm test && pnpm build` + last 20 lines pasted                                            | `@coordinator` |
 
 ## Done Means & Verifier Protocol
 

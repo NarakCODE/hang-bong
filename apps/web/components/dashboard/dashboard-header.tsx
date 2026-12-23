@@ -2,20 +2,20 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
-import { Store01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { usePathname } from "next/navigation"
+import { RiMenuLine, RiStore2Line } from "@remixicon/react"
 
-import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { SidebarTrigger, useSidebar } from "@workspace/ui/components/ui/sidebar"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+} from "@workspace/ui/components/base/breadcrumb/breadcrumb"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { cx } from "@workspace/ui/utils/cx"
+import { useAppFrame } from "@/components/app-frame"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
-import { notifyNavigationStart } from "@/components/navigation-progress-bar"
-import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PageSearchTrigger } from "@/components/search/page-search"
@@ -166,19 +166,14 @@ function resolveBreadcrumbItems(
     pathname.startsWith("/dashboard/team") ||
     pathname.startsWith("/dashboard/billing")
   ) {
-    return [
-      { label: storeLabel, href: "/settings" },
-      { label: routeTitle },
-    ]
+    return [{ label: storeLabel, href: "/settings" }, { label: routeTitle }]
   }
   return [{ label: routeTitle }]
 }
 
 export function DashboardHeader() {
   const pathname = usePathname()
-  const router = useRouter()
-  const { state, isMobile } = useSidebar()
-  const showSidebarExpand = isMobile || state === "collapsed"
+  const { setDrawerOpen } = useAppFrame()
   const access = useAccess()
   const {
     activeStore,
@@ -213,60 +208,49 @@ export function DashboardHeader() {
       storeName: activeStore.name,
     })
   }, [pathname, locale, products, orders, activeStore.name])
-  const handleCrumbClick =
-    (href: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
-      if (
-        event.button === 0 &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.shiftKey &&
-        !event.altKey
-      ) {
-        event.preventDefault()
-        requestGuardedNavigation(href, () => {
-          notifyNavigationStart(href)
-          router.push(href)
-        })
-      }
-    }
+  const isKm = locale === "km"
 
   return (
-    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-3 sm:px-4">
+    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-separator-border bg-background-full px-3 sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
-        {showSidebarExpand ? (
-          <>
-            <SidebarTrigger className="-ml-1" />
-            <Separator
-              orientation="vertical"
-              decorative
-              className="mr-1 h-4 self-center"
-            />
-          </>
-        ) : null}
-        <Breadcrumb className="[&_ol>li:not(:last-child)]:hidden [&_ol>li:last-child>svg]:hidden md:[&_ol>li:not(:last-child)]:flex md:[&_ol>li:last-child>svg]:block">
-          <BreadcrumbItem
-            label={activeStore.name}
-            href="/dashboard?view=overview"
-            onLinkClick={handleCrumbClick("/dashboard?view=overview")}
-          />
-          {crumbs.map((crumb, idx) => (
-            <BreadcrumbItem
-              key={`${crumb.href ?? "active"}-${idx}`}
-              label={crumb.label}
-              href={crumb.href}
-              isActive={idx === crumbs.length - 1}
-              onLinkClick={crumb.href ? handleCrumbClick(crumb.href) : undefined}
-            />
-          ))}
+        <IconButton
+          icon={RiMenuLine}
+          aria-label={isKm ? "បើកម៉ឺនុយ" : "Open navigation"}
+          onClick={() => setDrawerOpen(true)}
+          className="-ms-1 md:hidden"
+        />
+        {/* Phones show only the current page. */}
+        <Breadcrumb
+          aria-label={isKm ? "ទីតាំងទំព័រ" : "Breadcrumb"}
+          className="min-w-0 max-md:[&_li:not(:last-child)]:hidden max-md:[&_ol>svg]:hidden"
+        >
+          <BreadcrumbItem href="/dashboard?view=overview">
+            {activeStore.name}
+          </BreadcrumbItem>
+          {crumbs.map((crumb, index) => {
+            const current = index === crumbs.length - 1
+            return (
+              <BreadcrumbItem
+                key={`${crumb.label}-${index}`}
+                href={current ? undefined : crumb.href}
+                current={current}
+                className={cx(isKm && "leading-relaxed")}
+              >
+                {crumb.label}
+              </BreadcrumbItem>
+            )
+          })}
         </Breadcrumb>
-        {showSidebarExpand ? <WorkspaceSyncIndicator compact /> : null}
+        <WorkspaceSyncIndicator compact />
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <Button
-          mode="ghost"
+          type="button"
+          variant="secondary"
+          size="small"
           aria-label={
-            locale === "km"
+            isKm
               ? currency === "USD"
                 ? "USD — ប្តូររូបិយប័ណ្ណបង្ហាញ"
                 : "KHR ៛ — ប្តូររូបិយប័ណ្ណបង្ហាញ"
@@ -274,52 +258,30 @@ export function DashboardHeader() {
                 ? "USD — Toggle display currency"
                 : "KHR ៛ — Toggle display currency"
           }
-          className="hidden w-16 justify-center tabular-nums sm:inline-flex"
+          className="hidden w-16 sm:inline-flex"
           onClick={() => setCurrency(currency === "USD" ? "KHR" : "USD")}
         >
           {currency === "USD" ? "USD" : "KHR ៛"}
         </Button>
-
         <ShareLanguageSelector
           value={locale}
           onValueChange={setLocale}
-          className="hidden sm:inline-flex"
+          className="hidden sm:flex"
         />
-
-        <PageSearchTrigger variant="icon" />
-
+        <PageSearchTrigger variant="icon" className="md:hidden" />
         <NotificationBell viewAllHref="/dashboard/notifications" />
-
         <ModeToggle />
-
         {activeStore.slug ? (
-          <>
-            <Separator
-              orientation="vertical"
-              decorative
-              className="mx-0.5 h-4 self-center"
-            />
-            <Tooltip
-              content={locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
-            >
-              <Button mode="secondary" size="icon-sm" asChild>
-                <Link
-                  href={`/s/${encodeURIComponent(activeStore.slug)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={
-                    locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"
-                  }
-                >
-                  <HugeiconsIcon
-                    icon={Store01Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </Link>
-              </Button>
-            </Tooltip>
-          </>
+          <Link
+            href={`/s/${encodeURIComponent(activeStore.slug)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={isKm ? "បើកហាងអនឡាញ" : "Open storefront"}
+            aria-label={isKm ? "បើកហាងអនឡាញ" : "Open storefront"}
+            className="ease inline-flex size-8 shrink-0 items-center justify-center rounded-2lg text-foreground-icon-secondary transition-colors duration-150 outline-none hover:bg-background-tertiary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          >
+            <RiStore2Line aria-hidden="true" className="size-4.5" />
+          </Link>
         ) : null}
       </div>
     </header>

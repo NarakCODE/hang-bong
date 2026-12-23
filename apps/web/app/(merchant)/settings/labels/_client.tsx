@@ -10,30 +10,22 @@ import {
   type CustomerLabelPresetColor,
   type UpdateCustomerLabelBody,
 } from "@hangbong/contracts"
-import { Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { RiAddLine, RiDeleteBinLine } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import {
-  ColorPicker,
-  ColorWheel,
-} from "@workspace/ui/components/ui/color-picker"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
+import { ColorPicker } from "@workspace/ui/components/base/color-picker/color-picker"
 import {
   Popover,
-  PopoverContent,
   PopoverTrigger,
-} from "@workspace/ui/components/ui/popover"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+} from "@workspace/ui/components/base/popover/popover"
 import { cssColorToHex, type HexColor } from "@workspace/ui/lib/color"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { LabelDot } from "@/components/dashboard/customer-labels"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -55,7 +47,7 @@ import {
 } from "@/lib/customer-labels"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
-import { cn } from "@/lib/utils"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 /** Search only earns its space once the list no longer fits at a glance. */
 const SEARCH_THRESHOLD = 8
@@ -74,15 +66,14 @@ const COLOR_NAMES: Record<
   purple: { en: "Purple", km: "ស្វាយ" },
 }
 
-const PICKER_LABELS_KM = {
-  hex: "កូដពណ៌ HEX",
-  saturation: "ភាពដិត",
-  brightness: "ពន្លឺ",
-  hue: "ពណ៌",
-}
-
 const SELECTED_SWATCH_CLASS =
-  "ring-2 ring-text-primary ring-offset-2 ring-offset-bg-primary"
+  "ring-2 ring-text-primary ring-offset-2 ring-offset-background-primary-default"
+
+/** React Aria returns focus to the trigger once the 150ms exit has played. */
+const CLOSE_FOCUS_DELAY_MS = 200
+
+const SWATCH_BUTTON_CLASS =
+  "flex size-7 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
 
 /**
  * The row's dot. Presets apply in one click; a custom color applies when the
@@ -94,14 +85,15 @@ function LabelColorButton({
   isKm,
   onCommit,
   onOpenChange,
-  onCloseAutoFocus,
+  onClosed,
 }: {
   color: CustomerLabelColor
   ariaLabel: string
   isKm: boolean
   onCommit: (color: CustomerLabelColor) => void | Promise<unknown>
   onOpenChange?: (open: boolean) => void
-  onCloseAutoFocus?: (event: Event) => void
+  /** Runs after focus has returned to the button. */
+  onClosed?: () => void
 }) {
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const [open, setOpen] = React.useState(false)
@@ -118,6 +110,7 @@ function LabelColorButton({
 
   const commit = async (next: CustomerLabelColor | null) => {
     changeOpen(false)
+    if (onClosed) window.setTimeout(onClosed, CLOSE_FOCUS_DELAY_MS)
     if (next === null || next === color) {
       setDraft(null)
       return
@@ -141,8 +134,8 @@ function LabelColorButton({
   }
 
   return (
-    <Popover
-      open={open}
+    <PopoverTrigger
+      isOpen={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
           void commit(draft)
@@ -152,90 +145,82 @@ function LabelColorButton({
         changeOpen(true)
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          mode="ghost"
-          size="icon-sm"
-          aria-label={ariaLabel}
-          // Keeps a name being typed focused until the popover takes over.
-          onMouseDown={(event) => event.preventDefault()}
-          className="-ml-2 shrink-0"
-        >
-          <LabelDot color={shown} className="size-2.5" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        ref={contentRef}
-        align="start"
-        sideOffset={4}
-        collisionPadding={12}
-        aria-label={isKm ? "ពណ៌ស្លាក" : "Label color"}
-        className="w-64"
-        onEscapeKeyDown={(event) => {
-          event.preventDefault()
-          void commit(null)
-        }}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          // Focusing the hex field on touch would raise the keyboard.
-          const useHexField =
-            custom && !window.matchMedia("(pointer: coarse)").matches
-          contentRef.current
-            ?.querySelector<HTMLElement>(
-              useHexField ? "input" : '[aria-pressed="true"]'
-            )
-            ?.focus()
-        }}
-        onCloseAutoFocus={onCloseAutoFocus}
+      <Button
+        variant="secondary"
+        size="small"
+        type="button"
+        aria-label={ariaLabel}
+        onMouseDown={(event) => event.preventDefault()}
+        className="-ml-2 shrink-0"
       >
-        <div className="flex items-center justify-between">
-          {CUSTOMER_LABEL_COLORS.map((option) => (
-            <Button
-              key={option}
+        <LabelDot color={shown} className="size-2.5" />
+      </Button>
+      <Popover
+        placement="bottom start"
+        offset={4}
+        aria-label={isKm ? "ពណ៌ស្លាក" : "Label color"}
+        className="w-[248px]"
+      >
+        <div
+          ref={contentRef}
+          className="flex flex-col gap-2"
+          onKeyDownCapture={(event) => {
+            if (event.key !== "Escape") return
+            event.stopPropagation()
+            void commit(null)
+          }}
+        >
+          <div className="flex items-center justify-between">
+            {CUSTOMER_LABEL_COLORS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => void commit(option)}
+                aria-label={
+                  isKm ? COLOR_NAMES[option].km : COLOR_NAMES[option].en
+                }
+                aria-pressed={shown === option}
+                className={SWATCH_BUTTON_CLASS}
+              >
+                <LabelDot
+                  color={option}
+                  className={cx(
+                    "size-4",
+                    shown === option && SELECTED_SWATCH_CLASS
+                  )}
+                />
+              </button>
+            ))}
+            <button
               type="button"
-              mode="ghost"
-              size="icon-sm"
-              onClick={() => void commit(option)}
-              aria-label={
-                isKm ? COLOR_NAMES[option].km : COLOR_NAMES[option].en
-              }
-              aria-pressed={shown === option}
+              onClick={toggleCustom}
+              aria-label={isKm ? "ពណ៌ផ្ទាល់ខ្លួន" : "Custom color"}
+              aria-pressed={Boolean(custom)}
+              aria-expanded={showCustom}
+              className={SWATCH_BUTTON_CLASS}
             >
-              <LabelDot
-                color={option}
-                className={cn(
-                  "size-3.5",
-                  shown === option && SELECTED_SWATCH_CLASS
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "size-4 rounded-full bg-conic from-red-500 via-green-500 to-red-500",
+                  custom && SELECTED_SWATCH_CLASS
                 )}
+                style={custom ? { background: custom } : undefined}
               />
-            </Button>
-          ))}
-          <Button
-            type="button"
-            mode="ghost"
-            size="icon-sm"
-            onClick={toggleCustom}
-            aria-label={isKm ? "ពណ៌ផ្ទាល់ខ្លួន" : "Custom color"}
-            aria-pressed={Boolean(custom)}
-            aria-expanded={showCustom}
-          >
-            <ColorWheel
-              color={custom}
-              className={cn("size-4", custom && SELECTED_SWATCH_CLASS)}
+            </button>
+          </div>
+          {showCustom ? (
+            <ColorPicker
+              className="w-full"
+              value={custom ?? startHex}
+              onChange={(next) =>
+                setDraft(next.toString("hex").toLowerCase() as HexColor)
+              }
             />
-          </Button>
+          ) : null}
         </div>
-        {showCustom ? (
-          <ColorPicker
-            value={custom ?? startHex}
-            onValueChange={setDraft}
-            onSubmit={(hex) => void commit(hex)}
-            labels={isKm ? PICKER_LABELS_KM : undefined}
-          />
-        ) : null}
-      </PopoverContent>
-    </Popover>
+      </Popover>
+    </PopoverTrigger>
   )
 }
 
@@ -285,13 +270,11 @@ function LabelNameInput({
     <Input
       ref={inputRef}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-      readOnly={readOnly}
+      isReadOnly={readOnly}
       maxLength={MAX_LABEL_NAME_LENGTH}
       placeholder={isKm ? "ឈ្មោះស្លាក" : "Label name"}
       aria-label={isKm ? "ឈ្មោះស្លាក" : "Label name"}
       aria-describedby={duplicate ? errorId : undefined}
-      error={duplicate}
       enterKeyHint="done"
       onBlur={() => {
         // Switching browser tabs also blurs; keep editing in that case.
@@ -309,6 +292,9 @@ function LabelNameInput({
           onCancel()
         }
       }}
+      onChange={(value) => onChange(value)}
+      isInvalid={duplicate}
+      validationBehavior="aria"
     />
   )
 }
@@ -318,7 +304,7 @@ function DuplicateNote({ id, isKm }: { id: string; isKm: boolean }) {
     <span
       id={id}
       role="alert"
-      className="shrink-0 text-body-mini-regular text-red-emphasis"
+      className="shrink-0 text-body-2-regular text-text-error-primary"
     >
       {isKm ? "មានរួចហើយ" : "Already exists"}
     </span>
@@ -360,17 +346,16 @@ function NewLabelRow({
     }
     const result = await createLabel.mutate({ name: cleanName, color })
     if (!result.ok) {
-      toast.error({
-        heading: isKm ? "មិនអាចបង្កើតស្លាកបានទេ" : "Could not create label",
+      toast.error(isKm ? "មិនអាចបង្កើតស្លាកបានទេ" : "Could not create label", {
         description: result.message,
       })
       setAttempt((current) => current + 1)
       return
     }
     onClose({ focusButton })
-    toast.success({
-      heading: isKm ? `បានបង្កើតស្លាក “${cleanName}”` : `Created “${cleanName}”`,
-    })
+    toast.success(
+      isKm ? `បានបង្កើតស្លាក “${cleanName}”` : `Created “${cleanName}”`
+    )
   }
 
   return (
@@ -381,10 +366,7 @@ function NewLabelRow({
         isKm={isKm}
         onCommit={setColor}
         onOpenChange={setColorOpen}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          inputRef.current?.focus()
-        }}
+        onClosed={() => inputRef.current?.focus()}
       />
       <div className="-ml-2 min-w-0 flex-1">
         <div className="max-w-72">
@@ -442,8 +424,7 @@ function LabelRow({
     const run = saveQueueRef.current.then(async () => {
       const result = await updateLabel.mutate({ labelId: label.id, patch })
       if (!result.ok) {
-        toast.error({
-          heading: isKm ? "មិនអាចរក្សាទុកស្លាកបានទេ" : "Could not save label",
+        toast.error(isKm ? "មិនអាចរក្សាទុកស្លាកបានទេ" : "Could not save label", {
           description: result.message,
         })
       }
@@ -514,8 +495,8 @@ function LabelRow({
               type="button"
               onClick={() => setDraftName(shownName)}
               aria-label={isKm ? `ប្តូរឈ្មោះ ${shownName}` : `Rename ${shownName}`}
-              className={cn(
-                "min-h-8 max-w-full cursor-text rounded-md border border-transparent px-3 text-left text-body-small-medium wrap-anywhere text-text-primary transition-none outline-none select-none hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring",
+              className={cx(
+                "min-h-8 max-w-full cursor-text rounded-md border border-transparent px-3 text-left text-body-medium wrap-anywhere text-text-primary transition-none outline-none select-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring",
                 containsKhmer(shownName) && "leading-relaxed"
               )}
             >
@@ -525,8 +506,8 @@ function LabelRow({
         </div>
       ) : (
         <span
-          className={cn(
-            "ml-1.5 min-w-0 flex-1 text-body-small-medium wrap-anywhere text-text-primary",
+          className={cx(
+            "ml-1.5 min-w-0 flex-1 text-body-medium wrap-anywhere text-text-primary",
             containsKhmer(shownName) && "leading-relaxed"
           )}
         >
@@ -543,30 +524,23 @@ function LabelRow({
               ? `មើល${countText}ដែលមានស្លាក ${shownName}`
               : `View ${countText} labeled ${shownName}`
           }
-          className="shrink-0 rounded-sm py-1 text-body-mini-regular text-text-secondary tabular-nums underline-offset-4 transition-colors duration-150 hover:text-text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="shrink-0 rounded-sm py-1 text-body-2-regular text-text-secondary tabular-nums underline-offset-4 transition-colors duration-150 hover:text-text-primary hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
         >
           {countText}
         </Link>
       ) : (
-        <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+        <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
           {countText}
         </span>
       )}
       {canEdit ? (
-        <Button
+        <IconButton
+          icon={RiDeleteBinLine}
           type="button"
-          mode="ghost"
-          size="icon-sm"
           aria-label={isKm ? `លុបស្លាក ${shownName}` : `Delete ${shownName}`}
           onClick={() => onDelete(label)}
           className="-mr-1.5 shrink-0"
-        >
-          <HugeiconsIcon
-            icon={Delete02Icon}
-            strokeWidth={2}
-            aria-hidden="true"
-          />
-        </Button>
+        />
       ) : null}
     </div>
   )
@@ -638,29 +612,26 @@ export default function SettingsLabelsPageClient() {
     if (!deleteTarget || !canEdit) return
     const result = await deleteLabel.mutate({ labelId: deleteTarget.id })
     if (!result.ok) {
-      toast.error({
-        heading: isKm ? "មិនអាចលុបស្លាកបានទេ" : "Could not delete label",
+      toast.error(isKm ? "មិនអាចលុបស្លាកបានទេ" : "Could not delete label", {
         description: result.message,
       })
       return
     }
     setDeleteOpen(false)
-    toast.success({
-      heading: isKm
+    toast.success(
+      isKm
         ? `បានលុបស្លាក “${deleteTarget.name}”`
-        : `Deleted “${deleteTarget.name}”`,
-    })
+        : `Deleted “${deleteTarget.name}”`
+    )
   }
 
   const newLabelButton = (
     <Button
+      variant="secondary"
+      size="small"
+      leadingIcon={RiAddLine}
       ref={newButtonRef}
       type="button"
-      mode="secondary"
-      size="small"
-      iconStart={
-        <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
-      }
       onClick={() => openCreate()}
     >
       {isKm ? "បន្ថែមស្លាក" : "New label"}
@@ -684,7 +655,7 @@ export default function SettingsLabelsPageClient() {
     <div id="settings-labels" className="flex flex-col gap-4">
       <SettingsGroup
         description={
-          <span className={cn(isKm && "leading-relaxed")}>
+          <span className={cx(isKm && "leading-relaxed")}>
             {isKm
               ? "មានតែក្រុមការងាររបស់អ្នកទេដែលមើលឃើញស្លាក។ ប្រើវាដើម្បីច្រោះអតិថិជន និងជ្រើសរើសអ្នកទទួលសារជាក្រុម។"
               : "Private to your team. Use them to filter customers and target broadcasts."}
@@ -703,10 +674,10 @@ export default function SettingsLabelsPageClient() {
           <div className="px-4 py-2.5 sm:px-5">
             <SearchField
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
               placeholder={isKm ? "ស្វែងរកស្លាក" : "Search labels"}
               aria-label={isKm ? "ស្វែងរកស្លាក" : "Search labels"}
               clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear search"}
+              onChange={(value) => setSearch(value)}
             />
           </div>
         ) : null}
@@ -723,55 +694,65 @@ export default function SettingsLabelsPageClient() {
         ) : null}
 
         {!labelsQuery.data ? (
-          <SkeletonGroup
-            label={isKm ? "កំពុងផ្ទុកស្លាក" : "Loading labels"}
-            className="divide-y divide-border-gray"
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label={isKm ? "កំពុងផ្ទុកស្លាក" : "Loading labels"}
+            className="divide-y divide-separator-border"
           >
             {["72px", "104px", "88px", "120px"].map((width) => (
               <div key={width} className={ROW_CLASS}>
-                <Skeleton width="10px" height="10px" className="rounded-full" />
+                <Skeleton
+                  className="rounded-full"
+                  style={{ width: "10px", height: "10px" }}
+                />
                 <div className="min-w-0 flex-1">
-                  <SkeletonText
-                    variant="text-body-small-medium"
-                    width={width}
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: width }}
                   />
                 </div>
-                <SkeletonText variant="text-body-mini-regular" width="68px" />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "68px" }}
+                />
               </div>
             ))}
-          </SkeletonGroup>
+          </div>
         ) : isEmpty ? (
           creating ? null : (
             <div className="px-4 py-6 sm:px-5">
               <EmptyState
+                figure="no-files"
                 size="inline"
-                icon="tag"
                 title={isKm ? "មិនទាន់មានស្លាកទេ" : "No labels yet"}
                 description={
                   isKm
                     ? "ចាប់ផ្តើមជាមួយក្រុមដែលអ្នកស្គាល់ស្រាប់ ដូចជា VIP ឬលក់ដុំ។"
                     : "Start with groups you already know, like VIP or Wholesale."
                 }
-                action={canEdit ? newLabelButton : undefined}
+                actions={canEdit ? newLabelButton : undefined}
               />
             </div>
           )
         ) : visibleLabels.length === 0 ? (
           <div className="px-4 py-6 sm:px-5">
             <EmptyState
+              figure="no-results"
               size="inline"
-              icon="search"
               title={
                 isKm
                   ? `រកមិនឃើញស្លាក “${activeSearch}”`
                   : `No labels match “${activeSearch}”`
               }
-              action={
+              actions={
                 canEdit && !atLimit && !creating ? (
                   <Button
-                    type="button"
-                    mode="secondary"
+                    variant="secondary"
                     size="small"
+                    type="button"
                     onClick={() => {
                       openCreate(activeSearch.slice(0, MAX_LABEL_NAME_LENGTH))
                       setSearch("")
@@ -801,10 +782,10 @@ export default function SettingsLabelsPageClient() {
         )}
       </SettingsGroup>
 
-      <ConfirmDialog
-        open={deleteOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={deleteOpen}
         onOpenChange={setDeleteOpen}
-        variant="destructive"
         title={
           isKm
             ? `លុបស្លាក “${deleteTarget?.name ?? ""}”?`
@@ -819,15 +800,9 @@ export default function SettingsLabelsPageClient() {
               ? "មិនមានអតិថិជនណាប្រើស្លាកនេះទេ។ សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។"
               : "No customers have this label. This can’t be undone."
         }
-        confirmText={isKm ? "លុបស្លាក" : "Delete label"}
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "លុបស្លាក" : "Delete label"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         isLoading={deleteLabel.pending}
-        onCloseAutoFocus={(event) => {
-          // After a delete, the button that opened this is gone.
-          if (labels.some((label) => label.id === deleteTarget?.id)) return
-          event.preventDefault()
-          newButtonRef.current?.focus()
-        }}
         onConfirm={() => void handleDelete()}
       />
     </div>

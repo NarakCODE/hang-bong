@@ -1,6 +1,6 @@
 "use client"
 
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import type { ApiResult } from "@/lib/api/result"
 
 export const ALLOWED_IMAGE_TYPES = [
@@ -112,15 +112,13 @@ async function prepareImageForUpload(
   }
 
   if (uploadBlob.size > MAX_UPLOAD_RAW_BYTES) {
-    toast.warning({
-      heading: `Skipped ${file.name} (exceeds 3.2 MB upload limit)`,
-    })
+    toast.warning(`Skipped ${file.name} (exceeds 3.2 MB upload limit)`)
     return null
   }
 
   const imageBase64 = await readBlobAsBase64(uploadBlob)
   if (!imageBase64) {
-    toast.warning({ heading: `Could not read ${file.name}` })
+    toast.warning(`Could not read ${file.name}`)
     return null
   }
   return { imageBase64, contentType: uploadType }
@@ -131,9 +129,7 @@ export async function prepareValidatedImageUpload(
 ): Promise<{ imageBase64: string; contentType: AllowedImageType } | null> {
   const mimeType = inferImageMimeType(file)
   if (!mimeType) {
-    toast.warning({
-      heading: `Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-    })
+    toast.warning(`Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
     return null
   }
   return prepareImageForUpload(file, mimeType)
@@ -152,7 +148,7 @@ export async function uploadValidatedImages(options: {
   if (files.length === 0) return []
   const batch = files.slice(0, Math.max(0, maxRemaining))
   if (batch.length === 0) {
-    toast.warning({ heading: maxReachedMessage })
+    toast.warning(maxReachedMessage)
     return []
   }
 
@@ -160,9 +156,7 @@ export async function uploadValidatedImages(options: {
   for (const file of batch) {
     const mimeType = inferImageMimeType(file)
     if (!mimeType) {
-      toast.warning({
-        heading: `Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-      })
+      toast.warning(`Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
       continue
     }
     const prepared = await prepareImageForUpload(file, mimeType)
@@ -170,7 +164,7 @@ export async function uploadValidatedImages(options: {
 
     const result = await upload(prepared)
     if (!result.ok) {
-      toast.warning({ heading: result.message })
+      toast.warning(result.message)
       continue
     }
     uploaded.push(result.data.url)

@@ -2,13 +2,13 @@
 
 import * as React from "react"
 
+import { cx } from "@workspace/ui/utils/cx"
 import {
   CAMBODIA_BACKDROP_MAP,
   CAMBODIA_SHOWCASE_MAP,
   type CambodiaCityId,
   type CambodiaMapProjection,
 } from "@/components/brand/cambodia-dot-map-data"
-import { cn } from "@/lib/utils"
 
 export interface CityPinMeta {
   readonly label: string
@@ -171,8 +171,8 @@ const StaticRegionLayer = React.memo(function StaticRegionLayer({
             y2={projection.height}
             strokeWidth={1}
             strokeDasharray="2 4"
-            className={cn(
-              "stroke-border-gray",
+            className={cx(
+              "stroke-border-button-default",
               isBackdrop ? "opacity-55" : "opacity-80"
             )}
           />
@@ -189,7 +189,9 @@ const StaticRegionLayer = React.memo(function StaticRegionLayer({
             r={dot.r}
             fillOpacity={dot.opacity}
             className={
-              isBackdrop ? "fill-fill-tertiary" : "fill-text-quaternary"
+              isBackdrop
+                ? "fill-neutral-200 dark:fill-neutral-800"
+                : "fill-neutral-400 dark:fill-neutral-600"
             }
           />
         ))}
@@ -270,7 +272,10 @@ function MapCanvasSvg({
       preserveAspectRatio={isBackdrop ? "xMaxYMin slice" : "xMidYMid meet"}
       fill="none"
       aria-hidden="true"
-      className={svgClassName}
+      className={cx(
+        "[--map-accent:color-mix(in_srgb,var(--color-accent-500)_92%,black)]",
+        svgClassName
+      )}
     >
       <StaticRegionLayer projection={projection} isBackdrop={isBackdrop} />
 
@@ -287,8 +292,8 @@ function MapCanvasSvg({
             style={{
               transform: `translate3d(${activePoint.x}px, 0, 0)`,
             }}
-            className={cn(
-              "stroke-blue-base opacity-25 motion-reduce:transition-none",
+            className={cx(
+              "stroke-(--map-accent)/25 motion-reduce:transition-none",
               instantTransition
                 ? "transition-none"
                 : "transition-transform duration-250 ease-in-out"
@@ -304,8 +309,8 @@ function MapCanvasSvg({
             style={{
               transform: `translate3d(0, ${activePoint.y}px, 0)`,
             }}
-            className={cn(
-              "stroke-blue-base opacity-25 motion-reduce:transition-none",
+            className={cx(
+              "stroke-(--map-accent)/25 motion-reduce:transition-none",
               instantTransition
                 ? "transition-none"
                 : "transition-transform duration-250 ease-in-out"
@@ -378,7 +383,7 @@ function MapCanvasSvg({
                   scaleFactor > 1 ? `scale(${scaleFactor})` : undefined,
                 animationDelay: shouldPulse ? `${dot.phaseMs}ms` : undefined,
               }}
-              className={cn(
+              className={cx(
                 "origin-center motion-reduce:transition-none",
                 instantTransition
                   ? "transition-none"
@@ -386,10 +391,10 @@ function MapCanvasSvg({
                 shouldPulse && "cambodia-dot-pulse",
                 isBackdrop
                   ? inActiveCore
-                    ? "fill-blue-base"
+                    ? "fill-(--map-accent)"
                     : "fill-text-tertiary"
                   : inActiveCore
-                    ? "fill-blue-base"
+                    ? "fill-(--map-accent)"
                     : inActiveHalo || inPreviewHalo
                       ? "fill-text-primary"
                       : "fill-text-secondary"
@@ -414,15 +419,15 @@ function MapCanvasSvg({
                 strokeWidth={isRouteActive ? 1.4 : 1}
                 strokeLinecap="round"
                 strokeDasharray={isRouteActive ? undefined : "2 3"}
-                className={cn(
+                className={cx(
                   "transition-[stroke,opacity,stroke-width] duration-200 ease-out motion-reduce:transition-none",
                   isRouteActive
-                    ? "stroke-blue-base opacity-75"
+                    ? "stroke-(--map-accent) opacity-75"
                     : isHubSelected
-                      ? "stroke-blue-base opacity-40"
+                      ? "stroke-(--map-accent) opacity-40"
                       : isRouteHovered
                         ? "stroke-text-primary opacity-45"
-                        : "stroke-border-gray opacity-60"
+                        : "stroke-border-button-default opacity-60"
                 )}
               />
             )
@@ -438,7 +443,7 @@ function MapCanvasSvg({
           r={10}
           strokeWidth={1}
           style={{ transformBox: "fill-box" }}
-          className="origin-center fill-bg-primary/50 stroke-border-gray opacity-80 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none starting:scale-90 starting:opacity-0"
+          className="origin-center fill-background-full/50 stroke-border-button-default opacity-80 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none starting:scale-90 starting:opacity-0"
         />
       ) : null}
 
@@ -448,7 +453,7 @@ function MapCanvasSvg({
           style={{
             transform: `translate3d(${activePoint.x}px, ${activePoint.y}px, 0)`,
           }}
-          className={cn(
+          className={cx(
             "pointer-events-none motion-reduce:transition-none",
             instantTransition
               ? "transition-none"
@@ -462,7 +467,7 @@ function MapCanvasSvg({
               r={11}
               strokeWidth={1}
               style={{ transformBox: "fill-box" }}
-              className="origin-center animate-ping stroke-blue-base opacity-35 [animation-duration:2.6s] motion-reduce:hidden"
+              className="origin-center animate-ping stroke-(--map-accent) opacity-35 [animation-duration:2.6s] motion-reduce:hidden"
             />
           ) : null}
 
@@ -472,8 +477,8 @@ function MapCanvasSvg({
             r={isBackdrop ? 10 : 12}
             strokeWidth={1}
             style={{ transformBox: "fill-box" }}
-            className={cn(
-              "origin-center fill-blue-muted-fill stroke-blue-base transition-opacity duration-200 ease-out motion-reduce:transition-none",
+            className={cx(
+              "origin-center fill-(--map-accent)/15 stroke-(--map-accent) transition-opacity duration-200 ease-out motion-reduce:transition-none",
               isBackdrop ? "opacity-65" : "opacity-85"
             )}
           />
@@ -484,7 +489,7 @@ function MapCanvasSvg({
               cx={0}
               cy={0}
               r={isBackdrop ? 3 : 3.5}
-              className="fill-blue-base opacity-90"
+              className="fill-(--map-accent) opacity-90"
             />
           ) : null}
         </g>
@@ -506,8 +511,8 @@ function MapCanvasSvg({
                   transformBox: "fill-box",
                   animationDelay: showPulse ? `${-idx * 450}ms` : undefined,
                 }}
-                className={cn(
-                  "origin-center fill-text-secondary stroke-bg-primary",
+                className={cx(
+                  "origin-center fill-text-secondary stroke-background-full",
                   showPulse && "cambodia-dot-pulse",
                   isBackdrop && "opacity-70"
                 )}
@@ -605,7 +610,7 @@ export function CambodiaDotMap({
     return (
       <div
         aria-hidden={!interactive || undefined}
-        className={cn(
+        className={cx(
           isBackdrop
             ? "pointer-events-none absolute inset-0 size-full select-none"
             : "relative w-full select-none",
@@ -631,7 +636,7 @@ export function CambodiaDotMap({
     <div
       role="region"
       aria-label={ariaLabel}
-      className={cn("relative w-full select-none", className)}
+      className={cx("relative w-full select-none", className)}
     >
       <MapCanvasSvg
         projection={projection}
@@ -654,7 +659,7 @@ export function CambodiaDotMap({
           <span
             key={meridian.lon}
             style={{ left: `${(meridian.x / projection.width) * 100}%` }}
-            className="absolute -translate-x-1/2 font-mono text-body-micro-regular text-text-tertiary tabular-nums"
+            className="absolute -translate-x-1/2 font-mono text-caption-1-regular text-text-tertiary tabular-nums"
           >
             {meridian.label}
           </span>
@@ -691,27 +696,27 @@ export function CambodiaDotMap({
               left: `${(point.x / projection.width) * 100}%`,
               top: `${(point.y / projection.height) * 100}%`,
             }}
-            className={cn(
-              "group absolute flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            className={cx(
+              "group absolute flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
               isActive ? "z-20" : isHovered ? "z-15" : "z-10"
             )}
           >
             <span
-              className={cn(
+              className={cx(
                 "block rounded-full border transition-[background-color,border-color,transform] duration-150 ease-out motion-reduce:transition-none",
                 isActive
-                  ? "size-3 border-bg-primary bg-primary dark:bg-blue-emphasis"
-                  : "size-2 border-bg-primary bg-text-secondary group-hover:scale-125 group-hover:bg-text-primary group-focus-visible:scale-125 group-focus-visible:bg-text-primary"
+                  ? "size-3 border-background-full bg-accent-500"
+                  : "size-2 border-background-full bg-text-secondary group-hover:scale-125 group-hover:bg-text-primary group-focus-visible:scale-125 group-focus-visible:bg-text-primary"
               )}
             />
 
             <span
-              className={cn(
-                "pointer-events-none absolute rounded-md px-1.5 py-0.5 text-body-micro-medium whitespace-nowrap transition-[color,border-color,background-color] duration-150 ease-out motion-reduce:transition-none",
+              className={cx(
+                "pointer-events-none absolute rounded-md px-1.5 py-0.5 text-caption-1-medium whitespace-nowrap transition-[color,border-color,background-color] duration-150 ease-out motion-reduce:transition-none",
                 PIN_LABEL_POSITION[meta.align],
                 isActive
-                  ? "z-20 border border-blue-border bg-bg-primary text-blue-emphasis"
-                  : "hidden border border-border-gray bg-bg-primary text-text-secondary group-hover:border-text-tertiary group-hover:text-text-primary group-focus-visible:text-text-primary sm:inline-flex"
+                  ? "z-20 border border-accent-500/40 bg-background-full text-accent-600"
+                  : "hidden border border-border-button-default bg-background-full text-text-secondary group-hover:border-text-tertiary group-hover:text-text-primary group-focus-visible:text-text-primary sm:inline-flex"
               )}
             >
               {meta.label}
@@ -724,14 +729,14 @@ export function CambodiaDotMap({
       {resolvedShowCoordinates && telemetryCityId ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-2 right-2 hidden items-center gap-1.5 rounded-md border border-border-gray bg-bg-primary/90 px-2 py-1 font-mono text-body-micro-regular text-text-tertiary tabular-nums backdrop-blur-xs sm:inline-flex"
+          className="pointer-events-none absolute top-2 right-2 hidden items-center gap-1.5 rounded-md border border-border-button-default bg-background-full/90 px-2 py-1 font-mono text-caption-1-regular text-text-tertiary tabular-nums backdrop-blur-xs sm:inline-flex"
         >
           <span
-            className={cn(
+            className={cx(
               "size-1.5 rounded-full transition-colors duration-150",
               hoveredCityId && hoveredCityId !== resolvedActiveCity
                 ? "bg-text-secondary"
-                : "bg-primary dark:bg-blue-emphasis"
+                : "bg-accent-500"
             )}
           />
           <span className="text-text-secondary">

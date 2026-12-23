@@ -1,31 +1,24 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
-import { REGEXP_ONLY_DIGITS } from "input-otp"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
-import { Input } from "@workspace/ui/components/ui/input"
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@workspace/ui/components/ui/input-otp"
-import { Separator } from "@workspace/ui/components/ui/separator"
+import { RiMailLine } from "@remixicon/react"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { AuthCodeField } from "@/components/auth/auth-code-field"
 import { AuthModeSwitcher } from "@/components/auth/auth-mode-switcher"
+import { AuthNotice } from "@/components/auth/auth-notice"
 import { AuthShell } from "@/components/auth/auth-shell"
-import { FacebookOAuthButton } from "@/components/auth/facebook-oauth-button"
-import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
-import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
+import { OAuthButtons } from "@/components/auth/oauth-buttons"
+import { PasswordField } from "@/components/auth/password-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
+import { ActionForm } from "@/components/ui/action-form"
+import { TextNextLink } from "@/components/ui/links"
 import { signInAction, type LoginFormState } from "@/lib/auth/actions"
 import {
   TURNSTILE_MISSING_MESSAGE,
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
 import type { InviteContext } from "@/lib/models/invitation"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon } from "@hugeicons/core-free-icons";
 
 export function LoginForm({
   nextPath,
@@ -78,12 +71,15 @@ export function LoginForm({
   )
   const [email, setEmail] = React.useState(invite?.email ?? "")
   const [password, setPassword] = React.useState("")
+  const [clientErrors, setClientErrors] = React.useState<{
+    email?: string
+    password?: string
+  }>({})
   const [mfaCode, setMfaCode] = React.useState("")
   const [localMfaError, setLocalMfaError] = React.useState<string | null>(null)
   const [dismissedServerError, setDismissedServerError] = React.useState(false)
-  const [showPassword, setShowPassword] = React.useState(false)
   const formRef = React.useRef<HTMLFormElement | null>(null)
-  const mfaInputRef = React.useRef<HTMLInputElement | null>(null)
+  const mfaBoxesRef = React.useRef<HTMLDivElement | null>(null)
   const prevMfaRequiredRef = React.useRef(Boolean(initialState.mfaRequired))
   const prevStateRef = React.useRef(state)
 
@@ -92,29 +88,30 @@ export function LoginForm({
       prevStateRef.current = state
       setDismissedServerError(false)
       if (state.mfaRequired && state.error) {
-        mfaInputRef.current?.focus()
+        mfaBoxesRef.current?.querySelector("input")?.focus()
       }
     }
   }, [state])
 
   React.useEffect(() => {
-    const enteringMfa = Boolean(state.mfaRequired) && !prevMfaRequiredRef.current
+    const enteringMfa =
+      Boolean(state.mfaRequired) && !prevMfaRequiredRef.current
     prevMfaRequiredRef.current = Boolean(state.mfaRequired)
     if (state.mfaRequired) {
       if (enteringMfa) {
         setLocalMfaError(null)
         setDismissedServerError(false)
-        mfaInputRef.current?.focus()
+        mfaBoxesRef.current?.querySelector("input")?.focus()
       }
       document.title = "Verification code | HangBong"
     }
   }, [state.mfaRequired])
 
   const activeMfaError = state.mfaRequired
-    ? localMfaError ?? (dismissedServerError ? null : state.error ?? null)
+    ? (localMfaError ?? (dismissedServerError ? null : (state.error ?? null)))
     : null
-  const showSocial =
-    (googleEnabled || telegramEnabled || facebookEnabled) && !state.mfaRequired
+
+  const passwordError = clientErrors.password ?? state.error
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (pending) {
@@ -126,11 +123,20 @@ export function LoginForm({
       if (!/^\d{6}$/.test(normalizedCode)) {
         event.preventDefault()
         setLocalMfaError("Enter the 6-digit verification code.")
-        mfaInputRef.current?.focus()
+        mfaBoxesRef.current?.querySelector("input")?.focus()
         return
       }
       setLocalMfaError(null)
       setDismissedServerError(false)
+      return
+    }
+    const nextErrors = {
+      email: email.trim() ? undefined : "Enter your work email.",
+      password: password ? undefined : "Enter your password.",
+    }
+    setClientErrors(nextErrors)
+    if (nextErrors.email || nextErrors.password) {
+      event.preventDefault()
       return
     }
     if (turnstileEnabled && !turnstileToken) {
@@ -145,14 +151,12 @@ export function LoginForm({
     <AuthShell
       mainLabel={state.mfaRequired ? "Two-factor verification" : "Sign in"}
     >
-      <h1 className="text-center text-title-small-medium text-text-primary">
-        {state.mfaRequired
-          ? "Verification code"
-          : "Sign in to HangBong"}
+      <h1 className="text-center text-title-1-medium text-text-primary">
+        {state.mfaRequired ? "Verification code" : "Sign in to HangBong"}
       </h1>
       <p
         id={state.mfaRequired ? "login-mfa-hint" : undefined}
-        className="mx-auto mt-1.5 max-w-prose wrap-anywhere text-center text-body-small-regular text-text-secondary"
+        className="mx-auto mt-1.5 max-w-prose text-center text-body-regular wrap-anywhere text-text-secondary"
       >
         {state.mfaRequired
           ? "Enter the 6-digit code from your authenticator app."
@@ -166,94 +170,59 @@ export function LoginForm({
       ) : null}
 
       {expired ? (
-        <p className="mt-4 rounded-md border border-border-gray bg-bg-primary px-3 py-2 text-body-small-regular text-text-secondary">
+        <AuthNotice className="mt-4">
           Your session ended. Sign in again.
-        </p>
+        </AuthNotice>
       ) : null}
 
       {resetSuccess && !state.mfaRequired ? (
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
-        >
-          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>
-            Your password was updated. Sign in with your new password.
-          </span>
-        </div>
+        <AuthNotice tone="success" className="mt-4">
+          Your password was updated. Sign in with your new password.
+        </AuthNotice>
       ) : null}
 
       {oauthError && !state.mfaRequired ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-        >
+        <AuthNotice tone="error" className="mt-4">
           {oauthError}
-        </p>
+        </AuthNotice>
       ) : null}
 
       <div role="status" className="sr-only">
         {pending && state.mfaRequired ? "Verifying code…" : ""}
       </div>
 
-      <form
+      <ActionForm
         ref={formRef}
-        className={state.mfaRequired ? "mt-6 flex flex-col gap-4" : "mt-5 flex flex-col gap-4"}
+        className={
+          state.mfaRequired
+            ? "mt-6 flex flex-col gap-4"
+            : "mt-5 flex flex-col gap-4"
+        }
         action={formAction}
         noValidate={Boolean(state.mfaRequired)}
         onSubmit={handleSubmit}
       >
-        {nextPath ? (
-          <input type="hidden" name="next" value={nextPath} />
-        ) : null}
+        {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
 
         {state.mfaRequired ? (
-          <div className="flex items-center justify-center starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
+          <div className="flex items-center justify-center transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
             <input
               type="hidden"
               name="challengeToken"
               value={state.challengeToken ?? ""}
             />
-            <Field
-              data-invalid={Boolean(activeMfaError) || undefined}
-              className="items-center"
-            >
-              <FieldLabel htmlFor="login-mfa-code">Verification code</FieldLabel>
-              <InputOTP
-                ref={mfaInputRef}
-                id="login-mfa-code"
-                name="code"
-                maxLength={6}
-                pattern={REGEXP_ONLY_DIGITS}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={mfaCode}
-                onChange={(next) => {
-                  setMfaCode(next)
-                  if (localMfaError) setLocalMfaError(null)
-                  if (state.error) setDismissedServerError(true)
-                }}
-                aria-required="true"
-                aria-invalid={Boolean(activeMfaError) || undefined}
-                aria-describedby={
-                  activeMfaError
-                    ? "login-mfa-code-error login-mfa-hint"
-                    : "login-mfa-hint"
-                }
-              >
-                <InputOTPGroup>
-                  <InputOTPSlot index={0} />
-                  <InputOTPSlot index={1} />
-                  <InputOTPSlot index={2} />
-                  <InputOTPSlot index={3} />
-                  <InputOTPSlot index={4} />
-                  <InputOTPSlot index={5} />
-                </InputOTPGroup>
-              </InputOTP>
-              <FieldError id="login-mfa-code-error" className="text-center">
-                {activeMfaError}
-              </FieldError>
-            </Field>
+            <AuthCodeField
+              value={mfaCode}
+              onChange={(next) => {
+                setMfaCode(next)
+                if (localMfaError) setLocalMfaError(null)
+                if (state.error) setDismissedServerError(true)
+              }}
+              errorMessage={activeMfaError}
+              describedBy="login-mfa-hint"
+              boxesRef={mfaBoxesRef}
+              autoFocus={Boolean(initialChallengeToken)}
+            />
           </div>
         ) : (
           <>
@@ -261,39 +230,43 @@ export function LoginForm({
               label="Work email"
               name="email"
               type="email"
-              size="large"
-              iconStart="mail"
+              leadingIcon={RiMailLine}
+              validationBehavior="aria"
               autoComplete="email"
               placeholder="name@company.com"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
+              onChange={(next) => {
+                setEmail(next)
+                setClientErrors((prev) => ({ ...prev, email: undefined }))
+              }}
+              isRequired
+              isInvalid={Boolean(clientErrors.email)}
+              errorMessage={clientErrors.email}
             />
-            <Input
-              label="Password"
-              endLabel={
-                <Link
-                  href="/forgot-password"
-                  className="text-body-mini-regular text-text-secondary underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-                >
-                  Forgot password?
-                </Link>
-              }
-              name="password"
-              type={showPassword ? "text" : "password"}
-              size="large"
-              iconStart="lock"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              iconEnd={showPassword ? "eye-slash" : "eye"}
-              endIconLabel={showPassword ? "Hide password" : "Show password"}
-              onEndIconClick={() => setShowPassword((prev) => !prev)}
-              required
-              error={Boolean(state.error)}
-              errorMessage={state.error}
-            />
+            <div className="relative">
+              <PasswordField
+                label="Password"
+                name="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(next) => {
+                  setPassword(next)
+                  setClientErrors((prev) => ({ ...prev, password: undefined }))
+                }}
+                isRequired
+                isInvalid={Boolean(passwordError)}
+                errorMessage={passwordError}
+              />
+              {/* After the input in the tab order, beside the label on screen. */}
+              <TextNextLink
+                href="/forgot-password"
+                variant="secondary"
+                className="absolute top-0 right-0 text-body-regular"
+              >
+                Forgot password?
+              </TextNextLink>
+            </div>
           </>
         )}
 
@@ -306,37 +279,19 @@ export function LoginForm({
           />
         ) : null}
 
-        <Button
-          mode="primary"
-          size="large"
-          type="submit"
-          loading={{ isLoading: pending }}
-          className="w-full"
-        >
+        <LoadingButton type="submit" isLoading={pending} className="w-full">
           {state.mfaRequired ? "Verify" : "Sign in"}
-        </Button>
-      </form>
+        </LoadingButton>
+      </ActionForm>
 
-      {showSocial ? (
-        <>
-          <div className="my-5 flex items-center gap-3">
-            <Separator decorative className="flex-1" />
-            <span className="text-body-mini-regular text-text-tertiary">
-              or continue with
-            </span>
-            <Separator decorative className="flex-1" />
-          </div>
-          <div className="flex flex-col gap-2.5">
-            {googleEnabled ? <GoogleOAuthButton nextPath={nextPath} /> : null}
-            {telegramEnabled ? (
-              <TelegramOAuthButton nextPath={nextPath} />
-            ) : null}
-            {facebookEnabled ? (
-              <FacebookOAuthButton nextPath={nextPath} />
-            ) : null}
-          </div>
-        </>
-      ) : null}
+      {state.mfaRequired ? null : (
+        <OAuthButtons
+          nextPath={nextPath}
+          google={googleEnabled}
+          telegram={telegramEnabled}
+          facebook={facebookEnabled}
+        />
+      )}
     </AuthShell>
   )
 }

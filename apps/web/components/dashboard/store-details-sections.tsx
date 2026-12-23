@@ -8,24 +8,23 @@ import {
   type StructuredLocationInputDto,
 } from "@hangbong/contracts"
 import {
-  CalendarCheckIn01Icon,
-  Coffee01Icon,
-  Delete02Icon,
-  Diamond01Icon,
-  Key01Icon,
-  LaptopIcon,
-  SparklesIcon,
-  Store01Icon,
-  TShirtIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { searchDivisions } from "@hangbong/location"
-import { CheckIcon } from "lucide-react"
+  RiCalendarCheckLine,
+  RiCheckLine,
+  RiCupLine,
+  RiDeleteBinLine,
+  RiKey2Line,
+  RiMacbookLine,
+  RiSparklingLine,
+  RiStore2Line,
+  RiTShirtLine,
+  RiVipDiamondLine,
+  type RemixiconComponentType,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { cx } from "@workspace/ui/utils/cx"
 import {
   SETTINGS_CONTROL_CLASS,
   SETTINGS_DROPDOWN_CLASS,
@@ -38,38 +37,32 @@ import {
   useCambodiaLocationState,
   type CambodiaDivisionOption,
 } from "@/components/location/location-picker"
+import {
+  SearchSelect,
+  type SearchSelectOption,
+} from "@/components/ui/search-select"
 import { resolveStorefrontUrlPrefix } from "@/lib/app-url"
 import type { Currency } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
-const BUSINESS_TYPE_ICONS: Record<
-  BusinessType,
-  React.ComponentProps<typeof HugeiconsIcon>["icon"]
-> = {
-  clothing_fashion: TShirtIcon,
-  electronics_gadgets: LaptopIcon,
-  accessories_jewelry: Diamond01Icon,
-  food_beverage: Coffee01Icon,
-  beauty_skincare: SparklesIcon,
-  digital_goods: Key01Icon,
-  services_bookings: CalendarCheckIn01Icon,
-  general_retail: Store01Icon,
+const BUSINESS_TYPE_ICONS: Record<BusinessType, RemixiconComponentType> = {
+  clothing_fashion: RiTShirtLine,
+  electronics_gadgets: RiMacbookLine,
+  accessories_jewelry: RiVipDiamondLine,
+  food_beverage: RiCupLine,
+  beauty_skincare: RiSparklingLine,
+  digital_goods: RiKey2Line,
+  services_bookings: RiCalendarCheckLine,
+  general_retail: RiStore2Line,
 }
 
-function businessTypeIcon(type: BusinessType, interactive = false) {
+function businessTypeIcon(type: BusinessType) {
+  const Icon = BUSINESS_TYPE_ICONS[type]
   return (
-    <HugeiconsIcon
-      icon={BUSINESS_TYPE_ICONS[type]}
-      strokeWidth={2}
-      aria-hidden="true"
-      className={
-        interactive
-          ? "size-4 shrink-0 text-text-secondary group-data-[highlighted]/item:text-text-primary"
-          : "size-4 shrink-0 text-text-secondary"
-      }
-    />
+    <Icon aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
   )
 }
+
+const CLEAR_OPTION_ID = "__clear__"
 
 interface LocationDivisionRowProps {
   id: string
@@ -104,16 +97,45 @@ function LocationDivisionRow({
   clearLabel = "Clear selection",
   onSelect,
 }: LocationDivisionRowProps) {
-  const [open, setOpen] = React.useState(false)
-  const [search, setSearch] = React.useState("")
   const isKm = locale === "km"
-
-  const filtered = React.useMemo(
-    () => searchDivisions(items, search),
-    [items, search]
+  const options = React.useMemo<SearchSelectOption[]>(
+    () => [
+      ...(allowClear && selected
+        ? [
+            {
+              id: CLEAR_OPTION_ID,
+              label: clearLabel,
+              content: (
+                <span className="truncate text-text-secondary">
+                  {clearLabel}
+                </span>
+              ),
+            },
+          ]
+        : []),
+      ...items.map((item) => ({
+        id: item.code,
+        label: item.label,
+        keywords: [item.nameEn, item.nameKm, item.code],
+        content: (
+          <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
+            <span className={cx("truncate", isKm && "leading-relaxed")}>
+              {isKm ? item.nameKm : item.nameEn}
+            </span>
+            <span
+              className={cx(
+                "shrink-0 truncate text-body-2-regular text-text-tertiary",
+                !isKm && "leading-relaxed"
+              )}
+            >
+              {isKm ? item.nameEn : item.nameKm}
+            </span>
+          </span>
+        ),
+      })),
+    ],
+    [allowClear, clearLabel, isKm, items, selected]
   )
-
-  const triggerLabel = selected?.label ?? placeholder
 
   return (
     <SettingsRow
@@ -121,119 +143,17 @@ function LocationDivisionRow({
       htmlFor={id}
       description={description}
       action={
-        <Combobox.Root
-          open={open}
-          onOpenChange={(nextOpen) => {
-            setOpen(nextOpen)
-            if (!nextOpen) setSearch("")
-          }}
-        >
-          <Combobox.Trigger
-            id={id}
-            fullSizeAndButtonWithChevronToTheRight
-            mode="secondary"
-            disabled={disabled}
-            loading={{ isLoading: Boolean(loading) }}
-            aria-label={title}
-            className={cn(SETTINGS_DROPDOWN_CLASS, "font-normal")}
-            childrenClassName={cn(
-              "truncate text-body-small-regular",
-              selected ? "text-text-primary" : "text-text-tertiary",
-              containsKhmer(triggerLabel) && "leading-relaxed"
-            )}
-          >
-            {triggerLabel}
-          </Combobox.Trigger>
-
-          <Combobox.Content
-            fullWidth
-            align="end"
-            sideOffset={6}
-            className="border border-border-gray"
-          >
-            <Combobox.Command shouldFilter={false}>
-              <Combobox.Input
-                placeholder={searchPlaceholder}
-                value={search}
-                onValueChange={setSearch}
-                onClear={() => setSearch("")}
-                clearLabel={isKm ? "សម្អាត" : "Clear search"}
-                loading={Boolean(loading)}
-              />
-              <Combobox.List height={240}>
-                {filtered.length === 0 ? (
-                  <div className="px-3 py-5 text-center text-body-small-regular text-text-tertiary">
-                    {emptyLabel}
-                  </div>
-                ) : (
-                  <Combobox.Group>
-                    {allowClear && selected && !search.trim() ? (
-                      <Combobox.Item
-                        value="__clear__"
-                        onSelect={() => {
-                          onSelect("")
-                          setOpen(false)
-                          setSearch("")
-                        }}
-                        disableTooltip
-                        className="transition-none"
-                      >
-                        <span className="truncate text-body-small-regular text-text-secondary">
-                          {clearLabel}
-                        </span>
-                      </Combobox.Item>
-                    ) : null}
-                    {filtered.map((item) => {
-                      const isSelected = selected?.code === item.code
-                      const primary = isKm ? item.nameKm : item.nameEn
-                      const secondary = isKm ? item.nameEn : item.nameKm
-                      return (
-                        <Combobox.Item
-                          key={item.code}
-                          value={item.code}
-                          onSelect={() => {
-                            onSelect(item.code)
-                            setOpen(false)
-                            setSearch("")
-                          }}
-                          disableTooltip
-                          className="transition-none"
-                          end={
-                            isSelected ? (
-                              <CheckIcon
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-blue-emphasis"
-                              />
-                            ) : null
-                          }
-                        >
-                          <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
-                            <span
-                              className={cn(
-                                "truncate text-body-small-regular text-text-primary",
-                                isKm && "leading-relaxed"
-                              )}
-                            >
-                              {primary}
-                            </span>
-                            <span
-                              className={cn(
-                                "shrink-0 truncate text-body-mini-regular text-text-tertiary",
-                                !isKm && "leading-relaxed"
-                              )}
-                            >
-                              {secondary}
-                            </span>
-                          </div>
-                        </Combobox.Item>
-                      )
-                    })}
-                  </Combobox.Group>
-                )}
-              </Combobox.List>
-            </Combobox.Command>
-          </Combobox.Content>
-        </Combobox.Root>
+        <SearchSelect
+          id={id}
+          aria-label={title}
+          placeholder={loading ? searchPlaceholder : placeholder}
+          emptyMessage={emptyLabel}
+          isDisabled={disabled || loading}
+          className={SETTINGS_DROPDOWN_CLASS}
+          options={options}
+          value={selected?.code ?? null}
+          onChange={(code) => onSelect(code === CLEAR_OPTION_ID ? "" : code)}
+        />
       }
     />
   )
@@ -366,9 +286,7 @@ function LocationSettingsRows({
         <LocationDivisionRow
           id={`${idPrefix}-district`}
           title="District"
-          placeholder={
-            locale === "km" ? "ជ្រើសរើសស្រុក / ខណ្ឌ" : "Select district"
-          }
+          placeholder={locale === "km" ? "ជ្រើសរើសស្រុក / ខណ្ឌ" : "Select district"}
           searchPlaceholder={
             locale === "km" ? "ស្វែងរកស្រុក / ខណ្ឌ…" : "Search district…"
           }
@@ -392,9 +310,7 @@ function LocationSettingsRows({
         <LocationDivisionRow
           id={`${idPrefix}-commune`}
           title="Commune"
-          placeholder={
-            locale === "km" ? "ជ្រើសរើសឃុំ / សង្កាត់" : "Select commune"
-          }
+          placeholder={locale === "km" ? "ជ្រើសរើសឃុំ / សង្កាត់" : "Select commune"}
           searchPlaceholder={
             locale === "km" ? "ស្វែងរកឃុំ / សង្កាត់…" : "Search commune…"
           }
@@ -424,11 +340,7 @@ function LocationSettingsRows({
             aria-label="Street"
             placeholder="Street 240, house 12"
             value={value?.street ?? ""}
-            disabled={disabled || !selectedProvince}
-            onChange={(event) => {
-              streetDirtyRef.current = true
-              updateStreet(event.target.value)
-            }}
+            isDisabled={disabled || !selectedProvince}
             onBlur={() => {
               if (!streetDirtyRef.current) return
               streetDirtyRef.current = false
@@ -442,10 +354,14 @@ function LocationSettingsRows({
                 if (value?.provinceCode) onCommit(value)
               }
             }}
-            error={Boolean(errorMessage)}
             errorMessage={errorMessage}
-            reserveFeedbackSpace={Boolean(errorMessage)}
             className={SETTINGS_CONTROL_CLASS}
+            onChange={(value) => {
+              streetDirtyRef.current = true
+              updateStreet(value)
+            }}
+            isInvalid={Boolean(errorMessage)}
+            validationBehavior="aria"
           />
         }
       />
@@ -456,7 +372,7 @@ function LocationSettingsRows({
         align="start"
         description="Optional map pin."
         action={
-          <div className={cn("flex flex-col gap-1.5", SETTINGS_CONTROL_CLASS)}>
+          <div className={cx("flex flex-col gap-1.5", SETTINGS_CONTROL_CLASS)}>
             <div className="grid grid-cols-2 gap-2">
               <Input
                 id={`${idPrefix}-lat`}
@@ -464,11 +380,7 @@ function LocationSettingsRows({
                 placeholder="11.5564"
                 inputMode="decimal"
                 value={latDraft}
-                disabled={disabled || !selectedProvince}
-                onChange={(event) => {
-                  setLatDraftOverride(event.target.value)
-                  if (coordError) setCoordError(null)
-                }}
+                isDisabled={disabled || !selectedProvince}
                 onBlur={() => commitCoordinates(latDraft, lngDraft)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
@@ -476,7 +388,12 @@ function LocationSettingsRows({
                     commitCoordinates(latDraft, lngDraft)
                   }
                 }}
-                error={Boolean(coordError)}
+                onChange={(value) => {
+                  setLatDraftOverride(value)
+                  if (coordError) setCoordError(null)
+                }}
+                isInvalid={Boolean(coordError)}
+                validationBehavior="aria"
                 inputClassName="tabular-nums font-mono"
               />
               <Input
@@ -485,11 +402,7 @@ function LocationSettingsRows({
                 placeholder="104.9282"
                 inputMode="decimal"
                 value={lngDraft}
-                disabled={disabled || !selectedProvince}
-                onChange={(event) => {
-                  setLngDraftOverride(event.target.value)
-                  if (coordError) setCoordError(null)
-                }}
+                isDisabled={disabled || !selectedProvince}
                 onBlur={() => commitCoordinates(latDraft, lngDraft)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
@@ -497,12 +410,17 @@ function LocationSettingsRows({
                     commitCoordinates(latDraft, lngDraft)
                   }
                 }}
-                error={Boolean(coordError)}
+                onChange={(value) => {
+                  setLngDraftOverride(value)
+                  if (coordError) setCoordError(null)
+                }}
+                isInvalid={Boolean(coordError)}
+                validationBehavior="aria"
                 inputClassName="tabular-nums font-mono"
               />
             </div>
             {coordError ? (
-              <p className="text-body-mini-regular text-red-emphasis">
+              <p className="text-body-2-regular text-text-error-primary">
                 {coordError}
               </p>
             ) : null}
@@ -618,14 +536,15 @@ export function StoreDetailsSections({
               aria-label="Store name"
               placeholder="Roast & Co. Coffee"
               value={name}
-              disabled={!canEdit}
-              onChange={(event) => onNameChange(event.target.value)}
+              isDisabled={!canEdit}
               onBlur={onFieldBlur}
               onKeyDown={onFieldKeyDown}
-              required={canEdit}
-              error={Boolean(nameError)}
+              isRequired={canEdit}
               errorMessage={nameError ?? undefined}
               className={SETTINGS_CONTROL_CLASS}
+              onChange={(value) => onNameChange(value)}
+              isInvalid={Boolean(nameError)}
+              validationBehavior="aria"
             />
           }
         />
@@ -639,15 +558,16 @@ export function StoreDetailsSections({
               aria-label="Storefront slug"
               placeholder="your-store"
               value={slug}
-              disabled={!canEdit}
-              onChange={(event) => onSlugChange(event.target.value)}
+              isDisabled={!canEdit}
               onBlur={onFieldBlur}
               onKeyDown={onFieldKeyDown}
-              inputClassName="font-mono"
-              required={canEdit}
-              error={Boolean(slugError)}
+              isRequired={canEdit}
               errorMessage={slugError ?? undefined}
               className={SETTINGS_CONTROL_CLASS}
+              onChange={(value) => onSlugChange(value)}
+              isInvalid={Boolean(slugError)}
+              validationBehavior="aria"
+              inputClassName="font-mono"
             />
           }
         />
@@ -660,50 +580,32 @@ export function StoreDetailsSections({
               : "Sets starter categories and storefront defaults."
           }
           action={
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                id={businessTypeId}
-                fullSizeAndButtonWithChevronToTheRight
-                mode="secondary"
-                disabled={!canEdit || businessTypeBusy}
-                iconStart={businessTypeIcon(businessType)}
-                aria-label={isKm ? "ប្រភេទអាជីវកម្ម" : "Business type"}
-                className={SETTINGS_DROPDOWN_CLASS}
-              >
-                {activePreset.label}
-              </Dropdown.Trigger>
-              <Dropdown.Content
-                align="end"
-                sideOffset={6}
-                className="max-h-72 w-80"
-              >
-                <Dropdown.RadioGroup
-                  value={businessType}
-                  onValueChange={(next) =>
-                    onBusinessTypeChange(next as BusinessType)
-                  }
-                >
-                  {BUSINESS_TYPE_LIST.map((preset) => (
-                    <Dropdown.RadioItem
-                      key={preset.id}
-                      value={preset.id}
-                      start={businessTypeIcon(preset.id, true)}
-                      disableTooltip
-                      childrenClassName="min-w-0"
-                    >
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-body-small-regular text-text-primary">
-                          {preset.label}
-                        </span>
-                        <span className="truncate text-body-mini-regular text-text-tertiary">
-                          {preset.description}
-                        </span>
-                      </span>
-                    </Dropdown.RadioItem>
-                  ))}
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+            <Select
+              aria-label={isKm ? "ប្រភេទអាជីវកម្ម" : "Business type"}
+              className={SETTINGS_DROPDOWN_CLASS}
+              isDisabled={!canEdit || businessTypeBusy}
+              renderValue={
+                BUSINESS_TYPE_LIST.find((preset) => preset.id === businessType)
+                  ?.label
+              }
+              selectedKey={businessType}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                onBusinessTypeChange(next as BusinessType)
+              }}
+            >
+              {BUSINESS_TYPE_LIST.map((preset) => (
+                <SelectItem id={preset.id} key={preset.id}>
+                  {businessTypeIcon(preset.id)}
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">{preset.label}</span>
+                    <span className="truncate text-body-2-regular text-text-tertiary">
+                      {preset.description}
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </Select>
           }
         />
       </SettingsGroup>
@@ -736,14 +638,15 @@ export function StoreDetailsSections({
               aria-label="Support handle"
               placeholder="@yourstore"
               value={supportHandle}
-              disabled={!canEdit}
-              onChange={(event) => onSupportHandleChange(event.target.value)}
+              isDisabled={!canEdit}
               onBlur={onFieldBlur}
               onKeyDown={onFieldKeyDown}
-              inputClassName="font-mono"
-              error={Boolean(supportHandleError)}
               errorMessage={supportHandleError ?? undefined}
               className={SETTINGS_CONTROL_CLASS}
+              onChange={(value) => onSupportHandleChange(value)}
+              isInvalid={Boolean(supportHandleError)}
+              validationBehavior="aria"
+              inputClassName="font-mono"
             />
           }
         />
@@ -755,25 +658,19 @@ export function StoreDetailsSections({
               : "Prices and receipts use this currency."
           }
           action={
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                fullSizeAndButtonWithChevronToTheRight
-                disabled={!canEdit}
-                aria-label="Primary currency"
-                className={SETTINGS_DROPDOWN_CLASS}
-              >
-                {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={288}>
-                <Dropdown.RadioGroup
-                  value={currency}
-                  onValueChange={(next) => onCurrencyChange(next as Currency)}
-                >
-                  <Dropdown.RadioItem value="USD">USD ($)</Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="KHR">KHR (៛)</Dropdown.RadioItem>
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+            <Select
+              aria-label="Primary currency"
+              className={SETTINGS_DROPDOWN_CLASS}
+              isDisabled={!canEdit}
+              selectedKey={currency}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                onCurrencyChange(next as Currency)
+              }}
+            >
+              <SelectItem id="USD">USD ($)</SelectItem>
+              <SelectItem id="KHR">KHR (៛)</SelectItem>
+            </Select>
           }
         />
       </SettingsGroup>
@@ -790,17 +687,12 @@ export function StoreDetailsSections({
             }
             action={
               <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiDeleteBinLine}
                 type="button"
-                mode="secondary"
-                iconStart={
-                  <HugeiconsIcon
-                    icon={Delete02Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                }
                 onClick={onDeleteStore}
-                className="text-red-emphasis"
+                className="text-text-error-primary"
               >
                 {isKm ? "លុបហាង" : "Delete store"}
               </Button>

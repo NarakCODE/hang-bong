@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url"
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import { AdjustStockDialog } from "@/components/dashboard/adjust-stock-dialog"
+import { AdjustStockDialogBody } from "@/components/dashboard/adjust-stock-dialog"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
-import { BarcodeScannerDialog } from "@/components/pos/barcode-scanner-dialog"
+import { BarcodeScannerDialogBody } from "@/components/pos/barcode-scanner-dialog"
 import { formatStoreMinor } from "@/lib/hangbong-types"
 
 const testDir = path.dirname(fileURLToPath(import.meta.url))
@@ -23,7 +23,7 @@ test("ProductFormPage viewport overflow and Zod limit contracts hold across 320p
 
   // Telegram deep link input + Copy button cannot push horizontally past 320px or 200% zoom
   assert.match(src, /className="flex min-w-0 items-center gap-2"/)
-  assert.match(src, /inputClassName="font-mono text-body-mini-regular"/)
+  assert.match(src, /inputClassName="font-mono"/)
 
   // Variant fields stay 2-col at 1024px and only go 3-col at @2xl so Barcode stays wide
   assert.match(src, /@sm:grid-cols-2 @2xl:grid-cols-3/)
@@ -50,16 +50,13 @@ test("ProductFormPage viewport overflow and Zod limit contracts hold across 320p
   assert.match(src, /maxLength=\{MAX_LIVE_CODE\}/)
 })
 
-test("CategoryCombobox & Combobox.Content clamp popover width and landscape height", () => {
-  const comboboxPrimitive = readRepoFile("packages/ui/src/components/ui/combobox.tsx")
+test("CategoryCombobox follows its trigger's width and truncates long names", () => {
   const categorySrc = readRepoFile("apps/web/components/dashboard/category-combobox.tsx")
 
-  // fullWidth locks popover width to trigger width (not unbounded min-w) and caps viewport bounds
-  assert.match(comboboxPrimitive, /fullWidth && 'w-\(--radix-popover-trigger-width\)'/)
-  assert.match(comboboxPrimitive, /max-w-\[calc\(100vw-1rem\)\]/)
-  assert.match(comboboxPrimitive, /--radix-popover-content-available-height/)
+  // The panel is as wide as the trigger; BoardUI's Popover caps it at the viewport.
+  assert.match(categorySrc, /w-\(--trigger-width\)/)
 
-  // Inline New category form scrolls internally in 844x390 landscape and wraps footer buttons
+  // The inline New category form scrolls in 844x390 landscape and wraps its buttons.
   assert.match(categorySrc, /min-h-0 flex-1 flex-col gap-3 overflow-y-auto/)
   assert.match(categorySrc, /flex-wrap items-center justify-end/)
 
@@ -87,17 +84,15 @@ test("ImageCropperDialog, BarcodeScannerDialog, and AdjustStockDialog hold at 32
   assert.match(cropperSrc, /h-80 max-h-\[42dvh\] min-h-36/)
   assert.match(cropperSrc, /min-w-44 flex-1/)
   assert.match(cropperSrc, /flex-row flex-wrap items-center justify-between/)
-  assert.match(cropperSrc, /whitespace-nowrap font-mono/)
+  assert.match(cropperSrc, /whitespace-nowrap/)
 
   const barcodeSrc = readRepoFile("apps/web/components/pos/barcode-scanner-dialog.tsx")
   assert.match(barcodeSrc, /aspect-video max-h-\[36dvh\] w-full max-w-full object-cover/)
-  assert.match(barcodeSrc, /DialogBody scrollShadow/)
   assert.match(barcodeSrc, /maxLength=\{64\}/)
 
   const barcodeHtml = renderToStaticMarkup(
-    React.createElement(BarcodeScannerDialog, {
+    React.createElement(BarcodeScannerDialogBody, {
       open: true,
-      disablePortal: true,
       onOpenChange: () => {},
       onDetected: () => {},
     })
@@ -106,12 +101,10 @@ test("ImageCropperDialog, BarcodeScannerDialog, and AdjustStockDialog hold at 32
 
   const adjustSrc = readRepoFile("apps/web/components/dashboard/adjust-stock-dialog.tsx")
   assert.match(adjustSrc, /line-clamp-2 min-w-0 wrap-anywhere/)
-  assert.match(adjustSrc, /DialogBody scrollShadow/)
-  assert.match(adjustSrc, /DialogFooter divider className="flex-wrap"/)
+  assert.match(adjustSrc, /ModalFooter className="flex-wrap"/)
 
   const adjustHtml = renderToStaticMarkup(
-    React.createElement(AdjustStockDialog, {
-      disablePortal: true,
+    React.createElement(AdjustStockDialogBody, {
       target: {
         product: {
           id: "p1",
@@ -135,6 +128,7 @@ test("ImageCropperDialog, BarcodeScannerDialog, and AdjustStockDialog hold at 32
       },
       onClose: () => {},
       onConfirm: async () => true,
+      onSubmittingChange: () => {},
     })
   )
   assert.match(adjustHtml, /line-clamp-2/)

@@ -12,30 +12,32 @@ import {
   type StorePrintConfig,
 } from "@hangbong/contracts"
 import {
-  DownloadIcon,
-  EllipsisIcon,
-  PrinterIcon,
-  SendIcon,
-  Share2Icon,
-  CopyIcon,
-} from "lucide-react"
+  RiDownloadLine,
+  RiFileCopyLine,
+  RiMoreLine,
+  RiPrinterLine,
+  RiSendPlane2Line,
+  RiShareLine,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Hint } from "@workspace/ui/components/base/tooltip/hint"
+import {
+  ActionMenu,
+  ActionMenuItem,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Tab, TabList, Tabs } from "@workspace/ui/components/base/tabs/tabs"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import {
   useMarkOrdersPrinted,
   useOrderDocumentContext,
@@ -55,7 +57,6 @@ import {
   type PrintDocumentMode,
   type PrintableOrderData,
 } from "@/lib/order-documents"
-import { cn } from "@/lib/utils"
 
 export type { PrintableOrderData }
 
@@ -203,7 +204,6 @@ export interface OrderPrintDialogProps {
   defaultTemplate?: PrintTemplateId
   canMarkPrinted?: boolean
   canSendToChat?: boolean
-  overlayZIndex?: React.ComponentProps<typeof DialogContent>["overlayZIndex"]
 }
 
 export function OrderPrintDialog({
@@ -215,7 +215,6 @@ export function OrderPrintDialog({
   defaultTemplate = "receipt_80mm",
   canMarkPrinted = false,
   canSendToChat = false,
-  overlayZIndex,
 }: OrderPrintDialogProps) {
   const impersonation = useImpersonationSession()
   const effectiveConfig = React.useMemo(
@@ -260,14 +259,10 @@ export function OrderPrintDialog({
     setHidePrices(effectiveConfig.hidePricesOnParcelLabel)
   }
 
-  const contextQuery = useOrderDocumentContext(
-    storeId,
-    activeOrder?.orderId,
-    {
-      enabled: Boolean(open && storeId && activeOrder?.orderId),
-      impersonationSessionId: impersonation?.id,
-    }
-  )
+  const contextQuery = useOrderDocumentContext(storeId, activeOrder?.orderId, {
+    enabled: Boolean(open && storeId && activeOrder?.orderId),
+    impersonationSessionId: impersonation?.id,
+  })
   const markPrinted = useMarkOrdersPrinted(storeId, {
     impersonationSessionId: impersonation?.id,
   })
@@ -319,9 +314,7 @@ export function OrderPrintDialog({
           documentType: docType as OrderDocumentType,
         })
       }
-      toast.success({
-        heading: `Sent #${activeOrder.orderNumber} to print`,
-      })
+      toast.success(`Sent #${activeOrder.orderNumber} to print`)
     } finally {
       setPrinting(false)
     }
@@ -340,9 +333,9 @@ export function OrderPrintDialog({
       link.click()
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
-      toast.success({ heading: "Saved PNG image" })
+      toast.success("Saved PNG image")
     } catch {
-      toast.warning({ heading: "Could not export PNG" })
+      toast.warning("Could not export PNG")
     } finally {
       setExportingPng(false)
     }
@@ -363,14 +356,12 @@ export function OrderPrintDialog({
         conversationId: contextQuery.data?.activeConversationId ?? undefined,
       })
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.success({
-        heading: `Sent ${docType} to customer chat`,
-      })
+      toast.success(`Sent ${docType} to customer chat`)
     } catch {
-      toast.warning({ heading: "Could not send document to chat" })
+      toast.warning("Could not send document to chat")
     } finally {
       setSendingChat(false)
     }
@@ -414,7 +405,7 @@ export function OrderPrintDialog({
         : null)
     if (!url || typeof navigator === "undefined" || !navigator.clipboard) return
     void navigator.clipboard.writeText(url).then(() => {
-      toast.success({ heading: "Tracking link copied" })
+      toast.success("Tracking link copied")
     })
   }
 
@@ -422,7 +413,9 @@ export function OrderPrintDialog({
   const activePaperLabel =
     allowedPaperSizes.find((s) => s.id === paperSize)?.label ?? paperSize
 
-  const riderSummary = activeOrder ? resolveOrderRiderSummary(activeOrder) : null
+  const riderSummary = activeOrder
+    ? resolveOrderRiderSummary(activeOrder)
+    : null
   const stamp = activeOrder ? resolvePaymentStamp(activeOrder, locale) : null
   const rate = activeOrder?.exchangeRateKhr ?? DEFAULT_USD_TO_KHR_RATE
   const riderBox =
@@ -444,12 +437,15 @@ export function OrderPrintDialog({
     canSendToChat &&
     !impersonation &&
     Boolean(activeOrder?.orderId)
-  const chatEnabled = Boolean(canSendCurrentDoc && contextQuery.data?.canSendToChat)
+  const chatEnabled = Boolean(
+    canSendCurrentDoc && contextQuery.data?.canSendToChat
+  )
   const chatDisabledTooltip = !canSendCurrentDoc
     ? "Switch to Invoice or Receipt to send to customer chat"
     : contextQuery.loading
       ? "Checking customer chat availability"
-      : (contextQuery.data?.chatUnavailableReason ?? "Customer chat unavailable")
+      : (contextQuery.data?.chatUnavailableReason ??
+        "Customer chat unavailable")
 
   const canShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function"
@@ -458,689 +454,659 @@ export function OrderPrintDialog({
   )
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        variant="structured"
-        size="lg"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-        overlayZIndex={overlayZIndex}
+    <Modal isOpen={open} onOpenChange={onOpenChange} size="lg">
+      <ModalHeader
+        title={
+          activeOrder
+            ? `Order documents #${activeOrder.orderNumber}`
+            : "Order documents"
+        }
+        description="Preview, print, export PNG, or send directly to customer chat."
       >
-        <DialogHeader divider>
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <DialogTitle className="text-title-mini-medium text-text-primary">
-                Order documents{" "}
-                {activeOrder ? `#${activeOrder.orderNumber}` : ""}
-              </DialogTitle>
-              <DialogDescription className="text-body-mini-regular text-text-secondary">
-                Preview, print, export PNG, or send directly to customer chat.
-              </DialogDescription>
-            </div>
-            <DialogCloseButton />
-          </div>
+        <div className="mt-3 flex flex-col gap-3">
+          <Tabs
+            selectedKey={docType}
+            onSelectionChange={(next) =>
+              handleDocTypeChange(next as PrintDocumentMode)
+            }
+          >
+            <TabList aria-label="Document type">
+              {DOCUMENT_TABS.map((tab) => (
+                <Tab key={tab.id} id={tab.id}>
+                  {tab.label}
+                </Tab>
+              ))}
+            </TabList>
+          </Tabs>
 
-          <div className="mt-3 flex flex-col gap-2.5">
-            <Tabs.Root
-              value={docType}
-              onValueChange={(next) =>
-                handleDocTypeChange(next as PrintDocumentMode)
-              }
-            >
-              <Tabs.List variant="line" size="small" divider="bottom">
-                {DOCUMENT_TABS.map((tab) => (
-                  <Tabs.Trigger key={tab.id} value={tab.id}>
-                    {tab.label}
-                  </Tabs.Trigger>
-                ))}
-              </Tabs.List>
-            </Tabs.Root>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {allowedPaperSizes.length > 1 ? (
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    buttonWithChevron
-                    mode="secondary"
-                    size="small"
-                    aria-label="Paper size"
-                  >
-                    {activePaperLabel}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="start" size={200}>
-                    <Dropdown.Label>Paper size</Dropdown.Label>
-                    <Dropdown.RadioGroup
-                      value={paperSize}
-                      onValueChange={(val) =>
-                        setPaperSize(val as PrintPaperSize)
-                      }
-                    >
-                      {allowedPaperSizes.map((item) => (
-                        <Dropdown.RadioItem key={item.id} value={item.id}>
-                          {item.label}
-                        </Dropdown.RadioItem>
-                      ))}
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
-              ) : null}
-
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  buttonWithChevron
-                  mode="secondary"
-                  size="small"
-                  aria-label="Document language"
-                >
-                  {LOCALE_LABELS[locale]}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="start" size={200}>
-                  <Dropdown.Label>Document language</Dropdown.Label>
-                  <Dropdown.RadioGroup
-                    value={locale}
-                    onValueChange={(val) => setLocale(val as PrintLocale)}
-                  >
-                    <Dropdown.RadioItem value="en">English</Dropdown.RadioItem>
-                    <Dropdown.RadioItem value="km">Khmer</Dropdown.RadioItem>
-                    <Dropdown.RadioItem value="both">
-                      Bilingual (EN + KM)
-                    </Dropdown.RadioItem>
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
-
-              {docType === "parcel_label" ? (
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border-gray bg-bg-primary px-2.5 py-1 text-body-mini-medium text-text-secondary">
-                  <Switch
-                    checked={hidePrices}
-                    onCheckedChange={setHidePrices}
-                    aria-label="Hide item prices"
-                  />
-                  <span>Hide prices</span>
-                </label>
-              ) : null}
-            </div>
-          </div>
-        </DialogHeader>
-
-        <DialogBody className="flex flex-col gap-3 bg-bg-secondary">
-          {warningText ? (
-            <div className="rounded-lg border border-amber-border bg-amber-muted-fill px-3 py-2 text-body-mini-medium text-amber-emphasis">
-              {warningText}
-            </div>
-          ) : null}
-
-          {activeOrder ? (
-            <div className="flex justify-center py-1">
-              <div
-                className={cn(
-                  "w-full rounded-lg border border-border-gray bg-text-white p-5 text-text-black",
-                  paperSize === "58mm"
-                    ? "max-w-64 font-mono text-body-micro-regular"
-                    : paperSize === "a4" || docType === "packing_slip"
-                      ? "max-w-lg text-body-mini-regular"
-                      : "max-w-sm text-body-mini-regular"
-                )}
+          <div className="flex flex-wrap items-center gap-2">
+            {allowedPaperSizes.length > 1 ? (
+              <Select
+                size="sm"
+                aria-label="Paper size"
+                selectedKey={paperSize}
+                onSelectionChange={(key) => setPaperSize(key as PrintPaperSize)}
               >
-                {docType === "parcel_label" && riderBox ? (
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-2 border-b-2 border-text-black pb-2">
-                      <div className="min-w-0">
-                        <div className="text-body-small-medium">
-                          {activeOrder.fulfillmentMode === "pickup"
-                            ? "Store pickup"
-                            : [
-                                activeOrder.deliveryProviderName,
-                                activeOrder.deliveryRateName,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ") || "Delivery"}
-                        </div>
-                        {activeOrder.trackingNumber ? (
-                          <div className="font-mono text-body-micro-regular opacity-80">
-                            Tracking: {activeOrder.trackingNumber}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="shrink-0 font-mono text-body-regular-medium tabular-nums">
-                        #{activeOrder.orderNumber}
-                      </div>
-                    </div>
+                {allowedPaperSizes.map((item) => (
+                  <SelectItem key={item.id} id={item.id} textValue={item.label}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </Select>
+            ) : null}
 
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-body-micro-medium opacity-70">
-                        Recipient
-                      </span>
-                      <span className="text-title-mini-medium">
-                        {activeOrder.customerName}
-                      </span>
-                      {activeOrder.customerPhone ? (
-                        <span className="font-mono text-title-mini-medium tabular-nums">
-                          {activeOrder.customerPhone}
-                        </span>
-                      ) : null}
-                      {resolveRecipientAddress(activeOrder) ? (
-                        <span className="text-body-mini-regular">
-                          {resolveRecipientAddress(activeOrder)}
-                        </span>
-                      ) : null}
-                      {activeOrder.orderNote ? (
-                        <span className="mt-1 rounded border border-text-black px-2 py-1 text-body-micro-regular">
-                          Note: {activeOrder.orderNote}
-                        </span>
+            <Select
+              size="sm"
+              aria-label="Document language"
+              selectedKey={locale}
+              onSelectionChange={(key) => setLocale(key as PrintLocale)}
+            >
+              <SelectItem id="en">English</SelectItem>
+              <SelectItem id="km">Khmer</SelectItem>
+              <SelectItem id="both">Bilingual (EN + KM)</SelectItem>
+            </Select>
+
+            {docType === "parcel_label" ? (
+              <Switch
+                size="sm"
+                isSelected={hidePrices}
+                onChange={setHidePrices}
+              >
+                Hide prices
+              </Switch>
+            ) : null}
+          </div>
+        </div>
+      </ModalHeader>
+
+      <ModalBody className="flex flex-col gap-3 bg-background-secondary-default">
+        {warningText ? (
+          <div className="rounded-lg border border-transparent bg-status-yellow-background px-3 py-2 text-body-2-medium text-status-yellow-text">
+            {warningText}
+          </div>
+        ) : null}
+
+        {activeOrder ? (
+          <div className="flex justify-center py-1">
+            <div
+              className={cx(
+                "w-full rounded-lg border border-border-button-default bg-white p-5 text-black",
+                paperSize === "58mm"
+                  ? "max-w-64 font-mono text-caption-1-regular"
+                  : paperSize === "a4" || docType === "packing_slip"
+                    ? "max-w-lg text-body-2-regular"
+                    : "max-w-sm text-body-2-regular"
+              )}
+            >
+              {docType === "parcel_label" && riderBox ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-start justify-between gap-2 border-b-2 border-black pb-2">
+                    <div className="min-w-0">
+                      <div className="text-body-medium">
+                        {activeOrder.fulfillmentMode === "pickup"
+                          ? "Store pickup"
+                          : [
+                              activeOrder.deliveryProviderName,
+                              activeOrder.deliveryRateName,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "Delivery"}
+                      </div>
+                      {activeOrder.trackingNumber ? (
+                        <div className="font-mono text-caption-1-regular opacity-80">
+                          Tracking: {activeOrder.trackingNumber}
+                        </div>
                       ) : null}
                     </div>
-
-                    <div
-                      className={cn(
-                        "rounded border-2 border-text-black px-3 py-2.5 text-center",
-                        riderBox.inverted
-                          ? "bg-text-black text-text-white"
-                          : "bg-text-white text-text-black"
-                      )}
-                    >
-                      <div className="text-body-micro-medium">
-                        {riderBox.headline}
-                      </div>
-                      <div className="mt-0.5 font-mono text-title-mini-medium tabular-nums">
-                        {riderBox.amountLine}
-                      </div>
-                      {riderBox.subline ? (
-                        <div className="mt-0.5 text-body-micro-regular opacity-90">
-                          {riderBox.subline}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="flex flex-col gap-1 border-t border-dashed border-text-black pt-2">
-                      <div className="flex items-center justify-between text-body-micro-medium opacity-75">
-                        <span>
-                          Items (
-                          {activeOrder.items.reduce(
-                            (sum, item) => sum + item.quantity,
-                            0
-                          )}
-                          )
-                        </span>
-                        {hidePrices ? <span>Prices hidden</span> : null}
-                      </div>
-                      {activeOrder.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-baseline justify-between gap-2 text-body-mini-regular"
-                        >
-                          <span className="min-w-0 truncate">
-                            <span className="font-mono font-medium">
-                              {item.quantity}×
-                            </span>{" "}
-                            {item.name}
-                            {item.variantTitle ? ` (${item.variantTitle})` : ""}
-                            {item.sku ? ` · ${item.sku}` : ""}
-                          </span>
-                          {!hidePrices ? (
-                            <span className="shrink-0 font-mono tabular-nums">
-                              {formatMinor(
-                                item.unitPriceMinor * item.quantity,
-                                activeOrder.currency
-                              )}
-                            </span>
-                          ) : null}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex items-end justify-between gap-3 border-t border-text-black pt-2">
-                      <div className="min-w-0 text-body-micro-regular">
-                        <div className="opacity-70">From</div>
-                        <div className="text-body-mini-medium">
-                          {activeOrder.storeName}
-                        </div>
-                        {activeOrder.storePhoneOrHandle ? (
-                          <div>{activeOrder.storePhoneOrHandle}</div>
-                        ) : null}
-                        {activeOrder.storeLocation ? (
-                          <div className="opacity-75">
-                            {activeOrder.storeLocation}
-                          </div>
-                        ) : null}
-                      </div>
-                      {effectiveConfig.showTrackingQr &&
-                      !hidePrices &&
-                      trackingQrDataUrl ? (
-                        <div className="flex shrink-0 flex-col items-center gap-0.5">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={trackingQrDataUrl}
-                            alt="Order tracking QR code"
-                            className="size-16 border border-text-black bg-text-white p-0.5"
-                          />
-                          <span className="text-body-micro-regular">Track</span>
-                        </div>
-                      ) : null}
+                    <div className="shrink-0 font-mono text-headline-medium tabular-nums">
+                      #{activeOrder.orderNumber}
                     </div>
                   </div>
-                ) : docType === "counter_ticket" ? (
-                  <div className="flex flex-col gap-3">
-                    <div className="text-center">
-                      <div className="text-body-mini-medium">Counter ticket</div>
-                      <div className="font-mono text-title-small-medium tabular-nums">
+
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-caption-1-medium opacity-70">
+                      Recipient
+                    </span>
+                    <span className="text-title-3-medium">
+                      {activeOrder.customerName}
+                    </span>
+                    {activeOrder.customerPhone ? (
+                      <span className="font-mono text-title-3-medium tabular-nums">
+                        {activeOrder.customerPhone}
+                      </span>
+                    ) : null}
+                    {resolveRecipientAddress(activeOrder) ? (
+                      <span className="text-body-2-regular">
+                        {resolveRecipientAddress(activeOrder)}
+                      </span>
+                    ) : null}
+                    {activeOrder.orderNote ? (
+                      <span className="mt-1 rounded border border-black px-2 py-1 text-caption-1-regular">
+                        Note: {activeOrder.orderNote}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div
+                    className={cx(
+                      "rounded border-2 border-black px-3 py-2.5 text-center",
+                      riderBox.inverted
+                        ? "bg-black text-white"
+                        : "bg-white text-black"
+                    )}
+                  >
+                    <div className="text-caption-1-medium">
+                      {riderBox.headline}
+                    </div>
+                    <div className="mt-0.5 font-mono text-title-3-medium tabular-nums">
+                      {riderBox.amountLine}
+                    </div>
+                    {riderBox.subline ? (
+                      <div className="mt-0.5 text-caption-1-regular opacity-90">
+                        {riderBox.subline}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-col gap-1 border-t border-dashed border-black pt-2">
+                    <div className="flex items-center justify-between text-caption-1-medium opacity-75">
+                      <span>
+                        Items (
+                        {activeOrder.items.reduce(
+                          (sum, item) => sum + item.quantity,
+                          0
+                        )}
+                        )
+                      </span>
+                      {hidePrices ? <span>Prices hidden</span> : null}
+                    </div>
+                    {activeOrder.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-baseline justify-between gap-2 text-body-2-regular"
+                      >
+                        <span className="min-w-0 truncate">
+                          <span className="font-mono font-medium">
+                            {item.quantity}×
+                          </span>{" "}
+                          {item.name}
+                          {item.variantTitle ? ` (${item.variantTitle})` : ""}
+                          {item.sku ? ` · ${item.sku}` : ""}
+                        </span>
+                        {!hidePrices ? (
+                          <span className="shrink-0 font-mono tabular-nums">
+                            {formatMinor(
+                              item.unitPriceMinor * item.quantity,
+                              activeOrder.currency
+                            )}
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-end justify-between gap-3 border-t border-black pt-2">
+                    <div className="min-w-0 text-caption-1-regular">
+                      <div className="opacity-70">From</div>
+                      <div className="text-body-2-medium">
+                        {activeOrder.storeName}
+                      </div>
+                      {activeOrder.storePhoneOrHandle ? (
+                        <div>{activeOrder.storePhoneOrHandle}</div>
+                      ) : null}
+                      {activeOrder.storeLocation ? (
+                        <div className="opacity-75">
+                          {activeOrder.storeLocation}
+                        </div>
+                      ) : null}
+                    </div>
+                    {effectiveConfig.showTrackingQr &&
+                    !hidePrices &&
+                    trackingQrDataUrl ? (
+                      <div className="flex shrink-0 flex-col items-center gap-0.5">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={trackingQrDataUrl}
+                          alt="Order tracking QR code"
+                          className="size-16 border border-black bg-white p-0.5"
+                        />
+                        <span className="text-caption-1-regular">Track</span>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ) : docType === "counter_ticket" ? (
+                <div className="flex flex-col gap-3">
+                  <div className="text-center">
+                    <div className="text-body-2-medium">Counter ticket</div>
+                    <div className="font-mono text-title-1-medium tabular-nums">
+                      #{activeOrder.orderNumber}
+                    </div>
+                    <div className="text-caption-1-regular opacity-75">
+                      {activeOrder.storeName} · {activeOrder.createdAt}
+                    </div>
+                  </div>
+                  <div className="border-t border-dashed border-black" />
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-body-medium">
+                      {activeOrder.customerName}
+                    </span>
+                    {activeOrder.customerPhone ? (
+                      <span className="font-mono text-body-2-regular">
+                        {activeOrder.customerPhone}
+                      </span>
+                    ) : null}
+                    {activeOrder.orderNote ? (
+                      <span className="mt-1 rounded border border-black px-2 py-1 text-caption-1-regular">
+                        Note: {activeOrder.orderNote}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="border-t border-dashed border-black" />
+                  <div className="flex flex-col gap-1.5">
+                    {activeOrder.items.map((item) => (
+                      <div key={item.id}>
+                        <div className="text-body-medium">
+                          <span className="font-mono">{item.quantity}×</span>{" "}
+                          {item.name}
+                        </div>
+                        {item.variantTitle || item.sku ? (
+                          <div className="ps-5 text-caption-1-regular opacity-75">
+                            {[
+                              item.variantTitle,
+                              item.sku ? `SKU: ${item.sku}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : docType === "packing_slip" ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-start justify-between gap-3 border-b border-black pb-2">
+                    <div>
+                      <div className="text-title-3-medium">
+                        {activeOrder.storeName}
+                      </div>
+                      {activeOrder.storeLocation ? (
+                        <div className="text-caption-1-regular opacity-75">
+                          {activeOrder.storeLocation}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="text-end">
+                      <span className="inline-block rounded border border-black px-2 py-0.5 text-caption-1-medium">
+                        Packing slip
+                      </span>
+                      <div className="mt-1 font-mono text-body-medium tabular-nums">
                         #{activeOrder.orderNumber}
                       </div>
-                      <div className="text-body-micro-regular opacity-75">
-                        {activeOrder.storeName} · {activeOrder.createdAt}
-                      </div>
                     </div>
-                    <div className="border-t border-dashed border-text-black" />
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-body-small-medium">
-                        {activeOrder.customerName}
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-caption-1-medium opacity-70">
+                      Ship to
+                    </span>
+                    <span className="text-body-medium">
+                      {activeOrder.customerName}
+                    </span>
+                    {activeOrder.customerPhone ? (
+                      <span className="font-mono text-body-2-regular">
+                        {activeOrder.customerPhone}
                       </span>
-                      {activeOrder.customerPhone ? (
-                        <span className="font-mono text-body-mini-regular">
-                          {activeOrder.customerPhone}
-                        </span>
-                      ) : null}
-                      {activeOrder.orderNote ? (
-                        <span className="mt-1 rounded border border-text-black px-2 py-1 text-body-micro-regular">
-                          Note: {activeOrder.orderNote}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="border-t border-dashed border-text-black" />
-                    <div className="flex flex-col gap-1.5">
-                      {activeOrder.items.map((item) => (
-                        <div key={item.id}>
-                          <div className="text-body-small-medium">
-                            <span className="font-mono">{item.quantity}×</span>{" "}
-                            {item.name}
-                          </div>
+                    ) : null}
+                    {resolveRecipientAddress(activeOrder) ? (
+                      <span>{resolveRecipientAddress(activeOrder)}</span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-1 border-t border-black pt-2">
+                    {activeOrder.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-baseline justify-between gap-2 border-b border-dotted border-black/40 py-1"
+                      >
+                        <div className="min-w-0">
+                          <span className="me-2 font-mono">[ ]</span>
+                          <span>{item.name}</span>
                           {item.variantTitle || item.sku ? (
-                            <div className="ps-5 text-body-micro-regular opacity-75">
+                            <span className="ms-1.5 text-caption-1-regular opacity-75">
                               {[
                                 item.variantTitle,
                                 item.sku ? `SKU: ${item.sku}` : null,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
-                            </div>
+                            </span>
                           ) : null}
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : docType === "packing_slip" ? (
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-3 border-b border-text-black pb-2">
-                      <div>
-                        <div className="text-title-mini-medium">
-                          {activeOrder.storeName}
-                        </div>
-                        {activeOrder.storeLocation ? (
-                          <div className="text-body-micro-regular opacity-75">
-                            {activeOrder.storeLocation}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="text-end">
-                        <span className="inline-block rounded border border-text-black px-2 py-0.5 text-body-micro-medium">
-                          Packing slip
+                        <span className="shrink-0 font-mono font-medium tabular-nums">
+                          {item.quantity}
                         </span>
-                        <div className="mt-1 font-mono text-body-small-medium tabular-nums">
-                          #{activeOrder.orderNumber}
-                        </div>
                       </div>
-                    </div>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-body-micro-medium opacity-70">
-                        Ship to
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col items-center gap-0.5 text-center">
+                    <span className="text-title-3-medium">
+                      {activeOrder.storeName}
+                    </span>
+                    {activeOrder.storeLocation ? (
+                      <span className="text-caption-1-regular opacity-75">
+                        {activeOrder.storeLocation}
                       </span>
-                      <span className="text-body-small-medium">
+                    ) : null}
+                    {activeOrder.storePhoneOrHandle ? (
+                      <span className="text-caption-1-regular opacity-75">
+                        {activeOrder.storePhoneOrHandle}
+                      </span>
+                    ) : null}
+                    {effectiveConfig.headerText ? (
+                      <span className="text-caption-1-regular">
+                        {effectiveConfig.headerText}
+                      </span>
+                    ) : null}
+                    <span className="mt-1 inline-block rounded border border-black px-2 py-0.5 text-caption-1-medium">
+                      {docType === "invoice" ? "Invoice" : "Receipt"} ·{" "}
+                      {stamp?.text}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-dashed border-black" />
+
+                  <div className="flex flex-col gap-1">
+                    <div className="flex justify-between gap-2">
+                      <span className="opacity-75">Order</span>
+                      <span className="font-mono font-medium tabular-nums">
+                        #{activeOrder.orderNumber}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="opacity-75">Date</span>
+                      <span className="font-mono tabular-nums">
+                        {activeOrder.createdAt}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="opacity-75">Customer</span>
+                      <span className="font-medium">
                         {activeOrder.customerName}
                       </span>
-                      {activeOrder.customerPhone ? (
-                        <span className="font-mono text-body-mini-regular">
+                    </div>
+                    {activeOrder.customerPhone ? (
+                      <div className="flex justify-between gap-2">
+                        <span className="opacity-75">Phone</span>
+                        <span className="font-mono tabular-nums">
                           {activeOrder.customerPhone}
                         </span>
-                      ) : null}
-                      {resolveRecipientAddress(activeOrder) ? (
-                        <span>{resolveRecipientAddress(activeOrder)}</span>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-col gap-1 border-t border-text-black pt-2">
-                      {activeOrder.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-baseline justify-between gap-2 border-b border-dotted border-text-black/40 py-1"
-                        >
-                          <div className="min-w-0">
-                            <span className="me-2 font-mono">[ ]</span>
-                            <span>{item.name}</span>
-                            {item.variantTitle || item.sku ? (
-                              <span className="ms-1.5 text-body-micro-regular opacity-75">
-                                {[
-                                  item.variantTitle,
-                                  item.sku ? `SKU: ${item.sku}` : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </span>
-                            ) : null}
-                          </div>
-                          <span className="shrink-0 font-mono font-medium tabular-nums">
-                            {item.quantity}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                      </div>
+                    ) : null}
                   </div>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-col items-center gap-0.5 text-center">
-                      <span className="text-title-mini-medium">
-                        {activeOrder.storeName}
-                      </span>
-                      {activeOrder.storeLocation ? (
-                        <span className="text-body-micro-regular opacity-75">
-                          {activeOrder.storeLocation}
-                        </span>
-                      ) : null}
-                      {activeOrder.storePhoneOrHandle ? (
-                        <span className="text-body-micro-regular opacity-75">
-                          {activeOrder.storePhoneOrHandle}
-                        </span>
-                      ) : null}
-                      {effectiveConfig.headerText ? (
-                        <span className="text-body-micro-regular">
-                          {effectiveConfig.headerText}
-                        </span>
-                      ) : null}
-                      <span className="mt-1 inline-block rounded border border-text-black px-2 py-0.5 text-body-micro-medium">
-                        {docType === "invoice" ? "Invoice" : "Receipt"} ·{" "}
-                        {stamp?.text}
-                      </span>
-                    </div>
 
-                    <div className="border-t border-dashed border-text-black" />
+                  <div className="border-t border-dashed border-black" />
 
-                    <div className="flex flex-col gap-1">
-                      <div className="flex justify-between gap-2">
-                        <span className="opacity-75">Order</span>
-                        <span className="font-mono font-medium tabular-nums">
-                          #{activeOrder.orderNumber}
-                        </span>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="opacity-75">Date</span>
-                        <span className="font-mono tabular-nums">
-                          {activeOrder.createdAt}
-                        </span>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="opacity-75">Customer</span>
-                        <span className="font-medium">
-                          {activeOrder.customerName}
-                        </span>
-                      </div>
-                      {activeOrder.customerPhone ? (
+                  <div className="flex flex-col gap-1.5">
+                    {activeOrder.items.map((item) => (
+                      <div key={item.id} className="flex flex-col">
                         <div className="flex justify-between gap-2">
-                          <span className="opacity-75">Phone</span>
-                          <span className="font-mono tabular-nums">
-                            {activeOrder.customerPhone}
+                          <span className="min-w-0 truncate font-medium">
+                            {item.quantity}× {item.name}
                           </span>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="border-t border-dashed border-text-black" />
-
-                    <div className="flex flex-col gap-1.5">
-                      {activeOrder.items.map((item) => (
-                        <div key={item.id} className="flex flex-col">
-                          <div className="flex justify-between gap-2">
-                            <span className="min-w-0 truncate font-medium">
-                              {item.quantity}× {item.name}
-                            </span>
-                            <span className="shrink-0 font-mono tabular-nums">
-                              {formatMinor(
-                                item.unitPriceMinor * item.quantity,
-                                activeOrder.currency
-                              )}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-2 text-body-micro-regular opacity-75">
-                            <span className="truncate">
-                              {[item.variantTitle, item.sku]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                            <span className="shrink-0 font-mono tabular-nums">
-                              @{" "}
-                              {formatMinor(
-                                item.unitPriceMinor,
-                                activeOrder.currency
-                              )}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="border-t border-dashed border-text-black" />
-
-                    <div className="flex flex-col gap-1">
-                      <div className="flex justify-between gap-2">
-                        <span className="opacity-75">Subtotal</span>
-                        <span className="font-mono tabular-nums">
-                          {formatMinor(
-                            activeOrder.subtotalMinor,
-                            activeOrder.currency
-                          )}
-                        </span>
-                      </div>
-                      {activeOrder.discountMinor > 0 ? (
-                        <div className="flex justify-between gap-2">
-                          <span className="opacity-75">Discount</span>
-                          <span className="font-mono tabular-nums">
-                            -
+                          <span className="shrink-0 font-mono tabular-nums">
                             {formatMinor(
-                              activeOrder.discountMinor,
+                              item.unitPriceMinor * item.quantity,
                               activeOrder.currency
                             )}
                           </span>
                         </div>
-                      ) : null}
-                      <div className="flex justify-between gap-2">
-                        <span className="opacity-75">Delivery</span>
-                        <span className="font-mono tabular-nums">
-                          {activeOrder.fulfillmentMode === "pickup"
-                            ? "Store pickup"
-                            : activeOrder.deliveryFeeCollectionMode ===
-                                "pay_to_courier"
-                              ? "Pay courier"
-                              : activeOrder.deliveryFeeMinor > 0
-                                ? formatMinor(
-                                    activeOrder.deliveryFeeMinor,
-                                    activeOrder.currency
-                                  )
-                                : "Free"}
-                        </span>
+                        <div className="flex justify-between gap-2 text-caption-1-regular opacity-75">
+                          <span className="truncate">
+                            {[item.variantTitle, item.sku]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                          <span className="shrink-0 font-mono tabular-nums">
+                            @{" "}
+                            {formatMinor(
+                              item.unitPriceMinor,
+                              activeOrder.currency
+                            )}
+                          </span>
+                        </div>
                       </div>
-                      <div className="my-1 border-t border-text-black" />
-                      <div className="flex justify-between gap-2 text-body-regular-medium">
-                        <span>Total</span>
+                    ))}
+                  </div>
+
+                  <div className="border-t border-dashed border-black" />
+
+                  <div className="flex flex-col gap-1">
+                    <div className="flex justify-between gap-2">
+                      <span className="opacity-75">Subtotal</span>
+                      <span className="font-mono tabular-nums">
+                        {formatMinor(
+                          activeOrder.subtotalMinor,
+                          activeOrder.currency
+                        )}
+                      </span>
+                    </div>
+                    {activeOrder.discountMinor > 0 ? (
+                      <div className="flex justify-between gap-2">
+                        <span className="opacity-75">Discount</span>
                         <span className="font-mono tabular-nums">
+                          -
                           {formatMinor(
-                            activeOrder.totalMinor,
+                            activeOrder.discountMinor,
                             activeOrder.currency
                           )}
                         </span>
                       </div>
-                      <div className="flex justify-between gap-2 text-body-micro-regular opacity-75">
-                        <span>Approx. equivalent</span>
-                        <span className="font-mono tabular-nums">
-                          ~
-                          {formatDualCurrencyEquivalent(
-                            activeOrder.totalMinor,
-                            activeOrder.currency,
-                            rate
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex justify-between gap-2 text-body-micro-regular opacity-75">
-                        <span>Payment</span>
-                        <span>{activeOrder.paymentMethodLabel}</span>
-                      </div>
-                      {(contextQuery.data?.paymentReference ||
-                        activeOrder.paymentReference) ? (
-                        <div className="flex justify-between gap-2 text-body-micro-regular opacity-75">
-                          <span>Reference</span>
-                          <span className="font-mono">
-                            {contextQuery.data?.paymentReference ??
-                              activeOrder.paymentReference}
-                          </span>
-                        </div>
-                      ) : null}
+                    ) : null}
+                    <div className="flex justify-between gap-2">
+                      <span className="opacity-75">Delivery</span>
+                      <span className="font-mono tabular-nums">
+                        {activeOrder.fulfillmentMode === "pickup"
+                          ? "Store pickup"
+                          : activeOrder.deliveryFeeCollectionMode ===
+                              "pay_to_courier"
+                            ? "Pay courier"
+                            : activeOrder.deliveryFeeMinor > 0
+                              ? formatMinor(
+                                  activeOrder.deliveryFeeMinor,
+                                  activeOrder.currency
+                                )
+                              : "Free"}
+                      </span>
                     </div>
-
-                    {docType === "invoice" &&
-                    !stamp?.isPaid &&
-                    (paymentQrDataUrl || activeOrder.khqrImageUrl) ? (
-                      <div className="flex flex-col items-center gap-1 pt-1 text-center">
-                        <span className="text-body-micro-medium">
-                          Scan to pay
+                    <div className="my-1 border-t border-black" />
+                    <div className="flex justify-between gap-2 text-headline-medium">
+                      <span>Total</span>
+                      <span className="font-mono tabular-nums">
+                        {formatMinor(
+                          activeOrder.totalMinor,
+                          activeOrder.currency
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2 text-caption-1-regular opacity-75">
+                      <span>Approx. equivalent</span>
+                      <span className="font-mono tabular-nums">
+                        ~
+                        {formatDualCurrencyEquivalent(
+                          activeOrder.totalMinor,
+                          activeOrder.currency,
+                          rate
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2 text-caption-1-regular opacity-75">
+                      <span>Payment</span>
+                      <span>{activeOrder.paymentMethodLabel}</span>
+                    </div>
+                    {contextQuery.data?.paymentReference ||
+                    activeOrder.paymentReference ? (
+                      <div className="flex justify-between gap-2 text-caption-1-regular opacity-75">
+                        <span>Reference</span>
+                        <span className="font-mono">
+                          {contextQuery.data?.paymentReference ??
+                            activeOrder.paymentReference}
                         </span>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={paymentQrDataUrl ?? activeOrder.khqrImageUrl!}
-                          alt="Payment QR code"
-                          className="size-32 border border-text-black bg-text-white object-contain p-1"
-                        />
-                        {activeOrder.qrBankName || activeOrder.qrAccountName ? (
-                          <span className="text-body-micro-regular">
-                            {[activeOrder.qrBankName, activeOrder.qrAccountName]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    {docType === "receipt" &&
-                    effectiveConfig.showTrackingQr &&
-                    trackingQrDataUrl ? (
-                      <div className="flex flex-col items-center gap-1 pt-1 text-center">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={trackingQrDataUrl}
-                          alt="Order tracking QR code"
-                          className="size-24 border border-text-black bg-text-white p-1"
-                        />
-                        <span className="text-body-micro-regular opacity-75">
-                          Scan to track order
-                        </span>
-                      </div>
-                    ) : null}
-
-                    {(effectiveConfig.footerTextEn ||
-                      effectiveConfig.footerTextKm) ? (
-                      <div className="border-t border-dashed border-text-black pt-2 text-center text-body-micro-regular opacity-75">
-                        {(locale === "en" || locale === "both") &&
-                        effectiveConfig.footerTextEn ? (
-                          <div>{effectiveConfig.footerTextEn}</div>
-                        ) : null}
-                        {(locale === "km" || locale === "both") &&
-                        effectiveConfig.footerTextKm ? (
-                          <div>{effectiveConfig.footerTextKm}</div>
-                        ) : null}
                       </div>
                     ) : null}
                   </div>
-                )}
-              </div>
+
+                  {docType === "invoice" &&
+                  !stamp?.isPaid &&
+                  (paymentQrDataUrl || activeOrder.khqrImageUrl) ? (
+                    <div className="flex flex-col items-center gap-1 pt-1 text-center">
+                      <span className="text-caption-1-medium">Scan to pay</span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={paymentQrDataUrl ?? activeOrder.khqrImageUrl!}
+                        alt="Payment QR code"
+                        className="size-32 border border-black bg-white object-contain p-1"
+                      />
+                      {activeOrder.qrBankName || activeOrder.qrAccountName ? (
+                        <span className="text-caption-1-regular">
+                          {[activeOrder.qrBankName, activeOrder.qrAccountName]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {docType === "receipt" &&
+                  effectiveConfig.showTrackingQr &&
+                  trackingQrDataUrl ? (
+                    <div className="flex flex-col items-center gap-1 pt-1 text-center">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={trackingQrDataUrl}
+                        alt="Order tracking QR code"
+                        className="size-24 border border-black bg-white p-1"
+                      />
+                      <span className="text-caption-1-regular opacity-75">
+                        Scan to track order
+                      </span>
+                    </div>
+                  ) : null}
+
+                  {effectiveConfig.footerTextEn ||
+                  effectiveConfig.footerTextKm ? (
+                    <div className="border-t border-dashed border-black pt-2 text-center text-caption-1-regular opacity-75">
+                      {(locale === "en" || locale === "both") &&
+                      effectiveConfig.footerTextEn ? (
+                        <div>{effectiveConfig.footerTextEn}</div>
+                      ) : null}
+                      {(locale === "km" || locale === "both") &&
+                      effectiveConfig.footerTextKm ? (
+                        <div>{effectiveConfig.footerTextKm}</div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
+          </div>
+        ) : null}
+      </ModalBody>
+
+      <ModalFooter className="flex-wrap justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <LoadingButton
+            variant="secondary"
+            size="small"
+            leadingIcon={RiDownloadLine}
+            isLoading={exportingPng}
+            type="button"
+            onClick={() => void handleDownloadPng()}
+          >
+            Download PNG
+          </LoadingButton>
+
+          {docType === "invoice" || docType === "receipt" ? (
+            <Hint
+              label={
+                chatEnabled
+                  ? "Send PNG into customer chat"
+                  : chatDisabledTooltip
+              }
+            >
+              <span tabIndex={chatEnabled ? undefined : 0}>
+                <LoadingButton
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiSendPlane2Line}
+                  isLoading={sendingChat}
+                  type="button"
+                  disabled={!chatEnabled}
+                  onClick={() => void handleSendToChat()}
+                >
+                  Send to chat
+                </LoadingButton>
+              </span>
+            </Hint>
           ) : null}
-        </DialogBody>
 
-        <DialogFooter divider className="flex-wrap justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              mode="secondary"
-              loading={{ isLoading: exportingPng }}
-              onClick={() => void handleDownloadPng()}
-              iconStart={<DownloadIcon aria-hidden="true" />}
+          {canShare || hasTrackingLink ? (
+            <ActionMenu
+              placement="bottom start"
+              aria-label="More share actions"
+              trigger={
+                <Button
+                  variant="secondary"
+                  iconOnly
+                  size="small"
+                  leadingIcon={RiMoreLine}
+                  type="button"
+                  aria-label="More share actions"
+                />
+              }
             >
-              Download PNG
-            </Button>
+              {canShare ? (
+                <ActionMenuItem
+                  icon={RiShareLine}
+                  onAction={() => void handleNativeShare()}
+                >
+                  Share image
+                </ActionMenuItem>
+              ) : null}
+              {hasTrackingLink ? (
+                <ActionMenuItem
+                  icon={RiFileCopyLine}
+                  onAction={handleCopyTrackingLink}
+                >
+                  Copy tracking link
+                </ActionMenuItem>
+              ) : null}
+            </ActionMenu>
+          ) : null}
+        </div>
 
-            {docType === "invoice" || docType === "receipt" ? (
-              <Tooltip content={chatEnabled ? "Send PNG into customer chat" : chatDisabledTooltip}>
-                <span>
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    disabled={!chatEnabled}
-                    loading={{ isLoading: sendingChat }}
-                    onClick={() => void handleSendToChat()}
-                    iconStart={<SendIcon aria-hidden="true" />}
-                  >
-                    Send to chat
-                  </Button>
-                </span>
-              </Tooltip>
-            ) : null}
-
-            {canShare || hasTrackingLink ? (
-              <Dropdown.Root>
-                <Dropdown.Trigger asChild>
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="icon"
-                    aria-label="More share actions"
-                  >
-                    <EllipsisIcon aria-hidden="true" className="size-4" />
-                  </Button>
-                </Dropdown.Trigger>
-                <Dropdown.Content align="start" size={200}>
-                  {canShare ? (
-                    <Dropdown.Item onSelect={() => void handleNativeShare()}>
-                      <Share2Icon aria-hidden="true" className="size-4" />
-                      Share image
-                    </Dropdown.Item>
-                  ) : null}
-                  {hasTrackingLink ? (
-                    <Dropdown.Item onSelect={handleCopyTrackingLink}>
-                      <CopyIcon aria-hidden="true" className="size-4" />
-                      Copy tracking link
-                    </Dropdown.Item>
-                  ) : null}
-                </Dropdown.Content>
-              </Dropdown.Root>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              mode="secondary"
-              onClick={() => onOpenChange(false)}
-            >
-              Close
-            </Button>
-            <Button
-              type="button"
-              mode="primary"
-              loading={{ isLoading: printing }}
-              onClick={() => void handlePrint()}
-              iconStart={<PrinterIcon aria-hidden="true" />}
-            >
-              Print
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            onClick={() => onOpenChange(false)}
+          >
+            Close
+          </Button>
+          <LoadingButton
+            size="small"
+            leadingIcon={RiPrinterLine}
+            isLoading={printing}
+            type="button"
+            onClick={() => void handlePrint()}
+          >
+            Print
+          </LoadingButton>
+        </div>
+      </ModalFooter>
+    </Modal>
   )
 }

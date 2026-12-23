@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
   experimental: {
-    optimizePackageImports: ["lucide-react", "@workspace/ui"],
+    optimizePackageImports: ["@remixicon/react", "@workspace/ui"],
     serverActions: {
       bodySizeLimit: "8mb",
     },

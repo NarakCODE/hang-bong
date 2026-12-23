@@ -1,0 +1,45 @@
+/* Shared by the shop and the staff console, which run inside Telegram. */
+html:has([data-telegram-app]) {
+  --tma-safe-top: max(
+    env(safe-area-inset-top, 0px),
+    calc(
+      var(--tg-safe-area-inset-top, 0px) +
+        var(--tg-content-safe-area-inset-top, 0px)
+    )
+  );
+  --tma-safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--tg-safe-area-inset-bottom, 0px),
+    var(--tg-content-safe-area-inset-bottom, 0px)
+  );
+  --tma-height: var(--tg-viewport-stable-height, 100dvh);
+  background-color: var(--color-background-full);
+  overscroll-behavior: none;
+  scroll-padding-block-start: calc(6.5rem + var(--tma-safe-top));
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html:has([data-telegram-app]) :is(button, a, label, [role="button"]) {
+  touch-action: manipulation;
+}
+
+/* A long press on a control must not select its text. */
+html:has([data-telegram-app]) :is(button, [role="button"], nav) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tma-rail {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: none;
+}
+
+.tma-rail::-webkit-scrollbar {
+  display: none;
+}

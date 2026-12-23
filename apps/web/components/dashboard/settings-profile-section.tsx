@@ -1,13 +1,16 @@
 "use client"
 
 import * as React from "react"
-import { RotateCcwIcon, UploadIcon } from "lucide-react"
+import {
+  RiAnticlockwiseLine,
+  RiDeleteBinLine,
+  RiUpload2Line,
+} from "@remixicon/react"
 
-import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { toast } from "@/lib/toast"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { useAccess } from "@/components/auth/access-provider"
@@ -22,8 +25,7 @@ import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import type { SessionUser } from "@/lib/models/session"
 import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { PersonAvatar } from "@/components/ui/person-avatar"
 
 function avatarSourceLabel(user: SessionUser): string {
   switch (user.avatarSource) {
@@ -62,7 +64,9 @@ export function SettingsProfileSection({
     "upload" | "google" | "remove" | null
   >(null)
   const [cropFile, setCropFile] = React.useState<File | null>(null)
-  const [failedPhotoSrc, setFailedPhotoSrc] = React.useState<string | null>(null)
+  const [failedPhotoSrc, setFailedPhotoSrc] = React.useState<string | null>(
+    null
+  )
   const [mfaSetupOpen, setMfaSetupOpen] = React.useState(false)
   const [mfaLockMessage, setMfaLockMessage] = React.useState("")
   const busyRef = React.useRef(false)
@@ -77,9 +81,7 @@ export function SettingsProfileSection({
       const prevSynced = lastSyncedNameRef.current
       lastSyncedNameRef.current = user.displayName
       lastAttemptedNameRef.current = user.displayName.trim()
-      setDisplayName((prev) =>
-        prev === prevSynced ? user.displayName : prev
-      )
+      setDisplayName((prev) => (prev === prevSynced ? user.displayName : prev))
     }
   }, [user])
 
@@ -126,14 +128,14 @@ export function SettingsProfileSection({
       })
       if (uploaded.user) {
         applyUpdatedUser?.(uploaded.user)
-        toast.success({ heading: "Profile photo updated" })
+        toast.success("Profile photo updated")
       } else if (urls[0]) {
         applyUpdatedUser?.({
           ...user,
           avatarUrl: urls[0],
           avatarSource: "custom",
         })
-        toast.success({ heading: "Profile photo updated" })
+        toast.success("Profile photo updated")
       }
     })
   }
@@ -143,9 +145,7 @@ export function SettingsProfileSection({
     event.target.value = ""
     if (!file || readOnly || busyRef.current) return
     if (!inferImageMimeType(file)) {
-      toast.warning({
-        heading: `Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-      })
+      toast.warning(`Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
       return
     }
     setCropFile(file)
@@ -155,14 +155,13 @@ export function SettingsProfileSection({
     void runAction("google", async () => {
       const result = await updateProfileMutation.mutate({ avatarUrl: null })
       if (!result.ok) {
-        toast.error({
-          heading: "Could not switch to Google photo",
+        toast.error("Could not switch to Google photo", {
           description: result.message,
         })
         return
       }
       applyUpdatedUser?.(result.data)
-      toast.success({ heading: "Using Google profile photo" })
+      toast.success("Using Google profile photo")
     })
   }
 
@@ -170,14 +169,13 @@ export function SettingsProfileSection({
     void runAction("remove", async () => {
       const result = await updateProfileMutation.mutate({ avatarUrl: "" })
       if (!result.ok) {
-        toast.error({
-          heading: "Could not remove profile photo",
+        toast.error("Could not remove profile photo", {
           description: result.message,
         })
         return
       }
       applyUpdatedUser?.(result.data)
-      toast.success({ heading: "Profile photo removed" })
+      toast.success("Profile photo removed")
     })
   }
 
@@ -199,8 +197,7 @@ export function SettingsProfileSection({
     })
     if (!result.ok) {
       lastAttemptedNameRef.current = prevAttempted
-      toast.error({
-        heading: "Could not save profile",
+      toast.error("Could not save profile", {
         description: result.message,
       })
       return
@@ -238,65 +235,63 @@ export function SettingsProfileSection({
               caption={trimmedName || user.displayName}
               width={48}
               height={48}
-              buttonClassName="size-12 shrink-0 rounded-full after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-border"
+              buttonClassName="size-12 shrink-0 rounded-full after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-border-button-default"
               className="size-full object-cover"
               onError={() => setFailedPhotoSrc(previewSrc)}
             />
           ) : (
-            <Avatar
-              fallbackText={trimmedName || user.email || "User"}
-              imageAlt={imageAlt}
-              size={48}
-              textSize="large"
-              className="shrink-0 rounded-full"
+            <PersonAvatar
+              name={trimmedName || user.email || "User"}
+              size="lg"
+              className="size-12"
             />
           )}
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-body-small-medium text-text-primary">
+            <span className="truncate text-body-medium text-text-primary">
               {trimmedName || user.displayName}
             </span>
-            <span className="text-body-mini-regular text-text-secondary">
+            <span className="text-body-2-regular text-text-secondary">
               {avatarSourceLabel(user)}
             </span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-          <Button
-            type="button"
-            mode="secondary"
+          <LoadingButton
+            variant="secondary"
             size="small"
-            iconStart={<UploadIcon aria-hidden="true" />}
-            loading={{ isLoading: busyAction === "upload" }}
+            leadingIcon={RiUpload2Line}
+            isLoading={busyAction === "upload"}
+            type="button"
             disabled={busy || readOnly}
             onClick={() => fileInputRef.current?.click()}
           >
             {user.avatarUrl ? "Upload new" : "Upload photo"}
-          </Button>
+          </LoadingButton>
           {canRestoreGoogle ? (
-            <Button
-              type="button"
-              mode="ghost"
+            <LoadingButton
+              variant="secondary"
               size="small"
-              iconStart={<RotateCcwIcon aria-hidden="true" />}
-              loading={{ isLoading: busyAction === "google" }}
+              leadingIcon={RiAnticlockwiseLine}
+              isLoading={busyAction === "google"}
+              type="button"
               disabled={busy || readOnly}
               onClick={handleUseGooglePhoto}
             >
               Use Google photo
-            </Button>
+            </LoadingButton>
           ) : null}
           {user.avatarUrl ? (
-            <Button
-              type="button"
-              mode="destructive"
+            <LoadingButton
+              variant="danger"
               size="small"
-              iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
-              loading={{ isLoading: busyAction === "remove" }}
+              leadingIcon={RiDeleteBinLine}
+              isLoading={busyAction === "remove"}
+              type="button"
               disabled={busy || readOnly}
               onClick={handleRemoveAvatar}
             >
               Remove
-            </Button>
+            </LoadingButton>
           ) : null}
         </div>
       </div>
@@ -310,14 +305,6 @@ export function SettingsProfileSection({
             aria-label="Display name"
             placeholder="Your name"
             value={displayName}
-            onChange={(event) => {
-              const next = event.target.value
-              setDisplayName(next)
-              if (nameError && next.trim().length > 0) {
-                setNameError(null)
-              }
-              autoSave.schedule(() => commitDisplayName(next, false))
-            }}
             onBlur={() =>
               autoSave.flush(() => commitDisplayName(displayName, true))
             }
@@ -328,11 +315,20 @@ export function SettingsProfileSection({
               }
             }}
             maxLength={80}
-            required
-            disabled={busy || readOnly}
-            error={Boolean(nameError)}
+            isRequired
+            isDisabled={busy || readOnly}
             errorMessage={nameError ?? undefined}
             className={SETTINGS_CONTROL_CLASS}
+            onChange={(value) => {
+              const next = value
+              setDisplayName(next)
+              if (nameError && next.trim().length > 0) {
+                setNameError(null)
+              }
+              autoSave.schedule(() => commitDisplayName(next, false))
+            }}
+            isInvalid={Boolean(nameError)}
+            validationBehavior="aria"
           />
         }
       />
@@ -340,7 +336,7 @@ export function SettingsProfileSection({
         title="Email address"
         description="Primary account email for sign-in and alerts."
         action={
-          <span className="truncate text-body-small-regular text-text-secondary">
+          <span className="truncate text-body-regular text-text-secondary">
             {user.email ?? "Not set"}
           </span>
         }
@@ -363,10 +359,9 @@ export function SettingsProfileSection({
         action={
           <Switch
             id="profile-mfa"
-            checked={user.mfaEnabled}
-            disabled={readOnly}
             aria-describedby="profile-mfa-description profile-mfa-status"
-            onCheckedChange={(checked) => {
+            isSelected={user.mfaEnabled}
+            onChange={(checked) => {
               if (readOnly) return
               if (checked) {
                 if (user.mfaEnabled) return
@@ -380,6 +375,7 @@ export function SettingsProfileSection({
                 )
               }
             }}
+            isDisabled={readOnly}
           />
         }
       />

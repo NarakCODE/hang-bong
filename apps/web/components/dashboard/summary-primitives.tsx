@@ -2,28 +2,27 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { Card, CardContent } from "@workspace/ui/components/ui/card"
-import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
-import { cn } from "@/lib/utils"
+import { RiArrowRightSLine } from "@remixicon/react"
+
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { cx } from "@workspace/ui/utils/cx"
 
 export type SummaryTone = "primary" | "green" | "amber" | "red" | "blue"
 
 const VALUE_TONE_CLASSES: Record<SummaryTone, string> = {
   primary: "text-text-primary",
-  green: "text-green-emphasis",
-  amber: "text-amber-emphasis",
-  red: "text-red-emphasis",
-  blue: "text-blue-emphasis",
+  green: "text-status-lime-text",
+  amber: "text-status-yellow-text",
+  red: "text-text-error-primary",
+  blue: "text-accent-600",
 }
 
 const SPARKLINE_TONE_CLASSES: Record<SummaryTone, string> = {
-  primary: "text-blue-base",
-  blue: "text-blue-base",
-  green: "text-green-base",
-  amber: "text-amber-base",
-  red: "text-red-base",
+  primary: "text-accent-600",
+  blue: "text-accent-600",
+  green: "text-status-lime-text",
+  amber: "text-status-yellow-text",
+  red: "text-text-error-primary",
 }
 
 /** Compact inline SVG trend line derived from real series values. */
@@ -61,7 +60,7 @@ export function SummarySparkline({
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={label}
-      className={cn(
+      className={cx(
         "h-6 w-16 shrink-0 overflow-visible",
         SPARKLINE_TONE_CLASSES[tone],
         className
@@ -110,20 +109,18 @@ export function SummaryMetricCard({
   className?: string
 }) {
   const inner = (
-    <CardContent
-      className={cn(
+    <div
+      className={cx(
         "flex flex-col gap-1.5 px-4 py-3.5 transition-opacity duration-150 ease-out motion-reduce:transition-none",
         dimmed && "opacity-60"
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-body-mini-medium text-text-secondary">
+        <span className="truncate text-body-2-medium text-text-secondary">
           {label}
         </span>
         {href ? (
-          <HugeiconsIcon
-            icon={ArrowRight01Icon}
-            strokeWidth={2}
+          <RiArrowRightSLine
             aria-hidden="true"
             className="size-3.5 shrink-0 text-text-tertiary opacity-0 transition-opacity duration-150 ease-out group-hover:opacity-100 motion-reduce:transition-none"
           />
@@ -132,8 +129,8 @@ export function SummaryMetricCard({
 
       {loading ? (
         <>
-          <SkeletonText variant="text-title-small-medium" width="55%" />
-          <SkeletonText variant="text-body-mini-regular" width="65%" />
+          <Skeleton shape="text" className="h-3.5" style={{ width: "55%" }} />
+          <Skeleton shape="text" className="h-3.5" style={{ width: "65%" }} />
         </>
       ) : errorFallback ? (
         errorFallback
@@ -142,8 +139,8 @@ export function SummaryMetricCard({
           <div className="flex min-w-0 items-end justify-between gap-3">
             <div className="flex min-w-0 items-baseline gap-2">
               <span
-                className={cn(
-                  "wrap-anywhere text-title-small-medium tabular-nums",
+                className={cx(
+                  "text-title-1-medium wrap-anywhere tabular-nums",
                   VALUE_TONE_CLASSES[valueTone]
                 )}
               >
@@ -160,36 +157,35 @@ export function SummaryMetricCard({
             ) : null}
           </div>
           {hint ? (
-            <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
+            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
               {hint}
             </span>
           ) : null}
         </>
       )}
-    </CardContent>
+    </div>
   )
 
   return (
-    <Card
-      padding="none"
-      className={cn(
-        "group border border-border-gray bg-bg-primary shadow-none",
+    <div
+      className={cx(
+        "group rounded-3xl border border-border-button-default bg-background-full",
         href &&
-          "transition-colors duration-150 ease-out hover:border-text-tertiary/50 hover:bg-bg-secondary/30 motion-reduce:transition-none",
+          "transition-colors duration-150 ease-out hover:border-text-tertiary/50 hover:bg-background-secondary-default/30 motion-reduce:transition-none",
         className
       )}
     >
       {href ? (
         <Link
           href={href}
-          className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-base"
+          className="block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus-ring"
         >
           {inner}
         </Link>
       ) : (
         inner
       )}
-    </Card>
+    </div>
   )
 }
 
@@ -199,7 +195,6 @@ export interface SegmentedBreakdownItem {
   value: number
   formattedValue: string
   sublabel?: string
-  dotClass: string
   colorVar: string
   toneClass?: string
 }
@@ -235,7 +230,7 @@ export function SegmentedBreakdownBar({
       <div
         role="img"
         aria-label={ariaLabel}
-        className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-bg-secondary"
+        className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-background-secondary-default"
         onMouseLeave={() => setActiveKey(null)}
       >
         {visibleSegments.map((seg) => {
@@ -252,8 +247,8 @@ export function SegmentedBreakdownBar({
                 width: `${Math.max(2, pct)}%`,
                 background: seg.colorVar,
               }}
-              className={cn(
-                "h-full transition-opacity duration-150 ease-out outline-none first:rounded-l-full last:rounded-r-full focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+              className={cx(
+                "h-full transition-opacity duration-150 ease-out outline-none first:rounded-l-full last:rounded-r-full focus-visible:ring-2 focus-visible:ring-border-focus-ring motion-reduce:transition-none",
                 activeKey && activeKey !== seg.key && "opacity-35"
               )}
             />
@@ -261,7 +256,7 @@ export function SegmentedBreakdownBar({
         })}
       </div>
 
-      <ul className={cn("grid gap-x-4 gap-y-2.5", columnsClassName)}>
+      <ul className={cx("grid gap-x-4 gap-y-2.5", columnsClassName)}>
         {segments.map((seg) => {
           const pct = total > 0 ? (Math.max(0, seg.value) / total) * 100 : 0
           const isDimmed = activeKey !== null && activeKey !== seg.key
@@ -270,35 +265,36 @@ export function SegmentedBreakdownBar({
               key={seg.key}
               onMouseEnter={() => seg.value > 0 && setActiveKey(seg.key)}
               onMouseLeave={() => setActiveKey(null)}
-              className={cn(
+              className={cx(
                 "flex min-w-0 flex-col gap-0.5 transition-opacity duration-150 ease-out motion-reduce:transition-none",
                 isDimmed && "opacity-45"
               )}
             >
               <div className="flex items-center gap-1.5">
                 <span
-                  className={cn("size-2 shrink-0 rounded-full", seg.dotClass)}
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ background: seg.colorVar }}
                   aria-hidden="true"
                 />
-                <span className="truncate text-body-mini-regular text-text-secondary">
+                <span className="truncate text-body-2-regular text-text-secondary">
                   {seg.label}
                 </span>
               </div>
               <div className="flex items-baseline gap-1.5 pl-3.5 tabular-nums">
                 <span
-                  className={cn(
-                    "text-body-small-medium",
+                  className={cx(
+                    "text-body-medium",
                     seg.toneClass ?? "text-text-primary"
                   )}
                 >
                   {seg.formattedValue}
                 </span>
-                <span className="text-body-mini-regular text-text-tertiary">
+                <span className="text-body-2-regular text-text-tertiary">
                   {pct.toFixed(0)}%
                 </span>
               </div>
               {seg.sublabel ? (
-                <span className="truncate pl-3.5 text-body-micro-regular text-text-tertiary tabular-nums">
+                <span className="truncate pl-3.5 text-caption-1-regular text-text-tertiary tabular-nums">
                   {seg.sublabel}
                 </span>
               ) : null}
@@ -323,18 +319,18 @@ export function SummaryMiniStatStrip({
   className?: string
 }) {
   return (
-    <div className={cn("grid grid-cols-3 gap-2", className)}>
+    <div className={cx("grid grid-cols-3 gap-2", className)}>
       {items.map((item) => (
         <div
           key={item.label}
-          className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-bg-secondary px-3 py-2"
+          className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-background-secondary-default px-3 py-2"
         >
-          <span className="truncate text-body-mini-regular text-text-secondary">
+          <span className="truncate text-body-2-regular text-text-secondary">
             {item.label}
           </span>
           <span
-            className={cn(
-              "wrap-anywhere text-body-regular-medium tabular-nums",
+            className={cx(
+              "text-headline-medium wrap-anywhere tabular-nums",
               item.toneClass ?? "text-text-primary"
             )}
           >

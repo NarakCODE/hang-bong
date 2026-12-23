@@ -2,8 +2,8 @@
 
 import * as React from "react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Button } from "@workspace/ui/components/base/buttons/button"
 import { BroadcastFormPage } from "@/components/dashboard/broadcast-form-page"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeletons"
@@ -11,6 +11,7 @@ import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { useCustomerLabels } from "@/hooks"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { ButtonNextLink } from "@/components/ui/links"
 
 export default function NewBroadcastPageClient() {
   const impersonation = useImpersonationSession()
@@ -18,8 +19,7 @@ export default function NewBroadcastPageClient() {
   const isKm = locale === "km"
   const [connectBotOpen, setConnectBotOpen] = React.useState(false)
 
-  const canSend =
-    !impersonation && hasStorePermission(role, "broadcasts:send")
+  const canSend = !impersonation && hasStorePermission(role, "broadcasts:send")
   const canManageBot =
     !impersonation && hasStorePermission(role, "settings:bot")
 
@@ -31,10 +31,10 @@ export default function NewBroadcastPageClient() {
   if (!canSend) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-files"
             size="section"
-            icon="lock"
             title={
               isKm
                 ? "មិនអាចបង្កើតសារជាក្រុមបានទេ"
@@ -45,10 +45,14 @@ export default function NewBroadcastPageClient() {
                 ? "មានតែម្ចាស់ហាង និងអ្នកគ្រប់គ្រងប៉ុណ្ណោះដែលអាចផ្ញើសារជាក្រុមតាម Telegram បាន។"
                 : "Only owners and managers can create or send Telegram broadcast campaigns."
             }
-            action={
-              <Button mode="secondary" href="/dashboard/broadcasts">
+            actions={
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/dashboard/broadcasts"
+              >
                 {isKm ? "ត្រឡប់ទៅសារជាក្រុម" : "Back to broadcasts"}
-              </Button>
+              </ButtonNextLink>
             }
           />
         </div>
@@ -60,10 +64,10 @@ export default function NewBroadcastPageClient() {
     return (
       <>
         <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-          <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+          <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
             <EmptyState
+              figure="no-prompts"
               size="section"
-              icon="share"
               title={
                 isKm
                   ? "សូមភ្ជាប់បូត Telegram ជាមុនសិន"
@@ -78,20 +82,24 @@ export default function NewBroadcastPageClient() {
                     ? "សុំឱ្យម្ចាស់ហាងភ្ជាប់បូត Telegram ជាមុនសិន។"
                     : "Ask a store owner to connect your Telegram bot before sending broadcasts."
               }
-              action={
+              actions={
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   {canManageBot ? (
                     <Button
+                      size="small"
                       type="button"
-                      mode="primary"
                       onClick={() => setConnectBotOpen(true)}
                     >
                       {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
                     </Button>
                   ) : null}
-                  <Button mode="secondary" href="/dashboard/broadcasts">
+                  <ButtonNextLink
+                    variant="secondary"
+                    size="small"
+                    href="/dashboard/broadcasts"
+                  >
                     {isKm ? "ត្រឡប់ទៅសារជាក្រុម" : "Back to broadcasts"}
-                  </Button>
+                  </ButtonNextLink>
                 </div>
               }
             />

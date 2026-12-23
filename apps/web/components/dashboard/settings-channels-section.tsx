@@ -10,51 +10,50 @@ import type {
   MessengerPageOption,
 } from "@hangbong/contracts"
 import {
-  Activity01Icon,
-  ArrowRight01Icon,
-  Cancel01Icon,
-  Clock01Icon,
-  CreditCardLinkIcon,
-  DeliveryBox01Icon,
-  File01Icon,
-  InboxIcon,
-  Megaphone01Icon,
-  Message01Icon,
-  MessageNotification01Icon,
-  Package01Icon,
-  QrCodeIcon,
-  RepeatIcon,
-  Shield01Icon,
-  ShoppingBag01Icon,
-  ShoppingBag02Icon,
-  SparklesIcon,
-  UserGroupIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+  RiArrowRightSLine,
+  RiBankCardLine,
+  RiBox3Line,
+  RiChat3Line,
+  RiCheckLine,
+  RiCloseLine,
+  RiFileTextLine,
+  RiGroupLine,
+  RiInboxArchiveLine,
+  RiInboxLine,
+  RiMegaphoneLine,
+  RiMessage3Line,
+  RiPulseLine,
+  RiQrCodeLine,
+  RiRefreshLine,
+  RiShieldCheckLine,
+  RiShoppingBag3Line,
+  RiSparklingLine,
+  RiTimeLine,
+  type RemixiconComponentType,
+} from "@remixicon/react"
+
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
 import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "@workspace/ui/components/base/tabs/tabs"
+import { toast } from "@/lib/toast"
 import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
 import {
@@ -71,13 +70,12 @@ import type { Locale, StoreWorkspace } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
-import { cn } from "@/lib/utils"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
+import { PersonAvatar } from "@/components/ui/person-avatar"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 export type ChannelDirectoryCategory =
-  | "all"
-  | "messaging"
-  | "social"
-  | "automation"
+  "all" | "messaging" | "social" | "automation"
 
 interface SettingsChannelsSectionProps {
   storeId: string
@@ -107,7 +105,7 @@ interface SettingsChannelsSectionProps {
 export interface ChannelFeatureItem {
   title: string
   description: string
-  icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+  icon: RemixiconComponentType
 }
 
 export interface ChannelDetailSpec {
@@ -146,7 +144,7 @@ function ChannelIconTile({ children }: { children: React.ReactNode }) {
   return (
     <div
       data-slot="channel-icon-tile"
-      className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border-gray bg-bg-primary dark:bg-bg-tertiary"
+      className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border-button-default bg-background-full dark:bg-background-tertiary-default"
     >
       {children}
     </div>
@@ -156,177 +154,161 @@ function ChannelIconTile({ children }: { children: React.ReactNode }) {
 export function ChannelDetailsDialog({
   item,
   isKm,
-  disablePortal = false,
-  onBeforePrimaryAction,
   onClose,
-  onCloseAutoFocus,
 }: {
   item: ChannelDetailsDialogItem | null
   isKm: boolean
-  disablePortal?: boolean
-  onBeforePrimaryAction?: () => void
   onClose: () => void
-  onCloseAutoFocus?: (event: Event) => void
 }) {
   return (
-    <Dialog
-      open={item !== null}
+    <Modal
+      isOpen={item !== null}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose()
       }}
     >
       {item ? (
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-          disablePortal={disablePortal}
-          onCloseAutoFocus={onCloseAutoFocus}
-        >
-          <DialogHeader
-            divider
-            className="flex-row items-start justify-between gap-3"
-          >
-            <div className="flex min-w-0 items-start gap-3">
-              <div className="mt-0.5 shrink-0" aria-hidden="true">
-                {item.icon}
-              </div>
-              <div className="flex min-w-0 flex-col gap-1">
-                <DialogTitle>
-                  <span className={isKm ? "leading-relaxed" : undefined}>
-                    {item.name}
-                  </span>
-                </DialogTitle>
-                <DialogDescription>
-                  <span className={isKm ? "leading-relaxed" : undefined}>
-                    {item.details.summary}
-                  </span>
-                </DialogDescription>
-              </div>
-            </div>
-            <DialogCloseButton
-              aria-label={
-                isKm
-                  ? `បិទព័ត៌មានលម្អិត ${item.name}`
-                  : `Close ${item.name} details`
-              }
-            />
-          </DialogHeader>
-
-          <DialogBody>
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-1 rounded-xl bg-bg-secondary px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className={cn(
-                      "text-body-mini-medium text-text-secondary",
-                      isKm && "leading-relaxed"
-                    )}
-                  >
-                    {item.details.categoryLabel}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-body-mini-medium text-text-primary",
-                      isKm && "leading-relaxed"
-                    )}
-                  >
-                    {item.details.statusLabel}
-                  </span>
-                </div>
-                <p
-                  className={cn(
-                    "text-body-small-regular text-text-secondary",
-                    isKm && "leading-relaxed"
-                  )}
-                >
-                  {item.details.statusSummary}
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2.5">
-                <h3
-                  className={cn(
-                    "text-body-small-medium text-text-primary",
-                    isKm && "leading-relaxed"
-                  )}
-                >
-                  {isKm ? "មុខងារសំខាន់ៗ" : "Channel features"}
-                </h3>
-                <ul className="flex flex-col gap-2.5">
-                  {item.details.features.map((feature) => (
-                    <li key={feature.title} className="flex items-start gap-2.5">
-                      <HugeiconsIcon
-                        icon={feature.icon}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                        className="mt-0.5 size-4 shrink-0 text-text-secondary"
-                      />
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span
-                          className={cn(
-                            "text-body-small-medium text-text-primary",
-                            isKm && "leading-relaxed"
-                          )}
-                        >
-                          {feature.title}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-body-mini-regular text-text-secondary",
-                            isKm && "leading-relaxed"
-                          )}
-                        >
-                          {feature.description}
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </DialogBody>
-
-          <DialogFooter divider className="flex-wrap gap-2">
-            {item.details.primaryActionLabel && item.details.onPrimaryAction ? (
-              <>
-                <Button type="button" mode="ghost" onClick={onClose}>
-                  {isKm ? "បិទ" : "Close"}
-                </Button>
-                <Button
-                  type="button"
-                  mode="primary"
-                  loading={
-                    item.details.primaryActionLoading
-                      ? { isLoading: true }
-                      : undefined
-                  }
-                  disabled={item.details.primaryActionDisabled}
-                  onClick={() => {
-                    onBeforePrimaryAction?.()
-                    item.details.onPrimaryAction?.()
-                  }}
-                >
-                  {item.details.primaryActionLabel}
-                </Button>
-              </>
-            ) : (
-              <Button type="button" mode="primary" onClick={onClose}>
-                {isKm ? "បិទ" : "Close"}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
+        <ChannelDetails item={item} isKm={isKm} onClose={onClose} />
       ) : null}
-    </Dialog>
+    </Modal>
+  )
+}
+
+export function ChannelDetails({
+  item,
+  isKm,
+  onClose,
+}: {
+  item: ChannelDetailsDialogItem
+  isKm: boolean
+  onClose: () => void
+}) {
+  return (
+    <>
+      <ModalHeader
+        title={
+          <span className={isKm ? "leading-relaxed" : undefined}>
+            {item.name}
+          </span>
+        }
+        description={
+          <span className={isKm ? "leading-relaxed" : undefined}>
+            {item.details.summary}
+          </span>
+        }
+        closeLabel={
+          isKm ? `បិទព័ត៌មានលម្អិត ${item.name}` : `Close ${item.name} details`
+        }
+      />
+
+      <ModalBody>
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-1 rounded-xl bg-background-secondary-default px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={cx(
+                  "text-body-2-medium text-text-secondary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {item.details.categoryLabel}
+              </span>
+              <span
+                className={cx(
+                  "text-body-2-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {item.details.statusLabel}
+              </span>
+            </div>
+            <p
+              className={cx(
+                "text-body-regular text-text-secondary",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {item.details.statusSummary}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            <h3
+              className={cx(
+                "text-body-medium text-text-primary",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {isKm ? "មុខងារសំខាន់ៗ" : "Channel features"}
+            </h3>
+            <ul className="flex flex-col gap-2.5">
+              {item.details.features.map((feature) => (
+                <li key={feature.title} className="flex items-start gap-2.5">
+                  <feature.icon
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-text-secondary"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span
+                      className={cx(
+                        "text-body-medium text-text-primary",
+                        isKm && "leading-relaxed"
+                      )}
+                    >
+                      {feature.title}
+                    </span>
+                    <span
+                      className={cx(
+                        "text-body-2-regular text-text-secondary",
+                        isKm && "leading-relaxed"
+                      )}
+                    >
+                      {feature.description}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </ModalBody>
+
+      <ModalFooter className="flex-wrap gap-2">
+        {item.details.primaryActionLabel && item.details.onPrimaryAction ? (
+          <>
+            <Button
+              variant="secondary"
+              size="small"
+              type="button"
+              onClick={onClose}
+            >
+              {isKm ? "បិទ" : "Close"}
+            </Button>
+            <LoadingButton
+              size="small"
+              isLoading={item.details.primaryActionLoading}
+              type="button"
+              disabled={item.details.primaryActionDisabled}
+              onClick={() => {
+                item.details.onPrimaryAction?.()
+              }}
+            >
+              {item.details.primaryActionLabel}
+            </LoadingButton>
+          </>
+        ) : (
+          <Button size="small" type="button" onClick={onClose}>
+            {isKm ? "បិទ" : "Close"}
+          </Button>
+        )}
+      </ModalFooter>
+    </>
   )
 }
 
 const CONNECTION_STATUS_BADGE: Record<
   ConnectionStatus,
-  { label: string; labelKm: string; type: BadgeType }
+  { label: string; labelKm: string; type: ChipTone }
 > = {
   active: { label: "Active", labelKm: "ដំណើរការ", type: "green" },
   pending: { label: "Pending", labelKm: "រង់ចាំ", type: "amber" },
@@ -465,9 +447,9 @@ export function SettingsChannelsSection({
   const [activeCategory, setActiveCategory] =
     React.useState<ChannelDirectoryCategory>("all")
 
-  const [detailsItemId, setDetailsItemId] =
-    React.useState<DirectoryAppItem["id"] | null>(null)
-  const suppressDetailsCloseFocusRef = React.useRef(false)
+  const [detailsItemId, setDetailsItemId] = React.useState<
+    DirectoryAppItem["id"] | null
+  >(null)
   const [telegramDialogOpen, setTelegramDialogOpen] = React.useState(false)
   const [confirmDisconnectBot, setConfirmDisconnectBot] = React.useState(false)
   const [messengerDialogOpen, setMessengerDialogOpen] = React.useState(false)
@@ -517,12 +499,14 @@ export function SettingsChannelsSection({
         startMessengerConnect(storeId, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.error({
-          heading: isKm
+        toast.error(
+          isKm
             ? "មិនអាចចាប់ផ្តើមភ្ជាប់ Messenger បានទេ"
             : "Could not start Messenger connection",
-          description: res.message,
-        })
+          {
+            description: res.message,
+          }
+        )
         return
       }
       window.location.assign(res.data.authorizationUrl)
@@ -551,11 +535,9 @@ export function SettingsChannelsSection({
       setSelectPageError(null)
       setPagesDismissed(true)
       clearMessengerQueryParams()
-      toast.success({
-        heading: isKm
-          ? `បានភ្ជាប់ Page ${page.name}`
-          : `Connected ${page.name}`,
-      })
+      toast.success(
+        isKm ? `បានភ្ជាប់ Page ${page.name}` : `Connected ${page.name}`
+      )
       await queryClient.invalidateQueries({
         queryKey: queryKeys.channels(merchantScope),
       })
@@ -581,18 +563,16 @@ export function SettingsChannelsSection({
         )
       )
       if (!res.ok) {
-        toast.error({
-          heading: isKm
-            ? "មិនអាចផ្តាច់ប៉ុស្តិ៍បានទេ"
-            : "Could not disconnect channel",
-          description: res.message,
-        })
+        toast.error(
+          isKm ? "មិនអាចផ្តាច់ប៉ុស្តិ៍បានទេ" : "Could not disconnect channel",
+          {
+            description: res.message,
+          }
+        )
         return
       }
       setDisconnectTarget(null)
-      toast.warning({
-        heading: isKm ? "បានផ្តាច់ប៉ុស្តិ៍" : "Channel disconnected",
-      })
+      toast.warning(isKm ? "បានផ្តាច់ប៉ុស្តិ៍" : "Channel disconnected")
       await queryClient.invalidateQueries({
         queryKey: queryKeys.channels(merchantScope),
       })
@@ -641,8 +621,7 @@ export function SettingsChannelsSection({
   }
 
   const normalizedSearch = searchQuery.trim().toLowerCase()
-  const isFiltered =
-    normalizedSearch.length > 0 || activeCategory !== "all"
+  const isFiltered = normalizedSearch.length > 0 || activeCategory !== "all"
 
   const directoryItems: DirectoryAppItem[] = [
     {
@@ -657,24 +636,22 @@ export function SettingsChannelsSection({
         </ChannelIconTile>
       ),
       statusBadge: activeStore.botConnected ? (
-        <Badge
-          title={
-            botHealthy
-              ? isKm
-                ? "ដំណើរការ"
-                : "Connected"
-              : isKm
-                ? "មានបញ្ហា"
-                : "Disconnected"
-          }
-          type={botHealthy ? "green" : "red"}
-          size="micro"
-        />
+        <Chip variant="caption" color={botHealthy ? "lime" : "rose"}>
+          {botHealthy
+            ? isKm
+              ? "ដំណើរការ"
+              : "Connected"
+            : isKm
+              ? "មានបញ្ហា"
+              : "Disconnected"}
+        </Chip>
       ) : undefined,
       description: activeStore.botConnected ? (
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           {activeStore.botUsername ? (
-            <span className="font-mono">@{activeStore.botUsername.replace(/^@+/, "")}</span>
+            <span className="font-mono">
+              @{activeStore.botUsername.replace(/^@+/, "")}
+            </span>
           ) : (
             <span>{isKm ? "បានភ្ជាប់បូត" : "Bot connected"}</span>
           )}
@@ -682,7 +659,9 @@ export function SettingsChannelsSection({
             <span className="font-mono">· {telegramChannelId.trim()}</span>
           ) : null}
           {telegramChannelError ? (
-            <span className="text-red-emphasis">· {telegramChannelError}</span>
+            <span className="text-text-error-primary">
+              · {telegramChannelError}
+            </span>
           ) : null}
         </span>
       ) : isKm ? (
@@ -691,19 +670,19 @@ export function SettingsChannelsSection({
         "Bot replies and channel product publishing."
       ),
       action: activeStore.botConnected ? undefined : readOnly ? null : (
-        <Button
-          type="button"
-          mode="secondary"
+        <LoadingButton
+          variant="secondary"
           size="small"
+          isLoading={pendingAction === "reconnect"}
+          type="button"
           aria-label={isKm ? "ភ្ជាប់ Telegram" : "Connect Telegram"}
           disabled={
             (settingsBusy && pendingAction !== "reconnect") || botConnecting
           }
-          loading={{ isLoading: pendingAction === "reconnect" }}
           onClick={onOpenBotConnect}
         >
           {isKm ? "ភ្ជាប់" : "Connect"}
-        </Button>
+        </LoadingButton>
       ),
       onDirectActivate: activeStore.botConnected
         ? () => setTelegramDialogOpen(true)
@@ -742,32 +721,38 @@ export function SettingsChannelsSection({
             : "No Telegram bot connected to this store yet.",
         features: [
           {
-            title: isKm ? "ហាងក្នុង Telegram Mini App" : "In-chat Mini App storefront",
+            title: isKm
+              ? "ហាងក្នុង Telegram Mini App"
+              : "In-chat Mini App storefront",
             description: isKm
               ? "អតិថិជនអាចមើលផលិតផល និងបញ្ជាទិញដោយផ្ទាល់ក្នុង Telegram។"
               : "Customers browse catalog items and check out inside Telegram.",
-            icon: ShoppingBag01Icon,
+            icon: RiShoppingBag3Line,
           },
           {
-            title: isKm ? "ជូនដំណឹងការបញ្ជាទិញ និង KHQR" : "Order & KHQR notifications",
+            title: isKm
+              ? "ជូនដំណឹងការបញ្ជាទិញ និង KHQR"
+              : "Order & KHQR notifications",
             description: isKm
               ? "ផ្ញើវិក្កយបត្រ និងស្ថានភាពការបញ្ជាទិញដោយស្វ័យប្រវត្តិតាមបូត។"
               : "Send payment receipts and order status updates directly via bot chat.",
-            icon: QrCodeIcon,
+            icon: RiQrCodeLine,
           },
           {
             title: isKm ? "បង្ហោះផលិតផលទៅប៉ុស្តិ៍" : "Channel product broadcasting",
             description: isKm
               ? "ចែករំលែកផលិតផល និងការប្រកាសទៅប៉ុស្តិ៍ Telegram របស់ហាង។"
               : "Publish products and announcements straight to your Telegram channel.",
-            icon: Megaphone01Icon,
+            icon: RiMegaphoneLine,
           },
           {
-            title: isKm ? "សុវត្ថិភាព Token និង Webhook" : "Encrypted token & webhook sync",
+            title: isKm
+              ? "សុវត្ថិភាព Token និង Webhook"
+              : "Encrypted token & webhook sync",
             description: isKm
               ? "Token ត្រូវបានអ៊ិនគ្រីប ហើយអាចភ្ជាប់ Webhook ឡើងវិញបានភ្លាមៗ។"
               : "Credentials stay encrypted with one-click webhook reconnection.",
-            icon: Shield01Icon,
+            icon: RiShieldCheckLine,
           },
         ],
         primaryActionLabel: activeStore.botConnected
@@ -810,30 +795,33 @@ export function SettingsChannelsSection({
       ),
       statusBadge:
         messengerConnections.length > 0 ? (
-          <Badge
-            title={
-              messengerNeedsReauth
-                ? isKm
-                  ? "ត្រូវភ្ជាប់ឡើងវិញ"
-                  : "Reconnect required"
-                : isKm
-                  ? CONNECTION_STATUS_BADGE[primaryMessenger?.status ?? "active"]
-                      .labelKm
-                  : CONNECTION_STATUS_BADGE[primaryMessenger?.status ?? "active"]
-                      .label
-            }
-            type={
+          <Chip
+            variant="caption"
+            color={chipColor(
               messengerNeedsReauth
                 ? "red"
                 : CONNECTION_STATUS_BADGE[primaryMessenger?.status ?? "active"]
                     .type
-            }
-            size="micro"
-          />
+            )}
+          >
+            {messengerNeedsReauth
+              ? isKm
+                ? "ត្រូវភ្ជាប់ឡើងវិញ"
+                : "Reconnect required"
+              : isKm
+                ? CONNECTION_STATUS_BADGE[primaryMessenger?.status ?? "active"]
+                    .labelKm
+                : CONNECTION_STATUS_BADGE[primaryMessenger?.status ?? "active"]
+                    .label}
+          </Chip>
         ) : undefined,
       description:
         loading && !overview ? (
-          isKm ? "កំពុងផ្ទុកស្ថានភាព…" : "Checking connection…"
+          isKm ? (
+            "កំពុងផ្ទុកស្ថានភាព…"
+          ) : (
+            "Checking connection…"
+          )
         ) : messengerConnections.length > 0 ? (
           <span>
             {primaryMessenger?.displayName || "Facebook Page"}
@@ -854,19 +842,24 @@ export function SettingsChannelsSection({
         ),
       action:
         loading && !overview ? (
-          <Skeleton width="76px" height="28px" className="rounded-sm" />
-        ) : messengerConnections.length > 0 || !messengerEnabled || readOnly ? null : (
-          <Button
-            type="button"
-            mode="secondary"
+          <Skeleton
+            className="rounded-sm"
+            style={{ width: "76px", height: "28px" }}
+          />
+        ) : messengerConnections.length > 0 ||
+          !messengerEnabled ||
+          readOnly ? null : (
+          <LoadingButton
+            variant="secondary"
             size="small"
+            isLoading={connectingMessenger}
+            type="button"
             aria-label={isKm ? "ភ្ជាប់ Messenger" : "Connect Messenger"}
-            loading={{ isLoading: connectingMessenger }}
             disabled={connectingMessenger || messengerQuotaReached}
             onClick={() => void handleStartMessengerOAuth()}
           >
             {isKm ? "ភ្ជាប់" : "Connect"}
-          </Button>
+          </LoadingButton>
         ),
       onDirectActivate:
         !(loading && !overview) && messengerConnections.length > 0
@@ -894,10 +887,12 @@ export function SettingsChannelsSection({
                   ? "ត្រូវភ្ជាប់ឡើងវិញ"
                   : "Reconnect required"
                 : isKm
-                  ? CONNECTION_STATUS_BADGE[primaryMessenger?.status ?? "active"]
-                      .labelKm
-                  : CONNECTION_STATUS_BADGE[primaryMessenger?.status ?? "active"]
-                      .label
+                  ? CONNECTION_STATUS_BADGE[
+                      primaryMessenger?.status ?? "active"
+                    ].labelKm
+                  : CONNECTION_STATUS_BADGE[
+                      primaryMessenger?.status ?? "active"
+                    ].label
               : !messengerEnabled
                 ? isKm
                   ? "មិនទាន់មាន"
@@ -923,21 +918,21 @@ export function SettingsChannelsSection({
             description: isKm
               ? "ទទួល និងឆ្លើយតបសារ Facebook Page រួមជាមួយ Telegram។"
               : "Handle Facebook Page threads alongside Telegram chats in one inbox.",
-            icon: InboxIcon,
+            icon: RiInboxLine,
           },
           {
             title: isKm ? "ផ្ញើផលិតផល និងតំណទូទាត់" : "Catalog & checkout links",
             description: isKm
               ? "ចែករំលែកផលិតផល និងតំណបង់ប្រាក់ភ្លាមៗក្នុងការជជែក។"
               : "Share product cards and payment links directly inside conversations.",
-            icon: CreditCardLinkIcon,
+            icon: RiBankCardLine,
           },
           {
             title: isKm ? "តាមដានសុខភាពការតភ្ជាប់" : "Connection health tracking",
             description: isKm
               ? "តាមដាន Webhook និងជូនដំណឹងពេលត្រូវអនុញ្ញាតសិទ្ធិ Page ឡើងវិញ។"
               : "Track last webhook activity and re-authorize expired Pages cleanly.",
-            icon: Activity01Icon,
+            icon: RiPulseLine,
           },
         ],
         primaryActionLabel:
@@ -1009,21 +1004,21 @@ export function SettingsChannelsSection({
             description: isKm
               ? "ប្រមូលសារ DM និងការឆ្លើយតប Story ចូលប្រអប់សារតែមួយ។"
               : "Route incoming DMs and story mentions into your team support queue.",
-            icon: Message01Icon,
+            icon: RiChat3Line,
           },
           {
             title: isKm ? "ផ្ញើផលិតផលក្នុងសារ" : "In-thread catalog sharing",
             description: isKm
               ? "ភ្ជាប់តំណផលិតផល និងការទូទាត់ទៅអតិថិជនក្នុងការជជែក។"
               : "Send catalog items and checkout links directly in customer threads.",
-            icon: ShoppingBag02Icon,
+            icon: RiShoppingBag3Line,
           },
           {
             title: isKm ? "ភ្ជាប់ប្រវត្តិអតិថិជន" : "Linked customer order context",
             description: isKm
               ? "តាមដានការបញ្ជាទិញ និងព័ត៌មានអតិថិជនជាមួយប្រអប់សារ។"
               : "Keep buyer inquiries connected with order status and store history.",
-            icon: Package01Icon,
+            icon: RiBox3Line,
           },
         ],
       },
@@ -1065,21 +1060,23 @@ export function SettingsChannelsSection({
             description: isKm
               ? "ឆ្លើយតបសំណួរអតិថិជនតាម WhatsApp ពីប្រអប់សារហាងតែមួយ។"
               : "Respond to WhatsApp inquiries from the same unified store inbox.",
-            icon: MessageNotification01Icon,
+            icon: RiMessage3Line,
           },
           {
-            title: isKm ? "ជូនដំណឹងការបញ្ជាទិញ និងដឹកជញ្ជូន" : "Order & delivery updates",
+            title: isKm
+              ? "ជូនដំណឹងការបញ្ជាទិញ និងដឹកជញ្ជូន"
+              : "Order & delivery updates",
             description: isKm
               ? "ជូនដំណឹងពេលការបញ្ជាទិញត្រូវបានបង់ប្រាក់ រៀបចំ និងដឹកជញ្ជូន។"
               : "Notify buyers automatically when orders are paid, packed, or dispatched.",
-            icon: DeliveryBox01Icon,
+            icon: RiInboxArchiveLine,
           },
           {
             title: isKm ? "គ្រប់គ្រងរួមគ្នាជាក្រុម" : "Shared team visibility",
             description: isKm
               ? "បែងចែកការជជែក និងតាមដានការឆ្លើយតបក្នុងក្រុមការងារ។"
               : "Assign conversations and coordinate replies across your store team.",
-            icon: UserGroupIcon,
+            icon: RiGroupLine,
           },
         ],
       },
@@ -1098,11 +1095,9 @@ export function SettingsChannelsSection({
               </ChannelIconTile>
             ),
             statusBadge: aiAutoReplyConfig.enabled ? (
-              <Badge
-                title={isKm ? "បើក" : "Active"}
-                type="green"
-                size="micro"
-              />
+              <Chip variant="caption" color="lime">
+                {isKm ? "បើក" : "Active"}
+              </Chip>
             ) : undefined,
             description: formatAiSummaryMode(aiAutoReplyConfig, isKm),
             onDirectActivate: () => setAiDialogOpen(true),
@@ -1132,21 +1127,21 @@ export function SettingsChannelsSection({
                   description: isKm
                     ? "ឆ្លើយតម្លៃ ស្តុក និងព័ត៌មានហាងដោយផ្អែកលើទិន្នន័យបច្ចុប្បន្ន។"
                     : "Answers product prices, stock, and store questions using current store data.",
-                  icon: SparklesIcon,
+                  icon: RiSparklingLine,
                 },
                 {
                   title: isKm ? "កំណត់ម៉ោងឆ្លើយតប" : "Schedule controls",
                   description: isKm
                     ? "ជ្រើសរើស On-demand (/support) ក្រៅម៉ោង (ICT) ឬជានិច្ច។"
                     : "Run on-demand (/support), after hours (ICT), or always when unpaused.",
-                  icon: Clock01Icon,
+                  icon: RiTimeLine,
                 },
                 {
                   title: isKm ? "ដែនកំណត់ និងគោលការណ៍" : "Daily cap & policy note",
                   description: isKm
                     ? "កំណត់ចំនួនឆ្លើយតបប្រចាំថ្ងៃ និងបន្ថែមគោលការណ៍ជាក់លាក់របស់ហាង។"
                     : "Set a daily AI reply cap and provide store-specific handoff instructions.",
-                  icon: File01Icon,
+                  icon: RiFileTextLine,
                 },
               ],
               primaryActionLabel: automationSection
@@ -1182,10 +1177,12 @@ export function SettingsChannelsSection({
 
   const recommendedItems = filteredItems.filter((item) => item.recommended)
   const messagingItems = filteredItems.filter(
-    (item) => item.category === "messaging" && (!isFiltered ? !item.recommended : true)
+    (item) =>
+      item.category === "messaging" && (!isFiltered ? !item.recommended : true)
   )
   const socialItems = filteredItems.filter(
-    (item) => item.category === "social" && (!isFiltered ? !item.recommended : true)
+    (item) =>
+      item.category === "social" && (!isFiltered ? !item.recommended : true)
   )
   const upcomingItems = filteredItems.filter((item) => item.comingSoon)
   const automationItems = filteredItems.filter(
@@ -1262,144 +1259,157 @@ export function SettingsChannelsSection({
     setActiveCategory("all")
   }
 
-  const directoryPanel = loading && !overview ? (
-    <SkeletonGroup
-      label={isKm ? "កំពុងផ្ទុកបណ្តាញ" : "Loading channels"}
-      className="-mx-3 grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2"
-    >
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div
-          key={index}
-          className="flex min-h-12 items-center justify-between gap-4 rounded-xl px-3 py-2.5"
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <Skeleton className="size-10 shrink-0 rounded-xl" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <SkeletonText variant="text-body-small-medium" width="96px" />
-              <SkeletonText variant="text-body-mini-regular" width="180px" />
+  const directoryPanel =
+    loading && !overview ? (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={isKm ? "កំពុងផ្ទុកបណ្តាញ" : "Loading channels"}
+        className="-mx-3 grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2"
+      >
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="flex min-h-12 items-center justify-between gap-4 rounded-xl px-3 py-2.5"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <Skeleton className="size-10 shrink-0 rounded-xl" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "96px" }}
+                />
+                <Skeleton
+                  shape="text"
+                  className="h-3.5"
+                  style={{ width: "180px" }}
+                />
+              </div>
             </div>
+            <Skeleton
+              className="shrink-0 rounded-sm"
+              style={{ width: "76px", height: "28px" }}
+            />
           </div>
-          <Skeleton width="76px" height="28px" className="shrink-0 rounded-sm" />
-        </div>
-      ))}
-    </SkeletonGroup>
-  ) : sections.length === 0 ? (
-    <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
-      <EmptyState
-        size="section"
-        icon="search"
-        title={
-          isKm
-            ? "រកមិនឃើញបណ្តាញដែលត្រូវគ្នាទេ"
-            : "No matching channels"
-        }
-        description={
-          isKm
-            ? "សូមសម្អាតពាក្យស្វែងរក ឬប្តូរប្រភេទបណ្តាញ។"
-            : "Try clearing your search or switching channel categories."
-        }
-        action={
-          <Button type="button" mode="secondary" onClick={resetFilters}>
-            {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
-          </Button>
-        }
-      />
-    </div>
-  ) : (
-    <div className="flex flex-col gap-8">
-      {sections.map((section) => (
-        <section key={section.id} className="flex flex-col gap-3">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2
-              className={cn(
-                "text-body-regular-medium text-text-primary",
-                isKm && "leading-relaxed"
-              )}
+        ))}
+      </div>
+    ) : sections.length === 0 ? (
+      <div className="rounded-xl border border-border-button-default bg-background-full p-6">
+        <EmptyState
+          figure="no-results"
+          size="section"
+          title={isKm ? "រកមិនឃើញបណ្តាញដែលត្រូវគ្នាទេ" : "No matching channels"}
+          description={
+            isKm
+              ? "សូមសម្អាតពាក្យស្វែងរក ឬប្តូរប្រភេទបណ្តាញ។"
+              : "Try clearing your search or switching channel categories."
+          }
+          actions={
+            <Button
+              variant="secondary"
+              size="small"
+              type="button"
+              onClick={resetFilters}
             >
-              {section.title}
-            </h2>
-            {section.action}
-          </div>
+              {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
+            </Button>
+          }
+        />
+      </div>
+    ) : (
+      <div className="flex flex-col gap-8">
+        {sections.map((section) => (
+          <section key={section.id} className="flex flex-col gap-3">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2
+                className={cx(
+                  "text-headline-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {section.title}
+              </h2>
+              {section.action}
+            </div>
 
-          <div className="-mx-3 grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2">
-            {section.items.map((item) => {
-              const descId = `${baseId}-channel-desc-${item.id}`
-              return (
-                <div
-                  key={item.id}
-                  className={cn(
-                    "relative flex min-h-12 min-w-0 items-center justify-between gap-4 rounded-xl px-3 py-2.5",
-                    "transition-colors duration-150 ease-out motion-reduce:transition-none",
-                    "hover:bg-bg-tertiary dark:hover:bg-bg-secondary",
-                    "has-[>[data-slot=channel-item-trigger]:active]:bg-bg-quaternary dark:has-[>[data-slot=channel-item-trigger]:active]:bg-bg-tertiary"
-                  )}
-                >
-                  <button
-                    type="button"
-                    data-slot="channel-item-trigger"
-                    onClick={() => {
-                      if (item.onDirectActivate) {
-                        item.onDirectActivate()
-                      } else {
-                        setDetailsItemId(item.id)
+            <div className="-mx-3 grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2">
+              {section.items.map((item) => {
+                const descId = `${baseId}-channel-desc-${item.id}`
+                return (
+                  <div
+                    key={item.id}
+                    className={cx(
+                      "relative flex min-h-12 min-w-0 items-center justify-between gap-4 rounded-xl px-3 py-2.5",
+                      "transition-colors duration-150 ease-out motion-reduce:transition-none",
+                      "hover:bg-background-tertiary-default dark:hover:bg-background-secondary-default",
+                      "has-[>[data-slot=channel-item-trigger]:active]:bg-background-tertiary-default dark:has-[>[data-slot=channel-item-trigger]:active]:bg-background-tertiary-default"
+                    )}
+                  >
+                    <button
+                      type="button"
+                      data-slot="channel-item-trigger"
+                      onClick={() => {
+                        if (item.onDirectActivate) {
+                          item.onDirectActivate()
+                        } else {
+                          setDetailsItemId(item.id)
+                        }
+                      }}
+                      aria-label={
+                        item.directActionLabel ??
+                        (isKm
+                          ? `${item.name} — មើលព័ត៌មានលម្អិត`
+                          : `${item.name} — view details`)
                       }
-                    }}
-                    aria-label={
-                      item.directActionLabel ??
-                      (isKm
-                        ? `${item.name} — មើលព័ត៌មានលម្អិត`
-                        : `${item.name} — view details`)
-                    }
-                    aria-describedby={descId}
-                    className="absolute inset-0 cursor-pointer rounded-xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base"
-                  />
-                  <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-3">
-                    <div className="shrink-0">{item.icon}</div>
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "text-body-small-medium text-text-primary",
+                      aria-describedby={descId}
+                      className="absolute inset-0 cursor-pointer rounded-xl bg-transparent focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background-full focus-visible:outline-none"
+                    />
+                    <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-3">
+                      <div className="shrink-0">{item.icon}</div>
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={cx(
+                              "text-body-medium text-text-primary",
+                              isKm && "leading-relaxed"
+                            )}
+                          >
+                            {item.name}
+                          </span>
+                          {item.statusBadge}
+                        </div>
+                        <p
+                          id={descId}
+                          className={cx(
+                            "text-body-2-regular wrap-anywhere text-text-secondary",
                             isKm && "leading-relaxed"
                           )}
                         >
-                          {item.name}
-                        </span>
-                        {item.statusBadge}
+                          {item.description}
+                        </p>
                       </div>
-                      <p
-                        id={descId}
-                        className={cn(
-                          "wrap-anywhere text-body-mini-regular text-text-secondary",
-                          isKm && "leading-relaxed"
-                        )}
-                      >
-                        {item.description}
-                      </p>
                     </div>
+                    {item.action ? (
+                      <div className="relative z-10 shrink-0">
+                        {item.action}
+                      </div>
+                    ) : item.onDirectActivate ? (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none relative z-10 shrink-0 text-text-tertiary"
+                      >
+                        <RiArrowRightSLine className="size-4 rtl:rotate-180" />
+                      </span>
+                    ) : null}
                   </div>
-                  {item.action ? (
-                    <div className="relative z-10 shrink-0">{item.action}</div>
-                  ) : item.onDirectActivate ? (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none relative z-10 shrink-0 text-text-tertiary"
-                    >
-                      <HugeiconsIcon
-                        icon={ArrowRight01Icon}
-                        strokeWidth={2}
-                        className="size-4 rtl:rotate-180"
-                      />
-                    </span>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      ))}
-    </div>
-  )
+                )
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    )
 
   return (
     <div className="flex flex-col gap-8">
@@ -1407,52 +1417,40 @@ export function SettingsChannelsSection({
         {showOAuthErrorBanner ? (
           <div
             role="alert"
-            className="flex items-start justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-2.5 text-red-emphasis"
+            className="flex items-start justify-between gap-3 rounded-lg border border-transparent bg-status-rose-background px-3.5 py-2.5 text-text-error-primary"
           >
             <p
-              className={cn(
-                "max-w-prose text-body-small-regular",
+              className={cx(
+                "max-w-prose text-body-regular",
                 isKm && "leading-relaxed"
               )}
             >
               {formatMessengerOAuthError(errorReasonParam, locale)}
             </p>
-            <Button
+            <IconButton
+              size="xs"
+              icon={RiCloseLine}
               type="button"
-              mode="ghost"
-              size="icon-xs"
               aria-label="Dismiss Facebook error"
               onClick={() => {
                 setDismissedOAuthError(true)
                 clearMessengerQueryParams()
               }}
-            >
-              <HugeiconsIcon
-                icon={Cancel01Icon}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </Button>
+            />
           </div>
         ) : null}
 
         {loadError ? (
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 rounded-lg border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-amber-emphasis"
+            className="flex items-center justify-between gap-3 rounded-lg border border-transparent bg-status-yellow-background px-3.5 py-2.5 text-status-yellow-text"
           >
-            <span className="text-body-mini-regular">{loadError}</span>
+            <span className="text-body-2-regular">{loadError}</span>
             <Button
+              variant="secondary"
+              size="xs"
+              leadingIcon={RiRefreshLine}
               type="button"
-              mode="ghost"
-              size="micro"
-              iconStart={
-                <HugeiconsIcon
-                  icon={RepeatIcon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
               onClick={() => void channelsQuery.refresh()}
             >
               {isKm ? "សាកល្បងម្តងទៀត" : "Retry"}
@@ -1472,391 +1470,345 @@ export function SettingsChannelsSection({
             : ""}
         </div>
 
-        <Tabs.Root
-          value={activeCategory}
-          onValueChange={(next) =>
+        <Tabs
+          selectedKey={activeCategory}
+          className="flex flex-col gap-6"
+          onSelectionChange={(next) =>
             setActiveCategory(next as ChannelDirectoryCategory)
           }
-          className="flex flex-col gap-6"
         >
           <div className="flex flex-col gap-3">
             <SearchField
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={isKm ? "ស្វែងរកបណ្តាញ" : "Search channels"}
               aria-label={isKm ? "ស្វែងរកបណ្តាញ" : "Search channels"}
               clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear channel search"}
-              inputClassName="text-base sm:text-body-small-regular"
+              onChange={(value) => setSearchQuery(value)}
             />
 
-            <Tabs.List
-              variant="line"
-              divider="bottom"
-              size="small"
-              aria-label={isKm ? "ប្រភេទបណ្តាញ" : "Channel categories"}
-            >
+            <TabList aria-label={isKm ? "ប្រភេទបណ្តាញ" : "Channel categories"}>
               {CATEGORY_TABS.map((tab) => (
-                <Tabs.Trigger key={tab.id} value={tab.id}>
+                <Tab key={tab.id} id={tab.id}>
                   <span className={isKm ? "leading-relaxed" : undefined}>
                     {isKm ? tab.labelKm : tab.labelEn}
                   </span>
-                </Tabs.Trigger>
+                </Tab>
               ))}
-            </Tabs.List>
+            </TabList>
           </div>
 
           {CATEGORY_TABS.map((tab) => (
-            <Tabs.Content key={tab.id} value={tab.id}>
+            <TabPanel key={tab.id} id={tab.id}>
               {directoryPanel}
-            </Tabs.Content>
+            </TabPanel>
           ))}
-        </Tabs.Root>
+        </Tabs>
       </div>
 
       {/* Channel details overview dialog */}
       <ChannelDetailsDialog
         item={activeDetailsItem}
         isKm={isKm}
-        onBeforePrimaryAction={() => {
-          suppressDetailsCloseFocusRef.current = true
-        }}
         onClose={() => setDetailsItemId(null)}
-        onCloseAutoFocus={(event) => {
-          if (suppressDetailsCloseFocusRef.current) {
-            suppressDetailsCloseFocusRef.current = false
-            event.preventDefault()
-          }
-        }}
       />
 
       {/* Telegram configuration dialog */}
-      <Dialog open={telegramDialogOpen} onOpenChange={setTelegramDialogOpen}>
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider className="flex-row items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <DialogTitle>
-                <span className={isKm ? "leading-relaxed" : undefined}>
-                  {isKm ? "ការកំណត់ Telegram" : "Telegram settings"}
-                </span>
-              </DialogTitle>
-              <DialogDescription>
-                <span className={isKm ? "leading-relaxed" : undefined}>
-                  {isKm
-                    ? "គ្រប់គ្រងបូត Webhook និងប៉ុស្តិ៍សម្រាប់បង្ហោះផលិតផល។"
-                    : "Manage your store bot webhook and product broadcast channel."}
-                </span>
-              </DialogDescription>
-            </div>
-            <DialogCloseButton
-              aria-label={isKm ? "បិទការកំណត់ Telegram" : "Close Telegram settings"}
-            />
-          </DialogHeader>
-
-          <DialogBody>
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bg-secondary px-4 py-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <ChannelIconTile>
-                    <ChannelProviderIcon provider="telegram" className="size-6" />
-                  </ChannelIconTile>
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate font-mono text-body-small-medium text-text-primary">
-                      {activeStore.botUsername
-                        ? `@${activeStore.botUsername.replace(/^@+/, "")}`
-                        : isKm
-                          ? "បូត Telegram"
-                          : "Telegram bot"}
-                    </span>
-                    <span className="text-body-mini-regular text-text-secondary">
-                      {isKm
-                        ? "Token ត្រូវបានអ៊ិនគ្រីបដោយសុវត្ថិភាព"
-                        : "Token stays encrypted"}
-                    </span>
-                  </div>
-                </div>
-                {activeStore.botConnected && botHealthy ? (
-                  <span className="shrink-0 text-body-mini-medium text-green-emphasis">
-                    {isKm ? "ដំណើរការ" : "Webhook healthy"}
+      <Modal isOpen={telegramDialogOpen} onOpenChange={setTelegramDialogOpen}>
+        <ModalHeader
+          title={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              {isKm ? "ការកំណត់ Telegram" : "Telegram settings"}
+            </span>
+          }
+          description={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              {isKm
+                ? "គ្រប់គ្រងបូត Webhook និងប៉ុស្តិ៍សម្រាប់បង្ហោះផលិតផល។"
+                : "Manage your store bot webhook and product broadcast channel."}
+            </span>
+          }
+          closeLabel={isKm ? "បិទការកំណត់ Telegram" : "Close Telegram settings"}
+        />
+        <ModalBody>
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-background-secondary-default px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <ChannelIconTile>
+                  <ChannelProviderIcon provider="telegram" className="size-6" />
+                </ChannelIconTile>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate font-mono text-body-medium text-text-primary">
+                    {activeStore.botUsername
+                      ? `@${activeStore.botUsername.replace(/^@+/, "")}`
+                      : isKm
+                        ? "បូត Telegram"
+                        : "Telegram bot"}
                   </span>
-                ) : (
-                  <Badge
-                    title={
-                      activeStore.botConnected
-                        ? isKm
-                          ? "បានផ្តាច់"
-                          : "Disconnected"
-                        : isKm
-                          ? "មិនទាន់ភ្ជាប់"
-                          : "Not connected"
-                    }
-                    type={activeStore.botConnected ? "red" : "gray"}
-                    size="small"
-                  />
-                )}
+                  <span className="text-body-2-regular text-text-secondary">
+                    {isKm
+                      ? "Token ត្រូវបានអ៊ិនគ្រីបដោយសុវត្ថិភាព"
+                      : "Token stays encrypted"}
+                  </span>
+                </div>
               </div>
-
-              <Input
-                id="settings-telegram-channel"
-                label={isKm ? "ប៉ុស្តិ៍ Telegram" : "Telegram channel"}
-                endLabel={isKm ? "ស្រេចចិត្ត" : "Optional"}
-                hint={
-                  isKm
-                    ? "បន្ថែមបូតជាអ្នកគ្រប់គ្រងប៉ុស្តិ៍ រួចបញ្ចូល @channelusername ឬលេខសម្គាល់ -100…។"
-                    : "Add your bot as channel admin, then enter @channelusername or a -100… ID."
-                }
-                placeholder="@yourshopchannel or -100..."
-                value={telegramChannelId}
-                onChange={(event) =>
-                  onTelegramChannelIdChange(event.target.value)
-                }
-                onBlur={onTelegramChannelBlur}
-                onKeyDown={onTelegramChannelKeyDown}
-                disabled={readOnly}
-                inputClassName="font-mono"
-                reserveFeedbackSpace
-                error={Boolean(telegramChannelError)}
-                errorMessage={telegramChannelError ?? undefined}
-              />
-
-              {extraTelegramConnections.length > 1 ? (
-                <div className="flex flex-col gap-2">
-                  <span className="text-body-mini-medium text-text-secondary">
-                    {isKm ? "ការតភ្ជាប់បន្ថែម" : "Additional connections"}
-                  </span>
-                  <div className="divide-y divide-border-gray rounded-xl border border-border-gray">
-                    {extraTelegramConnections.map((conn) => {
-                      const badge = CONNECTION_STATUS_BADGE[conn.status]
-                      const webhookLabel = formatWebhookTimestamp(
-                        conn.lastWebhookAt
-                      )
-                      return (
-                        <div
-                          key={conn.id}
-                          className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                        >
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="truncate text-body-small-medium text-text-primary">
-                              {conn.displayName || conn.handle || "Telegram bot"}
-                            </span>
-                            <span className="truncate font-mono text-body-mini-regular text-text-tertiary tabular-nums">
-                              {conn.handle || conn.externalAccountId}
-                              {webhookLabel
-                                ? ` · Last webhook ${webhookLabel}`
-                                : ""}
-                            </span>
-                          </div>
-                          {conn.status === "active" ? (
-                            <span className="shrink-0 text-body-mini-regular text-text-secondary">
-                              {isKm ? badge.labelKm : badge.label}
-                            </span>
-                          ) : (
-                            <Badge
-                              title={isKm ? badge.labelKm : badge.label}
-                              type={badge.type}
-                              size="small"
-                            />
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </DialogBody>
-
-          <DialogFooter divider className="flex-wrap justify-between gap-2">
-            {activeStore.botConnected && !readOnly ? (
-              <Button
-                type="button"
-                mode="ghost"
-                disabled={settingsBusy || botConnecting}
-                onClick={() => setConfirmDisconnectBot(true)}
-              >
-                {isKm ? "ផ្តាច់បូត" : "Disconnect"}
-              </Button>
-            ) : (
-              <span />
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              {activeStore.botConnected && !readOnly ? (
-                <Button
-                  type="button"
-                  mode="secondary"
-                  iconStart="refresh"
-                  loading={{ isLoading: pendingAction === "reconnect" }}
-                  disabled={settingsBusy || botConnecting}
-                  onClick={onReconnectBot}
+              {activeStore.botConnected && botHealthy ? (
+                <span className="shrink-0 text-body-2-medium text-status-lime-text">
+                  {isKm ? "ដំណើរការ" : "Webhook healthy"}
+                </span>
+              ) : (
+                <Chip
+                  variant="caption"
+                  color={activeStore.botConnected ? "rose" : "soft"}
                 >
-                  {isKm ? "ភ្ជាប់ឡើងវិញ" : "Reconnect"}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                mode="primary"
-                onClick={() => {
-                  onTelegramChannelBlur?.()
-                  setTelegramDialogOpen(false)
-                }}
-              >
-                {isKm ? "រួចរាល់" : "Done"}
-              </Button>
+                  {activeStore.botConnected
+                    ? isKm
+                      ? "បានផ្តាច់"
+                      : "Disconnected"
+                    : isKm
+                      ? "មិនទាន់ភ្ជាប់"
+                      : "Not connected"}
+                </Chip>
+              )}
             </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+
+            <Input
+              id="settings-telegram-channel"
+              label={isKm ? "ប៉ុស្តិ៍ Telegram" : "Telegram channel"}
+              hint={
+                isKm
+                  ? "បន្ថែមបូតជាអ្នកគ្រប់គ្រងប៉ុស្តិ៍ រួចបញ្ចូល @channelusername ឬលេខសម្គាល់ -100…។"
+                  : "Add your bot as channel admin, then enter @channelusername or a -100… ID."
+              }
+              placeholder="@yourshopchannel or -100..."
+              value={telegramChannelId}
+              onBlur={onTelegramChannelBlur}
+              onKeyDown={onTelegramChannelKeyDown}
+              isDisabled={readOnly}
+              errorMessage={telegramChannelError ?? undefined}
+              onChange={(value) => onTelegramChannelIdChange(value)}
+              isInvalid={Boolean(telegramChannelError)}
+              validationBehavior="aria"
+              inputClassName="font-mono"
+            />
+
+            {extraTelegramConnections.length > 1 ? (
+              <div className="flex flex-col gap-2">
+                <span className="text-body-2-medium text-text-secondary">
+                  {isKm ? "ការតភ្ជាប់បន្ថែម" : "Additional connections"}
+                </span>
+                <div className="divide-y divide-separator-border rounded-xl border border-border-button-default">
+                  {extraTelegramConnections.map((conn) => {
+                    const badge = CONNECTION_STATUS_BADGE[conn.status]
+                    const webhookLabel = formatWebhookTimestamp(
+                      conn.lastWebhookAt
+                    )
+                    return (
+                      <div
+                        key={conn.id}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="truncate text-body-medium text-text-primary">
+                            {conn.displayName || conn.handle || "Telegram bot"}
+                          </span>
+                          <span className="truncate font-mono text-body-2-regular text-text-tertiary tabular-nums">
+                            {conn.handle || conn.externalAccountId}
+                            {webhookLabel
+                              ? ` · Last webhook ${webhookLabel}`
+                              : ""}
+                          </span>
+                        </div>
+                        {conn.status === "active" ? (
+                          <span className="shrink-0 text-body-2-regular text-text-secondary">
+                            {isKm ? badge.labelKm : badge.label}
+                          </span>
+                        ) : (
+                          <Chip variant="caption" color={chipColor(badge.type)}>
+                            {isKm ? badge.labelKm : badge.label}
+                          </Chip>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </ModalBody>
+        <ModalFooter className="flex-wrap justify-between gap-2">
+          {activeStore.botConnected && !readOnly ? (
+            <Button
+              variant="secondary"
+              size="small"
+              type="button"
+              disabled={settingsBusy || botConnecting}
+              onClick={() => setConfirmDisconnectBot(true)}
+            >
+              {isKm ? "ផ្តាច់បូត" : "Disconnect"}
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {activeStore.botConnected && !readOnly ? (
+              <LoadingButton
+                variant="secondary"
+                size="small"
+                leadingIcon={RiRefreshLine}
+                isLoading={pendingAction === "reconnect"}
+                type="button"
+                disabled={settingsBusy || botConnecting}
+                onClick={onReconnectBot}
+              >
+                {isKm ? "ភ្ជាប់ឡើងវិញ" : "Reconnect"}
+              </LoadingButton>
+            ) : null}
+            <Button
+              size="small"
+              type="button"
+              onClick={() => {
+                onTelegramChannelBlur?.()
+                setTelegramDialogOpen(false)
+              }}
+            >
+              {isKm ? "រួចរាល់" : "Done"}
+            </Button>
+          </div>
+        </ModalFooter>
+      </Modal>
 
       {/* Facebook Messenger management dialog */}
-      <Dialog open={messengerDialogOpen} onOpenChange={setMessengerDialogOpen}>
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider className="flex-row items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <DialogTitle>
-                <span className={isKm ? "leading-relaxed" : undefined}>
-                  Messenger
-                </span>
-              </DialogTitle>
-              <DialogDescription>
-                <span className={cn("tabular-nums", isKm && "leading-relaxed")}>
-                  {isKm
-                    ? `${messengerActiveCount} / ${maxPerProvider} ការតភ្ជាប់ Messenger បានប្រើលើគម្រោង ${activeStore.plan}។`
-                    : `${messengerActiveCount} / ${maxPerProvider} Messenger ${maxPerProvider === 1 ? "connection" : "connections"} used on ${activeStore.plan} plan.`}
-                </span>
-              </DialogDescription>
-            </div>
-            <DialogCloseButton
-              aria-label={isKm ? "បិទការកំណត់ Messenger" : "Close Messenger settings"}
+      <Modal isOpen={messengerDialogOpen} onOpenChange={setMessengerDialogOpen}>
+        <ModalHeader
+          title={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              Messenger
+            </span>
+          }
+          description={
+            <span className={cx("tabular-nums", isKm && "leading-relaxed")}>
+              {isKm
+                ? `${messengerActiveCount} / ${maxPerProvider} ការតភ្ជាប់ Messenger បានប្រើលើគម្រោង ${activeStore.plan}។`
+                : `${messengerActiveCount} / ${maxPerProvider} Messenger ${maxPerProvider === 1 ? "connection" : "connections"} used on ${activeStore.plan} plan.`}
+            </span>
+          }
+          closeLabel={isKm ? "បិទការកំណត់ Messenger" : "Close Messenger settings"}
+        />
+        <ModalBody>
+          {messengerConnections.length === 0 ? (
+            <EmptyState
+              figure="no-files"
+              size="section"
+              title={
+                isKm ? "មិនទាន់មាន Page ភ្ជាប់ទេ" : "No Facebook Pages connected"
+              }
+              description={
+                isKm
+                  ? "ភ្ជាប់ Facebook Page របស់អ្នកដើម្បីចាប់ផ្តើមទទួលសារ។"
+                  : "Authorize an eligible Facebook Page to connect it to this store."
+              }
             />
-          </DialogHeader>
-
-          <DialogBody>
-            {messengerConnections.length === 0 ? (
-              <EmptyState
-                size="section"
-                icon="inbox"
-                title={isKm ? "មិនទាន់មាន Page ភ្ជាប់ទេ" : "No Facebook Pages connected"}
-                description={
-                  isKm
-                    ? "ភ្ជាប់ Facebook Page របស់អ្នកដើម្បីចាប់ផ្តើមទទួលសារ។"
-                    : "Authorize an eligible Facebook Page to connect it to this store."
-                }
-              />
-            ) : (
-              <div className="divide-y divide-border-gray rounded-xl border border-border-gray">
-                {messengerConnections.map((conn) => {
-                  const badge = CONNECTION_STATUS_BADGE[conn.status]
-                  const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
-                  const needsReauth =
-                    conn.status === "reauth_required" ||
-                    conn.status === "disconnected"
-                  return (
-                    <div
-                      key={conn.id}
-                      className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-body-small-medium text-text-primary">
-                            {conn.displayName || "Facebook Page"}
-                          </span>
-                          {conn.status !== "active" ? (
-                            <Badge
-                              title={isKm ? badge.labelKm : badge.label}
-                              type={badge.type}
-                              size="micro"
-                            />
-                          ) : null}
-                        </div>
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-mini-regular text-text-secondary tabular-nums">
-                          {conn.status === "active" ? (
-                            <span>{isKm ? badge.labelKm : badge.label} ·</span>
-                          ) : null}
-                          <span className="font-mono">
-                            Page {conn.externalAccountId}
-                          </span>
-                          {webhookLabel ? (
-                            <span>· Last webhook {webhookLabel}</span>
-                          ) : null}
-                          {conn.status === "reauth_required" ? (
-                            <span className="text-red-emphasis">
-                              · Authorization expired
-                            </span>
-                          ) : null}
+          ) : (
+            <div className="divide-y divide-separator-border rounded-xl border border-border-button-default">
+              {messengerConnections.map((conn) => {
+                const badge = CONNECTION_STATUS_BADGE[conn.status]
+                const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
+                const needsReauth =
+                  conn.status === "reauth_required" ||
+                  conn.status === "disconnected"
+                return (
+                  <div
+                    key={conn.id}
+                    className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-body-medium text-text-primary">
+                          {conn.displayName || "Facebook Page"}
                         </span>
+                        {conn.status !== "active" ? (
+                          <Chip variant="caption" color={chipColor(badge.type)}>
+                            {isKm ? badge.labelKm : badge.label}
+                          </Chip>
+                        ) : null}
                       </div>
-
-                      {!readOnly ? (
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
-                          {needsReauth ? (
-                            <Button
-                              type="button"
-                              mode="secondary"
-                              size="small"
-                              loading={{ isLoading: connectingMessenger }}
-                              disabled={connectingMessenger}
-                              onClick={() => void handleStartMessengerOAuth()}
-                            >
-                              {isKm ? "ភ្ជាប់ឡើងវិញ" : "Reconnect"}
-                            </Button>
-                          ) : null}
-                          {conn.status !== "disconnected" ? (
-                            <Button
-                              type="button"
-                              mode="ghost"
-                              size="small"
-                              disabled={disconnecting}
-                              onClick={() => setDisconnectTarget(conn)}
-                            >
-                              {isKm ? "ផ្តាច់" : "Disconnect"}
-                            </Button>
-                          ) : null}
-                        </div>
-                      ) : null}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-2-regular text-text-secondary tabular-nums">
+                        {conn.status === "active" ? (
+                          <span>{isKm ? badge.labelKm : badge.label} ·</span>
+                        ) : null}
+                        <span className="font-mono">
+                          Page {conn.externalAccountId}
+                        </span>
+                        {webhookLabel ? (
+                          <span>· Last webhook {webhookLabel}</span>
+                        ) : null}
+                        {conn.status === "reauth_required" ? (
+                          <span className="text-text-error-primary">
+                            · Authorization expired
+                          </span>
+                        ) : null}
+                      </span>
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </DialogBody>
 
-          <DialogFooter divider className="flex-wrap">
-            <Button
+                    {!readOnly ? (
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {needsReauth ? (
+                          <LoadingButton
+                            variant="secondary"
+                            size="small"
+                            isLoading={connectingMessenger}
+                            type="button"
+                            disabled={connectingMessenger}
+                            onClick={() => void handleStartMessengerOAuth()}
+                          >
+                            {isKm ? "ភ្ជាប់ឡើងវិញ" : "Reconnect"}
+                          </LoadingButton>
+                        ) : null}
+                        {conn.status !== "disconnected" ? (
+                          <Button
+                            variant="secondary"
+                            size="small"
+                            type="button"
+                            disabled={disconnecting}
+                            onClick={() => setDisconnectTarget(conn)}
+                          >
+                            {isKm ? "ផ្តាច់" : "Disconnect"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </ModalBody>
+        <ModalFooter className="flex-wrap">
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            onClick={() => setMessengerDialogOpen(false)}
+          >
+            {isKm ? "បិទ" : "Close"}
+          </Button>
+          {messengerEnabled && !readOnly && !messengerQuotaReached ? (
+            <LoadingButton
+              size="small"
+              isLoading={connectingMessenger}
               type="button"
-              mode="ghost"
-              onClick={() => setMessengerDialogOpen(false)}
+              disabled={connectingMessenger}
+              onClick={() => void handleStartMessengerOAuth()}
             >
-              {isKm ? "បិទ" : "Close"}
-            </Button>
-            {messengerEnabled && !readOnly && !messengerQuotaReached ? (
-              <Button
-                type="button"
-                mode="primary"
-                loading={{ isLoading: connectingMessenger }}
-                disabled={connectingMessenger}
-                onClick={() => void handleStartMessengerOAuth()}
-              >
-                {isKm ? "ភ្ជាប់ Page" : "Connect Facebook Page"}
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              {isKm ? "ភ្ជាប់ Page" : "Connect Facebook Page"}
+            </LoadingButton>
+          ) : null}
+        </ModalFooter>
+      </Modal>
 
       {/* OAuth callback page picker dialog */}
-      <Dialog
-        open={pagesOpen}
+      <Modal
+        isOpen={pagesOpen}
         onOpenChange={(nextOpen) => {
           if (selectingRef.current && !nextOpen) return
           if (!nextOpen) {
@@ -1866,133 +1818,127 @@ export function SettingsChannelsSection({
           }
         }}
       >
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider className="flex-row items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <DialogTitle>
-                <span className={isKm ? "leading-relaxed" : undefined}>
-                  {isKm ? "ជ្រើសរើស Facebook Page" : "Select a Facebook Page"}
-                </span>
-              </DialogTitle>
-              <DialogDescription>
-                <span className={isKm ? "leading-relaxed" : undefined}>
-                  {isKm
-                    ? "ជ្រើសរើស Page ដែលអ្នកចង់ភ្ជាប់ជាមួយប្រអប់សារហាងនេះ។"
-                    : "Choose the authorized Page to connect to this store's inbox."}
-                </span>
-              </DialogDescription>
-            </div>
-            <DialogCloseButton disabled={selectingPageId !== null} />
-          </DialogHeader>
-
-          <DialogBody>
-            {pagesLoading ? (
-              <div className="flex flex-col divide-y divide-border-gray">
-                {Array.from({ length: 3 }).map((_, idx) => (
-                  <div key={idx} className="flex items-center gap-3 py-3">
-                    <Skeleton className="size-10 shrink-0 rounded-full" />
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <SkeletonText variant="text-body-small-medium" width="50%" />
-                      <SkeletonText variant="text-body-mini-regular" width="35%" />
-                    </div>
+        <ModalHeader
+          title={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              {isKm ? "ជ្រើសរើស Facebook Page" : "Select a Facebook Page"}
+            </span>
+          }
+          description={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              {isKm
+                ? "ជ្រើសរើស Page ដែលអ្នកចង់ភ្ជាប់ជាមួយប្រអប់សារហាងនេះ។"
+                : "Choose the authorized Page to connect to this store's inbox."}
+            </span>
+          }
+        />
+        <ModalBody>
+          {pagesLoading ? (
+            <div className="flex flex-col divide-y divide-separator-border">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="flex items-center gap-3 py-3">
+                  <Skeleton className="size-10 shrink-0 rounded-full" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "50%" }}
+                    />
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "35%" }}
+                    />
                   </div>
-                ))}
-              </div>
-            ) : pagesError ? (
-              <EmptyState
-                size="section"
-                icon="warning"
-                title="Could not load Facebook Pages"
-                description={pagesError}
-              />
-            ) : pageOptions.length === 0 ? (
-              <EmptyState
-                size="section"
-                icon="inbox"
-                title="No Pages available"
-                description="Grant access to at least one Facebook Page and try again."
-              />
-            ) : (
-              <div className="flex flex-col divide-y divide-border-gray">
-                {pageOptions.map((page) => {
-                  const isAlready = page.alreadyConnectedToStoreId === storeId
-                  const isConnectingThis = selectingPageId === page.pageId
-                  return (
-                    <div
-                      key={page.pageId}
-                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <Avatar
-                          src={toSafeMediaUrl(page.pictureUrl) ?? undefined}
-                          fallbackText={page.name}
-                          imageAlt={page.name}
-                          size={40}
-                          className="shrink-0 rounded-full"
-                        />
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate text-body-small-medium text-text-primary">
-                            {page.name}
-                          </span>
-                          <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
-                            {page.category
-                              ? `${page.category} · ${page.pageId}`
-                              : page.pageId}
-                            {isAlready ? " · Connected" : ""}
-                          </span>
-                        </div>
+                </div>
+              ))}
+            </div>
+          ) : pagesError ? (
+            <EmptyState
+              figure="no-results"
+              size="section"
+              title="Could not load Facebook Pages"
+              description={pagesError}
+            />
+          ) : pageOptions.length === 0 ? (
+            <EmptyState
+              figure="no-files"
+              size="section"
+              title="No Pages available"
+              description="Grant access to at least one Facebook Page and try again."
+            />
+          ) : (
+            <div className="flex flex-col divide-y divide-separator-border">
+              {pageOptions.map((page) => {
+                const isAlready = page.alreadyConnectedToStoreId === storeId
+                const isConnectingThis = selectingPageId === page.pageId
+                return (
+                  <div
+                    key={page.pageId}
+                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <PersonAvatar
+                        name={page.name}
+                        src={toSafeMediaUrl(page.pictureUrl) ?? undefined}
+                        size="lg"
+                        className="size-10"
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate text-body-medium text-text-primary">
+                          {page.name}
+                        </span>
+                        <span className="truncate font-mono text-body-2-regular text-text-tertiary">
+                          {page.category
+                            ? `${page.category} · ${page.pageId}`
+                            : page.pageId}
+                          {isAlready ? " · Connected" : ""}
+                        </span>
                       </div>
-
-                      <Button
-                        type="button"
-                        mode={isAlready ? "secondary" : "primary"}
-                        size="small"
-                        iconStart="check"
-                        loading={{ isLoading: isConnectingThis }}
-                        disabled={selectingPageId !== null}
-                        onClick={() => void handleSelectPage(page)}
-                      >
-                        {isAlready ? "Reconnect" : "Connect"}
-                      </Button>
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </DialogBody>
 
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="ghost"
-              disabled={selectingPageId !== null}
-              onClick={() => {
-                setPagesDismissed(true)
-                setSelectPageError(null)
-                clearMessengerQueryParams()
-              }}
-            >
-              {isKm ? "បោះបង់" : "Cancel"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                    <LoadingButton
+                      variant={isAlready ? "secondary" : "primary"}
+                      size="small"
+                      leadingIcon={RiCheckLine}
+                      isLoading={isConnectingThis}
+                      type="button"
+                      disabled={selectingPageId !== null}
+                      onClick={() => void handleSelectPage(page)}
+                    >
+                      {isAlready ? "Reconnect" : "Connect"}
+                    </LoadingButton>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            disabled={selectingPageId !== null}
+            onClick={() => {
+              setPagesDismissed(true)
+              setSelectPageError(null)
+              clearMessengerQueryParams()
+            }}
+          >
+            {isKm ? "បោះបង់" : "Cancel"}
+          </Button>
+        </ModalFooter>
+      </Modal>
 
-      <ConfirmDialog
-        open={confirmDisconnectBot}
+      <ConfirmModal
+        variant="danger"
+        isOpen={confirmDisconnectBot}
         onOpenChange={(nextOpen) => {
           if (!nextOpen && pendingAction !== "disconnect") {
             setConfirmDisconnectBot(false)
           }
         }}
-        overlayZIndex="drawer"
-        variant="destructive"
         isLoading={pendingAction === "disconnect"}
         title={isKm ? "ផ្តាច់បូត Telegram?" : "Disconnect Telegram bot?"}
         description={
@@ -2000,8 +1946,8 @@ export function SettingsChannelsSection({
             ? "ការឆ្លើយតបបូត និងការផ្ញើសារជាក្រុមនឹងផ្អាករហូតដល់អ្នកភ្ជាប់ឡើងវិញ។"
             : "Bot replies, webhook updates, and broadcasts will pause until you reconnect."
         }
-        confirmText={isKm ? "ផ្តាច់បូត" : "Disconnect bot"}
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "ផ្តាច់បូត" : "Disconnect bot"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         onConfirm={() => {
           setConfirmDisconnectBot(false)
           setTelegramDialogOpen(false)
@@ -2009,27 +1955,26 @@ export function SettingsChannelsSection({
         }}
       />
 
-      <ConfirmDialog
-        open={disconnectTarget !== null}
+      <ConfirmModal
+        variant="danger"
+        isOpen={disconnectTarget !== null}
         onOpenChange={(nextOpen) => {
           if (!nextOpen && !disconnectingRef.current) {
             setDisconnectTarget(null)
           }
         }}
-        overlayZIndex="drawer"
-        variant="destructive"
         isLoading={disconnecting}
         title={`Disconnect ${disconnectTarget?.displayName || "channel"}?`}
         description="Outbound replies for this Page will pause until you reconnect. Existing conversations, orders, and payment links remain preserved."
-        confirmText="Disconnect"
-        cancelText="Cancel"
+        confirmLabel="Disconnect"
+        cancelLabel="Cancel"
         onConfirm={() => void handleConfirmDisconnect()}
       />
 
       {/* AI auto-reply configuration dialog */}
       {canManageAutomation && automationSection ? (
-        <Dialog
-          open={aiDialogOpen}
+        <Modal
+          isOpen={aiDialogOpen}
           onOpenChange={(nextOpen) => {
             if (nextOpen) {
               setAiDialogOpen(true)
@@ -2037,47 +1982,34 @@ export function SettingsChannelsSection({
               handleDismissAiDialog()
             }
           }}
+          size="lg"
         >
-          <DialogContent
-            variant="structured"
-            size="lg"
-            contentPadding="regions"
-            hasAccessibleTitle
-            hasAccessibleDescription
-          >
-            <DialogHeader divider className="flex-row items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-1">
-                <DialogTitle>
-                  <span className={isKm ? "leading-relaxed" : undefined}>
-                    {isKm ? "ការឆ្លើយតបស្វ័យប្រវត្តិ AI" : "AI auto-reply"}
-                  </span>
-                </DialogTitle>
-                <DialogDescription>
-                  <span className={isKm ? "leading-relaxed" : undefined}>
-                    {isKm
-                      ? "គ្រប់គ្រងម៉ោងធ្វើការ ដែនកំណត់ប្រចាំថ្ងៃ និងគោលការណ៍ហាងសម្រាប់ AI។"
-                      : "Manage reply mode, ICT active hours, daily cap, and store policy note."}
-                  </span>
-                </DialogDescription>
-              </div>
-              <DialogCloseButton
-                aria-label={isKm ? "បិទការកំណត់ AI" : "Close AI auto-reply settings"}
-              />
-            </DialogHeader>
-
-            <DialogBody>{automationSection}</DialogBody>
-
-            <DialogFooter divider>
-              <Button
-                type="button"
-                mode="primary"
-                onClick={() => void handleDoneAiDialog()}
-              >
-                {isKm ? "រួចរាល់" : "Done"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          <ModalHeader
+            title={
+              <span className={isKm ? "leading-relaxed" : undefined}>
+                {isKm ? "ការឆ្លើយតបស្វ័យប្រវត្តិ AI" : "AI auto-reply"}
+              </span>
+            }
+            description={
+              <span className={isKm ? "leading-relaxed" : undefined}>
+                {isKm
+                  ? "គ្រប់គ្រងម៉ោងធ្វើការ ដែនកំណត់ប្រចាំថ្ងៃ និងគោលការណ៍ហាងសម្រាប់ AI។"
+                  : "Manage reply mode, ICT active hours, daily cap, and store policy note."}
+              </span>
+            }
+            closeLabel={isKm ? "បិទការកំណត់ AI" : "Close AI auto-reply settings"}
+          />
+          <ModalBody>{automationSection}</ModalBody>
+          <ModalFooter>
+            <Button
+              size="small"
+              type="button"
+              onClick={() => void handleDoneAiDialog()}
+            >
+              {isKm ? "រួចរាល់" : "Done"}
+            </Button>
+          </ModalFooter>
+        </Modal>
       ) : null}
     </div>
   )

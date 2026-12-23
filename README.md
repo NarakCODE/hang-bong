@@ -1,6 +1,6 @@
 # HangBong (`hang-bong`)
 
-Next.js App Router + Turborepo monorepo powered by Tailwind CSS v4 and NarakUI (`@narakui`) components in `@workspace/ui`.
+Next.js App Router + Turborepo monorepo powered by Tailwind CSS v4 and [BoardUI](https://github.com/BoardUI/boardui) components in `@workspace/ui`.
 
 ## Development
 
@@ -10,10 +10,10 @@ pnpm dev
 
 ## Adding components
 
-Add components from the `@narakui` registry into `packages/ui`:
+Add BoardUI components from inside `packages/ui`:
 
 ```bash
-pnpm dlx shadcn@latest add @narakui/<component> --cwd packages/ui
+cd packages/ui && npx boardui@latest add <component> --yes
 ```
 
 ## Using components

@@ -19,18 +19,18 @@ export function AuthShell({
   children,
 }: AuthShellProps) {
   return (
-    <div className="min-h-dvh bg-bg-base text-text-primary lg:grid lg:grid-cols-12">
+    <div className="min-h-dvh bg-background-full lg:grid lg:grid-cols-12">
       <AuthAside logoHref={logoHref} />
 
       <main
         aria-label={mainLabel}
-        className="flex min-h-dvh flex-col justify-between border-border-gray bg-bg-base px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
+        className="flex min-h-dvh flex-col justify-between border-separator-border bg-background-full px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
       >
         <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3 lg:hidden">
           <Link
             href={logoHref}
             aria-label="HangBong home"
-            className="inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center rounded-sm focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
           >
             <HangBongLogo
               variant="cobalt"
@@ -41,11 +41,11 @@ export function AuthShell({
         </div>
 
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-8 lg:py-12">
-          <div className="foundation-row-enter">{children}</div>
+          <div className="page-enter">{children}</div>
         </div>
 
         <footer className="mx-auto w-full max-w-sm text-center">
-          <p className="text-body-mini-regular text-text-tertiary">
+          <p className="text-caption-1-medium text-text-secondary">
             Copyright 2026 HangBong. All rights reserved.
           </p>
         </footer>

@@ -1,17 +1,18 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import {
-  STATUS_LINK_SECONDARY,
-  StatusPage,
-} from "@/components/feedback/status-page"
+import { StatusPage } from "@/components/feedback/status-page"
+import { ButtonNextLink } from "@/components/ui/links"
 import { firstMerchantHref, merchantRouteAllowed } from "@/lib/models/access"
 
-export function MerchantRouteGuard({ children }: { children: React.ReactNode }) {
+export function MerchantRouteGuard({
+  children,
+}: {
+  children: React.ReactNode
+}) {
   const pathname = usePathname()
   const router = useRouter()
   const { role } = useHangBong()
@@ -36,9 +37,9 @@ export function MerchantRouteGuard({ children }: { children: React.ReactNode }) 
         title="This page is outside your role"
         description="Ask a store owner to change your HangBong role if you need it."
         secondaryAction={
-          <Link href="/" className={STATUS_LINK_SECONDARY}>
+          <ButtonNextLink variant="secondary" size="small" href="/">
             Back to home
-          </Link>
+          </ButtonNextLink>
         }
       />
     )

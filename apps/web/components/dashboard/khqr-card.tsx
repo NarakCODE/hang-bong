@@ -2,11 +2,10 @@
 
 import * as React from "react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { formatMoney, type Currency } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 interface KhqrCardProps {
   merchantName: string
@@ -93,7 +92,7 @@ export function KhqrCard({
       void navigator.clipboard.writeText(formattedAmount)
     }
     setCopied(true)
-    toast.success({ heading: `Copied ${formattedAmount}` })
+    toast.success(`Copied ${formattedAmount}`)
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current)
     }
@@ -104,51 +103,51 @@ export function KhqrCard({
   }
 
   const handleSavePreview = () => {
-    toast.success({ heading: "KHQR card saved as PNG" })
+    toast.success("KHQR card saved as PNG")
   }
 
   return (
     <div
-      className={cn(
-        "flex w-full max-w-xs flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary",
+      className={cx(
+        "flex w-full max-w-xs flex-col overflow-hidden rounded-xl border border-border-button-default bg-background-full",
         className
       )}
     >
-      <div className="flex items-center justify-between bg-red-emphasis px-4 py-2.5 text-text-white dark:text-text-black">
-        <span className="text-body-small-medium tracking-wide">KHQR</span>
+      <div className="flex items-center justify-between bg-[#e1232e] px-4 py-2.5 text-white">
+        <span className="text-body-medium tracking-wide">KHQR</span>
         {orderNumber ? (
-          <span className="font-mono text-body-mini-regular tabular-nums">
+          <span className="font-mono text-body-2-regular tabular-nums">
             #{orderNumber}
           </span>
         ) : (
-          <span className="text-body-mini-regular">Bakong</span>
+          <span className="text-body-2-regular">Bakong</span>
         )}
       </div>
 
-      <div className={cn("flex flex-col gap-3", compact ? "p-3" : "p-4")}>
+      <div className={cx("flex flex-col gap-3", compact ? "p-3" : "p-4")}>
         <div className="flex flex-col gap-0.5">
-          <span className="truncate text-body-small-medium text-text-primary">
+          <span className="truncate text-body-medium text-text-primary">
             {merchantName}
           </span>
-          <span className="text-title-mini-medium text-text-primary tabular-nums">
+          <span className="text-title-3-medium text-text-primary tabular-nums">
             {formattedAmount}
           </span>
-          <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+          <span className="truncate font-mono text-body-2-regular text-text-tertiary">
             {bakongAccountId}
           </span>
         </div>
 
-        <Separator />
+        <div
+          role="separator"
+          className="h-px w-full shrink-0 bg-separator-border"
+        />
 
-        <div className="flex items-center justify-center rounded-lg bg-text-white p-3">
+        <div className="flex items-center justify-center rounded-lg bg-white p-3">
           <svg
             viewBox="0 0 21 21"
             role="img"
             aria-label={`KHQR code for ${merchantName} ${formattedAmount}`}
-            className={cn(
-              "text-text-black",
-              compact ? "size-32" : "size-40"
-            )}
+            className={cx("text-black", compact ? "size-32" : "size-40")}
           >
             {cells.map((filled, idx) => {
               if (!filled) return null
@@ -171,14 +170,14 @@ export function KhqrCard({
               width={4.6}
               height={4.6}
               rx={1}
-              className="fill-red-emphasis"
+              className="fill-[#e1232e]"
             />
             <text
               x={10.5}
               y={11.3}
               textAnchor="middle"
               fontSize={2.6}
-              className="fill-text-white font-medium dark:fill-text-black"
+              className="fill-text-white font-medium dark:fill-black"
             >
               {currency === "KHR" ? "៛" : "$"}
             </text>
@@ -188,16 +187,18 @@ export function KhqrCard({
         {showActions ? (
           <div className="grid grid-cols-2 gap-1.5">
             <Button
-              mode="secondary"
-              className="w-full"
+              variant="secondary"
+              size="small"
               onClick={handleSavePreview}
+              className="w-full"
             >
               Save QR
             </Button>
             <Button
-              mode="secondary"
-              className="w-full"
+              variant="secondary"
+              size="small"
               onClick={handleCopyAmount}
+              className="w-full"
             >
               {copied ? "Copied" : "Copy amount"}
             </Button>

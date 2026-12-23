@@ -11,11 +11,15 @@ import {
   type SubscriptionBillingCycle,
   type SubscriptionPlanDto,
 } from "@hangbong/contracts"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
-import { Switch } from "@workspace/ui/components/ui/switch"
 
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { Input } from "@workspace/ui/components/base/input/input"
 import type { AdminPlanTier, KhqrTier } from "@/lib/admin-types"
 
 export const ADMIN_PLAN_FALLBACKS: Record<
@@ -63,7 +67,12 @@ export const ADMIN_PLAN_FALLBACKS: Record<
   },
 }
 
-const PLAN_ORDER: readonly AdminPlanTier[] = ["free", "starter", "growth", "pro"]
+const PLAN_ORDER: readonly AdminPlanTier[] = [
+  "free",
+  "starter",
+  "growth",
+  "pro",
+]
 
 export function resolvePlanDefaults(
   planCode: AdminPlanTier,
@@ -165,7 +174,9 @@ const DURATION_OPTIONS: {
   {
     id: "cycle",
     labelFor: (cycle) =>
-      cycle === "yearly" ? "1 billing cycle (1 year)" : "1 billing cycle (1 month)",
+      cycle === "yearly"
+        ? "1 billing cycle (1 year)"
+        : "1 billing cycle (1 month)",
   },
   { id: "custom_days", labelFor: () => "Custom days" },
   { id: "no_expiry", labelFor: () => "No expiration (comp)" },
@@ -240,7 +251,12 @@ export function PlanScheduleFields({
     if (status === "trialing" && durationMode === "no_expiry") {
       onDurationModeChange("custom_days")
       const parsed = Number.parseInt(durationDays, 10)
-      if (!durationDays.trim() || !Number.isFinite(parsed) || parsed < 1 || parsed > 3650) {
+      if (
+        !durationDays.trim() ||
+        !Number.isFinite(parsed) ||
+        parsed < 1 ||
+        parsed > 3650
+      ) {
         onDurationDaysChange("14")
       }
     }
@@ -260,8 +276,12 @@ export function PlanScheduleFields({
       durationMode: effectiveDurationMode,
       durationDays: parsedDays,
       currentPeriodEnd:
-        existingEnd && !Number.isNaN(existingEnd.getTime()) ? existingEnd : null,
-      extendCurrentPeriod: Boolean(canExtendCurrentPeriod && extendCurrentPeriod),
+        existingEnd && !Number.isNaN(existingEnd.getTime())
+          ? existingEnd
+          : null,
+      extendCurrentPeriod: Boolean(
+        canExtendCurrentPeriod && extendCurrentPeriod
+      ),
     })
     if (!periodEnd) {
       return "Stays active indefinitely."
@@ -283,66 +303,59 @@ export function PlanScheduleFields({
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-col gap-1.5">
-        <span className="text-body-small-medium text-text-primary">
-          Plan tier
-        </span>
-        <Dropdown.Root>
-          <Dropdown.Trigger
-            fullSizeAndButtonWithChevronToTheRight
-            aria-label={`${triggerLabel} — ${ariaLabelPrefix} tier`}
-            className="w-full"
-          >
-            {triggerLabel}
-          </Dropdown.Trigger>
-          <Dropdown.Content fullWidth align="start">
-            <Dropdown.RadioGroup
-              value={planCode}
-              onValueChange={(next) => onPlanChange(next as AdminPlanTier)}
-            >
-              {PLAN_ORDER.map((tier) => {
-                const info = resolvePlanDefaults(tier, plans)
-                const tierLabel = tier === "free" ? allowFreeLabel : info.label
-                const priceHint =
-                  tier === "free"
-                    ? `${info.maxProducts} products`
-                    : `${formatMinor(info.monthlyPriceUsdMinor, "USD")}/mo · ${info.maxProducts} products`
-                return (
-                  <Dropdown.RadioItem key={tier} value={tier}>
-                    <span className="flex flex-1 items-baseline justify-between gap-3">
-                      <span>{tierLabel}</span>
-                      <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                        {priceHint}
-                      </span>
-                    </span>
-                  </Dropdown.RadioItem>
-                )
-              })}
-            </Dropdown.RadioGroup>
-          </Dropdown.Content>
-        </Dropdown.Root>
+        <span className="text-body-medium text-text-primary">Plan tier</span>
+        <Select
+          aria-label={`${triggerLabel} — ${ariaLabelPrefix} tier`}
+          className="w-full"
+          selectedKey={planCode}
+          onSelectionChange={(key) => {
+            const next = String(key)
+            onPlanChange(next as AdminPlanTier)
+          }}
+        >
+          {PLAN_ORDER.map((tier) => {
+            const info = resolvePlanDefaults(tier, plans)
+            const tierLabel = tier === "free" ? allowFreeLabel : info.label
+            const priceHint =
+              tier === "free"
+                ? `${info.maxProducts} products`
+                : `${formatMinor(info.monthlyPriceUsdMinor, "USD")}/mo · ${info.maxProducts} products`
+            return (
+              <SelectItem id={tier} key={tier}>
+                <span className="flex flex-1 items-baseline justify-between gap-3">
+                  <span>{tierLabel}</span>
+                  <span className="text-body-2-regular text-text-tertiary tabular-nums">
+                    {priceHint}
+                  </span>
+                </span>
+              </SelectItem>
+            )
+          })}
+        </Select>
       </div>
 
       {planCode !== "free" ? (
         <>
           {onSubscriptionStatusChange ? (
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 Plan mode
               </span>
-              <SegmentedToggleGroup.Root
-                value={subscriptionStatus}
-                onValueChange={handleSubscriptionStatusChange}
+              <SegmentedControl
                 aria-label={`${ariaLabelPrefix} mode`}
+                selectedKeys={[subscriptionStatus]}
+                onSelectionChange={(keys) => {
+                  const [next] = keys
+                  if (next != null) handleSubscriptionStatusChange(String(next))
+                }}
               >
-                <SegmentedToggleGroup.Item value="active">
-                  Paid
-                </SegmentedToggleGroup.Item>
-                <SegmentedToggleGroup.Item value="trialing">
+                <SegmentedControlItem id="active">Paid</SegmentedControlItem>
+                <SegmentedControlItem id="trialing">
                   Free trial
-                </SegmentedToggleGroup.Item>
-              </SegmentedToggleGroup.Root>
+                </SegmentedControlItem>
+              </SegmentedControl>
               {isTrial ? (
-                <p className="text-body-mini-regular text-text-secondary">
+                <p className="text-body-2-regular text-text-secondary">
                   Trial plans require an end date and downgrade to Free
                   automatically when the trial ends.
                 </p>
@@ -352,63 +365,61 @@ export function PlanScheduleFields({
 
           <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 Billing cycle
               </span>
-              <SegmentedToggleGroup.Root
-                value={billingCycle}
-                onValueChange={(next) =>
-                  onBillingCycleChange(next as SubscriptionBillingCycle)
-                }
+              <SegmentedControl
                 aria-label={`${ariaLabelPrefix} billing cycle`}
+                selectedKeys={[billingCycle]}
+                onSelectionChange={(keys) => {
+                  const [next] = keys
+                  if (next != null)
+                    ((next) =>
+                      onBillingCycleChange(next as SubscriptionBillingCycle))(
+                      String(next)
+                    )
+                }}
               >
-                <SegmentedToggleGroup.Item value="monthly">
+                <SegmentedControlItem id="monthly">
                   Monthly
-                </SegmentedToggleGroup.Item>
-                <SegmentedToggleGroup.Item value="yearly">
-                  Yearly
-                </SegmentedToggleGroup.Item>
-              </SegmentedToggleGroup.Root>
+                </SegmentedControlItem>
+                <SegmentedControlItem id="yearly">Yearly</SegmentedControlItem>
+              </SegmentedControl>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 Duration
               </span>
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  fullSizeAndButtonWithChevronToTheRight
-                  aria-label={`${durationTriggerLabel} — ${ariaLabelPrefix} duration`}
-                  className="w-full"
-                >
-                  {durationTriggerLabel}
-                </Dropdown.Trigger>
-                <Dropdown.Content fullWidth align="start">
-                  <Dropdown.RadioGroup
-                    value={effectiveDurationMode}
-                    onValueChange={(next) =>
-                      onDurationModeChange(next as AdminPlanDurationMode)
-                    }
+              <Select
+                aria-label={`${durationTriggerLabel} — ${ariaLabelPrefix} duration`}
+                className="w-full"
+                selectedKey={effectiveDurationMode}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  onDurationModeChange(next as AdminPlanDurationMode)
+                }}
+              >
+                {availableDurationOptions.map((option) => (
+                  <SelectItem
+                    id={option.id}
+                    key={option.id}
+                    textValue={option.labelFor(billingCycle)}
                   >
-                    {availableDurationOptions.map((option) => (
-                      <Dropdown.RadioItem key={option.id} value={option.id}>
-                        {option.labelFor(billingCycle)}
-                      </Dropdown.RadioItem>
-                    ))}
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
+                    {option.labelFor(billingCycle)}
+                  </SelectItem>
+                ))}
+              </Select>
             </div>
           </div>
 
           {effectiveDurationMode === "custom_days" ? (
-            <Input
+            <NumberInput
               label="Duration (days)"
-              type="number"
               min={1}
               max={3650}
               value={durationDays}
-              onChange={(event) => onDurationDaysChange(event.target.value)}
+              onChange={(value) => onDurationDaysChange(value)}
             />
           ) : null}
 
@@ -417,21 +428,21 @@ export function PlanScheduleFields({
           currentPeriodEnd &&
           onExtendCurrentPeriodChange ? (
             <div className="flex items-center justify-between gap-3">
-              <span className="text-body-small-regular text-text-primary tabular-nums">
-                Extend from current end ({formatShortPlanDate(currentPeriodEnd)})
+              <span className="text-body-regular text-text-primary tabular-nums">
+                Extend from current end ({formatShortPlanDate(currentPeriodEnd)}
+                )
               </span>
               <Switch
-                color="green"
-                checked={extendCurrentPeriod}
-                onCheckedChange={onExtendCurrentPeriodChange}
                 aria-label="Extend from current period end"
+                isSelected={extendCurrentPeriod}
+                onChange={onExtendCurrentPeriodChange}
               />
             </div>
           ) : null}
         </>
       ) : null}
 
-      <p className="text-body-mini-regular text-text-secondary tabular-nums">
+      <p className="text-body-2-regular text-text-secondary tabular-nums">
         {periodPreview}
       </p>
 
@@ -439,8 +450,8 @@ export function PlanScheduleFields({
         <Input
           label="Note (optional)"
           value={note ?? ""}
-          onChange={(event) => onNoteChange(event.target.value)}
           placeholder={notePlaceholder}
+          onChange={(value) => onNoteChange(value)}
         />
       ) : null}
     </div>

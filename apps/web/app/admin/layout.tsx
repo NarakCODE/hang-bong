@@ -46,9 +46,11 @@ export default async function AdminLayout({
       >
         <NotificationsProvider principalId={session.user.id}>
           <AdminPageSearchProvider>
-            <AdminShell>
-              <AdminRouteGuard>{children}</AdminRouteGuard>
-            </AdminShell>
+            <>
+              <AdminShell>
+                <AdminRouteGuard>{children}</AdminRouteGuard>
+              </AdminShell>
+            </>
           </AdminPageSearchProvider>
         </NotificationsProvider>
       </AdminProvider>

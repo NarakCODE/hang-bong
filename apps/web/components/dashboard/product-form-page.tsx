@@ -3,29 +3,41 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { buildProductDeepLink } from "@hangbong/contracts"
+import {
+  RiAddLine,
+  RiArrowDownSLine,
+  RiArrowLeftLine,
+  RiBarcodeLine,
+  RiCheckLine,
+  RiCloseLine,
+  RiDeleteBinLine,
+  RiEqualizerLine,
+  RiFileCopy2Line,
+  RiFileCopyLine,
+  RiImageLine,
+  RiSearchLine,
+  RiSendPlane2Line,
+  RiUpload2Line,
+} from "@remixicon/react"
+
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
-import {
-  ChevronDownIcon,
-  ImageOffIcon,
-  ScanBarcodeIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react"
 import { BarcodeScannerDialog } from "@/components/pos/barcode-scanner-dialog"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
-import { buildProductDeepLink } from "@hangbong/contracts"
-
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   AdjustStockDialog,
   type StockAdjustTarget,
@@ -60,18 +72,7 @@ import {
   registerNavigationGuard,
 } from "@/lib/unsaved-navigation-guard"
 import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react"
-import {
-  Add01Icon,
-  ArrowLeft02Icon,
-  Cancel01Icon,
-  Copy01Icon,
-  Delete02Icon,
-  PreferenceHorizontalIcon,
-  SentIcon,
-  Upload04Icon,
-} from "@hugeicons/core-free-icons"
+import { ButtonNextLink } from "@/components/ui/links"
 
 const MAX_PRODUCT_NAME = 120
 const MAX_IMAGE_LABEL = 80
@@ -119,20 +120,20 @@ function computeIsFormDirty(params: {
     const baseVariant = params.initialCreateVariant
     return Boolean(
       params.name.trim() ||
-        params.nameKm.trim() ||
-        params.description.trim() ||
-        params.images.length > 0 ||
-        params.effectiveCategoryId !== params.defaultCategoryId ||
-        params.hasMultiVariants ||
-        params.variantDrafts.length > 1 ||
-        (baseVariant &&
-          firstVariant &&
-          (firstVariant.priceInput !== baseVariant.priceInput ||
-            firstVariant.initialStock !== baseVariant.initialStock ||
-            firstVariant.title !== baseVariant.title ||
-            firstVariant.sku !== baseVariant.sku ||
-            firstVariant.barcode !== "" ||
-            firstVariant.liveCode !== ""))
+      params.nameKm.trim() ||
+      params.description.trim() ||
+      params.images.length > 0 ||
+      params.effectiveCategoryId !== params.defaultCategoryId ||
+      params.hasMultiVariants ||
+      params.variantDrafts.length > 1 ||
+      (baseVariant &&
+        firstVariant &&
+        (firstVariant.priceInput !== baseVariant.priceInput ||
+          firstVariant.initialStock !== baseVariant.initialStock ||
+          firstVariant.title !== baseVariant.title ||
+          firstVariant.sku !== baseVariant.sku ||
+          firstVariant.barcode !== "" ||
+          firstVariant.liveCode !== ""))
     )
   }
   const prod = params.product
@@ -160,8 +161,7 @@ function computeIsFormDirty(params: {
       draft.sku !== orig.sku ||
       parsePriceInput(draft.priceInput, params.storeCurrency) !==
         orig.priceMinor ||
-      Number.parseInt(draft.lowStockThreshold, 10) !==
-        orig.lowStockThreshold ||
+      Number.parseInt(draft.lowStockThreshold, 10) !== orig.lowStockThreshold ||
       draft.barcode !== (orig.barcode ?? "") ||
       draft.liveCode !== (orig.liveCode ?? "")
     )
@@ -536,8 +536,14 @@ export function ProductFormPage({
     )
     setVariantFilter("")
     setRestoredDraft(null)
-    toast.info({ heading: "Draft discarded" })
-  }, [activeStore.currency, cancelPendingDraftWrite, draftKey, isCreate, product])
+    toast.info("Draft discarded")
+  }, [
+    activeStore.currency,
+    cancelPendingDraftWrite,
+    draftKey,
+    isCreate,
+    product,
+  ])
 
   // Rehydrate saved draft from localStorage on mount (after SSR hydration).
   React.useEffect(() => {
@@ -755,7 +761,10 @@ export function ProductFormPage({
 
     const unregisterProgrammaticGuard = registerNavigationGuard(
       (_href, proceed) => {
-        if (!latestRef.current.shouldGuardNavigation || bypassGuardRef.current) {
+        if (
+          !latestRef.current.shouldGuardNavigation ||
+          bypassGuardRef.current
+        ) {
           return false
         }
         openLeavePrompt(proceed)
@@ -806,12 +815,11 @@ export function ProductFormPage({
         skipNextPersistRef.current = true
         setImages(nextImages)
         persistDraftNow({ images: nextImages })
-        toast.success({
-          heading:
-            uploaded.length === 1
-              ? "Product photo uploaded"
-              : `Uploaded ${uploaded.length} photos`,
-        })
+        toast.success(
+          uploaded.length === 1
+            ? "Product photo uploaded"
+            : `Uploaded ${uploaded.length} photos`
+        )
       }
     } finally {
       uploadingRef.current = false
@@ -833,12 +841,11 @@ export function ProductFormPage({
       skipNextPersistRef.current = true
       setImages(nextImages)
       persistDraftNow({ images: nextImages })
-      toast.success({
-        heading:
-          addedCount === 1
-            ? "Added 1 photo from library"
-            : `Added ${addedCount} photos from library`,
-      })
+      toast.success(
+        addedCount === 1
+          ? "Added 1 photo from library"
+          : `Added ${addedCount} photos from library`
+      )
     },
     [persistDraftNow]
   )
@@ -848,9 +855,9 @@ export function ProductFormPage({
     if (files.length === 1 && 10 - images.length > 0) {
       const candidate = files[0]!
       if (!inferImageMimeType(candidate)) {
-        toast.warning({
-          heading: `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-        })
+        toast.warning(
+          `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`
+        )
         return
       }
       setCropImageFile(candidate)
@@ -961,9 +968,7 @@ export function ProductFormPage({
 
   const handleAddVariant = () => {
     if (variantDrafts.length >= MAX_VARIANTS) {
-      toast.warning({
-        heading: `Maximum ${MAX_VARIANTS} variants per product`,
-      })
+      toast.warning(`Maximum ${MAX_VARIANTS} variants per product`)
       return
     }
     const nextIndex = variantDrafts.length + 1
@@ -1034,13 +1039,11 @@ export function ProductFormPage({
     })
 
     if (cleanedVariants.length === 0) {
-      toast.warning({ heading: "Add at least one variant" })
+      toast.warning("Add at least one variant")
       return
     }
     if (cleanedVariants.length > MAX_VARIANTS) {
-      toast.warning({
-        heading: `Maximum ${MAX_VARIANTS} variants per product`,
-      })
+      toast.warning(`Maximum ${MAX_VARIANTS} variants per product`)
       return
     }
 
@@ -1051,15 +1054,15 @@ export function ProductFormPage({
       trimmedName.length > MAX_PRODUCT_NAME ||
       trimmedNameKm.length > MAX_PRODUCT_NAME
     ) {
-      toast.warning({
-        heading: `Product name must be ${MAX_PRODUCT_NAME} characters or fewer`,
-      })
+      toast.warning(
+        `Product name must be ${MAX_PRODUCT_NAME} characters or fewer`
+      )
       return
     }
     if (trimmedDescription.length > MAX_DESCRIPTION) {
-      toast.warning({
-        heading: `Description must be ${MAX_DESCRIPTION.toLocaleString("en-US")} characters or fewer`,
-      })
+      toast.warning(
+        `Description must be ${MAX_DESCRIPTION.toLocaleString("en-US")} characters or fewer`
+      )
       return
     }
 
@@ -1071,10 +1074,12 @@ export function ProductFormPage({
       }
       if (variant.title.length > MAX_VARIANT_TITLE) {
         focusInvalid()
-        toast.warning({
-          heading: `Option title must be ${MAX_VARIANT_TITLE} characters or fewer`,
-          description: variant.title.slice(0, 60),
-        })
+        toast.warning(
+          `Option title must be ${MAX_VARIANT_TITLE} characters or fewer`,
+          {
+            description: variant.title.slice(0, 60),
+          }
+        )
         return
       }
       if (
@@ -1082,8 +1087,7 @@ export function ProductFormPage({
         !ALPHANUMERIC_CODE_RE.test(variant.sku)
       ) {
         focusInvalid()
-        toast.warning({
-          heading: "Invalid SKU format",
+        toast.warning("Invalid SKU format", {
           description: `Use up to ${MAX_SKU} letters, numbers, dots, underscores, or hyphens starting with a letter or number.`,
         })
         return
@@ -1091,8 +1095,7 @@ export function ProductFormPage({
       const normalizedSku = variant.sku.toLowerCase()
       if (seenSkus.has(normalizedSku)) {
         focusInvalid()
-        toast.warning({
-          heading: "Duplicate SKU in variants",
+        toast.warning("Duplicate SKU in variants", {
           description: `SKU “${variant.sku}” is used by more than one variant.`,
         })
         return
@@ -1100,8 +1103,7 @@ export function ProductFormPage({
       seenSkus.add(normalizedSku)
       if (variant.priceMinor > MAX_PRICE_MINOR) {
         focusInvalid()
-        toast.warning({
-          heading: "Price exceeds maximum allowed",
+        toast.warning("Price exceeds maximum allowed", {
           description: `Maximum price is ${formatStoreMinor(MAX_PRICE_MINOR, activeStore.currency)}.`,
         })
         return
@@ -1111,16 +1113,14 @@ export function ProductFormPage({
         variant.lowStockThreshold > MAX_STOCK_QTY
       ) {
         focusInvalid()
-        toast.warning({
-          heading: `Stock and alert thresholds must be ${MAX_STOCK_QTY.toLocaleString("en-US")} or fewer`,
-        })
+        toast.warning(
+          `Stock and alert thresholds must be ${MAX_STOCK_QTY.toLocaleString("en-US")} or fewer`
+        )
         return
       }
       if (variant.barcode && variant.barcode.length > MAX_BARCODE) {
         focusInvalid()
-        toast.warning({
-          heading: `Barcode must be ${MAX_BARCODE} characters or fewer`,
-        })
+        toast.warning(`Barcode must be ${MAX_BARCODE} characters or fewer`)
         return
       }
       if (
@@ -1129,8 +1129,7 @@ export function ProductFormPage({
           !ALPHANUMERIC_CODE_RE.test(variant.liveCode))
       ) {
         focusInvalid()
-        toast.warning({
-          heading: "Invalid live sale code",
+        toast.warning("Invalid live sale code", {
           description: `Use up to ${MAX_LIVE_CODE} letters, numbers, dots, underscores, or hyphens starting with a letter or number.`,
         })
         return
@@ -1269,16 +1268,20 @@ export function ProductFormPage({
   if (isCreate && !canEditCatalog) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-files"
             size="section"
-            icon="lock"
             title="Catalog editing restricted"
             description="Your current role has read-only access to products."
-            action={
-              <Button mode="secondary" href="/dashboard/products">
+            actions={
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/dashboard/products"
+              >
                 Back to products
-              </Button>
+              </ButtonNextLink>
             }
           />
         </div>
@@ -1310,26 +1313,21 @@ export function ProductFormPage({
       >
         {/* Page header */}
         <div className="flex flex-col gap-2">
-          <Button
-            mode="ghost"
+          <ButtonNextLink
+            variant="secondary"
+            size="small"
+            leadingIcon={RiArrowLeftLine}
             href="/dashboard/products"
             disabled={saving || deleting}
-            iconStart={
-              <HugeiconsIcon
-                icon={ArrowLeft02Icon}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            }
             className="-ml-2 self-start text-text-secondary hover:text-text-primary"
           >
             {locale === "km" ? "ផលិតផល" : "Products"}
-          </Button>
+          </ButtonNextLink>
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <h1
               title={pageTitle}
-              className={cn(
-                "truncate text-title-small-medium text-text-primary",
+              className={cx(
+                "truncate text-title-1-medium text-text-primary",
                 (locale === "km" || containsKhmer(pageTitle)) &&
                   "leading-relaxed"
               )}
@@ -1337,14 +1335,14 @@ export function ProductFormPage({
               {pageTitle}
             </h1>
             {!isCreate && product ? (
-              <Badge
-                title={product.active ? "Published" : "Draft"}
-                type={product.active ? "green" : "gray"}
-                size="small"
-              />
+              <Chip variant="caption" color={product.active ? "lime" : "soft"}>
+                {product.active ? "Published" : "Draft"}
+              </Chip>
             ) : null}
             {!isCreate && isDirty ? (
-              <Badge title="Unsaved changes" type="amber" size="small" />
+              <Chip variant="caption" color="yellow">
+                Unsaved changes
+              </Chip>
             ) : null}
           </div>
         </div>
@@ -1353,13 +1351,13 @@ export function ProductFormPage({
         {restoredDraft && canEditCatalog ? (
           <div
             role="status"
-            className="flex flex-col gap-2.5 rounded-xl border border-border-gray bg-bg-secondary px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-2.5 rounded-xl border border-border-button-default bg-background-secondary-default px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 Restored unsaved draft
               </span>
-              <span className="text-body-mini-regular text-text-secondary">
+              <span className="text-body-2-regular text-text-secondary">
                 Saved {formatDraftSavedTime(restoredDraft.savedAt)}
                 {restoredDraft.restoredPhotoCount > 0
                   ? ` · ${restoredDraft.restoredPhotoCount} uploaded ${restoredDraft.restoredPhotoCount === 1 ? "photo" : "photos"}`
@@ -1367,12 +1365,12 @@ export function ProductFormPage({
               </span>
             </div>
             <Button
-              type="button"
-              mode="secondary"
+              variant="secondary"
               size="small"
+              type="button"
               disabled={saving || deleting || uploadingImage}
-              className="shrink-0 self-start sm:self-auto"
               onClick={handleDiscardDraft}
+              className="shrink-0 self-start sm:self-auto"
             >
               Discard draft
             </Button>
@@ -1384,45 +1382,45 @@ export function ProductFormPage({
           {/* Primary column */}
           <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
             {/* Details */}
-            <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-col gap-0.5">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   Product details
                 </h2>
-                <p className="text-body-mini-regular text-text-secondary">
+                <p className="text-body-2-regular text-text-secondary">
                   Bilingual names, category placement, and catalog description.
                 </p>
               </div>
 
               <div className="flex flex-col gap-2">
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   Product name
                 </span>
                 <div className="grid items-start gap-4 sm:grid-cols-2">
                   <Input
                     label={
-                      <span className="text-body-mini-medium text-text-secondary">
+                      <span className="text-body-2-medium text-text-secondary">
                         English
                       </span>
                     }
                     placeholder="e.g. Iced pandan latte"
                     maxLength={MAX_PRODUCT_NAME}
                     value={name}
-                    disabled={isReadOnly}
-                    onChange={(event) => setName(event.target.value)}
-                    required
+                    isDisabled={isReadOnly}
+                    isRequired
+                    onChange={(value) => setName(value)}
                   />
                   <Input
                     label={
-                      <span className="text-body-mini-medium text-text-secondary">
+                      <span className="text-body-2-medium text-text-secondary">
                         Khmer
                       </span>
                     }
                     placeholder="e.g. កាហ្វេតើយទឹកកក"
                     maxLength={MAX_PRODUCT_NAME}
                     value={nameKm}
-                    disabled={isReadOnly}
-                    onChange={(event) => setNameKm(event.target.value)}
+                    isDisabled={isReadOnly}
+                    onChange={(value) => setNameKm(value)}
                   />
                 </div>
               </div>
@@ -1430,7 +1428,7 @@ export function ProductFormPage({
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="product-form-category"
-                  className="text-body-small-medium text-text-primary"
+                  className="text-body-medium text-text-primary"
                 >
                   Category
                 </label>
@@ -1448,7 +1446,7 @@ export function ProductFormPage({
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="product-form-description"
-                  className="text-body-small-medium text-text-primary"
+                  className="text-body-medium text-text-primary"
                 >
                   Description
                 </label>
@@ -1456,17 +1454,16 @@ export function ProductFormPage({
                   id="product-form-description"
                   rows={4}
                   maxLength={MAX_DESCRIPTION}
-                  contentClassName="max-h-64 overflow-y-auto"
-                  endLabel={
+                  isDisabled={isReadOnly}
+                  value={description}
+                  placeholder="Short description shown on your Telegram product sheet and Mini App."
+                  onChange={(value) => setDescription(value)}
+                  hint={
                     <span className="tabular-nums">
                       {description.length.toLocaleString("en-US")} /{" "}
                       {MAX_DESCRIPTION.toLocaleString("en-US")}
                     </span>
                   }
-                  disabled={isReadOnly}
-                  value={description}
-                  placeholder="Short description shown on your Telegram product sheet and Mini App."
-                  onChange={(event) => setDescription(event.target.value)}
                 />
               </div>
             </section>
@@ -1478,11 +1475,11 @@ export function ProductFormPage({
               onDragOver={handleMediaDragOver}
               onDragLeave={handleMediaDragLeave}
               onDrop={handleMediaDrop}
-              className={cn(
-                "relative flex flex-col gap-4 rounded-xl border bg-bg-primary p-5 transition-[border-color] duration-150 ease-out motion-reduce:transition-none",
+              className={cx(
+                "relative flex flex-col gap-4 rounded-xl border bg-background-full p-5 transition-[border-color] duration-150 ease-out motion-reduce:transition-none",
                 isDraggingMedia && images.length > 0
-                  ? "border-brand-solid"
-                  : "border-border-gray"
+                  ? "border-accent-500"
+                  : "border-border-button-default"
               )}
             >
               <div role="status" className="sr-only">
@@ -1497,11 +1494,11 @@ export function ProductFormPage({
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <h2
                     id="product-media-heading"
-                    className="text-body-regular-medium text-text-primary"
+                    className="text-headline-medium text-text-primary"
                   >
                     Upload photos
                   </h2>
-                  <p className="text-body-mini-regular text-text-secondary">
+                  <p className="text-body-2-regular text-text-secondary">
                     {images.length > 0 && canEditCatalog
                       ? "Adding 2 or more photos sends a Telegram album. Drop files here to add more."
                       : "Adding 2 or more photos sends a Telegram album."}
@@ -1509,34 +1506,30 @@ export function ProductFormPage({
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {canEditCatalog && images.length > 0 ? (
-                    <Button
+                    <LoadingButton
+                      variant="secondary"
+                      size="small"
+                      leadingIcon={RiUpload2Line}
+                      isLoading={uploadingImage}
                       type="button"
-                      mode="secondary"
                       disabled={uploadingImage || images.length >= 10}
-                      loading={{ isLoading: uploadingImage }}
-                      iconStart={
-                        <HugeiconsIcon
-                          icon={Upload04Icon}
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                      }
                       onClick={() => fileInputRef.current?.click()}
                     >
                       {locale === "km" ? "ផ្ទុកឡើង" : "Upload"}
-                    </Button>
+                    </LoadingButton>
                   ) : null}
                   {canEditCatalog ? (
                     <Button
+                      variant="secondary"
+                      size="small"
                       type="button"
-                      mode="secondary"
                       disabled={uploadingImage || images.length >= 10}
                       onClick={() => setMediaPickerOpen(true)}
                     >
                       {locale === "km" ? "ជ្រើសពីបណ្ណាល័យ" : "Add media"}
                     </Button>
                   ) : null}
-                  <span className="shrink-0 text-body-mini-medium text-text-tertiary tabular-nums">
+                  <span className="shrink-0 text-body-2-medium text-text-tertiary tabular-nums">
                     {images.length} / 10
                   </span>
                 </div>
@@ -1558,28 +1551,22 @@ export function ProductFormPage({
                       type="button"
                       disabled={uploadingImage}
                       onClick={() => fileInputRef.current?.click()}
-                      className={cn(
+                      className={cx(
                         "group flex min-h-44 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-8 text-center",
                         "transition-[border-color,background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
-                        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                        "focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
                         "motion-reduce:transition-none",
                         isDraggingMedia
-                          ? "cursor-copy border-text-primary bg-bg-secondary/70"
-                          : "cursor-pointer border-border-gray bg-bg-secondary/25 active:bg-bg-secondary/60 [@media(hover:hover)_and_(pointer:fine)]:hover:border-text-tertiary [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-secondary/50"
+                          ? "cursor-copy border-text-primary bg-background-secondary-default/70"
+                          : "cursor-pointer border-border-button-default bg-background-secondary-default/25 active:bg-background-secondary-default/60 [@media(hover:hover)_and_(pointer:fine)]:hover:border-text-tertiary [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-default/50"
                       )}
                     >
                       {uploadingImage ? (
-                        <Spinner
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                          className="size-7 text-text-secondary"
-                        />
+                        <Spinner size="sm" />
                       ) : (
-                        <HugeiconsIcon
-                          icon={Upload04Icon}
-                          strokeWidth={1.6}
+                        <RiUpload2Line
                           aria-hidden="true"
-                          className={cn(
+                          className={cx(
                             "size-7 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
                             isDraggingMedia
                               ? "-translate-y-0.5 text-text-primary motion-reduce:translate-y-0"
@@ -1589,14 +1576,14 @@ export function ProductFormPage({
                       )}
 
                       <div className="flex flex-col gap-1">
-                        <span className="text-body-regular-medium text-text-primary">
+                        <span className="text-headline-medium text-text-primary">
                           {uploadingImage
                             ? "Uploading photos..."
                             : isDraggingMedia
                               ? "Drop photos to upload"
                               : "Drag & drop or choose files to upload"}
                         </span>
-                        <span className="text-body-mini-regular text-text-secondary">
+                        <span className="text-body-2-regular text-text-secondary">
                           Max 10 files · Up to 3.2MB
                         </span>
                       </div>
@@ -1606,20 +1593,19 @@ export function ProductFormPage({
                   {images.length > 0 && isDraggingMedia ? (
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-brand-solid bg-bg-primary/90 p-6 text-center"
+                      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-accent-500 bg-background-full/90 p-6 text-center"
                     >
-                      <HugeiconsIcon
-                        icon={Upload04Icon}
-                        strokeWidth={1.6}
+                      <RiUpload2Line
                         aria-hidden="true"
-                        className="size-7 text-blue-base"
+                        className="size-7 text-accent-600"
                       />
-                      <span className="text-body-regular-medium text-text-primary">
+                      <span className="text-headline-medium text-text-primary">
                         Drop photos to upload
                       </span>
-                      <span className="text-body-mini-regular text-text-secondary">
+                      <span className="text-body-2-regular text-text-secondary">
                         Up to {10 - images.length} more{" "}
-                        {10 - images.length === 1 ? "photo" : "photos"} · Max 3.2MB
+                        {10 - images.length === 1 ? "photo" : "photos"} · Max
+                        3.2MB
                       </span>
                     </div>
                   ) : null}
@@ -1655,7 +1641,7 @@ export function ProductFormPage({
                             key={`${raw}-${idx}`}
                             className="group relative aspect-square"
                           >
-                            <div className="size-full overflow-hidden rounded-xl bg-bg-tertiary/60 ring-1 ring-border-gray ring-inset">
+                            <div className="size-full overflow-hidden rounded-xl bg-background-tertiary-default/60 ring-1 ring-border-button-default ring-inset">
                               {safeUrl ? (
                                 <LightboxImage
                                   src={safeUrl}
@@ -1669,11 +1655,11 @@ export function ProductFormPage({
                                 />
                               ) : (
                                 <div className="flex size-full flex-col items-center justify-center gap-1 p-2 text-center text-text-tertiary">
-                                  <ImageOffIcon
+                                  <RiImageLine
                                     aria-hidden="true"
                                     className="size-5 shrink-0"
                                   />
-                                  <span className="max-w-full truncate text-body-micro-regular">
+                                  <span className="max-w-full truncate text-caption-1-regular">
                                     Unsupported URL
                                   </span>
                                 </div>
@@ -1683,7 +1669,7 @@ export function ProductFormPage({
                             {canEditCatalog ? (
                               <>
                                 {isCover ? (
-                                  <span className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md bg-bg-primary/95 px-2 py-0.5 text-body-micro-medium text-text-secondary ring-1 ring-border ring-inset">
+                                  <span className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md bg-background-full/95 px-2 py-0.5 text-caption-1-medium text-text-secondary ring-1 ring-border-button-default ring-inset">
                                     Cover
                                   </span>
                                 ) : safeUrl ? (
@@ -1704,7 +1690,7 @@ export function ProductFormPage({
                                       setImages(nextImages)
                                       persistDraftNow({ images: nextImages })
                                     }}
-                                    className="absolute bottom-2 left-2 z-10 cursor-pointer rounded-md bg-bg-primary/95 px-2 py-0.5 text-body-micro-medium text-text-primary ring-1 ring-border transition-[opacity,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ring-inset focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-primary"
+                                    className="absolute bottom-2 left-2 z-10 cursor-pointer rounded-md bg-background-full/95 px-2 py-0.5 text-caption-1-medium text-text-primary ring-1 ring-border-button-default transition-[opacity,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ring-inset focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-full"
                                   >
                                     Make cover
                                   </button>
@@ -1725,11 +1711,9 @@ export function ProductFormPage({
                                     setImages(nextImages)
                                     persistDraftNow({ images: nextImages })
                                   }}
-                                  className="absolute -top-2 -right-2 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full border border-border-gray bg-bg-primary text-text-secondary transition-[color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-bg-tertiary motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-secondary [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-primary"
+                                  className="absolute -top-2 -right-2 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full border border-border-button-default bg-background-full text-text-secondary transition-[color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none active:bg-background-tertiary-default motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-default [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-primary"
                                 >
-                                  <HugeiconsIcon
-                                    icon={Cancel01Icon}
-                                    strokeWidth={2}
+                                  <RiCloseLine
                                     aria-hidden="true"
                                     className="size-3.5"
                                   />
@@ -1743,26 +1727,26 @@ export function ProductFormPage({
                   )
                 })()
               ) : !canEditCatalog ? (
-                <p className="text-body-mini-regular text-text-tertiary">
+                <p className="text-body-2-regular text-text-tertiary">
                   No product photos uploaded yet.
                 </p>
               ) : null}
             </section>
             {/* Pricing, variants & inventory */}
-            <section className="@container flex flex-col gap-5 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="@container flex flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-col gap-3 @sm:flex-row @sm:items-center @sm:justify-between">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex items-baseline gap-2">
-                    <h2 className="text-body-regular-medium text-text-primary">
+                    <h2 className="text-headline-medium text-text-primary">
                       Pricing and variants
                     </h2>
                     {!isCreate || hasMultiVariants ? (
-                      <span className="shrink-0 text-body-mini-medium text-text-tertiary tabular-nums">
+                      <span className="shrink-0 text-body-2-medium text-text-tertiary tabular-nums">
                         {variantDrafts.length} / {MAX_VARIANTS}
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-body-mini-regular text-text-secondary">
+                  <p className="text-body-2-regular text-text-secondary">
                     {isCreate
                       ? "Start with a single price or configure multiple sizes and options."
                       : "Manage pricing, SKUs, and per-variant stock thresholds."}
@@ -1771,43 +1755,27 @@ export function ProductFormPage({
 
                 {isCreate ? (
                   <div className="shrink-0 self-start @sm:self-auto">
-                    <Dropdown.Root>
-                      <Dropdown.Trigger
-                        buttonWithChevron
-                        aria-label="Pricing mode"
-                        className="min-w-36 justify-between"
-                      >
-                        {hasMultiVariants ? "Multiple options" : "Single price"}
-                      </Dropdown.Trigger>
-                      <Dropdown.Content align="end" size={184}>
-                        <Dropdown.RadioGroup
-                          value={hasMultiVariants ? "multi" : "single"}
-                          onValueChange={handleVariantModeChange}
-                        >
-                          <Dropdown.RadioItem value="single">
-                            Single price
-                          </Dropdown.RadioItem>
-                          <Dropdown.RadioItem value="multi">
-                            Multiple options
-                          </Dropdown.RadioItem>
-                        </Dropdown.RadioGroup>
-                      </Dropdown.Content>
-                    </Dropdown.Root>
+                    <Select
+                      aria-label="Pricing mode"
+                      className="min-w-36 justify-between"
+                      selectedKey={hasMultiVariants ? "multi" : "single"}
+                      onSelectionChange={(key) =>
+                        handleVariantModeChange(String(key))
+                      }
+                    >
+                      <SelectItem id="single">Single price</SelectItem>
+                      <SelectItem id="multi">Multiple options</SelectItem>
+                    </Select>
                   </div>
                 ) : canEditCatalog ? (
                   <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiAddLine}
                     type="button"
-                    mode="secondary"
-                    className="shrink-0 self-start @sm:self-auto"
                     disabled={variantDrafts.length >= MAX_VARIANTS}
-                    iconStart={
-                      <HugeiconsIcon
-                        icon={Add01Icon}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                    }
                     onClick={handleAddVariant}
+                    className="shrink-0 self-start @sm:self-auto"
                   >
                     Add variant
                   </Button>
@@ -1816,44 +1784,38 @@ export function ProductFormPage({
 
               {isCreate && !hasMultiVariants ? (
                 <div className="grid grid-cols-1 items-start gap-4 @sm:grid-cols-2">
-                  <Input
+                  <NumberInput
                     label={
                       activeStore.currency === "KHR"
                         ? "Price (KHR)"
                         : "Price (USD)"
                     }
-                    type="number"
                     step={activeStore.currency === "KHR" ? "100" : "0.01"}
                     min="0"
                     max={priceMaxAttr}
                     value={variantDrafts[0]?.priceInput ?? ""}
-                    onChange={(event) =>
+                    isRequired
+                    onChange={(value) =>
                       setVariantDrafts((prev) =>
                         prev.map((item, idx) =>
-                          idx === 0
-                            ? { ...item, priceInput: event.target.value }
-                            : item
+                          idx === 0 ? { ...item, priceInput: value } : item
                         )
                       )
                     }
-                    required
                   />
-                  <Input
+                  <NumberInput
                     label="Initial stock"
-                    type="number"
                     min="0"
                     max={String(MAX_STOCK_QTY)}
                     value={variantDrafts[0]?.initialStock ?? "20"}
-                    onChange={(event) =>
+                    isRequired
+                    onChange={(value) =>
                       setVariantDrafts((prev) =>
                         prev.map((item, idx) =>
-                          idx === 0
-                            ? { ...item, initialStock: event.target.value }
-                            : item
+                          idx === 0 ? { ...item, initialStock: value } : item
                         )
                       )
                     }
-                    required
                   />
                 </div>
               ) : (
@@ -1863,19 +1825,16 @@ export function ProductFormPage({
                       <div className="min-w-0 flex-1">
                         <Input
                           aria-label="Filter variants"
-                          iconStart="search"
                           placeholder="Filter by title, SKU, barcode, or live code..."
                           value={variantFilter}
-                          onChange={(event) =>
-                            setVariantFilter(event.target.value)
-                          }
+                          onChange={(value) => setVariantFilter(value)}
+                          leadingIcon={RiSearchLine}
                         />
                       </div>
                       <Button
-                        type="button"
-                        mode="ghost"
+                        variant="secondary"
                         size="small"
-                        className="shrink-0 self-start @sm:self-auto"
+                        type="button"
                         onClick={() =>
                           setExpandedVariantIds(
                             allVariantsExpanded
@@ -1883,15 +1842,16 @@ export function ProductFormPage({
                               : new Set(variantDrafts.map((v) => v.id))
                           )
                         }
+                        className="shrink-0 self-start @sm:self-auto"
                       >
                         {allVariantsExpanded ? "Collapse all" : "Expand all"}
                       </Button>
                     </div>
                   ) : null}
 
-                  <div className="flex flex-col divide-y divide-border-gray">
+                  <div className="flex flex-col divide-y divide-separator-border">
                     {visibleVariantEntries.length === 0 ? (
-                      <p className="py-4 text-body-small-regular text-text-tertiary">
+                      <p className="py-4 text-body-regular text-text-tertiary">
                         No matching variants.
                       </p>
                     ) : null}
@@ -1914,7 +1874,9 @@ export function ProductFormPage({
                         !isCollapsible || expandedVariantIds.has(draft.id)
                       const displayTitle =
                         draft.title.trim() ||
-                        (draft.isNew ? `Option ${idx + 1}` : `Variant ${idx + 1}`)
+                        (draft.isNew
+                          ? `Option ${idx + 1}`
+                          : `Variant ${idx + 1}`)
                       const formattedVariantPrice = formatStoreMinor(
                         parsePriceInput(draft.priceInput, activeStore.currency),
                         activeStore.currency
@@ -1950,11 +1912,11 @@ export function ProductFormPage({
                                       return next
                                     })
                                   }
-                                  className="mt-0.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+                                  className="mt-0.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
                                 >
-                                  <ChevronDownIcon
+                                  <RiArrowDownSLine
                                     aria-hidden="true"
-                                    className={cn(
+                                    className={cx(
                                       "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
                                       !isExpanded && "-rotate-90"
                                     )}
@@ -1964,8 +1926,8 @@ export function ProductFormPage({
 
                               <div className="flex min-w-0 flex-1 flex-col gap-1">
                                 <span
-                                  className={cn(
-                                    "min-w-0 wrap-anywhere text-body-small-medium text-text-primary",
+                                  className={cx(
+                                    "min-w-0 text-body-medium wrap-anywhere text-text-primary",
                                     (locale === "km" ||
                                       containsKhmer(displayTitle)) &&
                                       "leading-relaxed"
@@ -1976,29 +1938,32 @@ export function ProductFormPage({
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                   {!isExpanded ? (
                                     <>
-                                      <span className="max-w-full truncate font-mono text-body-mini-regular text-text-secondary">
+                                      <span className="max-w-full truncate font-mono text-body-2-regular text-text-secondary">
                                         {draft.sku || "No SKU"}
                                       </span>
-                                      <span className="shrink-0 text-body-mini-medium text-text-primary tabular-nums">
+                                      <span className="shrink-0 text-body-2-medium text-text-primary tabular-nums">
                                         {formattedVariantPrice}
                                       </span>
                                     </>
                                   ) : null}
                                   {!draft.isNew ? (
-                                    <Badge
-                                      title={
+                                    <Chip
+                                      variant="caption"
+                                      color={
                                         isOut
-                                          ? "Out of stock"
-                                          : `${available.toLocaleString("en-US")} available`
+                                          ? "rose"
+                                          : isLow
+                                            ? "yellow"
+                                            : "lime"
                                       }
-                                      type={
-                                        isOut ? "red" : isLow ? "amber" : "green"
-                                      }
-                                      size="micro"
-                                    />
+                                    >
+                                      {isOut
+                                        ? "Out of stock"
+                                        : `${available.toLocaleString("en-US")} available`}
+                                    </Chip>
                                   ) : null}
                                   {!draft.isNew && isExpanded ? (
-                                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                                    <span className="text-body-2-regular text-text-tertiary tabular-nums">
                                       {liveOnHand.toLocaleString("en-US")} on
                                       hand ·{" "}
                                       {liveReserved.toLocaleString("en-US")}{" "}
@@ -2015,12 +1980,10 @@ export function ProductFormPage({
                               product &&
                               existingVariant ? (
                                 <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  leadingIcon={RiEqualizerLine}
                                   type="button"
-                                  mode="secondary"
-                                  size="micro"
-                                  iconStart={
-                                    <SlidersHorizontalIcon aria-hidden="true" />
-                                  }
                                   onClick={() =>
                                     setAdjustTarget({
                                       product,
@@ -2033,20 +1996,16 @@ export function ProductFormPage({
                               ) : null}
                               {canEditCatalog && variantDrafts.length > 1 ? (
                                 <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  leadingIcon={RiCloseLine}
                                   type="button"
-                                  mode="ghost"
-                                  size="micro"
                                   aria-label={`Remove ${displayTitle}`}
-                                  iconStart={
-                                    <HugeiconsIcon
-                                      icon={Cancel01Icon}
-                                      strokeWidth={2}
-                                      aria-hidden="true"
-                                    />
-                                  }
                                   onClick={() => {
                                     setVariantDrafts((prev) =>
-                                      prev.filter((item) => item.id !== draft.id)
+                                      prev.filter(
+                                        (item) => item.id !== draft.id
+                                      )
                                     )
                                     setExpandedVariantIds((prev) => {
                                       const next = new Set(prev)
@@ -2067,13 +2026,13 @@ export function ProductFormPage({
                                 label="Option title"
                                 maxLength={MAX_VARIANT_TITLE}
                                 value={draft.title}
-                                disabled={isReadOnly}
-                                required
-                                onChange={(event) =>
+                                isDisabled={isReadOnly}
+                                isRequired
+                                onChange={(value) =>
                                   setVariantDrafts((prev) =>
                                     prev.map((item) =>
                                       item.id === draft.id
-                                        ? { ...item, title: event.target.value }
+                                        ? { ...item, title: value }
                                         : item
                                     )
                                   )
@@ -2083,25 +2042,24 @@ export function ProductFormPage({
                                 label="SKU"
                                 maxLength={MAX_SKU}
                                 value={draft.sku}
-                                disabled={isReadOnly}
-                                required
-                                onChange={(event) =>
+                                isDisabled={isReadOnly}
+                                isRequired
+                                onChange={(value) =>
                                   setVariantDrafts((prev) =>
                                     prev.map((item) =>
                                       item.id === draft.id
-                                        ? { ...item, sku: event.target.value }
+                                        ? { ...item, sku: value }
                                         : item
                                     )
                                   )
                                 }
                               />
-                              <Input
+                              <NumberInput
                                 label={
                                   activeStore.currency === "KHR"
                                     ? "Price (KHR)"
                                     : "Price (USD)"
                                 }
-                                type="number"
                                 step={
                                   activeStore.currency === "KHR"
                                     ? "100"
@@ -2110,15 +2068,15 @@ export function ProductFormPage({
                                 min="0"
                                 max={priceMaxAttr}
                                 value={draft.priceInput}
-                                disabled={isReadOnly}
-                                required
-                                onChange={(event) =>
+                                isDisabled={isReadOnly}
+                                isRequired
+                                onChange={(value) =>
                                   setVariantDrafts((prev) =>
                                     prev.map((item) =>
                                       item.id === draft.id
                                         ? {
                                             ...item,
-                                            priceInput: event.target.value,
+                                            priceInput: value,
                                           }
                                         : item
                                     )
@@ -2126,20 +2084,19 @@ export function ProductFormPage({
                                 }
                               />
                               {draft.isNew ? (
-                                <Input
+                                <NumberInput
                                   label="Initial stock"
-                                  type="number"
                                   min="0"
                                   max={String(MAX_STOCK_QTY)}
                                   value={draft.initialStock}
-                                  disabled={isReadOnly}
-                                  onChange={(event) =>
+                                  isDisabled={isReadOnly}
+                                  onChange={(value) =>
                                     setVariantDrafts((prev) =>
                                       prev.map((item) =>
                                         item.id === draft.id
                                           ? {
                                               ...item,
-                                              initialStock: event.target.value,
+                                              initialStock: value,
                                             }
                                           : item
                                       )
@@ -2147,21 +2104,19 @@ export function ProductFormPage({
                                   }
                                 />
                               ) : (
-                                <Input
+                                <NumberInput
                                   label="Low stock alert"
-                                  type="number"
                                   min="0"
                                   max={String(MAX_STOCK_QTY)}
                                   value={draft.lowStockThreshold}
-                                  disabled={isReadOnly}
-                                  onChange={(event) =>
+                                  isDisabled={isReadOnly}
+                                  onChange={(value) =>
                                     setVariantDrafts((prev) =>
                                       prev.map((item) =>
                                         item.id === draft.id
                                           ? {
                                               ...item,
-                                              lowStockThreshold:
-                                                event.target.value,
+                                              lowStockThreshold: value,
                                             }
                                           : item
                                       )
@@ -2176,14 +2131,14 @@ export function ProductFormPage({
                                     placeholder="8850123456789"
                                     maxLength={MAX_BARCODE}
                                     value={draft.barcode}
-                                    disabled={isReadOnly}
-                                    onChange={(event) =>
+                                    isDisabled={isReadOnly}
+                                    onChange={(value) =>
                                       setVariantDrafts((prev) =>
                                         prev.map((item) =>
                                           item.id === draft.id
                                             ? {
                                                 ...item,
-                                                barcode: event.target.value,
+                                                barcode: value,
                                               }
                                             : item
                                         )
@@ -2193,17 +2148,14 @@ export function ProductFormPage({
                                 </div>
                                 {!isReadOnly ? (
                                   <Button
+                                    variant="secondary"
+                                    size="small"
+                                    iconOnly
+                                    leadingIcon={RiBarcodeLine}
                                     type="button"
-                                    mode="secondary"
                                     aria-label="Scan barcode"
-                                    className="shrink-0"
                                     onClick={() => setScanVariantId(draft.id)}
-                                    iconStart={
-                                      <ScanBarcodeIcon
-                                        className="size-4"
-                                        aria-hidden="true"
-                                      />
-                                    }
+                                    className="shrink-0"
                                   />
                                 ) : null}
                               </div>
@@ -2212,15 +2164,14 @@ export function ProductFormPage({
                                 placeholder="e.g. A01"
                                 maxLength={MAX_LIVE_CODE}
                                 value={draft.liveCode}
-                                disabled={isReadOnly}
-                                onChange={(event) =>
+                                isDisabled={isReadOnly}
+                                onChange={(value) =>
                                   setVariantDrafts((prev) =>
                                     prev.map((item) =>
                                       item.id === draft.id
                                         ? {
                                             ...item,
-                                            liveCode:
-                                              event.target.value.toUpperCase(),
+                                            liveCode: value.toUpperCase(),
                                           }
                                         : item
                                     )
@@ -2236,16 +2187,11 @@ export function ProductFormPage({
                     {isCreate && canEditCatalog ? (
                       <div className="pt-4">
                         <Button
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiAddLine}
                           type="button"
-                          mode="ghost"
                           disabled={variantDrafts.length >= MAX_VARIANTS}
-                          iconStart={
-                            <HugeiconsIcon
-                              icon={Add01Icon}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                            />
-                          }
                           onClick={handleAddVariant}
                         >
                           Add option
@@ -2261,12 +2207,12 @@ export function ProductFormPage({
           {/* Sidebar column */}
           <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-20 lg:col-span-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-x-hidden lg:overflow-y-auto">
             {/* Telegram */}
-            <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-col gap-0.5">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   Telegram
                 </h2>
-                <p className="text-body-mini-regular text-text-secondary">
+                <p className="text-body-2-regular text-text-secondary">
                   Published items appear in your Telegram bot and Mini App.
                 </p>
               </div>
@@ -2274,56 +2220,50 @@ export function ProductFormPage({
               {isCreate ? (
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-body-small-medium text-text-primary">
+                    <span className="text-body-medium text-text-primary">
                       Post to Telegram channel
                     </span>
-                    <span className="text-body-mini-regular text-text-secondary">
+                    <span className="text-body-2-regular text-text-secondary">
                       {activeStore.telegramChannelId
                         ? `Share to ${activeStore.telegramChannelId} when publishing.`
                         : "Set a Telegram channel in Store settings to enable."}
                     </span>
                   </div>
                   <Switch
-                    checked={postToChannel}
-                    disabled={
+                    aria-label="Post to Telegram channel"
+                    isSelected={postToChannel}
+                    onChange={setPostToChannel}
+                    isDisabled={
                       isReadOnly ||
                       !activeStore.botConnected ||
                       !activeStore.telegramChannelId
                     }
-                    onCheckedChange={setPostToChannel}
-                    aria-label="Post to Telegram channel"
                   />
                 </div>
               ) : product ? (
                 <div className="flex flex-col gap-3">
                   {activeStore.botUsername ? (
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-body-small-medium text-text-primary">
+                      <span className="text-body-medium text-text-primary">
                         Telegram deep link
                       </span>
                       <div className="flex min-w-0 items-center gap-2">
                         <div className="min-w-0 flex-1">
                           <Input
-                            readOnly
+                            isReadOnly
                             value={buildProductDeepLink(
                               activeStore.botUsername,
                               product.id
                             )}
                             aria-label="Telegram product deep link"
-                            inputClassName="font-mono text-body-mini-regular"
+                            inputClassName="font-mono"
                           />
                         </div>
                         <Button
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiFileCopyLine}
                           type="button"
-                          mode="secondary"
-                          className="shrink-0"
-                          iconStart={
-                            <HugeiconsIcon
-                              icon={Copy01Icon}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                            />
-                          }
                           onClick={() => {
                             const url = buildProductDeepLink(
                               activeStore.botUsername,
@@ -2332,23 +2272,20 @@ export function ProductFormPage({
                             void navigator.clipboard
                               .writeText(url)
                               .then(() => {
-                                toast.success({
-                                  heading: "Product link copied",
-                                })
+                                toast.success("Product link copied")
                               })
                               .catch(() => {
-                                toast.warning({
-                                  heading: "Could not copy link",
-                                })
+                                toast.warning("Could not copy link")
                               })
                           }}
+                          className="shrink-0"
                         >
                           Copy
                         </Button>
                       </div>
                     </div>
                   ) : (
-                    <p className="text-body-mini-regular text-text-secondary">
+                    <p className="text-body-2-regular text-text-secondary">
                       Connect your Telegram bot in Store settings to generate a
                       shareable product link.
                     </p>
@@ -2357,24 +2294,21 @@ export function ProductFormPage({
                   {canEditCatalog ? (
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-body-small-medium text-text-primary">
+                        <span className="text-body-medium text-text-primary">
                           Channel card
                         </span>
                         {product.telegramChannelMessageId ? (
-                          <Badge title="Posted" type="green" size="micro" />
+                          <Chip variant="caption" color="lime">
+                            Posted
+                          </Chip>
                         ) : null}
                       </div>
-                      <Button
+                      <LoadingButton
+                        variant="secondary"
+                        size="small"
+                        leadingIcon={RiSendPlane2Line}
+                        isLoading={postingChannel}
                         type="button"
-                        mode="secondary"
-                        className="h-auto min-h-8 max-w-full whitespace-normal py-1.5"
-                        iconStart={
-                          <HugeiconsIcon
-                            icon={SentIcon}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        }
                         disabled={
                           !activeStore.botConnected ||
                           !activeStore.telegramChannelId ||
@@ -2382,13 +2316,13 @@ export function ProductFormPage({
                           saving ||
                           deleting
                         }
-                        loading={{ isLoading: postingChannel }}
                         onClick={() => void handlePostChannel()}
+                        className="h-auto min-h-8 max-w-full py-1.5 whitespace-normal"
                       >
                         {product.telegramChannelMessageId
                           ? "Repost to channel"
                           : "Post to channel"}
-                      </Button>
+                      </LoadingButton>
                     </div>
                   ) : null}
                 </div>
@@ -2396,17 +2330,17 @@ export function ProductFormPage({
             </section>
 
             {/* Summary & Danger zone */}
-            <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
-              <h2 className="text-body-regular-medium text-text-primary">
+            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+              <h2 className="text-headline-medium text-text-primary">
                 Summary
               </h2>
 
-              <div className="flex flex-col gap-2.5 text-body-small-regular">
+              <div className="flex flex-col gap-2.5 text-body-regular">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <span className="shrink-0 text-text-secondary">
                     Price range
                   </span>
-                  <span className="min-w-0 wrap-anywhere text-right font-medium text-text-primary tabular-nums">
+                  <span className="min-w-0 text-right font-medium wrap-anywhere text-text-primary tabular-nums">
                     {priceSummary}
                   </span>
                 </div>
@@ -2440,33 +2374,29 @@ export function ProductFormPage({
             <div
               role="region"
               aria-label="Product form actions"
-              className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border-gray bg-bg-primary/95 px-4 py-3 backdrop-blur-sm"
+              className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-3xl border border-border-button-default bg-background-full/95 p-3 backdrop-blur-sm sm:px-4"
             >
               <div className="flex min-w-0 items-center gap-2">
                 {!isCreate && product ? (
                   <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiDeleteBinLine}
                     type="button"
-                    mode="ghost"
-                    className="text-red-emphasis hover:bg-red-muted-fill hover:text-red-emphasis"
                     disabled={saving || deleting}
-                    iconStart={
-                      <HugeiconsIcon
-                        icon={Delete02Icon}
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    }
                     onClick={() => setDeleteConfirmOpen(true)}
+                    aria-label="Delete product"
+                    className="text-text-error-primary hover:bg-status-rose-background hover:text-text-error-primary"
                   >
-                    Delete product
+                    <span className="max-sm:hidden">Delete product</span>
                   </Button>
                 ) : (
-                  <div className="hidden min-w-0 items-center gap-2 text-body-small-regular text-text-secondary sm:flex">
+                  <div className="hidden min-w-0 items-center gap-2 text-body-regular text-text-secondary sm:flex">
                     <span
                       aria-hidden="true"
-                      className={cn(
+                      className={cx(
                         "size-2 shrink-0 rounded-full",
-                        isDirty ? "bg-amber-base" : "bg-text-tertiary/50"
+                        isDirty ? "bg-yellow-500" : "bg-text-tertiary/50"
                       )}
                     />
                     <span className="truncate">
@@ -2481,37 +2411,43 @@ export function ProductFormPage({
               </div>
 
               <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial">
-                <Button
-                  type="button"
-                  mode="ghost"
+                <ButtonNextLink
+                  variant="secondary"
+                  size="small"
                   href="/dashboard/products"
                   disabled={saving || deleting}
+                  className="max-sm:hidden"
                 >
                   Cancel
-                </Button>
-                <Button
+                </ButtonNextLink>
+                <LoadingButton
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiFileCopy2Line}
+                  isLoading={savingAction === "draft"}
                   type="button"
-                  mode="secondary"
-                  iconStart="documents"
-                  disabled={uploadingImage || deleting || saving || !name.trim()}
-                  loading={{ isLoading: savingAction === "draft" }}
+                  disabled={
+                    uploadingImage || deleting || saving || !name.trim()
+                  }
                   onClick={() => void submitProduct(false)}
                 >
                   {!isCreate && product && !product.active
                     ? "Save draft"
                     : "Save as draft"}
-                </Button>
-                <Button
+                </LoadingButton>
+                <LoadingButton
+                  size="small"
+                  leadingIcon={RiCheckLine}
+                  isLoading={savingAction === "publish"}
                   type="submit"
-                  mode="primary"
-                  iconStart="check"
-                  disabled={uploadingImage || deleting || saving || !name.trim()}
-                  loading={{ isLoading: savingAction === "publish" }}
+                  disabled={
+                    uploadingImage || deleting || saving || !name.trim()
+                  }
                 >
                   {isCreate || !product?.active
                     ? "Publish product"
                     : "Save changes"}
-                </Button>
+                </LoadingButton>
               </div>
             </div>
           </div>
@@ -2526,15 +2462,15 @@ export function ProductFormPage({
             onConfirm={adjustStock}
           />
 
-          <ConfirmDialog
-            open={deleteConfirmOpen}
+          <ConfirmModal
+            variant="danger"
+            isOpen={deleteConfirmOpen}
             onOpenChange={(nextOpen) => {
               if (!deletingRef.current) setDeleteConfirmOpen(nextOpen)
             }}
             title="Delete this product?"
             description={`“${product.name}” will be removed from your active catalog. Products with past orders will be archived and hidden from your storefront.`}
-            confirmText="Delete product"
-            variant="destructive"
+            confirmLabel="Delete product"
             isLoading={deleting}
             onConfirm={() => void handleConfirmDelete()}
           />
@@ -2557,8 +2493,8 @@ export function ProductFormPage({
         }}
       />
 
-      <ConfirmDialog
-        open={Boolean(pendingNavAction)}
+      <ConfirmModal
+        isOpen={Boolean(pendingNavAction)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) setPendingNavAction(null)
         }}
@@ -2568,8 +2504,8 @@ export function ProductFormPage({
             ? "A photo upload is still in progress. Leaving now may cancel the upload, though any completed photos and edits stay saved as a local draft on this browser."
             : "Your unsaved edits and uploaded photos stay saved as a local draft on this browser and will be restored when you return."
         }
-        cancelText="Stay"
-        confirmText="Leave page"
+        cancelLabel="Stay"
+        confirmLabel="Leave page"
         onConfirm={handleConfirmLeave}
       />
 

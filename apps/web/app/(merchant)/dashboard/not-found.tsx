@@ -1,9 +1,5 @@
-import Link from "next/link"
-import {
-  STATUS_LINK_PRIMARY,
-  STATUS_LINK_SECONDARY,
-  StatusPage,
-} from "@/components/feedback/status-page"
+import { StatusPage } from "@/components/feedback/status-page"
+import { ButtonNextLink } from "@/components/ui/links"
 
 export default function DashboardNotFound() {
   return (
@@ -14,14 +10,18 @@ export default function DashboardNotFound() {
       title="Dashboard page not found"
       description="This workspace route does not exist or the requested record was removed."
       primaryAction={
-        <Link href="/dashboard" className={STATUS_LINK_PRIMARY}>
+        <ButtonNextLink size="small" href="/dashboard">
           Overview
-        </Link>
+        </ButtonNextLink>
       }
       secondaryAction={
-        <Link href="/dashboard/orders" className={STATUS_LINK_SECONDARY}>
+        <ButtonNextLink
+          variant="secondary"
+          size="small"
+          href="/dashboard/orders"
+        >
           View orders
-        </Link>
+        </ButtonNextLink>
       }
     />
   )

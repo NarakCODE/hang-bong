@@ -2,16 +2,27 @@
 
 import * as React from "react"
 import {
-  MinusIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  RotateCwIcon,
-} from "lucide-react"
+  RiAddLine,
+  RiAnticlockwiseLine,
+  RiCheckLine,
+  RiClockwiseLine,
+  RiSubtractLine,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dialog } from "@workspace/ui/components/ui/dialog"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
-import { Skeleton } from "@workspace/ui/components/ui/skeleton"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import {
+  Modal,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+} from "@workspace/ui/components/base/modal/modal"
+import { cx } from "@workspace/ui/utils/cx"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
 import {
   applyRubberBand,
   clampCropOffset,
@@ -32,19 +43,25 @@ import {
   type ImageCropAspectPreset,
   type ImageCropShape,
 } from "@/lib/image-crop"
-import { cn } from "@/lib/utils"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 const DEFAULT_STAGE_SIZE = { width: 440, height: 320 }
 const SNAP_BACK_TRANSITION = "transform 180ms cubic-bezier(0.23, 1, 0.32, 1)"
 
 function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
     return false
   }
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
-function readLiveTranslate(el: HTMLElement | null, fallback: CropPoint): CropPoint {
+function readLiveTranslate(
+  el: HTMLElement | null,
+  fallback: CropPoint
+): CropPoint {
   if (!el || typeof window === "undefined") return fallback
   const transform = window.getComputedStyle(el).transform
   if (!transform || transform === "none") return fallback
@@ -236,7 +253,13 @@ function ImageCropperEditor({
   )
 
   const cropBox = React.useMemo(
-    () => computeCropViewportSize(stageSize.width, stageSize.height, resolvedAspect, 24),
+    () =>
+      computeCropViewportSize(
+        stageSize.width,
+        stageSize.height,
+        resolvedAspect,
+        24
+      ),
     [stageSize.width, stageSize.height, resolvedAspect]
   )
 
@@ -273,7 +296,13 @@ function ImageCropperEditor({
         cropBox.height,
         effectiveShape
       ),
-    [stageSize.width, stageSize.height, cropBox.width, cropBox.height, effectiveShape]
+    [
+      stageSize.width,
+      stageSize.height,
+      cropBox.width,
+      cropBox.height,
+      effectiveShape,
+    ]
   )
 
   const isDirty =
@@ -380,8 +409,10 @@ function ImageCropperEditor({
     event: React.PointerEvent<HTMLDivElement>
   ) => {
     if (dragRef.current.pointerId !== event.pointerId) return
-    const rawX = dragRef.current.baseX + (event.clientX - dragRef.current.startX)
-    const rawY = dragRef.current.baseY + (event.clientY - dragRef.current.startY)
+    const rawX =
+      dragRef.current.baseX + (event.clientX - dragRef.current.startX)
+    const rawY =
+      dragRef.current.baseY + (event.clientY - dragRef.current.startY)
     dragRef.current.rawX = rawX
     dragRef.current.rawY = rawY
 
@@ -578,7 +609,7 @@ function ImageCropperEditor({
 
   return (
     <>
-      <Dialog.Body focusRingInset={false} className="p-0">
+      <ModalBody className="p-0">
         <div
           ref={stageRef}
           tabIndex={0}
@@ -589,8 +620,8 @@ function ImageCropperEditor({
           onPointerMove={handleStagePointerMove}
           onPointerUp={finishStageDrag}
           onPointerCancel={finishStageDrag}
-          className={cn(
-            "relative flex h-80 max-h-[42dvh] min-h-36 w-full touch-none items-center justify-center overflow-hidden bg-bg-tertiary select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          className={cx(
+            "relative flex h-80 max-h-[42dvh] min-h-36 w-full touch-none items-center justify-center overflow-hidden bg-background-tertiary-default outline-none select-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
             busy
               ? "cursor-wait"
               : isDragging
@@ -613,7 +644,7 @@ function ImageCropperEditor({
               style={{
                 transform: `translate(-50%, -50%) scale(${metrics.scale}) rotate(${rotation}deg)`,
               }}
-              className={cn(
+              className={cx(
                 isDragging
                   ? "transition-none"
                   : "transition-transform duration-150 ease-out motion-reduce:transition-none"
@@ -638,7 +669,7 @@ function ImageCropperEditor({
                     ? { width: naturalSize.width, height: naturalSize.height }
                     : undefined
                 }
-                className={cn(
+                className={cx(
                   "pointer-events-none block max-h-none max-w-none select-none",
                   naturalSize ? "opacity-100" : "opacity-0"
                 )}
@@ -651,7 +682,7 @@ function ImageCropperEditor({
               <svg
                 aria-hidden="true"
                 viewBox={`0 0 ${stageSize.width} ${stageSize.height}`}
-                className="pointer-events-none absolute inset-0 size-full text-text-black opacity-55"
+                className="pointer-events-none absolute inset-0 size-full text-black opacity-55"
               >
                 <path fillRule="evenodd" fill="currentColor" d={scrimPath} />
               </svg>
@@ -659,8 +690,8 @@ function ImageCropperEditor({
               <div
                 aria-hidden="true"
                 style={{ width: cropBox.width, height: cropBox.height }}
-                className={cn(
-                  "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden border border-text-white opacity-40 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                className={cx(
+                  "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden border border-white opacity-40 transition-opacity duration-150 ease-out motion-reduce:transition-none",
                   effectiveShape === "circle" ? "rounded-full" : "rounded-xl"
                 )}
               />
@@ -668,62 +699,61 @@ function ImageCropperEditor({
               <div
                 aria-hidden="true"
                 style={{ width: cropBox.width, height: cropBox.height }}
-                className={cn(
+                className={cx(
                   "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden transition-opacity duration-150 ease-out motion-reduce:transition-none",
                   effectiveShape === "circle" ? "rounded-full" : "rounded-xl",
                   isInteracting ? "opacity-100" : "opacity-0"
                 )}
               >
-                <span className="absolute top-0 bottom-0 left-1/3 w-px bg-text-white opacity-25" />
-                <span className="absolute top-0 bottom-0 left-2/3 w-px bg-text-white opacity-25" />
-                <span className="absolute top-1/3 right-0 left-0 h-px bg-text-white opacity-25" />
-                <span className="absolute top-2/3 right-0 left-0 h-px bg-text-white opacity-25" />
+                <span className="absolute top-0 bottom-0 left-1/3 w-px bg-white opacity-25" />
+                <span className="absolute top-0 bottom-0 left-2/3 w-px bg-white opacity-25" />
+                <span className="absolute top-1/3 right-0 left-0 h-px bg-white opacity-25" />
+                <span className="absolute top-2/3 right-0 left-0 h-px bg-white opacity-25" />
               </div>
             </>
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-2.5 border-t border-border-gray bg-bg-primary px-4 py-3 sm:px-5">
+        <div className="flex flex-col gap-2.5 border-t border-border-button-default bg-background-full px-4 py-3 sm:px-5">
           {aspectPresets.length > 1 ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="shrink-0 text-body-mini-medium text-text-secondary">
+              <span className="shrink-0 text-body-2-medium text-text-secondary">
                 Ratio
               </span>
-              <SegmentedToggleGroup.Root
-                size="micro"
-                value={aspectId}
-                onValueChange={handleAspectChange}
+              <SegmentedControl
                 aria-label="Aspect ratio"
-                className="max-w-full"
+                selectedKeys={[aspectId]}
+                onSelectionChange={(keys) => {
+                  const [next] = keys
+                  if (next != null) handleAspectChange(String(next))
+                }}
               >
                 {aspectPresets.map((preset) => (
-                  <SegmentedToggleGroup.Item
+                  <SegmentedControlItem
                     key={preset.id}
-                    value={preset.id}
-                    disabled={busy}
+                    id={preset.id}
+                    isDisabled={busy}
                   >
                     {preset.label}
-                  </SegmentedToggleGroup.Item>
+                  </SegmentedControlItem>
                 ))}
-              </SegmentedToggleGroup.Root>
+              </SegmentedControl>
             </div>
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-44 flex-1 items-center gap-1.5">
-              <Button
+              <IconButton
+                size="xs"
+                icon={RiSubtractLine}
                 type="button"
-                mode="ghost"
-                size="icon-xs"
                 aria-label="Zoom out"
                 disabled={busy || zoom <= CROP_MIN_ZOOM}
                 onClick={() => {
                   applyZoomWithAnchor(zoom - CROP_ZOOM_STEP * 3)
                   showGuidesBriefly()
                 }}
-              >
-                <MinusIcon aria-hidden="true" className="size-3.5" />
-              </Button>
+              />
 
               <div
                 ref={sliderRef}
@@ -768,9 +798,9 @@ function ImageCropperEditor({
                     sliderPointerRef.current = null
                   }
                 }}
-                className="group relative flex h-6 flex-1 cursor-pointer touch-none items-center rounded-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group relative flex h-6 flex-1 cursor-pointer touch-none items-center rounded-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
               >
-                <div className="relative h-1 w-full overflow-hidden rounded-full bg-border-gray">
+                <div className="relative h-1 w-full overflow-hidden rounded-full bg-separator-border">
                   <div
                     style={{ width: `${zoomPercent}%` }}
                     className="h-full rounded-full bg-text-primary"
@@ -779,50 +809,44 @@ function ImageCropperEditor({
                 <span
                   aria-hidden="true"
                   style={{ left: `${zoomPercent}%` }}
-                  className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-primary ring-2 ring-bg-primary transition-transform duration-150 ease-out group-hover:scale-110 motion-reduce:transition-none"
+                  className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-primary ring-2 ring-background-primary-default transition-transform duration-150 ease-out group-hover:scale-110 motion-reduce:transition-none"
                 />
               </div>
 
-              <Button
+              <IconButton
+                size="xs"
+                icon={RiAddLine}
                 type="button"
-                mode="ghost"
-                size="icon-xs"
                 aria-label="Zoom in"
                 disabled={busy || zoom >= CROP_MAX_ZOOM}
                 onClick={() => {
                   applyZoomWithAnchor(zoom + CROP_ZOOM_STEP * 3)
                   showGuidesBriefly()
                 }}
-              >
-                <PlusIcon aria-hidden="true" className="size-3.5" />
-              </Button>
+              />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
               <span
                 aria-hidden="true"
-                className="mx-0.5 hidden h-4 w-px bg-border-gray sm:inline-block"
+                className="mx-0.5 hidden h-4 w-px bg-separator-border sm:inline-block"
               />
 
-              <Button
+              <IconButton
+                size="xs"
+                icon={RiClockwiseLine}
                 type="button"
-                mode="ghost"
-                size="icon-xs"
                 aria-label="Rotate 90 degrees"
                 disabled={busy}
                 onClick={handleRotate}
-              >
-                <RotateCwIcon aria-hidden="true" className="size-3.5" />
-              </Button>
+              />
 
               <Button
-                type="button"
-                mode="ghost"
+                variant="secondary"
                 size="xs"
+                leadingIcon={RiAnticlockwiseLine}
+                type="button"
                 aria-label="Reset crop"
-                iconStart={
-                  <RotateCcwIcon aria-hidden="true" className="size-3.5" />
-                }
                 disabled={busy || !isDirty}
                 onClick={handleReset}
               >
@@ -831,38 +855,36 @@ function ImageCropperEditor({
             </div>
           </div>
         </div>
-      </Dialog.Body>
+      </ModalBody>
 
-      <Dialog.Footer
-        divider
-        className="flex-row flex-wrap items-center justify-between gap-2 px-4 sm:px-5"
-      >
-        <span className="shrink-0 whitespace-nowrap font-mono text-body-mini-regular text-text-tertiary tabular-nums">
+      <ModalFooter className="flex-row flex-wrap items-center justify-between gap-2 px-4 sm:px-5">
+        <span className="shrink-0 font-mono text-body-2-regular whitespace-nowrap text-text-tertiary tabular-nums">
           {naturalSize
             ? `${outputDims.width} × ${outputDims.height} px`
             : "Loading image..."}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button
+            variant="secondary"
+            size="small"
             type="button"
-            mode="ghost"
             disabled={busy}
             onClick={onCancel}
           >
             Cancel
           </Button>
-          <Button
+          <LoadingButton
+            size="small"
+            leadingIcon={RiCheckLine}
+            isLoading={busy}
             type="button"
-            mode="primary"
-            iconStart="check"
             disabled={!naturalSize}
-            loading={{ isLoading: busy }}
             onClick={() => void handleConfirmClick()}
           >
             {confirmLabel}
-          </Button>
+          </LoadingButton>
         </div>
-      </Dialog.Footer>
+      </ModalFooter>
     </>
   )
 }
@@ -881,9 +903,10 @@ export function ImageCropperDialog({
   overlayZIndex = "dialog",
   onConfirm,
 }: ImageCropperDialogProps) {
-  const [loaded, setLoaded] = React.useState<{ file: File; src: string } | null>(
-    null
-  )
+  const [loaded, setLoaded] = React.useState<{
+    file: File
+    src: string
+  } | null>(null)
   const [submitting, setSubmitting] = React.useState(false)
   const submittingRef = React.useRef(false)
 
@@ -903,13 +926,14 @@ export function ImageCropperDialog({
     }
   }, [file, open])
 
-  const resolvedPresets: readonly ImageCropAspectPreset[] = React.useMemo(() => {
-    if (aspectPresets) return aspectPresets
-    if (shape === "circle" || shape === "square") {
-      return [DEFAULT_IMAGE_CROP_PRESETS[0]!]
-    }
-    return DEFAULT_IMAGE_CROP_PRESETS
-  }, [aspectPresets, shape])
+  const resolvedPresets: readonly ImageCropAspectPreset[] =
+    React.useMemo(() => {
+      if (aspectPresets) return aspectPresets
+      if (shape === "circle" || shape === "square") {
+        return [DEFAULT_IMAGE_CROP_PRESETS[0]!]
+      }
+      return DEFAULT_IMAGE_CROP_PRESETS
+    }, [aspectPresets, shape])
 
   const activeSrc = loaded && loaded.file === file ? loaded.src : null
 
@@ -927,73 +951,51 @@ export function ImageCropperDialog({
   }
 
   return (
-    <Dialog
-      open={open && Boolean(file)}
+    <Modal
+      isOpen={open && Boolean(file)}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !submittingRef.current) {
           onOpenChange(false)
         }
       }}
     >
-      <Dialog.Content
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-        overlayZIndex={overlayZIndex}
-        className="overflow-hidden"
-      >
-        <Dialog.Header
-          divider
-          className="flex-row items-start justify-between gap-4"
-        >
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Dialog.Title className="text-title-mini-medium text-text-primary">
-              {title}
-            </Dialog.Title>
-            <Dialog.Description className="text-body-mini-regular text-text-secondary">
-              {description}
-            </Dialog.Description>
-          </div>
-          <Dialog.CloseButton disabled={submitting} />
-        </Dialog.Header>
+      <ModalHeader title={title} description={description} />
 
-        {file && activeSrc ? (
-          <ImageCropperEditor
-            key={`${file.name}-${file.size}-${file.lastModified}`}
-            file={file}
-            imageSrc={activeSrc}
-            shape={shape}
-            aspectPresets={resolvedPresets}
-            initialAspectId={initialAspectId}
-            maxOutputDimension={maxOutputDimension}
-            confirmLabel={confirmLabel}
-            submitting={submitting}
-            onCancel={() => {
-              if (!submittingRef.current) onOpenChange(false)
-            }}
-            onSubmitCrop={handleConfirm}
-          />
-        ) : (
-          <>
-            <Dialog.Body focusRingInset={false} className="p-0">
-              <div className="h-80 max-h-[42dvh] min-h-36 w-full bg-bg-tertiary">
-                <Skeleton className="size-full rounded-none" />
-              </div>
-            </Dialog.Body>
-            <Dialog.Footer divider className="flex-row justify-end gap-2">
-              <Button
-                type="button"
-                mode="ghost"
-                onClick={() => onOpenChange(false)}
-              >
-                Cancel
-              </Button>
-            </Dialog.Footer>
-          </>
-        )}
-      </Dialog.Content>
-    </Dialog>
+      {file && activeSrc ? (
+        <ImageCropperEditor
+          key={`${file.name}-${file.size}-${file.lastModified}`}
+          file={file}
+          imageSrc={activeSrc}
+          shape={shape}
+          aspectPresets={resolvedPresets}
+          initialAspectId={initialAspectId}
+          maxOutputDimension={maxOutputDimension}
+          confirmLabel={confirmLabel}
+          submitting={submitting}
+          onCancel={() => {
+            if (!submittingRef.current) onOpenChange(false)
+          }}
+          onSubmitCrop={handleConfirm}
+        />
+      ) : (
+        <>
+          <ModalBody className="p-0">
+            <div className="h-80 max-h-[42dvh] min-h-36 w-full bg-background-tertiary-default">
+              <Skeleton className="size-full rounded-none" />
+            </div>
+          </ModalBody>
+          <ModalFooter className="flex-row justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="small"
+              type="button"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+          </ModalFooter>
+        </>
+      )}
+    </Modal>
   )
 }

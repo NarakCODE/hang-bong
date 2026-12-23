@@ -12,7 +12,7 @@ import {
   type BotUiConfig,
   type StructuredLocationInputDto,
 } from "@hangbong/contracts"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useMerchantWorkspace } from "@/components/auth/access-provider"
 import { useNotifications } from "@/components/notifications/notifications-provider"
 import {
@@ -727,17 +727,15 @@ export function MerchantHangBongProvider({
 
     if (newOrders.length === 1) {
       const incoming = newOrders[0]!
-      toast.success({
+      toast.success(`New order ${incoming.orderNumber}`, {
         id: `order:new:${incoming.id}`,
-        heading: `New order ${incoming.orderNumber}`,
         description: `${incoming.customerName} · ${formatMoney(incoming.totalMinor, currency)}`,
         duration: 6000,
       })
     } else if (newOrders.length > 1) {
       const latest = newOrders[0]!
-      toast.success({
+      toast.success(`${newOrders.length} new orders received`, {
         id: `order:batch:${latest.id}`,
-        heading: `${newOrders.length} new orders received`,
         description: `Latest: ${latest.orderNumber} (${latest.customerName})`,
         duration: 6000,
       })
@@ -879,24 +877,19 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({
-            heading: outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message,
-          })
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({
-            heading: "Payment approval queued offline",
+          toast.info("Payment approval queued offline", {
             description:
               "Will validate with the server once your connection recovers.",
           })
           return true
         }
-        toast.success({
-          heading: "Payment verified — customer notified on Telegram",
-        })
+        toast.success("Payment verified — customer notified on Telegram")
         return true
       })
       return res.ok ? res.value : false
@@ -931,22 +924,19 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({
-            heading: outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message,
-          })
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({
-            heading: "Payment rejection queued offline",
+          toast.info("Payment rejection queued offline", {
             description:
               "Will validate with the server once your connection recovers.",
           })
           return true
         }
-        toast.warning({ heading: `Payment slip rejected (${reason})` })
+        toast.warning(`Payment slip rejected (${reason})`)
         return true
       })
       return res.ok ? res.value : false
@@ -988,22 +978,19 @@ export function MerchantHangBongProvider({
             },
           })
           if (outcome.status === "rejected") {
-            toast.warning({
-              heading: outcome.conflict
+            toast.warning(outcome.conflict
                 ? `Order conflict: ${outcome.failure.message}`
-                : outcome.failure.message,
-            })
+                : outcome.failure.message)
             return false
           }
           if (outcome.status === "queued") {
-            toast.info({
-              heading: "Order cancellation queued offline",
+            toast.info("Order cancellation queued offline", {
               description:
                 "Will validate with the server once your connection recovers.",
             })
             return true
           }
-          toast.success({ heading: "Order cancelled" })
+          toast.success("Order cancelled")
           return true
         })
         return res.ok ? res.value : false
@@ -1045,16 +1032,13 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({
-            heading: outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message,
-          })
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({
-            heading: "Order status update queued offline",
+          toast.info("Order status update queued offline", {
             description:
               "Will validate with the server once your connection recovers.",
           })
@@ -1069,7 +1053,7 @@ export function MerchantHangBongProvider({
           ready_for_pickup: "Order marked as ready for pickup",
           completed: "Order completed",
         }
-        toast.success({ heading: labelMap[nextStatus] })
+        toast.success(labelMap[nextStatus])
         return true
       })
       return res.ok ? res.value : false
@@ -1107,22 +1091,19 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({
-            heading: outcome.conflict
+          toast.warning(outcome.conflict
               ? `Refund conflict: ${outcome.failure.message}`
-              : outcome.failure.message,
-          })
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({
-            heading: "Refund queued offline",
+          toast.info("Refund queued offline", {
             description:
               "Will validate with the server once your connection recovers.",
           })
           return true
         }
-        toast.success({ heading: "Refund recorded" })
+        toast.success("Refund recorded")
         return true
       })
       return res.ok ? res.value : false
@@ -1160,29 +1141,23 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({
-            heading: outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message,
-          })
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({
-            heading: "COD update queued offline",
+          toast.info("COD update queued offline", {
             description:
               "Will validate with the server once your connection recovers.",
           })
           return true
         }
-        toast.success({
-          heading:
-            input.codStatus === "collected"
+        toast.success(input.codStatus === "collected"
               ? "Cash on delivery marked collected"
               : input.codStatus === "failed"
                 ? "Cash on delivery marked failed"
-                : "Cash on delivery status updated",
-        })
+                : "Cash on delivery status updated")
         return true
       })
       return res.ok ? res.value : false
@@ -1224,24 +1199,19 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({
-            heading: outcome.conflict
+          toast.warning(outcome.conflict
               ? `Inventory conflict: ${outcome.failure.message}`
-              : outcome.failure.message,
-          })
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({
-            heading: "Stock adjustment queued offline",
+          toast.info("Stock adjustment queued offline", {
             description:
               "Will validate server inventory once your connection recovers.",
           })
           return true
         }
-        toast.success({
-          heading: `Stock adjusted (${sign}) · ${input.reason}`,
-        })
+        toast.success(`Stock adjusted (${sign}) · ${input.reason}`)
         return true
       })
       return res.ok ? res.value : false
@@ -1283,22 +1253,19 @@ export function MerchantHangBongProvider({
           )
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateProducts()
         if (result.data.channelPostError) {
-          toast.warning({
-            heading: `Added ${result.data.name}, but channel post failed`,
+          toast.warning(`Added ${result.data.name}, but channel post failed`, {
             description: result.data.channelPostError,
           })
           return true
         }
-        toast.success({
-          heading: result.data.telegramChannelMessageId
+        toast.success(result.data.telegramChannelMessageId
             ? `Published ${result.data.name} to Telegram channel`
-            : `Added ${result.data.name}`,
-        })
+            : `Added ${result.data.name}`)
         return true
       })
       return res.ok ? res.value : false
@@ -1313,13 +1280,11 @@ export function MerchantHangBongProvider({
           postProductToChannelAction(storeId, productId, callScope)
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         invalidateProducts()
-        toast.success({
-          heading: `Posted ${result.data.name} to Telegram channel`,
-        })
+        toast.success(`Posted ${result.data.name} to Telegram channel`)
         return true
       })
       return res.ok ? res.value : false
@@ -1375,14 +1340,14 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({ heading: "Product changes queued offline" })
+          toast.info("Product changes queued offline")
           return true
         }
-        toast.success({ heading: `Saved ${outcome.data.name}` })
+        toast.success(`Saved ${outcome.data.name}`)
         return true
       })
       return res.ok ? res.value : false
@@ -1406,16 +1371,14 @@ export function MerchantHangBongProvider({
           payload: { storeId, productId, ...callScope },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({ heading: "Product removal queued offline" })
+          toast.info("Product removal queued offline")
           return true
         }
-        toast.success({
-          heading: outcome.data.deleted ? "Product deleted" : "Product archived",
-        })
+        toast.success(outcome.data.deleted ? "Product deleted" : "Product archived")
         return true
       })
       return res.ok ? res.value : false
@@ -1445,11 +1408,11 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({ heading: "Category toggle queued offline" })
+          toast.info("Category toggle queued offline")
         }
         return true
       })
@@ -1485,11 +1448,11 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({ heading: "Category reorder queued offline" })
+          toast.info("Category reorder queued offline")
         }
         return true
       })
@@ -1522,14 +1485,14 @@ export function MerchantHangBongProvider({
           )
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return null
         }
         const created = mapApiCategoryToUi(result.data)
         void queryClient.invalidateQueries({
           queryKey: queryKeys.categories(merchantScope),
         })
-        toast.success({ heading: `Category "${created.name}" added` })
+        toast.success(`Category "${created.name}" added`)
         return created
       })
       return res.ok ? res.value : null
@@ -1556,18 +1519,17 @@ export function MerchantHangBongProvider({
           payload: { storeId, config, ...callScope },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
           if (!options?.quiet) {
-            toast.info({ heading: "Bot chat UI saved offline — pending sync" })
+            toast.info("Bot chat UI saved offline — pending sync")
           }
           return true
         }
         if (!options?.quiet) {
-          toast.success({
-            heading: "Bot chat UI saved",
+          toast.success("Bot chat UI saved", {
             description: outcome.data.telegramSynced
               ? "Commands and menu button synced to Telegram."
               : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
@@ -1596,21 +1558,17 @@ export function MerchantHangBongProvider({
           payload: { storeId, config, ...callScope },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
           if (!options?.quiet) {
-            toast.info({
-              heading: "AI auto-reply settings saved offline — pending sync",
-            })
+            toast.info("AI auto-reply settings saved offline — pending sync")
           }
           return true
         }
         if (!options?.quiet) {
-          toast.success({
-            heading: "AI auto-reply settings saved",
-          })
+          toast.success("AI auto-reply settings saved")
         }
         return true
       })
@@ -1656,17 +1614,16 @@ export function MerchantHangBongProvider({
             payload: { storeId, action: "disconnect_bot", ...callScope },
           })
           if (outcome.status === "rejected") {
-            toast.error({
-              heading: "Could not disconnect Telegram bot",
+            toast.error("Could not disconnect Telegram bot", {
               description: outcome.failure.message,
             })
             return false
           }
           if (outcome.status === "queued") {
-            toast.info({ heading: "Bot disconnect queued offline" })
+            toast.info("Bot disconnect queued offline")
             return true
           }
-          toast.warning({ heading: "Telegram bot disconnected" })
+          toast.warning("Telegram bot disconnected")
           return true
         }
 
@@ -1681,17 +1638,16 @@ export function MerchantHangBongProvider({
             payload: { storeId, action: "reconnect_bot", ...callScope },
           })
           if (outcome.status === "rejected") {
-            toast.error({
-              heading: "Could not reconnect Telegram bot",
+            toast.error("Could not reconnect Telegram bot", {
               description: outcome.failure.message,
             })
             return false
           }
           if (outcome.status === "queued") {
-            toast.info({ heading: "Bot reconnect queued offline" })
+            toast.info("Bot reconnect queued offline")
             return true
           }
-          toast.success({ heading: "Telegram webhook connected" })
+          toast.success("Telegram webhook connected")
           return true
         }
 
@@ -1766,17 +1722,17 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
           if (!options?.quiet) {
-            toast.info({ heading: "Store settings saved offline — pending sync" })
+            toast.info("Store settings saved offline — pending sync")
           }
           return true
         }
         if (!options?.quiet) {
-          toast.success({ heading: "Store settings saved" })
+          toast.success("Store settings saved")
         }
         return true
       })
@@ -1801,7 +1757,7 @@ export function MerchantHangBongProvider({
           updateStorefrontAction(storeId, nextUi, callScope)
         )
         if (!result.ok) {
-          toast.warning({ heading: result.message })
+          toast.warning(result.message)
           return false
         }
         queryClient.setQueryData(queryKeys.store(merchantScope), result.data)
@@ -1809,7 +1765,7 @@ export function MerchantHangBongProvider({
           queryKey: queryKeys.store(merchantScope),
         })
         if (!options?.quiet) {
-          toast.success({ heading: "Storefront appearance updated" })
+          toast.success("Storefront appearance updated")
         }
         return true
       })
@@ -1881,11 +1837,11 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning({ heading: outcome.failure.message })
+          toast.warning(outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({ heading: "Staff alert update queued offline" })
+          toast.info("Staff alert update queued offline")
         }
         return true
       })
@@ -1900,12 +1856,11 @@ export function MerchantHangBongProvider({
         createOwnerTelegramLinkAction(storeId, callScope)
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return false
       }
       window.open(result.data.url, "_blank", "noopener,noreferrer")
-      toast.success({
-        heading: "Telegram link opened",
+      toast.success("Telegram link opened", {
         description: "Tap Start in Telegram to receive instant order alerts.",
       })
       return true
@@ -1940,7 +1895,7 @@ export function MerchantHangBongProvider({
       if (!res.ok) return null
       refreshTeam()
       if (!res.value.ok) {
-        toast.warning({ heading: res.value.message })
+        toast.warning(res.value.message)
         return null
       }
       return res.value.data
@@ -1958,10 +1913,10 @@ export function MerchantHangBongProvider({
       if (!res.ok) return false
       refreshTeam()
       if (!res.value.ok) {
-        toast.warning({ heading: res.value.message })
+        toast.warning(res.value.message)
         return false
       }
-      toast.success({ heading: "Invitation cancelled" })
+      toast.success("Invitation cancelled")
       return true
     },
     [callScope, refreshTeam, runAction, storeId]

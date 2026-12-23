@@ -2,22 +2,19 @@
 
 import * as React from "react"
 import { getBusinessPreset } from "@hangbong/contracts"
-import { Button } from "@workspace/ui/components/ui/button"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { CloseButton } from "@workspace/ui/components/base/buttons/close-button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { ProgressBar } from "@workspace/ui/components/base/progress/progress"
+import { cx } from "@workspace/ui/utils/cx"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { ButtonNextLink } from "@/components/ui/links"
 
 const SETUP_STEP_COUNT = 3
 
@@ -44,7 +41,9 @@ export function StoreSetupCard() {
     {
       key: "khqrDone" as const,
       stepParam: "connect" as const,
-      title: isKm ? "ភ្ជាប់ការជូនដំណឹង Telegram និង KHQR" : "Link Telegram alerts & KHQR",
+      title: isKm
+        ? "ភ្ជាប់ការជូនដំណឹង Telegram និង KHQR"
+        : "Link Telegram alerts & KHQR",
       done: activeStore.onboarding.khqrDone,
     },
   ]
@@ -61,111 +60,101 @@ export function StoreSetupCard() {
 
   if (!showCard || !nextStep) return null
 
+  const khmerClass = isKm ? "leading-relaxed" : undefined
+
   return (
     <>
       <section
         aria-label={isKm ? "បញ្ចប់ការរៀបចំហាង" : "Finish store setup"}
-        className="rounded-xl border border-border-gray bg-bg-primary p-3 shadow-none group-data-[collapsible=icon]:hidden"
+        className="flex flex-col gap-2.5 rounded-xl border border-border-button-default bg-background-full p-3"
       >
-        <div className="flex items-start gap-2">
-          <h2 className="min-w-0 flex-1 text-body-small-medium text-text-primary">
+        <div className="flex items-center gap-2">
+          <h2
+            className={cx(
+              "min-w-0 flex-1 text-body-medium text-text-primary",
+              khmerClass
+            )}
+          >
             {isKm ? "បញ្ចប់ការរៀបចំហាង" : "Finish store setup"}
           </h2>
-          <span className="shrink-0 text-body-mini-medium text-text-secondary tabular-nums">
+          <span className="shrink-0 text-body-2-medium text-text-secondary tabular-nums">
             {completedStepCount}/{SETUP_STEP_COUNT}
           </span>
-          <Button
-            mode="ghost"
-            size="icon-sm"
-            className="-mt-1 -mr-1"
+          <CloseButton
+            size="2xs"
             aria-label={isKm ? "បិទបញ្ជីរៀបចំហាង" : "Dismiss setup checklist"}
             onClick={dismissOnboarding}
-          >
-            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
-          </Button>
+          />
         </div>
-        <LinearProgress
-          className="mt-2.5"
+        <ProgressBar
           size="sm"
           value={(completedStepCount / SETUP_STEP_COUNT) * 100}
-          label={isKm ? "វឌ្ឍនភាពរៀបចំហាង" : "Setup completion"}
+          aria-label={isKm ? "វឌ្ឍនភាពរៀបចំហាង" : "Setup completion"}
         />
-        <p className="mt-2 text-body-mini-regular text-text-secondary">
+        <p
+          className={cx("text-body-2-regular text-text-secondary", khmerClass)}
+        >
           {nextStep.title}
+          {!isKm && preset.recommendedFeatures[0] ? (
+            <span className="block text-text-tertiary">
+              Recommended for {preset.label.toLowerCase()}:{" "}
+              {preset.recommendedFeatures[0].toLowerCase()}
+            </span>
+          ) : null}
         </p>
-        {!isKm && preset.recommendedFeatures[0] ? (
-          <p className="mt-1 text-body-micro-regular text-text-tertiary">
-            Recommended for {preset.label.toLowerCase()}:{" "}
-            {preset.recommendedFeatures[0].toLowerCase()}
-          </p>
-        ) : null}
-        <div className="mt-3">
-          {canPreviewKhqr ? (
-            <Button
-              mode="secondary"
-              onClick={() => setKhqrPreviewOpen(true)}
-            >
-              {isKm ? "សាកល្បង QR $1.00" : "Test $1.00 QR"}
-            </Button>
-          ) : (
-            <Button
-              mode="secondary"
-              href={`/onboarding?store=${activeStore.id}&step=${nextStep.stepParam}`}
-            >
-              {isKm ? "បើកការរៀបចំ" : "Open setup"}
-            </Button>
-          )}
-        </div>
+        {canPreviewKhqr ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="small"
+            className="w-full"
+            onClick={() => setKhqrPreviewOpen(true)}
+          >
+            {isKm ? "សាកល្បង QR $1.00" : "Test $1.00 QR"}
+          </Button>
+        ) : (
+          <ButtonNextLink
+            href={`/onboarding?store=${activeStore.id}&step=${nextStep.stepParam}`}
+            variant="secondary"
+            size="small"
+            className="w-full"
+          >
+            {isKm ? "បើកការរៀបចំ" : "Open setup"}
+          </ButtonNextLink>
+        )}
       </section>
 
-      <Dialog open={khqrPreviewOpen} onOpenChange={setKhqrPreviewOpen}>
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle>
-                {isKm ? "កាត KHQR សាកល្បង $1.00" : "Sample $1.00 KHQR card"}
-              </DialogTitle>
-              <DialogCloseButton />
-            </div>
-            <DialogDescription>
+      <Modal isOpen={khqrPreviewOpen} onOpenChange={setKhqrPreviewOpen}>
+        <ModalHeader
+          title={isKm ? "កាត KHQR សាកល្បង $1.00" : "Sample $1.00 KHQR card"}
+          description={
+            <span className={khmerClass}>
               {isKm
                 ? "សាកល្បងស្កេនកាតនេះក្នុង ABA Mobile, ACLEDA, Wing ឬ Bakong ដើម្បីផ្ទៀងផ្ទាត់គណនី Bakong របស់អ្នកមុនដំណើរការ។"
                 : "Test scanning this card in ABA Mobile, ACLEDA, Wing, or Bakong to confirm your Bakong ID before going live."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="flex justify-center">
-            <KhqrCard
-              merchantName={activeStore.name}
-              bakongAccountId={activeStore.bakongAccountId}
-              amountMinorUsd={100}
-              currency={currency}
-              compact
-            />
-          </DialogBody>
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="secondary"
-              onClick={() => setKhqrPreviewOpen(false)}
-            >
-              {isKm ? "បិទ" : "Close"}
-            </Button>
-            <Button
-              type="button"
-              mode="primary"
-              onClick={() => setKhqrPreviewOpen(false)}
-            >
-              {isKm ? "រួចរាល់" : "Done"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </span>
+          }
+          closeLabel={isKm ? "បិទ" : "Close"}
+        />
+        <ModalBody className="flex justify-center">
+          <KhqrCard
+            merchantName={activeStore.name}
+            bakongAccountId={activeStore.bakongAccountId}
+            amountMinorUsd={100}
+            currency={currency}
+            compact
+          />
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            type="button"
+            size="small"
+            onClick={() => setKhqrPreviewOpen(false)}
+          >
+            {isKm ? "រួចរាល់" : "Done"}
+          </Button>
+        </ModalFooter>
+      </Modal>
     </>
   )
 }

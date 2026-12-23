@@ -1,27 +1,25 @@
 "use client"
 
 import * as React from "react"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { RepeatIcon } from "@hugeicons/core-free-icons"
+import { RiRefreshLine } from "@remixicon/react"
 
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Checkbox } from "@workspace/ui/components/base/checkbox/checkbox"
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/ui/card"
-import { Checkbox } from "@workspace/ui/components/ui/checkbox"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import {
   runServerAction,
@@ -33,8 +31,9 @@ import { hasPlatformPermission } from "@/lib/admin-types"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { createAdminScope } from "@/lib/query/scope"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
 
-function checkTone(value: string | undefined): BadgeType {
+function checkTone(value: string | undefined): ChipTone {
   if (!value) return "gray"
   if (value === "ok" || value === "ready" || value === "idle") return "green"
   if (value === "connecting" || value === "skipped") return "amber"
@@ -119,10 +118,7 @@ export default function AdminSystemPage() {
     return map
   }, [stores])
 
-  const events = React.useMemo(
-    () => outboxQuery.data ?? [],
-    [outboxQuery.data]
-  )
+  const events = React.useMemo(() => outboxQuery.data ?? [], [outboxQuery.data])
 
   const visibleSelectedIds = React.useMemo(() => {
     const visibleSet = new Set(events.map((item) => item.id))
@@ -170,9 +166,7 @@ export default function AdminSystemPage() {
     ])
   }
 
-  const handleRequeue = async (
-    mode: "selected" | "store" | "batch"
-  ) => {
+  const handleRequeue = async (mode: "selected" | "store" | "batch") => {
     if (!canRequeue || requeueMode) return
     const payload =
       mode === "selected"
@@ -194,16 +188,18 @@ export default function AdminSystemPage() {
         requeueAdminDeadLetterOutbox(payload)
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setSelectedIds(new Set())
       setBatchConfirmOpen(false)
       await invalidateAfterRequeue()
-      toast.success({
-        heading: `Requeued ${result.data.count} ${result.data.count === 1 ? "event" : "events"}`,
-        description: "Worker outbox dispatcher will retry delivery shortly.",
-      })
+      toast.success(
+        `Requeued ${result.data.count} ${result.data.count === 1 ? "event" : "events"}`,
+        {
+          description: "Worker outbox dispatcher will retry delivery shortly.",
+        }
+      )
     } finally {
       setRequeueMode(null)
     }
@@ -219,117 +215,128 @@ export default function AdminSystemPage() {
     ? (storeNameById.get(storeFilter) ?? storeFilter.slice(0, 8))
     : "All stores"
   const activeAttemptsLabel =
-    MIN_ATTEMPTS_OPTIONS.find((opt) => opt.value === minAttemptsFilter)?.label ??
-    "Any attempts"
+    MIN_ATTEMPTS_OPTIONS.find((opt) => opt.value === minAttemptsFilter)
+      ?.label ?? "Any attempts"
 
   return (
     <>
       <div className="flex flex-1 flex-col gap-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-title-mini-medium text-text-primary">
+          <h1 className="text-title-1-medium text-text-primary">
             System & outbox
           </h1>
-          <Button
-            type="button"
-            mode="secondary"
+          <LoadingButton
+            variant="secondary"
             size="small"
-            iconStart={
-              <HugeiconsIcon
-                icon={RepeatIcon}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            }
-            loading={{
-              isLoading: healthQuery.isFetching || outboxQuery.refreshing,
-            }}
+            leadingIcon={RiRefreshLine}
+            isLoading={healthQuery.isFetching || outboxQuery.refreshing}
+            type="button"
             onClick={handleRefreshAll}
           >
             Refresh
-          </Button>
+          </LoadingButton>
         </div>
 
         <section
           aria-label="Service and worker readiness"
           className="grid gap-4 lg:grid-cols-2"
         >
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardHeader className="flex items-center justify-between gap-2">
-              <CardTitle className="text-body-regular-medium text-text-primary">
+          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-headline-medium text-text-primary">
                 API readiness
-              </CardTitle>
+              </h2>
               <div className="flex items-center gap-2">
                 {health ? (
-                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                  <span className="text-body-2-regular text-text-tertiary tabular-nums">
                     {health.api.latencyMs} ms
                   </span>
                 ) : null}
                 {healthQuery.isPending ? (
-                  <Skeleton width="68px" height="20px" className="rounded-full" />
-                ) : healthQuery.isError ? (
-                  <Badge title="Probe failed" type="red" size="micro" />
-                ) : (
-                  <Badge
-                    title={
-                      health?.api.ok
-                        ? "Healthy"
-                        : health?.api.reachable
-                          ? "Degraded"
-                          : "Unreachable"
-                    }
-                    type={
-                      health?.api.ok
-                        ? "green"
-                        : health?.api.reachable
-                          ? "amber"
-                          : "red"
-                    }
-                    size="micro"
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "68px", height: "20px" }}
                   />
+                ) : healthQuery.isError ? (
+                  <Chip variant="caption" color="rose">
+                    Probe failed
+                  </Chip>
+                ) : (
+                  <Chip
+                    variant="caption"
+                    color={
+                      health?.api.ok
+                        ? "lime"
+                        : health?.api.reachable
+                          ? "yellow"
+                          : "rose"
+                    }
+                  >
+                    {health?.api.ok
+                      ? "Healthy"
+                      : health?.api.reachable
+                        ? "Degraded"
+                        : "Unreachable"}
+                  </Chip>
                 )}
               </div>
-            </CardHeader>
+            </div>
 
-            <CardContent className="flex flex-col gap-4 pt-3">
+            <div className="flex flex-col gap-4 pt-3">
               {healthQuery.isPending ? (
-                <SkeletonGroup
-                  label="Loading API readiness"
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading API readiness"
                   className="flex flex-col gap-2"
                 >
-                  <SkeletonText variant="text-body-small-regular" width="100%" />
-                  <SkeletonText variant="text-body-small-regular" width="100%" />
-                  <SkeletonText variant="text-body-small-regular" width="80%" />
-                </SkeletonGroup>
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "100%" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "100%" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "80%" }}
+                  />
+                </div>
               ) : healthQuery.isError ? (
-                <div className="rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis">
+                <div className="rounded-lg bg-status-rose-background px-3.5 py-2.5 text-body-2-regular text-text-error-primary">
                   {healthQuery.error instanceof Error
                     ? healthQuery.error.message
                     : "Could not probe API readiness."}
                 </div>
               ) : (
                 <>
-                  <dl className="divide-y divide-border-gray text-body-small-regular">
+                  <dl className="divide-y divide-separator-border text-body-regular">
                     <div className="flex items-center justify-between gap-2 py-2 first:pt-0">
                       <dt className="text-text-secondary">Database</dt>
                       <dd>
-                        <Badge
-                          title={health?.api.checks?.db ?? "—"}
-                          type={checkTone(health?.api.checks?.db)}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={chipColor(checkTone(health?.api.checks?.db))}
+                        >
+                          {health?.api.checks?.db ?? "—"}
+                        </Chip>
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2">
                       <dt className="text-text-secondary">Redis</dt>
                       <dd>
-                        <Badge
-                          title={health?.api.checks?.redis ?? "—"}
-                          type={checkTone(health?.api.checks?.redis)}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={chipColor(
+                            checkTone(health?.api.checks?.redis)
+                          )}
+                        >
+                          {health?.api.checks?.redis ?? "—"}
+                        </Chip>
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2 last:pb-0">
@@ -337,19 +344,22 @@ export default function AdminSystemPage() {
                         Realtime subscriber
                       </dt>
                       <dd>
-                        <Badge
-                          title={health?.api.checks?.realtimeSubscriber ?? "—"}
-                          type={checkTone(health?.api.checks?.realtimeSubscriber)}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={chipColor(
+                            checkTone(health?.api.checks?.realtimeSubscriber)
+                          )}
+                        >
+                          {health?.api.checks?.realtimeSubscriber ?? "—"}
+                        </Chip>
                       </dd>
                     </div>
                   </dl>
 
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border-gray pt-3 text-body-mini-regular sm:grid-cols-4">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border-button-default pt-3 text-body-2-regular sm:grid-cols-4">
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-tertiary">Connected clients</dt>
-                      <dd className="text-body-small-medium text-text-primary tabular-nums">
+                      <dd className="text-body-medium text-text-primary tabular-nums">
                         {health?.api.realtime
                           ? health.api.realtime.connectedClients
                           : "—"}
@@ -357,7 +367,7 @@ export default function AdminSystemPage() {
                     </div>
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-tertiary">Active channels</dt>
-                      <dd className="text-body-small-medium text-text-primary tabular-nums">
+                      <dd className="text-body-medium text-text-primary tabular-nums">
                         {health?.api.realtime
                           ? health.api.realtime.activeChannels
                           : "—"}
@@ -365,7 +375,7 @@ export default function AdminSystemPage() {
                     </div>
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-tertiary">Uptime</dt>
-                      <dd className="text-body-small-medium text-text-primary tabular-nums">
+                      <dd className="text-body-medium text-text-primary tabular-nums">
                         {health?.api.process
                           ? formatUptime(health.api.process.uptimeSeconds)
                           : "—"}
@@ -373,7 +383,7 @@ export default function AdminSystemPage() {
                     </div>
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-tertiary">RSS / heap</dt>
-                      <dd className="text-body-small-medium text-text-primary tabular-nums">
+                      <dd className="text-body-medium text-text-primary tabular-nums">
                         {health?.api.process
                           ? `${formatMb(health.api.process.rssBytes)} / ${formatMb(health.api.process.heapUsedBytes)}`
                           : "—"}
@@ -382,112 +392,132 @@ export default function AdminSystemPage() {
                   </dl>
 
                   {health?.api.error ? (
-                    <div className="rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis">
+                    <div className="rounded-lg bg-status-rose-background px-3.5 py-2.5 text-body-2-regular text-text-error-primary">
                       {health.api.error}
                     </div>
                   ) : null}
                 </>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardHeader className="flex items-center justify-between gap-2">
-              <CardTitle className="text-body-regular-medium text-text-primary">
+          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-headline-medium text-text-primary">
                 Worker readiness
-              </CardTitle>
+              </h2>
               <div className="flex items-center gap-2">
                 {health ? (
-                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                  <span className="text-body-2-regular text-text-tertiary tabular-nums">
                     {health.worker.latencyMs} ms
                   </span>
                 ) : null}
                 {healthQuery.isPending ? (
-                  <Skeleton width="68px" height="20px" className="rounded-full" />
-                ) : healthQuery.isError ? (
-                  <Badge title="Probe failed" type="red" size="micro" />
-                ) : (
-                  <Badge
-                    title={
-                      health?.worker.ok
-                        ? "Healthy"
-                        : health?.worker.reachable
-                          ? "Degraded"
-                          : "Unreachable"
-                    }
-                    type={
-                      health?.worker.ok
-                        ? "green"
-                        : health?.worker.reachable
-                          ? "amber"
-                          : "red"
-                    }
-                    size="micro"
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "68px", height: "20px" }}
                   />
+                ) : healthQuery.isError ? (
+                  <Chip variant="caption" color="rose">
+                    Probe failed
+                  </Chip>
+                ) : (
+                  <Chip
+                    variant="caption"
+                    color={
+                      health?.worker.ok
+                        ? "lime"
+                        : health?.worker.reachable
+                          ? "yellow"
+                          : "rose"
+                    }
+                  >
+                    {health?.worker.ok
+                      ? "Healthy"
+                      : health?.worker.reachable
+                        ? "Degraded"
+                        : "Unreachable"}
+                  </Chip>
                 )}
               </div>
-            </CardHeader>
+            </div>
 
-            <CardContent className="flex flex-col gap-4 pt-3">
+            <div className="flex flex-col gap-4 pt-3">
               {healthQuery.isPending ? (
-                <SkeletonGroup
-                  label="Loading worker readiness"
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading worker readiness"
                   className="flex flex-col gap-2"
                 >
-                  <SkeletonText variant="text-body-small-regular" width="100%" />
-                  <SkeletonText variant="text-body-small-regular" width="100%" />
-                  <SkeletonText variant="text-body-small-regular" width="80%" />
-                </SkeletonGroup>
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "100%" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "100%" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "80%" }}
+                  />
+                </div>
               ) : healthQuery.isError ? (
-                <div className="rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis">
+                <div className="rounded-lg bg-status-rose-background px-3.5 py-2.5 text-body-2-regular text-text-error-primary">
                   Could not probe worker readiness.
                 </div>
               ) : (
                 <>
-                  <dl className="divide-y divide-border-gray text-body-small-regular">
+                  <dl className="divide-y divide-separator-border text-body-regular">
                     <div className="flex items-center justify-between gap-2 py-2 first:pt-0">
                       <dt className="text-text-secondary">Reachability</dt>
                       <dd>
-                        <Badge
-                          title={
-                            health?.worker.reachable
-                              ? "Reachable"
-                              : "Unreachable"
-                          }
-                          type={health?.worker.reachable ? "green" : "red"}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={health?.worker.reachable ? "lime" : "rose"}
+                        >
+                          {health?.worker.reachable
+                            ? "Reachable"
+                            : "Unreachable"}
+                        </Chip>
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2">
                       <dt className="text-text-secondary">Database</dt>
                       <dd>
-                        <Badge
-                          title={health?.worker.checks?.db ?? "—"}
-                          type={checkTone(health?.worker.checks?.db)}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={chipColor(
+                            checkTone(health?.worker.checks?.db)
+                          )}
+                        >
+                          {health?.worker.checks?.db ?? "—"}
+                        </Chip>
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-2 py-2 last:pb-0">
                       <dt className="text-text-secondary">Redis</dt>
                       <dd>
-                        <Badge
-                          title={health?.worker.checks?.redis ?? "—"}
-                          type={checkTone(health?.worker.checks?.redis)}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={chipColor(
+                            checkTone(health?.worker.checks?.redis)
+                          )}
+                        >
+                          {health?.worker.checks?.redis ?? "—"}
+                        </Chip>
                       </dd>
                     </div>
                   </dl>
 
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border-gray pt-3 text-body-mini-regular">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border-button-default pt-3 text-body-2-regular">
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-tertiary">Uptime</dt>
-                      <dd className="text-body-small-medium text-text-primary tabular-nums">
+                      <dd className="text-body-medium text-text-primary tabular-nums">
                         {health?.worker.process
                           ? formatUptime(health.worker.process.uptimeSeconds)
                           : "—"}
@@ -495,7 +525,7 @@ export default function AdminSystemPage() {
                     </div>
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-tertiary">RSS / heap</dt>
-                      <dd className="text-body-small-medium text-text-primary tabular-nums">
+                      <dd className="text-body-medium text-text-primary tabular-nums">
                         {health?.worker.process
                           ? `${formatMb(health.worker.process.rssBytes)} / ${formatMb(health.worker.process.heapUsedBytes)}`
                           : "—"}
@@ -504,144 +534,114 @@ export default function AdminSystemPage() {
                   </dl>
 
                   {health?.worker.error ? (
-                    <div className="rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis">
+                    <div className="rounded-lg bg-status-rose-background px-3.5 py-2.5 text-body-2-regular text-text-error-primary">
                       {health.worker.error}
                     </div>
                   ) : null}
                 </>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </section>
 
-        <Card
-          padding="md"
-          className="border border-border-gray bg-bg-primary shadow-none"
-        >
-          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2">
-              <CardTitle className="text-body-regular-medium text-text-primary">
+              <h2 className="text-headline-medium text-text-primary">
                 Outbox dead-letter queue
-              </CardTitle>
-              <Badge
-                title={events.length}
-                type={events.length > 0 ? "amber" : "green"}
-                size="micro"
+              </h2>
+              <Chip
+                variant="caption"
+                color={events.length > 0 ? "yellow" : "lime"}
                 className="min-w-6 justify-center tabular-nums"
-              />
+              >
+                {events.length}
+              </Chip>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  mode="secondary"
-                  size="small"
-                  buttonWithChevron
-                  aria-label={`${activeStoreFilterLabel} — filter by store`}
-                  className="max-w-48 min-w-32"
-                >
-                  <span className="truncate">{activeStoreFilterLabel}</span>
-                </Dropdown.Trigger>
-                <Dropdown.Content
-                  align="end"
-                  className="max-h-64 w-56 overflow-y-auto"
-                >
-                  <Dropdown.RadioGroup
-                    value={storeFilter}
-                    onValueChange={(next) => {
-                      setStoreFilter(next)
-                      setSelectedIds(new Set())
-                    }}
-                  >
-                    <Dropdown.RadioItem value="" className="transition-none">
-                      All stores
-                    </Dropdown.RadioItem>
-                    {stores.map((store) => (
-                      <Dropdown.RadioItem
-                        key={store.id}
-                        value={store.id}
-                        className="transition-none"
-                      >
-                        <span className="truncate">{store.name}</span>
-                      </Dropdown.RadioItem>
-                    ))}
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
+              <Select
+                size="sm"
+                aria-label={`${activeStoreFilterLabel} — filter by store`}
+                className="max-w-48 min-w-32"
+                selectedKey={storeFilter}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setStoreFilter(next)
+                  setSelectedIds(new Set())
+                }}
+              >
+                <SelectItem id="">All stores</SelectItem>
+                {stores.map((store) => (
+                  <SelectItem id={store.id} key={store.id}>
+                    <span className="truncate">{store.name}</span>
+                  </SelectItem>
+                ))}
+              </Select>
 
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  mode="secondary"
-                  size="small"
-                  buttonWithChevron
-                  aria-label={`${activeAttemptsLabel} — minimum attempts`}
-                  className="min-w-32"
-                >
-                  {activeAttemptsLabel}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="end" className="min-w-36">
-                  <Dropdown.RadioGroup
-                    value={minAttemptsFilter}
-                    onValueChange={(next) => {
-                      setMinAttemptsFilter(next)
-                      setSelectedIds(new Set())
-                    }}
+              <Select
+                size="sm"
+                aria-label={`${activeAttemptsLabel} — minimum attempts`}
+                className="min-w-32"
+                selectedKey={minAttemptsFilter}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setMinAttemptsFilter(next)
+                  setSelectedIds(new Set())
+                }}
+              >
+                {MIN_ATTEMPTS_OPTIONS.map((option) => (
+                  <SelectItem
+                    id={option.value}
+                    key={option.value || "any"}
+                    textValue={option.label}
                   >
-                    {MIN_ATTEMPTS_OPTIONS.map((option) => (
-                      <Dropdown.RadioItem
-                        key={option.value || "any"}
-                        value={option.value}
-                        className="transition-none"
-                      >
-                        {option.label}
-                      </Dropdown.RadioItem>
-                    ))}
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </Select>
             </div>
-          </CardHeader>
+          </div>
 
-          <CardContent className="flex flex-col gap-4 pt-4">
+          <div className="flex flex-col gap-4 pt-4">
             {canRequeue && events.length > 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-gray pb-3">
-                <span className="text-body-mini-regular text-text-secondary tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-button-default pb-3">
+                <span className="text-body-2-regular text-text-secondary tabular-nums">
                   {visibleSelectedIds.size > 0
                     ? `${visibleSelectedIds.size} selected`
                     : `${events.length} failed ${events.length === 1 ? "event" : "events"} shown`}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {visibleSelectedIds.size > 0 ? (
-                    <Button
-                      type="button"
-                      mode="primary"
+                    <LoadingButton
                       size="small"
+                      isLoading={requeueMode === "selected"}
+                      type="button"
                       disabled={Boolean(requeueMode)}
-                      loading={{ isLoading: requeueMode === "selected" }}
                       onClick={() => void handleRequeue("selected")}
                     >
                       Requeue selected ({visibleSelectedIds.size})
-                    </Button>
+                    </LoadingButton>
                   ) : null}
                   {storeFilter ? (
-                    <Button
-                      type="button"
-                      mode="secondary"
+                    <LoadingButton
+                      variant="secondary"
                       size="small"
+                      isLoading={requeueMode === "store"}
+                      type="button"
                       disabled={Boolean(requeueMode)}
-                      loading={{ isLoading: requeueMode === "store" }}
                       onClick={() => void handleRequeue("store")}
                     >
                       Requeue filtered store
-                    </Button>
+                    </LoadingButton>
                   ) : null}
                   <Button
-                    type="button"
-                    mode="ghost"
+                    variant="secondary"
                     size="small"
+                    type="button"
                     disabled={Boolean(requeueMode)}
                     onClick={() => setBatchConfirmOpen(true)}
-                    className="text-red-emphasis hover:bg-red-muted-fill"
+                    className="text-text-error-primary hover:bg-status-rose-background"
                   >
                     Requeue batch (50)
                   </Button>
@@ -650,51 +650,61 @@ export default function AdminSystemPage() {
             ) : null}
 
             {outboxQuery.loading ? (
-              <SkeletonGroup
-                label="Loading dead-letter outbox events"
-                className="flex flex-col divide-y divide-border-gray"
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Loading dead-letter outbox events"
+                className="flex flex-col divide-y divide-separator-border"
               >
                 {Array.from({ length: 4 }).map((_, idx) => (
                   <div
                     key={idx}
                     className="flex items-center justify-between gap-3 py-3"
                   >
-                    <SkeletonText variant="text-body-small-medium" width="180px" />
-                    <SkeletonText variant="text-body-mini-regular" width="120px" />
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "180px" }}
+                    />
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "120px" }}
+                    />
                   </div>
                 ))}
-              </SkeletonGroup>
+              </div>
             ) : outboxQuery.error && events.length === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-muted-fill px-3.5 py-2.5">
-                <span className="text-body-small-regular text-red-emphasis">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-status-rose-background px-3.5 py-2.5">
+                <span className="text-body-regular text-text-error-primary">
                   {outboxQuery.error.message}
                 </span>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  secondarySurface="page"
+                <LoadingButton
+                  variant="secondary"
                   size="small"
-                  iconStart="refresh"
-                  loading={{ isLoading: outboxQuery.refreshing }}
+                  leadingIcon={RiRefreshLine}
+                  isLoading={outboxQuery.refreshing}
+                  type="button"
                   onClick={() => void outboxQuery.refresh()}
                 >
                   Retry
-                </Button>
+                </LoadingButton>
               </div>
             ) : events.length === 0 ? (
               <EmptyState
+                figure="no-usage"
                 size="inline"
-                icon="thumbs-up"
                 title="No dead-letter events"
                 description="All outbound and background outbox events are delivering normally."
               />
             ) : (
               <>
-                <div className="flex flex-col divide-y divide-border-gray sm:hidden">
+                <div className="flex flex-col divide-y divide-separator-border sm:hidden">
                   {events.map((item) => {
                     const isChecked = visibleSelectedIds.has(item.id)
                     const storeLabel =
-                      storeNameById.get(item.storeId) ?? item.storeId.slice(0, 8)
+                      storeNameById.get(item.storeId) ??
+                      item.storeId.slice(0, 8)
                     return (
                       <div
                         key={item.id}
@@ -704,33 +714,32 @@ export default function AdminSystemPage() {
                           <div className="flex min-w-0 items-start gap-2">
                             {canRequeue ? (
                               <Checkbox
-                                disablePadding
-                                checked={isChecked}
+                                isSelected={isChecked}
                                 aria-label={`Select outbox event ${item.eventType}`}
-                                onCheckedChange={(checked) =>
+                                onChange={(checked) =>
                                   toggleRow(item.id, checked)
                                 }
                               />
                             ) : null}
                             <div className="flex min-w-0 flex-col">
-                              <span className="truncate font-mono text-body-small-medium text-text-primary">
+                              <span className="truncate font-mono text-body-medium text-text-primary">
                                 {item.eventType}
                               </span>
-                              <span className="truncate text-body-mini-regular text-text-secondary">
+                              <span className="truncate text-body-2-regular text-text-secondary">
                                 {storeLabel}
                               </span>
                             </div>
                           </div>
-                          <span className="shrink-0 text-body-mini-medium text-amber-emphasis tabular-nums">
+                          <span className="shrink-0 text-body-2-medium text-status-yellow-text tabular-nums">
                             {item.attempts}/{item.maxAttempts}
                           </span>
                         </div>
                         {item.lastError ? (
-                          <p className="truncate text-body-mini-regular text-red-emphasis">
+                          <p className="truncate text-body-2-regular text-text-error-primary">
                             {item.lastError}
                           </p>
                         ) : null}
-                        <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                        <span className="text-caption-1-regular text-text-tertiary tabular-nums">
                           {formatTimestamp(item.createdAt)}
                         </span>
                       </div>
@@ -742,115 +751,111 @@ export default function AdminSystemPage() {
                   tabIndex={0}
                   role="region"
                   aria-label="Dead-letter outbox table"
-                  className="hidden overflow-x-auto focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:block"
+                  className="hidden overflow-x-auto focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
                 >
-                  <table className="w-full min-w-170 table-fixed border-collapse text-start">
-                    <colgroup>
-                      {canRequeue ? <col className="w-10" /> : null}
-                      <col className="w-48" />
-                      <col className="w-40" />
-                      <col className="w-24" />
-                      <col className="w-64" />
-                      <col className="w-36" />
-                    </colgroup>
-                    <thead>
-                      <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                        {canRequeue ? (
-                          <th className="px-3 py-2.5 font-medium">
-                            <Checkbox
-                              disablePadding
-                              checked={allSelected}
-                              indeterminate={someSelected}
-                              aria-label="Select all dead-letter events"
-                              onCheckedChange={toggleSelectAll}
-                            />
-                          </th>
-                        ) : null}
-                        <th className="px-3 py-2.5 font-medium">Event type</th>
-                        <th className="px-3 py-2.5 font-medium">Store</th>
-                        <th className="px-3 py-2.5 text-end font-medium">
-                          Attempts
-                        </th>
-                        <th className="px-3 py-2.5 font-medium">Last error</th>
-                        <th className="px-3 py-2.5 text-end font-medium">
-                          Created
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border-gray">
+                  <Table
+                    aria-label="Dead-letter outbox table"
+                    className="w-full min-w-170 table-fixed"
+                  >
+                    <TableHeader>
+                      {canRequeue ? (
+                        <TableColumn className="w-10">
+                          <Checkbox
+                            isSelected={allSelected}
+                            isIndeterminate={someSelected}
+                            aria-label="Select all dead-letter events"
+                            onChange={toggleSelectAll}
+                            slot={null}
+                          />
+                        </TableColumn>
+                      ) : null}
+                      <TableColumn isRowHeader className="w-48">
+                        Event type
+                      </TableColumn>
+                      <TableColumn className="w-40">Store</TableColumn>
+                      <TableColumn className="w-24 text-end">
+                        Attempts
+                      </TableColumn>
+                      <TableColumn className="w-64">Last error</TableColumn>
+                      <TableColumn className="w-36 text-end">
+                        Created
+                      </TableColumn>
+                    </TableHeader>
+                    <TableBody>
                       {events.map((item) => {
                         const isChecked = visibleSelectedIds.has(item.id)
                         const storeLabel =
                           storeNameById.get(item.storeId) ??
                           item.storeId.slice(0, 8)
                         return (
-                          <tr
+                          <TableRow
                             key={item.id}
-                            className="transition-none hover:bg-brand-tint-subtle"
+                            id={item.id}
+                            className="cursor-pointer hover:bg-background-secondary-default"
                           >
                             {canRequeue ? (
-                              <td className="px-3 py-2.5">
+                              <TableCell>
                                 <Checkbox
-                                  disablePadding
-                                  checked={isChecked}
+                                  isSelected={isChecked}
                                   aria-label={`Select outbox event ${item.eventType}`}
-                                  onCheckedChange={(checked) =>
+                                  onChange={(checked) =>
                                     toggleRow(item.id, checked)
                                   }
+                                  slot={null}
                                 />
-                              </td>
+                              </TableCell>
                             ) : null}
-                            <td className="px-3 py-2.5">
+                            <TableCell>
                               <span
                                 title={item.eventType}
-                                className="block truncate font-mono text-body-mini-medium text-text-primary"
+                                className="block truncate font-mono text-body-2-medium text-text-primary"
                               >
                                 {item.eventType}
                               </span>
-                            </td>
-                            <td className="px-3 py-2.5">
+                            </TableCell>
+                            <TableCell>
                               <span
                                 title={storeLabel}
-                                className="block truncate text-body-small-regular text-text-primary"
+                                className="block truncate text-body-regular text-text-primary"
                               >
                                 {storeLabel}
                               </span>
-                            </td>
-                            <td className="px-3 py-2.5 text-end text-body-mini-medium text-amber-emphasis tabular-nums">
+                            </TableCell>
+                            <TableCell className="text-end text-status-yellow-text tabular-nums">
                               {item.attempts}/{item.maxAttempts}
-                            </td>
-                            <td className="px-3 py-2.5">
+                            </TableCell>
+                            <TableCell>
                               <span
                                 title={item.lastError ?? undefined}
-                                className="block truncate text-body-mini-regular text-text-secondary"
+                                className="block truncate text-body-2-regular text-text-secondary"
                               >
                                 {item.lastError || "—"}
                               </span>
-                            </td>
-                            <td className="px-3 py-2.5 text-end text-body-mini-regular text-text-tertiary tabular-nums">
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
                               {formatTimestamp(item.createdAt)}
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         )
                       })}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      <ConfirmDialog
-        open={batchConfirmOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={batchConfirmOpen}
         onOpenChange={(open) => {
           if (requeueMode !== "batch") setBatchConfirmOpen(open)
         }}
-        variant="destructive"
         title="Requeue 50 dead-letter events?"
         description="Moves up to 50 dead-letter outbox events across all stores back to pending delivery and writes an audit log entry."
-        confirmText="Requeue batch (50)"
+        confirmLabel="Requeue batch (50)"
         isLoading={requeueMode === "batch"}
         onConfirm={() => void handleRequeue("batch")}
       />

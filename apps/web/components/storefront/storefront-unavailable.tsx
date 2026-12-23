@@ -1,29 +1,23 @@
 "use client"
 
-import { AppRoot, Placeholder } from "@telegram-apps/telegram-ui"
-import { StoreIcon } from "lucide-react"
-
-import { useTelegramWebApp } from "@/components/storefront/telegram-webapp"
-import { cn } from "@/lib/utils"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { TelegramAppShell } from "@/components/storefront/telegram-app-shell"
 
 export function StorefrontUnavailable({ message }: { message: string }) {
-  const tg = useTelegramWebApp()
-
   return (
-    <AppRoot
-      appearance={tg.colorScheme}
-      platform={tg.platform}
-      className={cn(
-        "hangbong-tma",
-        tg.nativeTheme && "hangbong-tma-native",
-        tg.colorScheme === "dark" && "dark"
-      )}
-    >
-      <div className="hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col justify-center px-4">
-        <Placeholder header="Storefront unavailable" description={message}>
-          <StoreIcon aria-hidden="true" className="size-10" />
-        </Placeholder>
-      </div>
-    </AppRoot>
+    <TelegramAppShell className="justify-center px-4">
+      <main>
+        <EmptyState
+          size="page"
+          figure="no-results"
+          title={
+            <span role="heading" aria-level={1}>
+              Storefront unavailable
+            </span>
+          }
+          description={message}
+        />
+      </main>
+    </TelegramAppShell>
   )
 }

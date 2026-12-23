@@ -2,21 +2,27 @@
 
 import * as React from "react"
 import type { InboxQuickReply } from "@hangbong/contracts"
-import { Add01Icon, Delete02Icon, EditIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dialog } from "@workspace/ui/components/ui/dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
 import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+  RiAddLine,
+  RiCheckLine,
+  RiDeleteBinLine,
+  RiPencilLine,
+} from "@remixicon/react"
+
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { SettingsGroup } from "@/components/dashboard/settings-group"
 import { runServerAction, useQuickReplies } from "@/hooks"
@@ -33,7 +39,7 @@ import {
 } from "@/lib/inbox-slash-commands"
 import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
-import { cn } from "@/lib/utils"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 export default function SettingsQuickRepliesPage() {
   const queryClient = useAppQueryClient()
@@ -111,18 +117,20 @@ export default function SettingsQuickRepliesPage() {
     const cleanBodyKm = bodyKm.trim()
 
     if (!cleanShortcut || !cleanTitle || (!cleanBodyEn && !cleanBodyKm)) {
-      toast.warning({
-        heading: "Shortcut, title, and at least one message body are required",
-      })
+      toast.warning(
+        "Shortcut, title, and at least one message body are required"
+      )
       return
     }
 
     if (isReservedSlashShortcut(cleanShortcut)) {
-      toast.warning({
-        heading: `/${cleanShortcut} is reserved for a built-in inbox command`,
-        description:
-          "Choose a different shortcut (reserved: /khqr, /item, /order, /km, /en).",
-      })
+      toast.warning(
+        `/${cleanShortcut} is reserved for a built-in inbox command`,
+        {
+          description:
+            "Choose a different shortcut (reserved: /khqr, /item, /order, /km, /en).",
+        }
+      )
       return
     }
 
@@ -144,13 +152,13 @@ export default function SettingsQuickRepliesPage() {
           )
         )
         if (!res.ok) {
-          toast.warning({ heading: res.message })
+          toast.warning(res.message)
           return
         }
         setCachedQuickReplies(
           quickReplies.map((item) => (item.id === editingId ? res.data : item))
         )
-        toast.success({ heading: `Updated /${res.data.shortcut}` })
+        toast.success(`Updated /${res.data.shortcut}`)
         resetForm()
         return
       }
@@ -168,7 +176,7 @@ export default function SettingsQuickRepliesPage() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setCachedQuickReplies(
@@ -176,7 +184,7 @@ export default function SettingsQuickRepliesPage() {
           a.shortcut.localeCompare(b.shortcut)
         )
       )
-      toast.success({ heading: `Added /${res.data.shortcut}` })
+      toast.success(`Added /${res.data.shortcut}`)
       resetForm()
     } finally {
       savingRef.current = false
@@ -194,14 +202,12 @@ export default function SettingsQuickRepliesPage() {
         deleteQuickReply(activeStore.id, targetId, impersonation?.id)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      setCachedQuickReplies(
-        quickReplies.filter((item) => item.id !== targetId)
-      )
+      setCachedQuickReplies(quickReplies.filter((item) => item.id !== targetId))
       if (editingId === targetId) resetForm()
-      toast.success({ heading: `Deleted /${deleteTarget.shortcut}` })
+      toast.success(`Deleted /${deleteTarget.shortcut}`)
       setDeleteTarget(null)
     } finally {
       deletingRef.current = false
@@ -225,16 +231,10 @@ export default function SettingsQuickRepliesPage() {
         action={
           canManage ? (
             <Button
-              type="button"
-              mode="secondary"
+              variant="secondary"
               size="small"
-              iconStart={
-                <HugeiconsIcon
-                  icon={Add01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
+              leadingIcon={RiAddLine}
+              type="button"
               onClick={startCreate}
             >
               {isKm ? "បន្ថែមចម្លើយ" : "New quick reply"}
@@ -243,9 +243,11 @@ export default function SettingsQuickRepliesPage() {
         }
       >
         {quickRepliesQuery.loading && quickReplies.length === 0 ? (
-          <SkeletonGroup
-            label="Loading quick replies"
-            className="divide-y divide-border-gray"
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading quick replies"
+            className="divide-y divide-separator-border"
           >
             {Array.from({ length: 3 }).map((_, index) => (
               <div
@@ -254,23 +256,41 @@ export default function SettingsQuickRepliesPage() {
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <div className="flex items-center gap-2">
-                    <SkeletonText variant="text-body-small-medium" width="72px" />
-                    <SkeletonText variant="text-body-small-medium" width={index === 1 ? "148px" : "116px"} />
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "72px" }}
+                    />
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: index === 1 ? "148px" : "116px" }}
+                    />
                   </div>
-                  <SkeletonText variant="text-body-mini-regular" width={index === 0 ? "68%" : "54%"} />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: index === 0 ? "68%" : "54%" }}
+                  />
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Skeleton width="28px" height="28px" className="rounded-md" />
-                  <Skeleton width="28px" height="28px" className="rounded-md" />
+                  <Skeleton
+                    className="rounded-md"
+                    style={{ width: "28px", height: "28px" }}
+                  />
+                  <Skeleton
+                    className="rounded-md"
+                    style={{ width: "28px", height: "28px" }}
+                  />
                 </div>
               </div>
             ))}
-          </SkeletonGroup>
+          </div>
         ) : quickReplies.length === 0 ? (
           <div className="px-4 py-6 sm:px-5">
             <EmptyState
+              figure="no-prompts"
               size="inline"
-              icon="message"
               title="No quick replies yet"
               description="Save common delivery, payment, and store hours replies as /slash shortcuts."
             />
@@ -283,20 +303,20 @@ export default function SettingsQuickRepliesPage() {
             >
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-body-small-medium text-blue-emphasis">
+                  <span className="font-mono text-body-medium text-accent-600">
                     /{item.shortcut}
                   </span>
-                  <span className="truncate text-body-small-medium text-text-primary">
+                  <span className="truncate text-body-medium text-text-primary">
                     {item.title}
                   </span>
                 </div>
                 {item.bodyEn ? (
-                  <p className="text-body-mini-regular text-text-secondary">
+                  <p className="text-body-2-regular text-text-secondary">
                     {item.bodyEn}
                   </p>
                 ) : null}
                 {item.bodyKm ? (
-                  <p className="text-body-mini-regular leading-relaxed text-text-tertiary">
+                  <p className="text-body-2-regular leading-relaxed text-text-tertiary">
                     {item.bodyKm}
                   </p>
                 ) : null}
@@ -304,33 +324,18 @@ export default function SettingsQuickRepliesPage() {
 
               {canManage ? (
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button
+                  <IconButton
+                    icon={RiPencilLine}
                     type="button"
-                    mode="ghost"
-                    size="icon-sm"
                     aria-label={`Edit /${item.shortcut}`}
                     onClick={() => startEdit(item)}
-                  >
-                    <HugeiconsIcon
-                      icon={EditIcon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </Button>
-                  <Button
+                  />
+                  <IconButton
+                    icon={RiDeleteBinLine}
                     type="button"
-                    mode="ghost"
-                    size="icon-sm"
                     aria-label={`Delete /${item.shortcut}`}
                     onClick={() => setDeleteTarget(item)}
-                  >
-                    <HugeiconsIcon
-                      icon={Delete02Icon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                      className="text-red-emphasis"
-                    />
-                  </Button>
+                  />
                 </div>
               ) : null}
             </div>
@@ -338,149 +343,130 @@ export default function SettingsQuickRepliesPage() {
         )}
       </SettingsGroup>
 
-      <Dialog
-        open={formOpen && canManage}
+      <Modal
+        isOpen={formOpen && canManage}
         onOpenChange={(nextOpen) => {
           if (!nextOpen && !savingRef.current) resetForm()
         }}
+        size="lg"
       >
-        <Dialog.Content
-          variant="structured"
-          size="lg"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <Dialog.Header divider className="flex-row items-start justify-between gap-4">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Dialog.Title
-                className={cn(
-                  "text-title-mini-medium text-text-primary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {editingId
-                  ? isKm
-                    ? "កែសម្រួលចម្លើយរហ័ស"
-                    : "Edit quick reply"
-                  : isKm
-                    ? "បន្ថែមចម្លើយ"
-                    : "New quick reply"}
-              </Dialog.Title>
-              <Dialog.Description
-                className={cn(
-                  "text-body-small-regular text-text-secondary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {editingId
-                  ? isKm
-                    ? "កែប្រែពាក្យកាត់ / ឬខ្លឹមសារចម្លើយរហ័សនេះ។"
-                    : "Update the /slash shortcut or saved reply copy."
-                  : isKm
-                    ? "វាយ / ក្នុងប្រអប់ផ្ញើសារដើម្បីបញ្ចូលចម្លើយរហ័សនេះ។"
-                    : "Create a /slash shortcut to insert quickly in the inbox composer."}
-              </Dialog.Description>
+        <ModalHeader
+          title={
+            editingId
+              ? isKm
+                ? "កែសម្រួលចម្លើយរហ័ស"
+                : "Edit quick reply"
+              : isKm
+                ? "បន្ថែមចម្លើយ"
+                : "New quick reply"
+          }
+          description={
+            editingId
+              ? isKm
+                ? "កែប្រែពាក្យកាត់ / ឬខ្លឹមសារចម្លើយរហ័សនេះ។"
+                : "Update the /slash shortcut or saved reply copy."
+              : isKm
+                ? "វាយ / ក្នុងប្រអប់ផ្ញើសារដើម្បីបញ្ចូលចម្លើយរហ័សនេះ។"
+                : "Create a /slash shortcut to insert quickly in the inbox composer."
+          }
+        />
+        <ModalBody>
+          <form
+            id="quick-reply-settings-form"
+            onSubmit={handleSave}
+            className="flex flex-col gap-4"
+          >
+            <div className="grid items-start gap-3 sm:grid-cols-2">
+              <Input
+                label="Shortcut"
+                placeholder="delivery"
+                value={shortcut}
+                errorMessage={
+                  isReservedShortcutInput
+                    ? `/${normalizedShortcutInput} is reserved (/khqr, /item, /order, /km, /en).`
+                    : undefined
+                }
+                hint="Lowercase letters, numbers, - or _"
+                autoFocus
+                onChange={(value) => setShortcut(value)}
+                isInvalid={isReservedShortcutInput}
+                validationBehavior="aria"
+              />
+              <Input
+                label="Title"
+                placeholder="Phnom Penh delivery fee"
+                value={title}
+                onChange={(value) => setTitle(value)}
+              />
             </div>
-            <Dialog.CloseButton disabled={saving} />
-          </Dialog.Header>
-
-          <Dialog.Body scrollShadow>
-            <form
-              id="quick-reply-settings-form"
-              onSubmit={handleSave}
-              className="flex flex-col gap-4"
-            >
-              <div className="grid items-start gap-3 sm:grid-cols-2">
-                <Input
-                  label="Shortcut"
-                  placeholder="delivery"
-                  value={shortcut}
-                  onChange={(event) => setShortcut(event.target.value)}
-                  error={isReservedShortcutInput}
-                  errorMessage={
-                    isReservedShortcutInput
-                      ? `/${normalizedShortcutInput} is reserved (/khqr, /item, /order, /km, /en).`
-                      : undefined
+            <div className="flex flex-col gap-2">
+              <span className="text-body-medium text-text-primary">
+                Message
+              </span>
+              <div className="flex flex-col gap-2.5">
+                <Textarea
+                  fieldClassName="[&_textarea]:leading-relaxed"
+                  label={
+                    <span className="text-body-2-medium text-text-secondary">
+                      English
+                    </span>
                   }
-                  hint="Lowercase letters, numbers, - or _"
-                  reserveFeedbackSpace
-                  autoFocus
+                  placeholder="Delivery inside Phnom Penh takes 1 to 2 hours."
+                  value={bodyEn}
+                  rows={2}
+                  onChange={(value) => setBodyEn(value)}
                 />
-                <Input
-                  label="Title"
-                  placeholder="Phnom Penh delivery fee"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  reserveFeedbackSpace
+                <Textarea
+                  fieldClassName="[&_textarea]:leading-relaxed"
+                  label={
+                    <span className="text-body-2-medium text-text-secondary">
+                      Khmer
+                    </span>
+                  }
+                  placeholder="ការដឹកជញ្ជូននៅភ្នំពេញប្រើពេល ១ ទៅ ២ ម៉ោង។"
+                  value={bodyKm}
+                  rows={2}
+                  onChange={(value) => setBodyKm(value)}
                 />
               </div>
-              <div className="flex flex-col gap-2">
-                <span className="text-body-small-medium text-text-primary">
-                  Message
-                </span>
-                <div className="flex flex-col gap-2.5">
-                  <Textarea
-                    label={
-                      <span className="text-body-mini-medium text-text-secondary">
-                        English
-                      </span>
-                    }
-                    placeholder="Delivery inside Phnom Penh takes 1 to 2 hours."
-                    value={bodyEn}
-                    onChange={(event) => setBodyEn(event.target.value)}
-                    rows={2}
-                  />
-                  <Textarea
-                    label={
-                      <span className="text-body-mini-medium text-text-secondary">
-                        Khmer
-                      </span>
-                    }
-                    placeholder="ការដឹកជញ្ជូននៅភ្នំពេញប្រើពេល ១ ទៅ ២ ម៉ោង។"
-                    value={bodyKm}
-                    onChange={(event) => setBodyKm(event.target.value)}
-                    rows={2}
-                    contentClassName="leading-relaxed"
-                  />
-                </div>
-              </div>
-            </form>
-          </Dialog.Body>
+            </div>
+          </form>
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            disabled={saving}
+            onClick={resetForm}
+          >
+            Cancel
+          </Button>
+          <LoadingButton
+            size="small"
+            leadingIcon={RiCheckLine}
+            isLoading={saving}
+            type="submit"
+            form="quick-reply-settings-form"
+          >
+            {editingId ? "Save reply" : "Create reply"}
+          </LoadingButton>
+        </ModalFooter>
+      </Modal>
 
-          <Dialog.Footer divider>
-            <Button
-              type="button"
-              mode="ghost"
-              disabled={saving}
-              onClick={resetForm}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="quick-reply-settings-form"
-              mode="primary"
-              iconStart="check"
-              loading={{ isLoading: saving }}
-            >
-              {editingId ? "Save reply" : "Create reply"}
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
-
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(deleteTarget)}
         onOpenChange={(open) => {
           if (!open && !deleting) setDeleteTarget(null)
         }}
         title={
-          deleteTarget ? `Delete /${deleteTarget.shortcut}?` : "Delete quick reply?"
+          deleteTarget
+            ? `Delete /${deleteTarget.shortcut}?`
+            : "Delete quick reply?"
         }
         description="Agents will no longer see this shortcut when typing / in the inbox composer."
-        confirmText="Delete"
-        variant="destructive"
+        confirmLabel="Delete"
         isLoading={deleting}
         onConfirm={handleConfirmDelete}
       />

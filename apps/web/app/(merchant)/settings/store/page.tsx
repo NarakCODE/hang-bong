@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { BusinessType } from "@hangbong/contracts"
 
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { StoreDetailsSections } from "@/components/dashboard/store-details-sections"
@@ -82,13 +82,14 @@ export default function SettingsStorePage() {
     })
     if (!res.ok) {
       setBusinessTypeOverride(previous)
-      toast.error({
-        heading:
-          locale === "km"
-            ? "មិនអាចរក្សាទុកប្រភេទអាជីវកម្មបានទេ"
-            : "Could not update business type",
-        description: res.message,
-      })
+      toast.error(
+        locale === "km"
+          ? "មិនអាចរក្សាទុកប្រភេទអាជីវកម្មបានទេ"
+          : "Could not update business type",
+        {
+          description: res.message,
+        }
+      )
       return
     }
     const updated = storeRecordToMembership(res.data, role)

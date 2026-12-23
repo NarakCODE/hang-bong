@@ -1,9 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import * as React from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 
-import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
 import { merchantRouteAllowed } from "@/lib/models/access"
 import {
   buildSettingsRedirectHref,
@@ -98,12 +95,6 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
   assert.equal(merchantRouteAllowed("cashier", "/settings/profile"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/appearance"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/notifications"), true)
-
-  const activeBarHtml = renderToStaticMarkup(
-    React.createElement(ActiveBar, { top: 60 })
-  )
-  assert.match(activeBarHtml, /bg-fill-quinary/)
-  assert.match(activeBarHtml, /translate-y-\(--top\)/)
 })
 
 test("settings back navigation resolves user history safely and respects RBAC fallback", () => {

@@ -2,7 +2,7 @@
 
 import "@workspace/ui/globals.css"
 
-import { Button } from "@workspace/ui/components/ui/button"
+import { Button } from "@workspace/ui/components/base/buttons/button"
 import { ErrorBoundaryView } from "@/components/feedback/error-boundary-view"
 
 export default function GlobalError({
@@ -16,7 +16,7 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en" className="font-sans antialiased">
-      <body className="bg-bg-base text-text-primary">
+      <body className="bg-background-full text-text-primary">
         <title>Unable to load this page | HangBong</title>
         <ErrorBoundaryView
           error={error}
@@ -25,9 +25,9 @@ export default function GlobalError({
           variant="full"
           secondaryAction={
             <Button
+              variant="secondary"
+              size="small"
               type="button"
-              mode="secondary"
-              size="regular"
               onClick={() => {
                 window.location.replace("/")
               }}

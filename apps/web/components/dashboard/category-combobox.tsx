@@ -1,15 +1,26 @@
 "use client"
 
 import * as React from "react"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
+import { RiAddLine, RiArrowLeftLine } from "@remixicon/react"
+
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { SearchMenu } from "@workspace/ui/components/base/dropdown/search-menu"
+import {
+  Popover,
+  PopoverTrigger,
+} from "@workspace/ui/components/base/popover/popover"
+import { ChevronDownSmall } from "@workspace/ui/components/foundations/icons/chevrons"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
+import { cx } from "@workspace/ui/utils/cx"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import type { CategoryRecord, Locale } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft02Icon, Tick02Icon, Add01Icon } from "@hugeicons/core-free-icons";
+
+const UNCATEGORIZED_ID = "uncategorized"
+const QUICK_CREATE_ID = "quick-create"
+const COMPOSE_ID = "compose"
 
 export interface CategoryComboboxProps {
   id?: string
@@ -205,262 +216,235 @@ export function CategoryCombobox({
 
   const isPlaceholderLabel = !selectedCategory
 
+  const items = [
+    ...(allowUncategorized
+      ? [
+          {
+            id: UNCATEGORIZED_ID,
+            textValue: "Uncategorized",
+            content: (
+              <span className="min-w-0 flex-1 truncate text-body-medium text-text-secondary">
+                Uncategorized
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...mergedCategories.map((cat) => {
+      const names =
+        locale === "km" && cat.nameKm
+          ? [cat.nameKm, cat.name]
+          : [cat.name, cat.nameKm]
+      return {
+        id: cat.id,
+        textValue: `${cat.name} ${cat.nameKm}`,
+        content: (
+          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="truncate text-body-medium leading-relaxed">
+              {names[0]}
+            </span>
+            {names[1] && names[1] !== names[0] ? (
+              <span className="truncate text-body-2-regular leading-relaxed text-text-tertiary">
+                {names[1]}
+              </span>
+            ) : null}
+          </span>
+        ),
+      }
+    }),
+    ...(showQuickCreate
+      ? [
+          {
+            id: QUICK_CREATE_ID,
+            textValue: `Create ${trimmedSearch}`,
+            isPinned: true,
+            isDisabled: creating,
+            content: (
+              <>
+                {creating ? (
+                  <Spinner aria-hidden size="sm" />
+                ) : (
+                  <RiAddLine
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-accent-600"
+                  />
+                )}
+                <span className="min-w-0 flex-1 truncate text-body-medium text-accent-600">
+                  Create &ldquo;{trimmedSearch}&rdquo;
+                </span>
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(canCreate
+      ? [
+          {
+            id: COMPOSE_ID,
+            textValue: "New category",
+            isPinned: true,
+            isDisabled: creating,
+            content: (
+              <>
+                <RiAddLine
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-foreground-icon-secondary"
+                />
+                <span className="min-w-0 flex-1 truncate text-body-medium">
+                  {trimmedSearch
+                    ? `New category "${trimmedSearch.slice(0, 40)}${trimmedSearch.length > 40 ? "…" : ""}" with Khmer name`
+                    : "New category"}
+                </span>
+              </>
+            ),
+          },
+        ]
+      : []),
+  ]
+
+  const handleAction = (nextId: string) => {
+    if (nextId === COMPOSE_ID) enterCreateMode()
+    else if (nextId === QUICK_CREATE_ID) void performCreate(trimmedSearch)
+    else handleSelect(nextId === UNCATEGORIZED_ID ? "" : nextId)
+  }
+
   return (
-    <Combobox.Root open={open} onOpenChange={handleOpenChange}>
-      <Combobox.Trigger
+    <PopoverTrigger isOpen={open} onOpenChange={handleOpenChange}>
+      <button
         ref={triggerRef}
+        type="button"
         id={id}
-        fullSizeAndButtonWithChevronToTheRight
-        mode="secondary"
-        size="regular"
-        disabled={disabled}
-        loading={{ isLoading: creating }}
-        aria-label="Category"
-        className={cn("w-full font-normal", className)}
-        childrenClassName={cn(
-          "min-w-0 truncate text-body-small-regular",
-          isPlaceholderLabel ? "text-text-tertiary" : "text-text-primary",
-          (locale === "km" || containsKhmer(triggerLabel)) && "leading-relaxed"
+        disabled={disabled || creating}
+        aria-label={`Category: ${triggerLabel}`}
+        className={cx(
+          "flex w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-2lg border border-border-button-default bg-background-primary-default px-2.5 py-2 text-body-medium shadow-xs transition-[background-color,border-color] duration-200 outline-none hover:border-border-button-hover hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none",
+          className
         )}
       >
-        {triggerLabel}
-      </Combobox.Trigger>
+        <span
+          className={cx(
+            "min-w-0 truncate",
+            isPlaceholderLabel ? "text-text-tertiary" : "text-text-primary",
+            (locale === "km" || containsKhmer(triggerLabel)) &&
+              "leading-relaxed"
+          )}
+        >
+          {triggerLabel}
+        </span>
+        <ChevronDownSmall
+          className={cx(
+            "size-4 shrink-0 text-text-secondary transition-transform duration-200",
+            open && "rotate-180"
+          )}
+        />
+      </button>
 
-      <Combobox.Content
-        fullWidth
-        align="start"
-        sideOffset={6}
-        className="border border-border-gray"
+      <Popover
+        placement="bottom start"
+        offset={4}
+        aria-label="Category"
+        className="w-(--trigger-width) min-w-64 rounded-2xl p-1"
+        dialogClassName="gap-1 p-0"
       >
         {mode === "create" ? (
           <div
             onKeyDown={handleCreateKeyDown}
-            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
           >
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={exitCreateMode}
-                disabled={creating}
+              <IconButton
+                icon={RiArrowLeftLine}
+                size="xs"
                 aria-label="Back to categories"
-                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-              >
-                <HugeiconsIcon icon={ArrowLeft02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-              </button>
-              <span className="text-body-small-medium text-text-primary">
+                disabled={creating}
+                onClick={exitCreateMode}
+              />
+              <span className="text-body-medium text-text-primary">
                 New category
               </span>
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="text-body-small-medium text-text-primary">
-                Name
-              </span>
+              <span className="text-body-medium text-text-primary">Name</span>
               <div className="flex flex-col gap-2.5">
                 <Input
                   ref={createInputRef}
                   label={
-                    <span className="text-body-mini-medium text-text-secondary">
+                    <span className="text-body-2-medium text-text-secondary">
                       English
                     </span>
                   }
                   placeholder="e.g. Matcha & tea"
                   maxLength={80}
                   value={draftName}
-                  disabled={creating}
-                  error={Boolean(draftError)}
+                  isDisabled={creating}
                   errorMessage={draftError ?? undefined}
-                  onChange={(event) => {
-                    setDraftName(event.target.value)
+                  onChange={(value) => {
+                    setDraftName(value)
                     if (draftError) setDraftError(null)
                   }}
+                  isInvalid={Boolean(draftError)}
+                  validationBehavior="aria"
                 />
                 <Input
                   label={
-                    <span className="text-body-mini-medium text-text-secondary">
+                    <span className="text-body-2-medium text-text-secondary">
                       Khmer
                     </span>
                   }
                   placeholder="Optional"
                   maxLength={80}
                   value={draftNameKm}
-                  disabled={creating}
-                  onChange={(event) => setDraftNameKm(event.target.value)}
+                  isDisabled={creating}
+                  onChange={(value) => setDraftNameKm(value)}
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
               <Button
+                variant="secondary"
+                size="small"
                 type="button"
-                mode="ghost"
                 disabled={creating}
                 onClick={exitCreateMode}
               >
                 Cancel
               </Button>
-              <Button
+              <LoadingButton
+                size="small"
+                leadingIcon={RiAddLine}
+                isLoading={creating}
                 type="button"
-                mode="primary"
-                iconStart="plus"
                 disabled={creating}
-                loading={{ isLoading: creating }}
                 onClick={() => void performCreate(draftName, draftNameKm)}
               >
                 Create category
-              </Button>
+              </LoadingButton>
             </div>
           </div>
         ) : (
-          <Combobox.Command shouldFilter={false}>
-            <Combobox.Input
-              placeholder={
-                canCreate
-                  ? "Search or create category..."
-                  : "Search categories..."
-              }
-              value={search}
-              onValueChange={setSearch}
-              onClear={() => setSearch("")}
-              clearLabel="Clear category search"
-              loading={creating}
-            />
-
-            <Combobox.List height={240}>
-              {allowUncategorized && !normalizedSearch ? (
-                <Combobox.Group>
-                  <Combobox.Item
-                    value="__uncategorized__"
-                    onSelect={() => handleSelect("")}
-                    disableTooltip
-                    className="transition-none"
-                    end={
-                      value === "" ? (
-                        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
-                      ) : null
-                    }
-                  >
-                    <span className="text-text-secondary">Uncategorized</span>
-                  </Combobox.Item>
-                </Combobox.Group>
-              ) : null}
-
-              {filteredCategories.length === 0 && !showQuickCreate ? (
-                <div className="px-3 py-4 text-center text-body-small-regular text-text-tertiary">
-                  {mergedCategories.length === 0
-                    ? "No custom categories yet."
-                    : "No matching categories."}
-                </div>
-              ) : null}
-
-              {filteredCategories.length > 0 ? (
-                <Combobox.Group>
-                  {filteredCategories.map((cat) => {
-                    const isSelected = cat.id === value
-                    const primaryLabel =
-                      locale === "km" && cat.nameKm ? cat.nameKm : cat.name
-                    const secondaryLabel =
-                      locale === "km"
-                        ? cat.name !== cat.nameKm
-                          ? cat.name
-                          : null
-                        : cat.nameKm && cat.nameKm !== cat.name
-                          ? cat.nameKm
-                          : null
-
-                    return (
-                      <Combobox.Item
-                        key={cat.id}
-                        value={cat.id}
-                        onSelect={() => handleSelect(cat.id)}
-                        disableTooltip
-                        className="transition-none"
-                        end={
-                          isSelected ? (
-                            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
-                          ) : null
-                        }
-                      >
-                        <div className="flex min-w-0 items-baseline gap-2">
-                          <span
-                            className={cn(
-                              "truncate text-body-small-regular",
-                              isSelected
-                                ? "font-medium text-text-primary"
-                                : "text-text-primary",
-                              (locale === "km" || containsKhmer(primaryLabel)) &&
-                                "leading-relaxed"
-                            )}
-                          >
-                            {primaryLabel}
-                          </span>
-                          {secondaryLabel ? (
-                            <span
-                              className={cn(
-                                "truncate text-body-mini-regular text-text-tertiary",
-                                containsKhmer(secondaryLabel) &&
-                                  "leading-relaxed"
-                              )}
-                            >
-                              {secondaryLabel}
-                            </span>
-                          ) : null}
-                        </div>
-                      </Combobox.Item>
-                    )
-                  })}
-                </Combobox.Group>
-              ) : null}
-
-              {showQuickCreate ? (
-                <Combobox.Group>
-                  <Combobox.Item
-                    value={`__create__:${trimmedSearch}`}
-                    disabled={creating}
-                    onSelect={() => void performCreate(trimmedSearch)}
-                    disableTooltip
-                    className="transition-none text-blue-emphasis"
-                    start={
-                      creating ? (
-                        <Spinner
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-blue-emphasis"
-                        />
-                      ) : (
-                        <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
-                      )
-                    }
-                  >
-                    <span className="truncate font-medium">
-                      Create &ldquo;{trimmedSearch}&rdquo;
-                    </span>
-                  </Combobox.Item>
-                </Combobox.Group>
-              ) : null}
-            </Combobox.List>
-
-            {canCreate ? (
-              <>
-                <Combobox.Separator alwaysRender />
-                <div className="p-1">
-                  <Combobox.StandaloneButton
-                    start="plus"
-                    disabled={creating}
-                    onClick={enterCreateMode}
-                    className="min-w-0 text-text-secondary hover:text-text-primary"
-                  >
-                    <span className="min-w-0 truncate">
-                      {trimmedSearch
-                        ? `New category "${trimmedSearch.slice(0, 40)}${trimmedSearch.length > 40 ? "…" : ""}" with Khmer name`
-                        : "New category"}
-                    </span>
-                  </Combobox.StandaloneButton>
-                </div>
-              </>
-            ) : null}
-          </Combobox.Command>
+          <SearchMenu
+            aria-label="Categories"
+            items={items}
+            selectedIds={[value || UNCATEGORIZED_ID]}
+            inputValue={search}
+            onInputChange={setSearch}
+            onAction={handleAction}
+            placeholder={
+              canCreate ? "Search or create category" : "Search categories"
+            }
+            clearLabel="Clear category search"
+            note={
+              mergedCategories.length === 0
+                ? "No custom categories yet."
+                : trimmedSearch && filteredCategories.length === 0
+                  ? "No matching categories."
+                  : null
+            }
+          />
         )}
-      </Combobox.Content>
-    </Combobox.Root>
+      </Popover>
+    </PopoverTrigger>
   )
 }

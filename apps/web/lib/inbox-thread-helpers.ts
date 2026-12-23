@@ -1,6 +1,6 @@
 import type { InboxMessage } from "@hangbong/contracts"
 
-import type { BubblePosition } from "@workspace/ui/components/ui/bubble"
+import type { BubblePosition } from "@workspace/ui/components/base/chat/bubble"
 import type { Locale } from "@/lib/hangbong-types"
 
 export interface QuotedInboxMessage {
@@ -64,9 +64,7 @@ function resolveMessageSnippet(msg: InboxMessage, locale: Locale): string {
 
   if (raw) {
     const singleLine = raw.replace(/\s+/g, " ").trim()
-    return singleLine.length > 120
-      ? `${singleLine.slice(0, 119)}…`
-      : singleLine
+    return singleLine.length > 120 ? `${singleLine.slice(0, 119)}…` : singleLine
   }
 
   if (msg.type === "image") return locale === "km" ? "រូបភាព" : "Photo"

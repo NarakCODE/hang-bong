@@ -9,7 +9,7 @@ import {
   type NotificationItem,
   type RealtimeSseEvent,
 } from "@hangbong/contracts"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { runServerAction, useNotificationsFeed } from "@/hooks"
 import { clientReads } from "@/lib/api/client-reads"
@@ -176,7 +176,6 @@ function maybeToastNotification(
   const href = resolveNotificationHref(notification)
   const payload = {
     id: `notification:${notification.id}`,
-    heading: notification.title,
     description: notification.body,
     duration,
     ...(href && onViewHref
@@ -185,23 +184,22 @@ function maybeToastNotification(
             label: "View",
             onClick: () => onViewHref(notification, href),
           },
-          actionPlacement: "inline" as const,
         }
       : {}),
   }
   switch (notification.severity) {
     case "critical":
-      toast.error(payload)
+      toast.error(notification.title, payload)
       break
     case "warning":
-      toast.warning(payload)
+      toast.warning(notification.title, payload)
       break
     case "success":
-      toast.success(payload)
+      toast.success(notification.title, payload)
       break
     case "info":
     default:
-      toast.info(payload)
+      toast.info(notification.title, payload)
       break
   }
 }
@@ -225,6 +223,11 @@ function pickFirstStoreSubscription<
   return null
 }
 
+/** Node has a `navigator` without `onLine`, so only an explicit false means offline. */
+function isBrowserOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false
+}
+
 export function NotificationsProvider({
   principalId: principalIdProp,
   children,
@@ -244,7 +247,7 @@ export function NotificationsProvider({
   const [connectionState, setConnectionState] =
     React.useState<NotificationsConnectionState>("connecting")
   const [isOnline, setIsOnline] = React.useState<boolean>(() =>
-    typeof navigator === "undefined" ? true : navigator.onLine
+    isBrowserOnline()
   )
   const [reconnectAttempt, setReconnectAttempt] = React.useState(0)
   const [nextReconnectAt, setNextReconnectAt] = React.useState<number | null>(
@@ -1108,8 +1111,7 @@ export function NotificationsProvider({
   React.useEffect(() => {
     unmountedRef.current = false
     stoppedRef.current = false
-    const initialOnline =
-      typeof navigator === "undefined" ? true : navigator.onLine
+    const initialOnline = isBrowserOnline()
     queueMicrotask(() => {
       if (!unmountedRef.current && !stoppedRef.current) {
         setIsOnline(initialOnline)

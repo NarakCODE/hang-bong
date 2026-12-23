@@ -7,32 +7,27 @@ import {
   type InboxMessage,
   type InboxProductItem,
 } from "@hangbong/contracts"
-import { PackageIcon } from "lucide-react"
+import { RiBox3Line, RiRefreshLine, RiSendPlane2Line } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { runServerAction } from "@/hooks"
 import { sendInboxProductCard } from "@/lib/api/chat-commerce"
 import { clientReads } from "@/lib/api/client-reads"
 import type { Locale } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { SentIcon } from "@hugeicons/core-free-icons";
 
 interface ProductPickerDialogProps {
   open: boolean
@@ -69,25 +64,17 @@ export function ProductPickerDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        variant="structured"
-        size="lg"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        {open ? (
-          <ProductPickerDialogBody
-            key={`${props.conversationId ?? "none"}:${props.initialSearch ?? ""}`}
-            {...props}
-            sendingProductId={sendingProductId}
-            setSendingProductId={setSendingProductId}
-            onClose={() => handleOpenChange(false)}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <Modal isOpen={open} onOpenChange={handleOpenChange} size="lg">
+      {open ? (
+        <ProductPickerDialogBody
+          key={`${props.conversationId ?? "none"}:${props.initialSearch ?? ""}`}
+          {...props}
+          sendingProductId={sendingProductId}
+          setSendingProductId={setSendingProductId}
+          onClose={() => handleOpenChange(false)}
+        />
+      ) : null}
+    </Modal>
   )
 }
 
@@ -170,11 +157,11 @@ function ProductPickerDialogBody({
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       onProductCardSent(res.data)
-      toast.success({ heading: `Sent ${product.name} to chat` })
+      toast.success(`Sent ${product.name} to chat`)
       onClose()
     } finally {
       sendingRef.current = false
@@ -184,52 +171,51 @@ function ProductPickerDialogBody({
 
   return (
     <>
-      <DialogHeader divider>
-        <div className="flex items-start justify-between gap-3">
-          <DialogTitle
-            className={locale === "km" ? "leading-relaxed" : undefined}
-          >
-            {locale === "km" ? "ផ្ញើកាតផលិតផល" : "Send product card"}
-          </DialogTitle>
-          <DialogCloseButton disabled={sendingProductId !== null} />
-        </div>
-        <DialogDescription>
-          Search active products in your store catalog and send a product card
-          with a direct Mini App link.
-        </DialogDescription>
-      </DialogHeader>
+      <ModalHeader
+        title={locale === "km" ? "ផ្ញើកាតផលិតផល" : "Send product card"}
+        description="Search active products in your store catalog and send a product card with a direct Mini App link."
+      />
 
-      <DialogBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
+      <ModalBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
         <SearchField
           value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
           placeholder="Search by product name or SKU"
           clearLabel="Clear product search"
+          onChange={(value) => setSearchInput(value)}
         />
 
         {loading && products.length === 0 ? (
-          <div className="flex flex-col divide-y divide-border-gray">
+          <div className="flex flex-col divide-y divide-separator-border">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div key={idx} className="flex items-center gap-3 py-3">
                 <Skeleton className="size-12 shrink-0 rounded-lg" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <SkeletonText variant="text-body-small-medium" width="55%" />
-                  <SkeletonText variant="text-body-mini-regular" width="35%" />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "55%" }}
+                  />
+                  <Skeleton
+                    shape="text"
+                    className="h-3.5"
+                    style={{ width: "35%" }}
+                  />
                 </div>
               </div>
             ))}
           </div>
         ) : error ? (
           <EmptyState
+            figure="no-results"
             size="section"
-            icon="warning"
             title="Could not load products"
             description={error}
-            action={
+            actions={
               <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiRefreshLine}
                 type="button"
-                mode="secondary"
-                iconStart="refresh"
                 onClick={() => void loadProducts()}
               >
                 Retry
@@ -239,7 +225,6 @@ function ProductPickerDialogBody({
         ) : products.length === 0 ? (
           <EmptyState
             size="section"
-            icon={debouncedSearch ? "no-results" : "no-files"}
             title={
               debouncedSearch ? "No matching products" : "No active products"
             }
@@ -250,7 +235,7 @@ function ProductPickerDialogBody({
             }
           />
         ) : (
-          <div className="flex flex-col divide-y divide-border-gray">
+          <div className="flex flex-col divide-y divide-separator-border">
             {products.map((product) => {
               const title =
                 locale === "km" && product.nameKm.trim()
@@ -265,7 +250,7 @@ function ProductPickerDialogBody({
                   className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
+                    <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background-secondary-default ring-1 ring-border-button-default ring-inset">
                       {thumbUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -274,7 +259,7 @@ function ProductPickerDialogBody({
                           className="block size-full object-cover"
                         />
                       ) : (
-                        <PackageIcon
+                        <RiBox3Line
                           aria-hidden="true"
                           className="size-5 text-text-tertiary"
                         />
@@ -282,14 +267,14 @@ function ProductPickerDialogBody({
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span
-                        className={cn(
-                          "truncate text-body-small-medium text-text-primary",
+                        className={cx(
+                          "truncate text-body-medium text-text-primary",
                           containsKhmer(title) && "leading-relaxed"
                         )}
                       >
                         {title}
                       </span>
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-body-mini-regular text-text-secondary tabular-nums">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-body-2-regular text-text-secondary tabular-nums">
                         <span>{formatPriceRange(product)}</span>
                         <span className="text-text-tertiary">
                           {product.totalAvailableQty} in stock
@@ -298,33 +283,35 @@ function ProductPickerDialogBody({
                     </div>
                   </div>
 
-                  <Button
+                  <LoadingButton
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiSendPlane2Line}
+                    isLoading={isSendingThis}
                     type="button"
-                    mode="secondary"
-                    iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
-                    loading={{ isLoading: isSendingThis }}
                     disabled={sendingProductId !== null || !conversationId}
                     onClick={() => void handleSend(product)}
                   >
                     Send product card
-                  </Button>
+                  </LoadingButton>
                 </div>
               )
             })}
           </div>
         )}
-      </DialogBody>
+      </ModalBody>
 
-      <DialogFooter divider>
+      <ModalFooter>
         <Button
+          variant="secondary"
+          size="small"
           type="button"
-          mode="secondary"
           disabled={sendingProductId !== null}
           onClick={onClose}
         >
           Close
         </Button>
-      </DialogFooter>
+      </ModalFooter>
     </>
   )
 }

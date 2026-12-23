@@ -6,14 +6,15 @@ import type {
   InboxConversationItem,
   InboxProductItem,
 } from "@hangbong/contracts"
-import { Cancel01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { RiCloseLine } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
+import { Drawer } from "@workspace/ui/components/base/drawer/drawer"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { cx } from "@workspace/ui/utils/cx"
 import { CustomerContextBody } from "@/components/inbox/customer-context-panel"
 import {
   OrderBuilder,
@@ -24,7 +25,7 @@ import type {
   InboxCustomerStats,
 } from "@/lib/api/inbox"
 import type { ProductRecord } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 export type RightPaneTab = "order" | "customer"
 
@@ -98,81 +99,6 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
   // Per conversation only: saving a draft must not reset what staff is typing.
   const paneKey = props.conversation?.id ?? "none"
 
-  const INBOX_ORDER_DRAWER_ID = "inbox-order-panel"
-  const onOpenChangeRef = React.useRef(onOpenChange)
-  const wasOpenRef = React.useRef(false)
-  const programmaticCloseRef = React.useRef(false)
-
-  React.useEffect(() => {
-    onOpenChangeRef.current = onOpenChange
-  }, [onOpenChange])
-
-  const shouldRenderDrawer = !isDesktopXl && open
-  const drawerContent = (
-    <InboxRightPaneContent
-      key={paneKey}
-      {...props}
-      inDrawer
-      onClose={() => onOpenChangeRef.current(false)}
-    />
-  )
-
-  React.useEffect(() => {
-    if (!shouldRenderDrawer) {
-      if (wasOpenRef.current) {
-        wasOpenRef.current = false
-        programmaticCloseRef.current = true
-        useDrawerStore.getState().closeDrawer(INBOX_ORDER_DRAWER_ID)
-        programmaticCloseRef.current = false
-      }
-      return
-    }
-
-    const header = {
-      title:
-        props.locale === "km"
-          ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
-          : "Order builder and customer details",
-    }
-
-    if (!wasOpenRef.current) {
-      wasOpenRef.current = true
-      useDrawerStore.getState().openDrawer({
-        id: INBOX_ORDER_DRAWER_ID,
-        placement: "right",
-        width: 480,
-        hideHeader: true,
-        header,
-        content: drawerContent,
-        contentClassName: "p-0 h-full",
-        scrollAreaClassName: "flex flex-col",
-        onClose: () => {
-          wasOpenRef.current = false
-          if (!programmaticCloseRef.current) {
-            onOpenChangeRef.current(false)
-          }
-        },
-      })
-    } else {
-      useDrawerStore.getState().updateDrawer(INBOX_ORDER_DRAWER_ID, {
-        width: 480,
-        header,
-        content: drawerContent,
-      })
-    }
-  })
-
-  React.useEffect(() => {
-    return () => {
-      if (wasOpenRef.current) {
-        wasOpenRef.current = false
-        programmaticCloseRef.current = true
-        useDrawerStore.getState().closeDrawer(INBOX_ORDER_DRAWER_ID)
-        programmaticCloseRef.current = false
-      }
-    }
-  }, [])
-
   if (isDesktopXl) {
     if (!open) return null
     return (
@@ -182,11 +108,11 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
             ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
             : "Order builder and customer panel"
         }
-        className={cn(
-          "flex h-full min-h-0 flex-col bg-bg-primary",
+        className={cx(
+          "flex h-full min-h-0 flex-col bg-background-full",
           props.resizable
             ? "w-full"
-            : "w-96 shrink-0 border-l border-border-gray"
+            : "w-96 shrink-0 border-l border-border-button-default"
         )}
       >
         <InboxRightPaneContent
@@ -198,7 +124,25 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
     )
   }
 
-  return null
+  return (
+    <Drawer
+      isOpen={open}
+      onOpenChange={onOpenChange}
+      aria-label={
+        props.locale === "km"
+          ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
+          : "Order builder and customer details"
+      }
+      className="overflow-hidden p-0"
+    >
+      <InboxRightPaneContent
+        key={paneKey}
+        {...props}
+        inDrawer
+        onClose={() => onOpenChange(false)}
+      />
+    </Drawer>
+  )
 }
 
 function InboxRightPaneContent({
@@ -226,17 +170,20 @@ function InboxRightPaneContent({
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-bg-primary">
-      <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray px-4">
-        <SegmentedToggleGroup.Root
-          value={activeTab}
-          onValueChange={(next) => onTabChange(next as RightPaneTab)}
-          size="regular"
+    <div className="flex h-full min-h-0 flex-col bg-background-full">
+      <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-button-default px-4">
+        <SegmentedControl
           aria-label={isKm ? "ទិដ្ឋភាពផ្ទាំង" : "Panel view"}
+          selectedKeys={[activeTab]}
+          onSelectionChange={(keys) => {
+            const [next] = keys
+            if (next != null)
+              ((next) => onTabChange(next as RightPaneTab))(String(next))
+          }}
         >
-          <SegmentedToggleGroup.Item value="order">
+          <SegmentedControlItem id="order">
             <span
-              className={cn(
+              className={cx(
                 "inline-flex items-center gap-1.5",
                 isKm && "leading-relaxed"
               )}
@@ -248,35 +195,27 @@ function InboxRightPaneContent({
                 </span>
               ) : null}
             </span>
-          </SegmentedToggleGroup.Item>
-          <SegmentedToggleGroup.Item value="customer">
-            <span className={cn(isKm && "leading-relaxed")}>
+          </SegmentedControlItem>
+          <SegmentedControlItem id="customer">
+            <span className={cx(isKm && "leading-relaxed")}>
               {isKm ? "អតិថិជន" : "Customer"}
             </span>
-          </SegmentedToggleGroup.Item>
-        </SegmentedToggleGroup.Root>
+          </SegmentedControlItem>
+        </SegmentedControl>
 
-        <Button
+        <IconButton
+          icon={RiCloseLine}
           type="button"
-          mode="ghost"
-          size="icon-sm"
           aria-label={isKm ? "បិទផ្ទាំង" : "Close panel"}
           onClick={onClose}
-        >
-          <HugeiconsIcon
-            icon={Cancel01Icon}
-            strokeWidth={2}
-            aria-hidden="true"
-            className="size-4"
-          />
-        </Button>
+        />
       </div>
 
       {!conversation ? (
         <div className="flex flex-1 items-center justify-center p-6">
           <EmptyState
+            figure="no-files"
             size="inline"
-            icon="user-plus"
             title={isKm ? "មិនទាន់ជ្រើសការសន្ទនា" : "No conversation selected"}
             description={
               isKm
@@ -286,7 +225,7 @@ function InboxRightPaneContent({
           />
         </div>
       ) : activeTab === "customer" ? (
-        <ScrollArea className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <CustomerContextBody
             storeId={order.storeId}
             impersonationSessionId={order.impersonationSessionId}
@@ -296,12 +235,12 @@ function InboxRightPaneContent({
             loading={customerContextLoading}
             locale={locale}
           />
-        </ScrollArea>
+        </div>
       ) : !canReply ? (
         <div className="flex flex-1 items-center justify-center p-6">
           <EmptyState
+            figure="no-files"
             size="inline"
-            icon="lock"
             title={isKm ? "មើលបានតែប៉ុណ្ណោះ" : "Read-only inbox access"}
             description={
               isKm

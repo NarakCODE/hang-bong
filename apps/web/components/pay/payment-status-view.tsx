@@ -7,15 +7,23 @@ import {
   publicPaymentStatusSseEventSchema,
 } from "@hangbong/contracts"
 import {
-  StoreIcon,
-  UploadIcon,
-} from "lucide-react"
+  RiCheckLine,
+  RiExternalLinkLine,
+  RiRefreshLine,
+  RiStore2Line,
+  RiUpload2Line,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import {
+  Button,
+  ButtonLink,
+} from "@workspace/ui/components/base/buttons/button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { ProgressBar } from "@workspace/ui/components/base/progress/progress"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import {
   useCheckPublicPayment,
@@ -34,9 +42,6 @@ import {
 } from "@/lib/finance-helpers"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { generateQrMatrix } from "@/lib/qr-svg"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, LinkSquare02Icon, RepeatIcon } from "@hugeicons/core-free-icons";
 
 interface PaymentStatusViewProps {
   initialPayment: PublicPaymentStatusRecord
@@ -55,10 +60,7 @@ function resolveSupportContact(
     if (!safe) return null
     return {
       href: safe,
-      label:
-        locale === "km"
-          ? `ទាក់ទង ${storeName}`
-          : `Message ${storeName}`,
+      label: locale === "km" ? `ទាក់ទង ${storeName}` : `Message ${storeName}`,
     }
   }
   const clean = raw.replace(/^@+/, "")
@@ -155,7 +157,9 @@ export function PaymentStatusView({
     (payment.status === "pending" && countdown.expired)
   const isPending = payment.status === "pending" && !countdown.expired
 
-  const handleProofFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProofFileChange = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = event.target.files?.[0]
     event.target.value = ""
     if (!file) return
@@ -225,12 +229,11 @@ export function PaymentStatusView({
       setProofRef("")
       setProofBank("")
       setProofOpen(false)
-      toast.success({
-        heading:
-          locale === "km"
-            ? "បានផ្ញើភស្តុតាងទូទាត់សម្រាប់ការពិនិត្យ"
-            : "Payment proof submitted for review",
-      })
+      toast.success(
+        locale === "km"
+          ? "បានផ្ញើភស្តុតាងទូទាត់សម្រាប់ការពិនិត្យ"
+          : "Payment proof submitted for review"
+      )
     } finally {
       setSubmittingProof(false)
     }
@@ -279,7 +282,8 @@ export function PaymentStatusView({
         ...prev,
         status: payload.status,
         verifiedAt: payload.verifiedAt ?? prev.verifiedAt,
-        verificationSource: payload.verificationSource ?? prev.verificationSource,
+        verificationSource:
+          payload.verificationSource ?? prev.verificationSource,
       }))
 
       if (payload.status !== "pending") {
@@ -331,8 +335,14 @@ export function PaymentStatusView({
         startResilienceTimer(8_000)
       })
 
-      es.addEventListener("payment.connected", handleStatusEvent as EventListener)
-      es.addEventListener("payment.status_changed", handleStatusEvent as EventListener)
+      es.addEventListener(
+        "payment.connected",
+        handleStatusEvent as EventListener
+      )
+      es.addEventListener(
+        "payment.status_changed",
+        handleStatusEvent as EventListener
+      )
     }
 
     openPaymentStream(Boolean(directSseOrigin))
@@ -400,21 +410,19 @@ export function PaymentStatusView({
     try {
       const res = await checkPaymentMutation.mutate(payment.publicToken)
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       patchPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
       const nextStatus = res.data.paymentRequest.status
       if (nextStatus === "verified") {
-        toast.success({ heading: "Payment confirmed" })
+        toast.success("Payment confirmed")
       } else if (nextStatus === "review_required") {
-        toast.warning({
-          heading: "Payment is under merchant review",
-        })
+        toast.warning("Payment is under merchant review")
       } else if (nextStatus === "expired") {
-        toast.warning({ heading: "Payment request has expired" })
+        toast.warning("Payment request has expired")
       } else {
-        toast.info({ heading: "Waiting for payment confirmation" })
+        toast.info("Waiting for payment confirmation")
       }
     } finally {
       checkingRef.current = false
@@ -423,35 +431,34 @@ export function PaymentStatusView({
   }
 
   return (
-    <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-bg-base px-4 pt-6 pb-10">
-      <div className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary shadow-none">
-        <div className="flex items-center justify-between bg-red-emphasis px-4 py-2.5 text-text-white dark:text-text-black">
-          <span className="text-body-small-medium tracking-wide">
-            KHQR
-          </span>
+    <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-background-full px-4 pt-6 pb-10">
+      <div className="flex w-full max-w-md flex-col overflow-hidden rounded-3xl border border-border-button-default bg-background-full">
+        <div className="flex items-center justify-between bg-red-600 px-5 py-2.5 text-white">
+          <span className="text-body-medium tracking-wide">KHQR</span>
           <div className="flex items-center gap-2">
             <span
-              className={cn(
-                "text-body-mini-regular",
+              className={cx(
+                "text-body-2-regular",
                 locale === "km" && "leading-relaxed"
               )}
             >
               {locale === "km" ? "ការទូទាត់ឌីជីថល" : "Digital payment"}
             </span>
-            <button
+            <Button
+              variant="secondary"
+              size="xs"
               type="button"
               onClick={() => setLocale((prev) => (prev === "en" ? "km" : "en"))}
-              className="rounded-sm bg-bg-primary px-2 py-0.5 text-body-micro-medium text-text-primary transition-none hover:bg-bg-secondary"
             >
               {locale === "en" ? "ខ្មែរ" : "EN"}
-            </button>
+            </Button>
           </div>
         </div>
 
         <div className="flex flex-col gap-4 p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-bg-secondary ring-1 ring-inset ring-border">
+              <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-background-secondary-default ring-1 ring-border-button-default ring-inset">
                 {safeStoreLogo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -460,7 +467,7 @@ export function PaymentStatusView({
                     className="block size-full object-cover"
                   />
                 ) : (
-                  <StoreIcon
+                  <RiStore2Line
                     aria-hidden="true"
                     className="size-4 text-text-tertiary"
                   />
@@ -468,56 +475,46 @@ export function PaymentStatusView({
               </div>
               <div className="flex min-w-0 flex-col">
                 <span
-                  className={cn(
-                    "wrap-anywhere text-body-small-medium text-text-primary",
+                  className={cx(
+                    "text-body-medium wrap-anywhere text-text-primary",
                     containsKhmer(payment.store.name) && "leading-relaxed"
                   )}
                 >
                   {payment.store.name}
                 </span>
-                <span className="wrap-anywhere text-body-mini-regular text-text-tertiary">
+                <span className="text-body-2-regular wrap-anywhere text-text-tertiary">
                   {payment.recipientMerchantCity}
                 </span>
               </div>
             </div>
 
             {isVerified ? (
-              <Badge
-                title={locale === "km" ? "បានបង់" : "Paid"}
-                type="green"
-                size="small"
-              />
+              <Chip variant="caption" color="lime">
+                {locale === "km" ? "បានបង់" : "Paid"}
+              </Chip>
             ) : isReviewRequired ? (
-              <Badge
-                title={locale === "km" ? "កំពុងពិនិត្យ" : "Under review"}
-                type="red"
-                size="small"
-              />
+              <Chip variant="caption" color="rose">
+                {locale === "km" ? "កំពុងពិនិត្យ" : "Under review"}
+              </Chip>
             ) : isCancelled ? (
-              <Badge
-                title={locale === "km" ? "បានបោះបង់" : "Cancelled"}
-                type="gray"
-                size="small"
-              />
+              <Chip variant="caption" color="soft">
+                {locale === "km" ? "បានបោះបង់" : "Cancelled"}
+              </Chip>
             ) : isExpired ? (
-              <Badge
-                title={locale === "km" ? "ផុតកំណត់" : "Expired"}
-                type="gray"
-                size="small"
-              />
+              <Chip variant="caption" color="soft">
+                {locale === "km" ? "ផុតកំណត់" : "Expired"}
+              </Chip>
             ) : (
-              <Badge
-                title={locale === "km" ? "កំពុងរង់ចាំ" : "Pending"}
-                type="amber"
-                size="small"
-              />
+              <Chip variant="caption" color="yellow">
+                {locale === "km" ? "កំពុងរង់ចាំ" : "Pending"}
+              </Chip>
             )}
           </div>
 
           <div className="flex flex-col gap-1">
             <h1
-              className={cn(
-                "text-body-regular-medium text-text-primary",
+              className={cx(
+                "text-headline-medium text-text-primary",
                 (locale === "km" || containsKhmer(payment.title)) &&
                   "leading-relaxed"
               )}
@@ -526,17 +523,17 @@ export function PaymentStatusView({
             </h1>
             <div className="flex items-baseline justify-between gap-3">
               <div className="flex flex-col">
-                <span className="text-title-small-medium text-text-primary tabular-nums">
+                <span className="text-title-1-medium text-text-primary tabular-nums">
                   {dualCurrency.primary}
                 </span>
-                <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                <span className="text-body-2-regular text-text-tertiary tabular-nums">
                   ≈ {dualCurrency.secondary}
                 </span>
               </div>
               {isPending ? (
                 <span
-                  className={cn(
-                    "text-body-mini-medium text-text-secondary tabular-nums",
+                  className={cx(
+                    "text-body-2-medium text-text-secondary tabular-nums",
                     locale === "km" && "leading-relaxed"
                   )}
                 >
@@ -547,9 +544,9 @@ export function PaymentStatusView({
             </div>
 
             {progress.isPartiallyPaid ? (
-              <div className="mt-2 flex flex-col gap-1.5 rounded-lg bg-bg-secondary p-3">
-                <div className="flex items-center justify-between gap-2 text-body-mini-medium tabular-nums">
-                  <span className="text-green-emphasis">
+              <div className="mt-2 flex flex-col gap-1.5 rounded-xl bg-background-secondary-default p-3">
+                <div className="flex items-center justify-between gap-2 text-body-2-medium tabular-nums">
+                  <span className="text-status-lime-text">
                     {locale === "km" ? "បានបង់" : "Paid"}{" "}
                     {formatMinor(progress.paidMinor, payment.currency)}
                   </span>
@@ -558,32 +555,33 @@ export function PaymentStatusView({
                     {formatMinor(progress.remainingMinor, payment.currency)}
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-border-gray">
-                  <div
-                    className="h-full bg-green-base transition-none"
-                    style={{ width: `${progress.percentPaid}%` }}
-                  />
-                </div>
+                <ProgressBar
+                  aria-label={locale === "km" ? "បានបង់" : "Paid"}
+                  value={progress.percentPaid}
+                />
               </div>
             ) : null}
 
             {payment.note ? (
-              <p className="text-body-mini-regular text-text-secondary">
+              <p className="text-body-2-regular text-text-secondary">
                 {payment.note}
               </p>
             ) : null}
           </div>
 
-          <Separator />
+          <div
+            role="separator"
+            className="h-px w-full shrink-0 bg-separator-border"
+          />
 
           {isVerified ? (
-            <div className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4">
+            <div className="flex flex-col gap-3 rounded-xl bg-background-secondary-default p-4">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-green-emphasis">
-                  <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
+                <div className="flex items-center gap-2 text-status-lime-text">
+                  <RiCheckLine aria-hidden="true" className="size-4 shrink-0" />
                   <span
-                    className={cn(
-                      "text-body-small-medium",
+                    className={cx(
+                      "text-body-medium",
                       locale === "km" && "leading-relaxed"
                     )}
                   >
@@ -593,22 +591,21 @@ export function PaymentStatusView({
                   </span>
                 </div>
                 {verificationLabel ? (
-                  <Badge
-                    title={
-                      locale === "km"
-                        ? isProviderVerified
-                          ? "ផ្ទៀងផ្ទាត់ស្វ័យប្រវត្តិ"
-                          : "បញ្ជាក់ដោយបុគ្គលិក"
-                        : verificationLabel
-                    }
-                    type={isProviderVerified ? "green" : "blue"}
-                    size="micro"
-                  />
+                  <Chip
+                    variant="caption"
+                    color={isProviderVerified ? "lime" : "blue"}
+                  >
+                    {locale === "km"
+                      ? isProviderVerified
+                        ? "ផ្ទៀងផ្ទាត់ស្វ័យប្រវត្តិ"
+                        : "បញ្ជាក់ដោយបុគ្គលិក"
+                      : verificationLabel}
+                  </Chip>
                 ) : null}
               </div>
-              <div className="flex flex-col gap-1 text-body-mini-regular text-text-secondary">
+              <div className="flex flex-col gap-1 text-body-2-regular text-text-secondary">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className={cn(locale === "km" && "leading-relaxed")}>
+                  <span className={cx(locale === "km" && "leading-relaxed")}>
                     {locale === "km" ? "ចំនួនទឹកប្រាក់បានបង់" : "Amount paid"}
                   </span>
                   <span className="font-medium text-text-primary tabular-nums">
@@ -617,7 +614,7 @@ export function PaymentStatusView({
                 </div>
                 {payment.verifiedAt ? (
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className={cn(locale === "km" && "leading-relaxed")}>
+                    <span className={cx(locale === "km" && "leading-relaxed")}>
                       {locale === "km" ? "ផ្ទៀងផ្ទាត់នៅ" : "Verified at"}
                     </span>
                     <span className="tabular-nums">
@@ -626,20 +623,25 @@ export function PaymentStatusView({
                   </div>
                 ) : null}
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className={cn("shrink-0", locale === "km" && "leading-relaxed")}>
+                  <span
+                    className={cx(
+                      "shrink-0",
+                      locale === "km" && "leading-relaxed"
+                    )}
+                  >
                     {locale === "km" ? "អ្នកទទួល" : "Recipient"}
                   </span>
-                  <span className="min-w-0 wrap-anywhere text-right text-text-primary">
+                  <span className="min-w-0 text-right wrap-anywhere text-text-primary">
                     {payment.recipientMerchantName}
                   </span>
                 </div>
               </div>
             </div>
           ) : isExpired || isCancelled ? (
-            <div className="flex flex-col gap-1.5 rounded-lg bg-bg-secondary p-4">
+            <div className="flex flex-col gap-1.5 rounded-xl bg-background-secondary-default p-4">
               <span
-                className={cn(
-                  "text-body-small-medium text-text-primary",
+                className={cx(
+                  "text-body-medium text-text-primary",
                   locale === "km" && "leading-relaxed"
                 )}
               >
@@ -652,8 +654,8 @@ export function PaymentStatusView({
                     : "Payment link expired"}
               </span>
               <p
-                className={cn(
-                  "text-body-mini-regular text-text-secondary",
+                className={cx(
+                  "text-body-2-regular text-text-secondary",
                   locale === "km" && "leading-relaxed"
                 )}
               >
@@ -666,8 +668,8 @@ export function PaymentStatusView({
             <div className="flex flex-col items-center gap-3">
               {isRejected ? (
                 <div
-                  className={cn(
-                    "w-full rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis",
+                  className={cx(
+                    "w-full rounded-xl bg-status-rose-background px-3.5 py-2.5 text-body-2-regular text-text-error-primary",
                     locale === "km" && "leading-relaxed"
                   )}
                 >
@@ -677,8 +679,8 @@ export function PaymentStatusView({
                 </div>
               ) : isReviewRequired ? (
                 <div
-                  className={cn(
-                    "w-full rounded-lg bg-amber-muted-fill px-3.5 py-2.5 text-body-mini-regular text-amber-emphasis",
+                  className={cx(
+                    "w-full rounded-xl bg-status-yellow-background px-3.5 py-2.5 text-body-2-regular text-status-yellow-text",
                     locale === "km" && "leading-relaxed"
                   )}
                 >
@@ -689,18 +691,18 @@ export function PaymentStatusView({
               ) : null}
 
               {payment.qrBankName || payment.qrAccountName ? (
-                <div className="flex w-full flex-col gap-0.5 rounded-lg bg-bg-secondary px-3.5 py-2.5 text-left">
-                  <span className="text-body-small-medium text-text-primary">
+                <div className="flex w-full flex-col gap-0.5 rounded-xl bg-background-secondary-default px-3.5 py-2.5 text-left">
+                  <span className="text-body-medium text-text-primary">
                     {payment.qrBankName || "Bank QR"}
                   </span>
-                  <span className="text-body-mini-regular text-text-secondary">
+                  <span className="text-body-2-regular text-text-secondary">
                     {payment.qrAccountName}
                     {payment.qrAccountNumberMasked
                       ? ` · ${payment.qrAccountNumberMasked}`
                       : ""}
                   </span>
                   {payment.qrInstructions ? (
-                    <span className="text-body-micro-regular text-text-tertiary">
+                    <span className="text-caption-1-regular text-text-tertiary">
                       {payment.qrInstructions}
                     </span>
                   ) : null}
@@ -708,7 +710,7 @@ export function PaymentStatusView({
               ) : null}
 
               {/* Dark-on-light QR container in both light and .dark themes */}
-              <div className="flex items-center justify-center rounded-xl bg-text-white p-4 text-text-black ring-1 ring-inset ring-border">
+              <div className="flex items-center justify-center rounded-2xl bg-white p-4 text-black ring-1 ring-border-button-default ring-inset">
                 {qrMatrix ? (
                   <svg
                     viewBox={`-2 -2 ${qrMatrix.size + 4} ${qrMatrix.size + 4}`}
@@ -740,17 +742,15 @@ export function PaymentStatusView({
                     className="block size-48 object-contain"
                   />
                 ) : (
-                  <div className="flex size-48 items-center justify-center text-center text-body-mini-regular text-text-black">
-                    {locale === "km"
-                      ? "មិនមានកូដ QR"
-                      : "QR code unavailable"}
+                  <div className="flex size-48 items-center justify-center text-center text-body-2-regular text-black">
+                    {locale === "km" ? "មិនមានកូដ QR" : "QR code unavailable"}
                   </div>
                 )}
               </div>
 
               <span
-                className={cn(
-                  "text-center text-body-mini-regular text-text-secondary",
+                className={cx(
+                  "text-center text-body-2-regular text-text-secondary",
                   locale === "km" && "leading-relaxed"
                 )}
               >
@@ -759,26 +759,25 @@ export function PaymentStatusView({
                   : "Scan with Bakong, ABA, ACLEDA, or any KHQR banking app."}
               </span>
 
-              <Button
+              <LoadingButton
+                leadingIcon={RiRefreshLine}
+                isLoading={checking}
                 type="button"
-                mode="primary"
-                className="w-full"
-                iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-                loading={{ isLoading: checking }}
                 disabled={checking}
                 onClick={() => void handleCheckPayment()}
+                className="w-full"
               >
                 {locale === "km" ? "ពិនិត្យការទូទាត់" : "Check payment"}
-              </Button>
+              </LoadingButton>
 
               {!proofOpen ? (
                 <Button
-                  type="button"
-                  mode="secondary"
+                  variant="secondary"
                   size="small"
-                  className="w-full"
-                  iconStart={<UploadIcon aria-hidden="true" />}
+                  leadingIcon={RiUpload2Line}
+                  type="button"
                   onClick={() => setProofOpen(true)}
+                  className="w-full"
                 >
                   {locale === "km"
                     ? isRejected
@@ -791,9 +790,9 @@ export function PaymentStatusView({
               ) : (
                 <form
                   onSubmit={(event) => void handleSubmitProof(event)}
-                  className="flex w-full flex-col gap-3 rounded-xl bg-bg-secondary p-3.5 text-left"
+                  className="flex w-full flex-col gap-3 rounded-xl bg-background-secondary-default p-3.5 text-left"
                 >
-                  <span className="text-body-small-medium text-text-primary">
+                  <span className="text-body-medium text-text-primary">
                     {locale === "km"
                       ? "ផ្ញើភស្តុតាងផ្ទេរប្រាក់"
                       : "Submit transfer proof"}
@@ -807,9 +806,10 @@ export function PaymentStatusView({
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
+                      variant="secondary"
+                      size="small"
+                      leadingIcon={RiUpload2Line}
                       type="button"
-                      mode="secondary"
-                      iconStart={<UploadIcon aria-hidden="true" />}
                       onClick={() => proofFileRef.current?.click()}
                     >
                       {proofFileName
@@ -817,7 +817,7 @@ export function PaymentStatusView({
                         : "Upload screenshot"}
                     </Button>
                     {proofFileName ? (
-                      <span className="min-w-0 truncate text-body-micro-regular text-text-secondary">
+                      <span className="min-w-0 truncate text-caption-1-regular text-text-secondary">
                         {proofFileName}
                       </span>
                     ) : null}
@@ -830,9 +830,8 @@ export function PaymentStatusView({
                     }
                     placeholder="ABA-20261206-12345"
                     value={proofRef}
-                    onChange={(event) => setProofRef(event.target.value)}
+                    onChange={(value) => setProofRef(value)}
                     inputClassName="font-mono"
-                    reserveFeedbackSpace
                   />
                   <Input
                     label={
@@ -842,32 +841,32 @@ export function PaymentStatusView({
                     }
                     placeholder="ABA Bank"
                     value={proofBank}
-                    onChange={(event) => setProofBank(event.target.value)}
-                    reserveFeedbackSpace
+                    onChange={(value) => setProofBank(value)}
                   />
                   {proofError ? (
-                    <p className="text-body-mini-regular text-red-emphasis">
+                    <p className="text-body-2-regular text-text-error-primary">
                       {proofError}
                     </p>
                   ) : null}
                   <div className="flex items-center justify-end gap-2">
                     <Button
+                      variant="secondary"
+                      size="small"
                       type="button"
-                      mode="ghost"
                       disabled={submittingProof}
                       onClick={() => setProofOpen(false)}
                     >
                       Cancel
                     </Button>
-                    <Button
+                    <LoadingButton
+                      size="small"
+                      leadingIcon={RiUpload2Line}
+                      isLoading={submittingProof}
                       type="submit"
-                      mode="secondary"
-                      iconStart={<UploadIcon aria-hidden="true" />}
-                      loading={{ isLoading: submittingProof }}
                       disabled={submittingProof}
                     >
                       {locale === "km" ? "ផ្ញើភស្តុតាង" : "Send proof"}
-                    </Button>
+                    </LoadingButton>
                   </div>
                 </form>
               )}
@@ -876,25 +875,28 @@ export function PaymentStatusView({
 
           {supportContact ? (
             <>
-              <Separator />
-              <Button mode="secondary" className="w-full px-4" asChild>
-                <a
-                  href={supportContact.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex min-w-0 items-center justify-center gap-2"
+              <div
+                role="separator"
+                className="h-px w-full shrink-0 bg-separator-border"
+              />
+              <ButtonLink
+                variant="secondary"
+                size="small"
+                href={supportContact.href}
+                target="_blank"
+                rel="noreferrer"
+                trailingIcon={RiExternalLinkLine}
+                className="w-full"
+              >
+                <span
+                  className={cx(
+                    "block max-w-64 truncate sm:max-w-80",
+                    locale === "km" && "leading-relaxed"
+                  )}
                 >
-                  <span
-                    className={cn(
-                      "min-w-0 truncate",
-                      locale === "km" && "leading-relaxed"
-                    )}
-                  >
-                    {supportContact.label}
-                  </span>
-                  <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
-                </a>
-              </Button>
+                  {supportContact.label}
+                </span>
+              </ButtonLink>
             </>
           ) : null}
         </div>

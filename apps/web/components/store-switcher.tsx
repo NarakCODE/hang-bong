@@ -1,19 +1,32 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
-import Image from "next/image"
+import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { StoreIcon } from "lucide-react"
+import {
+  RiAddLine,
+  RiLogoutBoxRLine,
+  RiSettings4Line,
+  RiUserAddLine,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { HangBongMark } from "@/components/brand/hangbong-logo"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import {
+  Dropdown,
+  DropdownDivider,
+  DropdownItem,
+  DropdownPopover,
+  DropdownTrigger,
+} from "@workspace/ui/components/base/dropdown/dropdown"
+import { SearchMenu } from "@workspace/ui/components/base/dropdown/search-menu"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
+import { ChevronUpDownSmall } from "@workspace/ui/components/foundations/icons/chevrons"
+import { cx } from "@workspace/ui/utils/cx"
+import { StoreLogo } from "@/components/brand/store-logo"
+import { notifyNavigationStart } from "@/components/navigation-progress-bar"
+import { ButtonNextLink } from "@/components/ui/links"
 import { getStoreLogoUrl, type Locale } from "@/lib/hangbong-types"
-import { toSafeMediaUrl } from "@/lib/media-url"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, Logout01Icon } from "@hugeicons/core-free-icons";
+import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 
 export interface StoreOption {
   id: string
@@ -61,51 +74,7 @@ export const DEFAULT_STORES: StoreOption[] = [
   },
 ]
 
-interface StoreThumbProps {
-  src?: string
-  size?: "sm" | "md"
-}
-
-/** Store logo thumbnail framed with an inset ring, or a clean unboxed icon fallback. */
-function StoreThumb({ src, size = "sm" }: StoreThumbProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const resolved = toSafeMediaUrl(src)
-
-  if (resolved && failedSrc !== resolved) {
-    const px = size === "md" ? 32 : 16
-    return (
-      <Image
-        src={resolved}
-        alt=""
-        aria-hidden="true"
-        width={px}
-        height={px}
-        unoptimized
-        onError={() => setFailedSrc(resolved)}
-        className={cn(
-          "shrink-0 object-cover ring-1 ring-inset ring-border",
-          size === "md" ? "size-8 rounded-md" : "size-4 rounded-xs"
-        )}
-      />
-    )
-  }
-
-  if (size === "md") {
-    return <HangBongMark className="size-7 shrink-0" />
-  }
-
-  return (
-    <StoreIcon
-      aria-hidden="true"
-      className="size-4 shrink-0 text-text-secondary"
-    />
-  )
-}
-
-function formatStoreMeta(
-  store: StoreOption,
-  isKm = false
-): string | null {
+function formatStoreMeta(store: StoreOption, isKm = false): string | null {
   const parts: string[] = []
   if (store.location) parts.push(store.location)
   if (typeof store.memberCount === "number") {
@@ -133,6 +102,8 @@ export interface StoreSwitcherProps {
   createStoreHref?: string
   onCreateStore?: () => void
   onLogout?: () => void | Promise<unknown>
+  /** Only the logo, for the sidebar's icon rail. */
+  folded?: boolean
   className?: string
 }
 
@@ -152,15 +123,14 @@ export function StoreSwitcher({
   createStoreHref,
   onCreateStore,
   onLogout,
+  folded = false,
   className,
 }: StoreSwitcherProps) {
   const router = useRouter()
-  const triggerId = useId()
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState("")
-  const [internalLoggingOut, setInternalLoggingOut] = useState(false)
-  const logoutLockRef = useRef(false)
-  const [internalValue, setInternalValue] = useState(
+  const [open, setOpen] = React.useState(false)
+  const [internalLoggingOut, setInternalLoggingOut] = React.useState(false)
+  const logoutLockRef = React.useRef(false)
+  const [internalValue, setInternalValue] = React.useState(
     defaultValue ?? stores[0]?.id ?? ""
   )
 
@@ -176,7 +146,6 @@ export function StoreSwitcher({
     if (logoutPending || isSwitching) return
     if (storeId === selectedId) {
       setOpen(false)
-      setSearch("")
       return
     }
     if (controlledValue === undefined) {
@@ -184,7 +153,6 @@ export function StoreSwitcher({
     }
     onValueChange?.(storeId)
     setOpen(false)
-    setSearch("")
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -194,8 +162,6 @@ export function StoreSwitcher({
       if (settingsHref) router.prefetch(settingsHref)
       if (inviteHref) router.prefetch(inviteHref)
       if (createStoreHref) router.prefetch(createStoreHref)
-    } else {
-      setSearch("")
     }
   }
 
@@ -212,16 +178,12 @@ export function StoreSwitcher({
     }
   }
 
+  const labelClass = cx("text-body-medium", isKm && "leading-relaxed")
+
   return (
-    <div
-      className={cn(
-        "flex w-full flex-col group-data-[collapsible=icon]:hidden",
-        className
-      )}
-    >
-      <Combobox.Root open={open} onOpenChange={handleOpenChange}>
-        <Combobox.Trigger
-          id={triggerId}
+    <div className={cx("flex min-w-0", folded ? "" : "flex-1", className)}>
+      <Dropdown isOpen={open} onOpenChange={handleOpenChange}>
+        <DropdownTrigger
           aria-label={
             selectedStore?.name
               ? isKm
@@ -231,185 +193,180 @@ export function StoreSwitcher({
                 ? "ជ្រើសរើសហាង — ប្តូរហាង"
                 : "Select store — Switch store"
           }
-          mode="ghost"
-          fullSizeAndButtonWithChevronToTheRight
-          loading={{ isLoading: triggerBusy }}
-          disabled={logoutPending}
-          className="w-full"
-          iconStart={<StoreThumb src={selectedStore?.logoUrl} size="sm" />}
+          isDisabled={logoutPending}
+          className={cx(
+            "flex min-w-0 items-center gap-2 rounded-2lg transition-colors duration-150 ease-out hover:bg-background-tertiary-default",
+            folded ? "p-0.5" : "py-1 ps-1 pe-1.5"
+          )}
         >
-          {selectedStore?.name ?? (isKm ? "ជ្រើសរើសហាង" : "Select store")}
-        </Combobox.Trigger>
-        <Combobox.Content
-          align="start"
-          sideOffset={6}
-          fullWidth
-          className="min-w-64"
+          {triggerBusy ? (
+            <span className="flex size-8 shrink-0 items-center justify-center">
+              <Spinner size="sm" />
+            </span>
+          ) : (
+            <StoreLogo src={selectedStore?.logoUrl} name="" size="md" />
+          )}
+          {folded ? null : (
+            <>
+              <span className="truncate text-body-medium text-text-primary">
+                {selectedStore?.name ?? (isKm ? "ជ្រើសរើសហាង" : "Select store")}
+              </span>
+              <ChevronUpDownSmall className="size-4 shrink-0 text-foreground-icon-tertiary" />
+            </>
+          )}
+        </DropdownTrigger>
+        <DropdownPopover
+          aria-label={isKm ? "ប្តូរហាង" : "Switch store"}
+          variant="compact"
+          className="w-72"
         >
           {selectedStore ? (
             <>
-              <div className="flex flex-col gap-2.5 bg-bg-secondary px-3 py-3">
-                <div className="flex items-center gap-2.5">
-                  <StoreThumb src={selectedStore.logoUrl} size="md" />
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-body-small-medium text-text-primary">
-                      {selectedStore.name}
+              <div className="flex items-center gap-2 px-2 pt-1">
+                <StoreLogo src={selectedStore.logoUrl} name="" size="md" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-body-medium text-text-primary">
+                    {selectedStore.name}
+                  </span>
+                  {activeMeta ? (
+                    <span className="truncate text-body-2-regular text-text-secondary tabular-nums">
+                      {activeMeta}
                     </span>
-                    {activeMeta ? (
-                      <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
-                        {activeMeta}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Button
-                    mode="secondary"
-                    secondarySurface="page"
-                    size="small"
-                    href={settingsHref}
-                    className="w-full"
-                    onMouseEnter={() => {
-                      if (settingsHref) router.prefetch(settingsHref)
-                    }}
-                    onFocus={() => {
-                      if (settingsHref) router.prefetch(settingsHref)
-                    }}
-                    onClick={() => {
-                      setOpen(false)
-                      onSettingsClick?.(selectedStore)
-                    }}
-                  >
-                    {isKm ? "ការកំណត់" : "Settings"}
-                  </Button>
-                  <Button
-                    mode="secondary"
-                    secondarySurface="page"
-                    size="small"
-                    href={inviteHref}
-                    className="w-full"
-                    onMouseEnter={() => {
-                      if (inviteHref) router.prefetch(inviteHref)
-                    }}
-                    onFocus={() => {
-                      if (inviteHref) router.prefetch(inviteHref)
-                    }}
-                    onClick={() => {
-                      setOpen(false)
-                      onInviteClick?.(selectedStore)
-                    }}
-                  >
-                    {isKm ? "អញ្ជើញ" : "Invite"}
-                  </Button>
+                  ) : null}
                 </div>
               </div>
-              <Separator />
+              <div className="grid grid-cols-2 gap-1.5 p-1">
+                <StoreAction
+                  href={settingsHref}
+                  icon={RiSettings4Line}
+                  onClick={() => {
+                    setOpen(false)
+                    onSettingsClick?.(selectedStore)
+                  }}
+                >
+                  {isKm ? "ការកំណត់" : "Settings"}
+                </StoreAction>
+                <StoreAction
+                  href={inviteHref}
+                  icon={RiUserAddLine}
+                  onClick={() => {
+                    setOpen(false)
+                    onInviteClick?.(selectedStore)
+                  }}
+                >
+                  {isKm ? "អញ្ជើញ" : "Invite"}
+                </StoreAction>
+              </div>
+              <DropdownDivider />
             </>
           ) : null}
-          <Combobox.Command>
-            <Combobox.Input
-              placeholder={isKm ? "ស្វែងរកហាង" : "Search stores"}
-              value={search}
-              onValueChange={setSearch}
-              onClear={() => setSearch("")}
-              clearLabel={isKm ? "សម្អាតការស្វែងរកហាង" : "Clear store search"}
-              autoFocus
-            />
-            <Combobox.List height={220}>
-              <Combobox.Empty>
-                {isKm ? "រកមិនឃើញហាងទេ" : "No stores found"}
-              </Combobox.Empty>
-              <Combobox.Group heading={isKm ? "ប្តូរហាង" : "Switch store"}>
-                {stores.map((store) => {
-                  const isActive = store.id === selectedStore?.id
-                  return (
-                    <Combobox.Item
-                      key={store.id}
-                      value={store.id}
-                      keywords={
-                        store.location
-                          ? [store.name, store.location]
-                          : [store.name]
-                      }
-                      start={<StoreThumb src={store.logoUrl} size="sm" />}
-                      end={
-                        isActive ? (
-                          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-base" />
-                        ) : undefined
-                      }
-                      disableTooltip
-                      childrenClassName="whitespace-normal"
-                      className="transition-none"
-                      onSelect={() => handleSelect(store.id)}
-                    >
-                      <span className="flex min-w-0 flex-col">
-                        <span
-                          className={cn(
-                            "truncate text-body-small-regular text-text-primary",
-                            isActive && "font-medium"
-                          )}
-                        >
-                          {store.name}
-                        </span>
-                        {store.location ? (
-                          <span className="truncate text-body-mini-regular text-text-tertiary">
-                            {store.location}
-                          </span>
-                        ) : null}
+
+          <SearchMenu
+            aria-label={isKm ? "ប្តូរហាង" : "Switch store"}
+            placeholder={isKm ? "ស្វែងរកហាង" : "Search stores"}
+            clearLabel={isKm ? "សម្អាតការស្វែងរកហាង" : "Clear store search"}
+            emptyState={isKm ? "រកមិនឃើញហាងទេ" : "No stores found"}
+            selectedIds={selectedStore ? [selectedStore.id] : []}
+            onAction={handleSelect}
+            items={stores.map((store) => ({
+              id: store.id,
+              textValue: [store.name, store.location].filter(Boolean).join(" "),
+              content: (
+                <>
+                  <StoreLogo src={store.logoUrl} name="" size="sm" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-body-medium text-text-primary">
+                      {store.name}
+                    </span>
+                    {store.location ? (
+                      <span className="truncate text-body-2-regular text-text-secondary">
+                        {store.location}
                       </span>
-                    </Combobox.Item>
-                  )
-                })}
-              </Combobox.Group>
-            </Combobox.List>
-            <Combobox.Separator alwaysRender />
-            <div className="p-1">
-              {createStoreHref ? (
-                <Combobox.StandaloneLink
-                  href={createStoreHref}
-                  className="transition-none"
-                  onClick={() => {
-                    setOpen(false)
-                    onCreateStore?.()
-                  }}
-                >
-                  {isKm ? "បង្កើតហាងថ្មី" : "Create store"}
-                </Combobox.StandaloneLink>
+                    ) : null}
+                  </span>
+                </>
+              ),
+            }))}
+          />
+
+          <DropdownDivider />
+          <DropdownItem
+            onSelect={() => {
+              setOpen(false)
+              onCreateStore?.()
+              if (createStoreHref) {
+                requestGuardedNavigation(createStoreHref, () => {
+                  notifyNavigationStart(createStoreHref)
+                  router.push(createStoreHref)
+                })
+              }
+            }}
+          >
+            <RiAddLine
+              aria-hidden="true"
+              className="size-5 shrink-0 text-foreground-icon-secondary"
+            />
+            <span className={labelClass}>
+              {isKm ? "បង្កើតហាងថ្មី" : "Create store"}
+            </span>
+          </DropdownItem>
+          {onLogout ? (
+            <DropdownItem onSelect={() => void handleLogoutClick()}>
+              {logoutPending ? (
+                <span className="flex size-5 shrink-0 items-center justify-center">
+                  <Spinner size="sm" />
+                </span>
               ) : (
-                <Combobox.StandaloneButton
-                  className="transition-none"
-                  onClick={() => {
-                    setOpen(false)
-                    onCreateStore?.()
-                  }}
-                >
-                  {isKm ? "បង្កើតហាងថ្មី" : "Create store"}
-                </Combobox.StandaloneButton>
+                <RiLogoutBoxRLine
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-foreground-icon-secondary"
+                />
               )}
-            </div>
-            {onLogout ? (
-              <>
-                <Combobox.Separator alwaysRender />
-                <div className="p-1">
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    size="regular"
-                    iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
-                    loading={{ isLoading: logoutPending }}
-                    onClick={() => {
-                      void handleLogoutClick()
-                    }}
-                    className="w-full justify-start px-2 font-normal text-text-primary transition-none"
-                  >
-                    {isKm ? "ចាកចេញ" : "Log out"}
-                  </Button>
-                </div>
-              </>
-            ) : null}
-          </Combobox.Command>
-        </Combobox.Content>
-      </Combobox.Root>
+              <span className={labelClass}>{isKm ? "ចាកចេញ" : "Log out"}</span>
+            </DropdownItem>
+          ) : null}
+        </DropdownPopover>
+      </Dropdown>
     </div>
+  )
+}
+
+/** A link when there is somewhere to go, otherwise a button that explains why not. */
+function StoreAction({
+  href,
+  icon: Icon,
+  onClick,
+  children,
+}: {
+  href?: string
+  icon: typeof RiSettings4Line
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  if (!href) {
+    return (
+      <Button
+        type="button"
+        variant="secondary"
+        size="small"
+        leadingIcon={Icon}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    )
+  }
+  return (
+    <ButtonNextLink
+      href={href}
+      variant="secondary"
+      size="small"
+      onClick={onClick}
+    >
+      <span className="flex items-center gap-1">
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {children}
+      </span>
+    </ButtonNextLink>
   )
 }

@@ -3,30 +3,32 @@
 import * as React from "react"
 import type { Currency, StoreQrAccountDto } from "@hangbong/contracts"
 import {
-  QrCodeIcon,
-  UploadIcon,
-} from "lucide-react"
+  RiAddLine,
+  RiDeleteBinLine,
+  RiPencilLine,
+  RiQrCodeLine,
+  RiRefreshLine,
+  RiStarLine,
+  RiUpload2Line,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+  Modal,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+} from "@workspace/ui/components/base/modal/modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { toast } from "@/lib/toast"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { SettingsGroup } from "@/components/dashboard/settings-group"
 import {
@@ -41,8 +43,7 @@ import {
   uploadStoreQrAccountImage,
 } from "@/lib/api/manual-qr"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { EditIcon, Add01Icon, StarIcon, Delete02Icon } from "@hugeicons/core-free-icons";
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 const MAX_QR_FILE_BYTES = 5 * 1024 * 1024
 const ACCEPTED_QR_TYPES = new Set([
@@ -118,13 +119,11 @@ export function SettingsQrAccountsSection({
         )
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateQr()
-      toast.success({
-        heading: `${account.bankName} (${account.currency}) set as default`,
-      })
+      toast.success(`${account.bankName} (${account.currency}) set as default`)
     } finally {
       setBusyId(null)
     }
@@ -146,13 +145,11 @@ export function SettingsQrAccountsSection({
         )
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateQr()
-      toast.success({
-        heading: nextActive ? "Bank QR enabled" : "Bank QR paused",
-      })
+      toast.success(nextActive ? "Bank QR enabled" : "Bank QR paused")
     } finally {
       setBusyId(null)
     }
@@ -170,11 +167,11 @@ export function SettingsQrAccountsSection({
         )
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateQr()
-      toast.success({ heading: `${archiveTarget.bankName} QR archived` })
+      toast.success(`${archiveTarget.bankName} QR archived`)
       setArchiveTarget(null)
     } finally {
       setArchiving(false)
@@ -188,10 +185,10 @@ export function SettingsQrAccountsSection({
         action={
           !readOnly ? (
             <Button
-              type="button"
-              mode="secondary"
+              variant="secondary"
               size="small"
-              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+              leadingIcon={RiAddLine}
+              type="button"
               onClick={openCreate}
             >
               Add bank QR
@@ -200,38 +197,49 @@ export function SettingsQrAccountsSection({
         }
       >
         {qrQuery.loading ? (
-          <SkeletonGroup label="Loading bank QR accounts" className="divide-y divide-border-gray">
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading bank QR accounts"
+            className="divide-y divide-separator-border"
+          >
             {Array.from({ length: 2 }).map((_, idx) => (
-              <div key={idx} className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-                <Skeleton width="64px" height="64px" className="rounded-lg" />
+              <div
+                key={idx}
+                className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4"
+              >
+                <Skeleton
+                  className="rounded-lg"
+                  style={{ width: "64px", height: "64px" }}
+                />
                 <div className="flex flex-1 flex-col gap-1.5">
-                  <Skeleton width="180px" height="16px" />
-                  <Skeleton width="240px" height="14px" />
+                  <Skeleton style={{ width: "180px", height: "16px" }} />
+                  <Skeleton style={{ width: "240px", height: "14px" }} />
                 </div>
               </div>
             ))}
-          </SkeletonGroup>
+          </div>
         ) : qrQuery.error ? (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
-            <span className="text-body-small-regular text-red-emphasis">
+            <span className="text-body-regular text-text-error-primary">
               Could not load bank QR accounts.
             </span>
-            <Button
-              type="button"
-              mode="secondary"
+            <LoadingButton
+              variant="secondary"
               size="small"
-              iconStart="refresh"
-              loading={{ isLoading: qrQuery.refreshing }}
+              leadingIcon={RiRefreshLine}
+              isLoading={qrQuery.refreshing}
+              type="button"
               onClick={() => void qrQuery.refresh()}
             >
               Retry
-            </Button>
+            </LoadingButton>
           </div>
         ) : accounts.length === 0 ? (
           <div className="px-4 py-6 sm:px-5">
             <EmptyState
+              figure="drop-files"
               size="inline"
-              icon="qr-code"
               title="No manual bank QR accounts yet"
               description="Upload your reusable bank QR so staff can send exact-amount payment cards in Inbox, Telegram, and checkout."
             />
@@ -246,7 +254,7 @@ export function SettingsQrAccountsSection({
                 className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-text-white p-1.5 ring-1 ring-inset ring-border">
+                  <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1.5 ring-1 ring-border-button-default ring-inset">
                     {safeUrl ? (
                       <LightboxImage
                         src={safeUrl}
@@ -258,37 +266,39 @@ export function SettingsQrAccountsSection({
                         className="size-full object-contain"
                       />
                     ) : (
-                      <QrCodeIcon
+                      <RiQrCodeLine
                         aria-hidden="true"
-                        className="size-6 text-text-black"
+                        className="size-6 text-black"
                       />
                     )}
                   </div>
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-body-small-medium text-text-primary">
+                      <span className="truncate text-body-medium text-text-primary">
                         {account.bankName}
                       </span>
-                      <Badge
-                        title={account.currency}
-                        type="gray"
-                        size="micro"
-                      />
+                      <Chip variant="caption" color="soft">
+                        {account.currency}
+                      </Chip>
                       {account.isDefault ? (
-                        <Badge title="Default" type="blue" size="micro" />
+                        <Chip variant="caption" color="blue">
+                          Default
+                        </Chip>
                       ) : null}
                       {!account.active ? (
-                        <Badge title="Paused" type="amber" size="micro" />
+                        <Chip variant="caption" color="yellow">
+                          Paused
+                        </Chip>
                       ) : null}
                     </div>
-                    <span className="truncate text-body-mini-regular text-text-secondary">
+                    <span className="truncate text-body-2-regular text-text-secondary">
                       {account.accountName}
                       {account.accountNumberMasked
                         ? ` · ${account.accountNumberMasked}`
                         : ""}
                     </span>
                     {account.instructions ? (
-                      <span className="line-clamp-1 text-body-micro-regular text-text-tertiary">
+                      <span className="line-clamp-1 text-caption-1-regular text-text-tertiary">
                         {account.instructions}
                       </span>
                     ) : null}
@@ -298,46 +308,40 @@ export function SettingsQrAccountsSection({
                 {!readOnly ? (
                   <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
                     {!account.isDefault ? (
-                      <Button
+                      <LoadingButton
+                        variant="secondary"
+                        size="xs"
+                        leadingIcon={RiStarLine}
+                        isLoading={isBusy}
                         type="button"
-                        mode="ghost"
-                        size="micro"
-                        iconStart={<HugeiconsIcon icon={StarIcon} strokeWidth={2} aria-hidden="true" />}
-                        loading={{ isLoading: isBusy }}
                         disabled={Boolean(busyId)}
                         onClick={() => void handleSetDefault(account)}
                       >
                         Set default
-                      </Button>
+                      </LoadingButton>
                     ) : null}
                     <Switch
-                      checked={account.active}
-                      disabled={Boolean(busyId)}
                       aria-label={`Toggle ${account.bankName} ${account.currency} QR`}
-                      onCheckedChange={(checked) =>
+                      isSelected={account.active}
+                      onChange={(checked) =>
                         void handleToggleActive(account, checked)
                       }
+                      isDisabled={Boolean(busyId)}
                     />
-                    <Button
+                    <IconButton
+                      icon={RiPencilLine}
                       type="button"
-                      mode="ghost"
-                      size="icon-sm"
                       aria-label={`Edit ${account.bankName} QR`}
                       disabled={Boolean(busyId)}
                       onClick={() => openEdit(account)}
-                    >
-                      <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
-                    </Button>
-                    <Button
+                    />
+                    <IconButton
+                      icon={RiDeleteBinLine}
                       type="button"
-                      mode="ghost"
-                      size="icon-sm"
                       aria-label={`Archive ${account.bankName} QR`}
                       disabled={Boolean(busyId)}
                       onClick={() => setArchiveTarget(account)}
-                    >
-                      <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-red-emphasis" />
-                    </Button>
+                    />
                   </div>
                 ) : null}
               </div>
@@ -359,19 +363,19 @@ export function SettingsQrAccountsSection({
         }}
       />
 
-      <ConfirmDialog
-        open={Boolean(archiveTarget)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(archiveTarget)}
         onOpenChange={(open) => {
           if (!open && !archiving) setArchiveTarget(null)
         }}
-        variant="destructive"
         title="Archive bank QR account"
         description={
           archiveTarget
             ? `Archive ${archiveTarget.bankName} (${archiveTarget.accountName})? Existing orders keep their payment snapshot, and this QR will no longer appear for new orders.`
             : ""
         }
-        confirmText="Archive QR"
+        confirmLabel="Archive QR"
         isLoading={archiving}
         onConfirm={handleConfirmArchive}
       />
@@ -403,29 +407,21 @@ function QrAccountEditorDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        {open ? (
-          <QrAccountEditorForm
-            key={account?.id ?? "new"}
-            storeId={storeId}
-            defaultCurrency={defaultCurrency}
-            impersonationSessionId={impersonationSessionId}
-            account={account}
-            saving={saving}
-            setSaving={setSaving}
-            onClose={() => handleOpenChange(false)}
-            onSaved={onSaved}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <Modal isOpen={open} onOpenChange={handleOpenChange}>
+      {open ? (
+        <QrAccountEditorForm
+          key={account?.id ?? "new"}
+          storeId={storeId}
+          defaultCurrency={defaultCurrency}
+          impersonationSessionId={impersonationSessionId}
+          account={account}
+          saving={saving}
+          setSaving={setSaving}
+          onClose={() => handleOpenChange(false)}
+          onSaved={onSaved}
+        />
+      ) : null}
+    </Modal>
   )
 }
 
@@ -507,7 +503,7 @@ function QrAccountEditorForm({
         return
       }
       setQrImageUrl(res.data.url)
-      toast.success({ heading: "QR image uploaded" })
+      toast.success("QR image uploaded")
     } catch {
       setError("Could not read selected image.")
     } finally {
@@ -555,9 +551,7 @@ function QrAccountEditorForm({
         setError(res.message)
         return
       }
-      toast.success({
-        heading: account ? "Bank QR updated" : "Bank QR added",
-      })
+      toast.success(account ? "Bank QR updated" : "Bank QR added")
       await onSaved()
     } finally {
       setSaving(false)
@@ -568,23 +562,15 @@ function QrAccountEditorForm({
 
   return (
     <>
-      <DialogHeader divider>
-        <div className="flex items-start justify-between gap-3">
-          <DialogTitle>
-            {account ? "Edit bank QR account" : "Add bank QR account"}
-          </DialogTitle>
-          <DialogCloseButton disabled={saving || uploading} />
-        </div>
-        <DialogDescription>
-          Customers see this QR card, bank details, and transfer instructions
-          when paying orders manually.
-        </DialogDescription>
-      </DialogHeader>
+      <ModalHeader
+        title={account ? "Edit bank QR account" : "Add bank QR account"}
+        description="Customers see this QR card, bank details, and transfer instructions when paying orders manually."
+      />
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <DialogBody className="flex flex-col gap-4">
+        <ModalBody className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
+            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-2 ring-1 ring-border-button-default ring-inset">
               {safePreview ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -593,9 +579,9 @@ function QrAccountEditorForm({
                   className="block size-full object-contain"
                 />
               ) : (
-                <QrCodeIcon
+                <RiQrCodeLine
                   aria-hidden="true"
-                  className="size-8 text-text-black"
+                  className="size-8 text-black"
                 />
               )}
             </div>
@@ -607,17 +593,18 @@ function QrAccountEditorForm({
                 className="hidden"
                 onChange={(event) => void handleFileChange(event)}
               />
-              <Button
+              <LoadingButton
+                variant="secondary"
+                size="small"
+                leadingIcon={RiUpload2Line}
+                isLoading={uploading}
                 type="button"
-                mode="secondary"
-                iconStart={<UploadIcon aria-hidden="true" />}
-                loading={{ isLoading: uploading }}
                 disabled={saving || uploading}
                 onClick={() => fileInputRef.current?.click()}
               >
                 {qrImageUrl ? "Replace QR image" : "Upload QR image"}
-              </Button>
-              <span className="text-body-micro-regular text-text-tertiary">
+              </LoadingButton>
+              <span className="text-caption-1-regular text-text-tertiary">
                 PNG, JPEG, or WebP up to 5 MB. Keep QR dark-on-white for fast
                 scanning.
               </span>
@@ -629,17 +616,15 @@ function QrAccountEditorForm({
               label="Bank name"
               placeholder="ABA Bank"
               value={bankName}
-              onChange={(event) => setBankName(event.target.value)}
-              required
-              reserveFeedbackSpace
+              isRequired
+              onChange={(value) => setBankName(value)}
             />
             <Input
               label="Account name"
               placeholder="SOKHA COFFEE SHOP"
               value={accountName}
-              onChange={(event) => setAccountName(event.target.value)}
-              required
-              reserveFeedbackSpace
+              isRequired
+              onChange={(value) => setAccountName(value)}
             />
           </div>
 
@@ -648,39 +633,26 @@ function QrAccountEditorForm({
               label="Masked account number (optional)"
               placeholder="*** 458 910"
               value={accountNumberMasked}
-              onChange={(event) => setAccountNumberMasked(event.target.value)}
-              reserveFeedbackSpace
+              onChange={(value) => setAccountNumberMasked(value)}
             />
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="qr-currency"
-                className="w-max text-body-small-medium text-text-primary select-none"
+                className="w-max text-body-medium text-text-primary select-none"
               >
                 Currency
               </label>
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  id="qr-currency"
-                  fullSizeAndButtonWithChevronToTheRight
-                  mode="field"
-                  aria-label="QR currency"
-                >
-                  {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="start" fullWidth>
-                  <Dropdown.RadioGroup
-                    value={currency}
-                    onValueChange={(next) => setCurrency(next as Currency)}
-                  >
-                    <Dropdown.RadioItem value="USD" className="transition-none">
-                      USD ($)
-                    </Dropdown.RadioItem>
-                    <Dropdown.RadioItem value="KHR" className="transition-none">
-                      KHR (៛)
-                    </Dropdown.RadioItem>
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
+              <Select
+                aria-label="QR currency"
+                selectedKey={currency}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setCurrency(next as Currency)
+                }}
+              >
+                <SelectItem id="USD">USD ($)</SelectItem>
+                <SelectItem id="KHR">KHR (៛)</SelectItem>
+              </Select>
             </div>
           </div>
 
@@ -690,49 +662,52 @@ function QrAccountEditorForm({
             rows={2}
             placeholder="Include your order number in the transfer remark and send the screenshot."
             value={instructions}
-            onChange={(event) => setInstructions(event.target.value)}
+            onChange={(value) => setInstructions(value)}
           />
 
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-background-secondary-default px-3 py-2.5">
             <div className="flex flex-col gap-0.5">
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 Default for {currency}
               </span>
-              <span className="text-body-micro-regular text-text-secondary">
+              <span className="text-caption-1-regular text-text-secondary">
                 Preselect this QR when sending payment cards in {currency}.
               </span>
             </div>
             <Switch
-              checked={isDefault}
               aria-label={`Set as default for ${currency}`}
-              onCheckedChange={setIsDefault}
+              isSelected={isDefault}
+              onChange={setIsDefault}
             />
           </div>
 
           {error ? (
-            <p className="text-body-mini-regular text-red-emphasis">{error}</p>
+            <p className="text-body-2-regular text-text-error-primary">
+              {error}
+            </p>
           ) : null}
-        </DialogBody>
+        </ModalBody>
 
-        <DialogFooter divider>
+        <ModalFooter>
           <Button
+            variant="secondary"
+            size="small"
             type="button"
-            mode="ghost"
             disabled={saving || uploading}
             onClick={onClose}
           >
             Cancel
           </Button>
-          <Button
+          <LoadingButton
+            size="small"
+            leadingIcon={RiQrCodeLine}
+            isLoading={saving}
             type="submit"
-            mode="primary"
-            iconStart={<QrCodeIcon aria-hidden="true" />}
-            loading={{ isLoading: saving }}
             disabled={saving || uploading}
           >
             {account ? "Save changes" : "Save bank QR"}
-          </Button>
-        </DialogFooter>
+          </LoadingButton>
+        </ModalFooter>
       </form>
     </>
   )

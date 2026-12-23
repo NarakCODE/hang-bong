@@ -9,22 +9,21 @@ import type {
   StorePrintConfig,
 } from "@hangbong/contracts"
 import {
-  Maximize2Icon,
-  MinusIcon,
-  PanelRightCloseIcon,
-  PanelRightOpenIcon,
-  PlusIcon,
-  PrinterIcon,
-  RotateCcwIcon,
-  XIcon,
-} from "lucide-react"
+  RiAddLine,
+  RiAnticlockwiseLine,
+  RiCloseLine,
+  RiFullscreenLine,
+  RiPrinterLine,
+  RiSidebarFoldLine,
+  RiSidebarUnfoldLine,
+  RiSubtractLine,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Input } from "@workspace/ui/components/ui/input"
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { Switch } from "@workspace/ui/components/ui/switch"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { Radio, RadioGroup } from "@workspace/ui/components/base/radio/radio"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { cx } from "@workspace/ui/utils/cx"
 import {
   DOC_TYPE_LABELS,
   PAPER_SIZE_LABELS,
@@ -34,7 +33,7 @@ import {
   type PrintSampleScenarioId,
   type PrintStoreIdentity,
 } from "@/components/dashboard/printing-paper-preview"
-import { cn } from "@/lib/utils"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type ArtboardId = OrderDocumentType
 
@@ -237,8 +236,12 @@ export function PrintingCanvasStudio({
   ) => {
     if (panDragRef.current.pointerId === event.pointerId) {
       setPan({
-        x: panDragRef.current.baseX + (event.clientX - panDragRef.current.startX),
-        y: panDragRef.current.baseY + (event.clientY - panDragRef.current.startY),
+        x:
+          panDragRef.current.baseX +
+          (event.clientX - panDragRef.current.startX),
+        y:
+          panDragRef.current.baseY +
+          (event.clientY - panDragRef.current.startY),
       })
       return
     }
@@ -342,14 +345,14 @@ export function PrintingCanvasStudio({
       onPointerMove={handleCanvasPointerMove}
       onPointerUp={handleCanvasPointerUp}
       onPointerCancel={handleCanvasPointerUp}
-      className={cn(
-        "relative flex size-full touch-none overflow-hidden bg-bg-secondary select-none",
+      className={cx(
+        "relative flex size-full touch-none overflow-hidden bg-background-secondary-default select-none",
         isPanning || draggingBoard ? "cursor-grabbing" : "cursor-grab"
       )}
     >
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 size-full text-border-gray"
+        className="pointer-events-none absolute inset-0 size-full text-separator-border"
       >
         <defs>
           <pattern
@@ -391,22 +394,22 @@ export function PrintingCanvasStudio({
             >
               <div
                 onPointerDown={(event) => startBoardDrag(board, event)}
-                className={cn(
+                className={cx(
                   "flex cursor-grab items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 active:cursor-grabbing",
                   isSelected
-                    ? "border-blue-border bg-bg-primary text-text-primary"
-                    : "border-border-gray bg-bg-primary/90 text-text-secondary hover:text-text-primary"
+                    ? "border-transparent bg-background-full text-text-primary"
+                    : "border-border-button-default bg-background-full/90 text-text-secondary hover:text-text-primary"
                 )}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-body-mini-medium">
+                  <span className="text-body-2-medium">
                     {DOC_TYPE_LABELS[board]}
                   </span>
-                  <span className="font-mono text-body-micro-regular text-text-tertiary tabular-nums">
+                  <span className="font-mono text-caption-1-regular text-text-tertiary tabular-nums">
                     {PAPER_SIZE_LABELS[boardPaper]}
                   </span>
                   {isDefault ? (
-                    <span className="rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis">
+                    <span className="rounded-full bg-status-blue-background px-1.5 py-0.5 text-caption-1-medium text-accent-600">
                       Default
                     </span>
                   ) : null}
@@ -418,18 +421,18 @@ export function PrintingCanvasStudio({
                   aria-label={`Test print ${DOC_TYPE_LABELS[board]}`}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => onTestPrint(boardPaper)}
-                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none"
+                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none disabled:opacity-50 motion-reduce:transition-none"
                 >
-                  <PrinterIcon aria-hidden="true" className="size-3.5" />
+                  <RiPrinterLine aria-hidden="true" className="size-3.5" />
                 </button>
               </div>
 
               <div
-                className={cn(
+                className={cx(
                   "rounded-xl p-1 transition-shadow duration-150 ease-out motion-reduce:transition-none",
                   isSelected
-                    ? "ring-2 ring-blue-base"
-                    : "ring-1 ring-border-gray hover:ring-text-tertiary"
+                    ? "ring-2 ring-border-focus-ring"
+                    : "ring-1 ring-border-button-default hover:ring-text-tertiary"
                 )}
               >
                 <div
@@ -462,20 +465,23 @@ export function PrintingCanvasStudio({
       {/* Top-left floating bar */}
       <div
         data-canvas-ui
-        className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border-gray bg-bg-primary/95 px-3 py-2 backdrop-blur-xs"
+        className={cx(
+          "absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs",
+          inspectorOpen && "lg:max-w-[calc(100%-22rem)]"
+        )}
       >
         <div className="flex items-center gap-2 pe-1">
-          <h1 className="text-body-small-medium text-text-primary">
+          <h1 className="text-body-medium text-text-primary">
             Printing &amp; labels
           </h1>
-          <span className="hidden text-body-micro-regular text-text-tertiary xl:inline">
+          <span className="hidden text-caption-1-regular text-text-tertiary xl:inline">
             Drag board to pan · Click paper zones to edit
           </span>
         </div>
 
         <span
           aria-hidden="true"
-          className="hidden h-4 w-px bg-border-gray sm:block"
+          className="hidden h-4 w-px bg-separator-border sm:block"
         />
 
         <div className="flex items-center gap-1">
@@ -487,11 +493,11 @@ export function PrintingCanvasStudio({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setScenario(id)}
-                className={cn(
-                  "cursor-pointer rounded-md px-2 py-1 text-body-mini-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                className={cx(
+                  "cursor-pointer rounded-md px-2 py-1 text-body-2-medium transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
                   active
-                    ? "bg-control-selected text-text-primary"
-                    : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
+                    ? "bg-background-tertiary-default text-text-primary"
+                    : "text-text-secondary hover:bg-background-secondary-default hover:text-text-primary"
                 )}
               >
                 {id === "paid_khqr" ? "Paid (KHQR)" : "COD (Rider)"}
@@ -501,30 +507,21 @@ export function PrintingCanvasStudio({
         </div>
 
         {canEdit ? (
-          <Button
-            type="button"
-            mode="primary"
+          <LoadingButton
             size="small"
+            isLoading={saving}
+            type="button"
             disabled={!isDirty || saving}
-            loading={{ isLoading: saving }}
             onClick={onSave}
           >
             Save changes
-          </Button>
+          </LoadingButton>
         ) : null}
 
-        <Button
+        <IconButton
+          icon={inspectorOpen ? RiSidebarFoldLine : RiSidebarUnfoldLine}
           type="button"
-          mode="ghost"
-          size="small"
           aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
-          iconStart={
-            inspectorOpen ? (
-              <PanelRightCloseIcon aria-hidden="true" className="size-4" />
-            ) : (
-              <PanelRightOpenIcon aria-hidden="true" className="size-4" />
-            )
-          }
           onClick={() => setInspectorOpen((prev) => !prev)}
         />
       </div>
@@ -532,57 +529,52 @@ export function PrintingCanvasStudio({
       {/* Bottom-left floating zoom & fit controls */}
       <div
         data-canvas-ui
-        className="absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-xl border border-border-gray bg-bg-primary/95 p-1 backdrop-blur-xs"
+        className="absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-xl border border-border-button-default bg-background-full/95 p-1 backdrop-blur-xs"
       >
-        <Button
+        <IconButton
+          size="xs"
+          icon={RiSubtractLine}
           type="button"
-          mode="ghost"
-          size="icon-xs"
           aria-label="Zoom out"
           disabled={zoom <= MIN_ZOOM}
           onClick={() => zoomAroundPoint(zoom - 0.12)}
-        >
-          <MinusIcon aria-hidden="true" className="size-3.5" />
-        </Button>
+        />
         <button
           type="button"
           onClick={() => zoomAroundPoint(1)}
-          className="min-w-12 cursor-pointer rounded-sm px-1.5 py-1 text-center font-mono text-body-micro-medium text-text-primary tabular-nums hover:bg-control-hover"
+          className="min-w-12 cursor-pointer rounded-sm px-1.5 py-1 text-center font-mono text-caption-1-medium text-text-primary tabular-nums hover:bg-background-secondary-default"
         >
           {Math.round(zoom * 100)}%
         </button>
-        <Button
+        <IconButton
+          size="xs"
+          icon={RiAddLine}
           type="button"
-          mode="ghost"
-          size="icon-xs"
           aria-label="Zoom in"
           disabled={zoom >= MAX_ZOOM}
           onClick={() => zoomAroundPoint(zoom + 0.12)}
-        >
-          <PlusIcon aria-hidden="true" className="size-3.5" />
-        </Button>
-        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-gray" />
-        <Button
+        />
+        <span
+          aria-hidden="true"
+          className="mx-0.5 h-4 w-px bg-separator-border"
+        />
+        <IconButton
+          size="xs"
+          icon={RiFullscreenLine}
           type="button"
-          mode="ghost"
-          size="icon-xs"
           aria-label="Fit all artboards"
           onClick={fitAllArtboards}
-        >
-          <Maximize2Icon aria-hidden="true" className="size-3.5" />
-        </Button>
-        <Button
+        />
+        <IconButton
+          size="xs"
+          icon={RiAnticlockwiseLine}
           type="button"
-          mode="ghost"
-          size="icon-xs"
           aria-label="Reset artboard positions"
           onClick={() => {
             setPositions(DEFAULT_POSITIONS)
             fitAllArtboards()
           }}
-        >
-          <RotateCcwIcon aria-hidden="true" className="size-3.5" />
-        </Button>
+        />
       </div>
 
       {/* Right floating Inspector */}
@@ -590,51 +582,46 @@ export function PrintingCanvasStudio({
         <aside
           data-canvas-ui
           aria-label="Print template inspector"
-          className="absolute top-3 right-3 bottom-3 z-30 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+          className="absolute top-3 right-3 bottom-3 z-30 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl border border-border-button-default bg-background-full"
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-gray px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-button-default px-4 py-3">
             <div className="flex min-w-0 flex-col">
-              <span className="truncate text-body-small-medium text-text-primary">
+              <span className="truncate text-body-medium text-text-primary">
                 {DOC_TYPE_LABELS[selectedBoard]} inspector
               </span>
-              <span className="truncate font-mono text-body-micro-regular text-text-tertiary">
+              <span className="truncate font-mono text-caption-1-regular text-text-tertiary">
                 {PAPER_SIZE_LABELS[paperForBoard(selectedBoard)]}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <Button
+              <LoadingButton
+                variant="secondary"
+                size="xs"
+                leadingIcon={RiPrinterLine}
+                isLoading={testingPrint}
                 type="button"
-                mode="secondary"
-                size="micro"
                 disabled={testingPrint}
-                loading={{ isLoading: testingPrint }}
-                iconStart={<PrinterIcon aria-hidden="true" />}
                 onClick={() => onTestPrint(paperForBoard(selectedBoard))}
               >
                 Test print
-              </Button>
-              <Button
+              </LoadingButton>
+              <IconButton
+                size="xs"
+                icon={RiCloseLine}
                 type="button"
-                mode="ghost"
-                size="icon-xs"
                 aria-label="Close inspector"
                 onClick={() => setInspectorOpen(false)}
-              >
-                <XIcon aria-hidden="true" className="size-3.5" />
-              </Button>
+              />
             </div>
           </div>
 
-          <ScrollArea
-            className="min-h-0 flex-1"
-            viewportClassName="overscroll-contain p-4"
-          >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
-                <span className="text-body-mini-medium text-text-secondary">
+                <span className="text-body-2-medium text-text-secondary">
                   Artboard
                 </span>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-bg-secondary p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-background-secondary-default p-1">
                   {ARTBOARD_ORDER.map((board) => {
                     const active = selectedBoard === board
                     return (
@@ -643,10 +630,10 @@ export function PrintingCanvasStudio({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setSelectedBoard(board)}
-                        className={cn(
-                          "cursor-pointer truncate rounded-md px-2 py-1 text-body-micro-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
+                        className={cx(
+                          "cursor-pointer truncate rounded-md px-2 py-1 text-caption-1-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
                           active
-                            ? "bg-bg-primary text-text-primary"
+                            ? "bg-background-full text-text-primary"
                             : "text-text-secondary hover:text-text-primary"
                         )}
                       >
@@ -658,26 +645,29 @@ export function PrintingCanvasStudio({
                   })}
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-body-mini-regular text-text-secondary">
+                  <span className="text-body-2-regular text-text-secondary">
                     Default view on print
                   </span>
                   <Switch
-                    checked={config.defaultDocumentType === selectedBoard}
-                    disabled={!canEdit}
-                    onCheckedChange={(checked) => {
+                    aria-label="Set as default document view"
+                    isSelected={config.defaultDocumentType === selectedBoard}
+                    onChange={(checked) => {
                       if (checked) {
                         onConfigChange({ defaultDocumentType: selectedBoard })
                       }
                     }}
-                    aria-label="Set as default document view"
+                    isDisabled={!canEdit}
                   />
                 </div>
               </div>
 
-              <Separator />
+              <div
+                role="separator"
+                className="h-px w-full shrink-0 bg-separator-border"
+              />
 
               <div className="flex flex-col gap-2">
-                <span className="text-body-mini-medium text-text-secondary">
+                <span className="text-body-2-medium text-text-secondary">
                   {selectedBoard === "parcel_label"
                     ? "Parcel sticker size"
                     : "Receipt & invoice paper"}
@@ -732,30 +722,35 @@ export function PrintingCanvasStudio({
                 )}
               </div>
 
-              <Separator />
+              <div
+                role="separator"
+                className="h-px w-full shrink-0 bg-separator-border"
+              />
 
               <div className="flex flex-col gap-2">
-                <span className="text-body-mini-medium text-text-secondary">
+                <span className="text-body-2-medium text-text-secondary">
                   Document language
                 </span>
                 <RadioGroup
                   value={config.locale}
-                  disabled={!canEdit}
-                  onValueChange={(v) =>
-                    onConfigChange({ locale: v as PrintLocale })
-                  }
-                  className="flex flex-wrap items-center gap-3"
+                  isDisabled={!canEdit}
+                  aria-label="Document language"
+                  orientation="horizontal"
+                  onChange={(v) => onConfigChange({ locale: v as PrintLocale })}
                 >
-                  <RadioGroupItem value="en">English</RadioGroupItem>
-                  <RadioGroupItem value="km">Khmer</RadioGroupItem>
-                  <RadioGroupItem value="both">Bilingual</RadioGroupItem>
+                  <Radio value="en">English</Radio>
+                  <Radio value="km">Khmer</Radio>
+                  <Radio value="both">Bilingual</Radio>
                 </RadioGroup>
               </div>
 
-              <Separator />
+              <div
+                role="separator"
+                className="h-px w-full shrink-0 bg-separator-border"
+              />
 
               <div className="flex flex-col gap-3">
-                <span className="text-body-mini-medium text-text-secondary">
+                <span className="text-body-2-medium text-text-secondary">
                   Elements &amp; privacy
                 </span>
                 <div
@@ -763,16 +758,16 @@ export function PrintingCanvasStudio({
                   onMouseLeave={() => setHighlightZone(null)}
                   className="flex items-center justify-between gap-3"
                 >
-                  <span className="text-body-small-regular text-text-primary">
+                  <span className="text-body-regular text-text-primary">
                     Store logo
                   </span>
                   <Switch
-                    checked={config.showStoreLogo}
-                    disabled={!canEdit}
-                    onCheckedChange={(checked) =>
+                    aria-label="Show store logo on invoices and receipts"
+                    isSelected={config.showStoreLogo}
+                    onChange={(checked) =>
                       onConfigChange({ showStoreLogo: checked })
                     }
-                    aria-label="Show store logo on invoices and receipts"
+                    isDisabled={!canEdit}
                   />
                 </div>
                 <div
@@ -780,16 +775,16 @@ export function PrintingCanvasStudio({
                   onMouseLeave={() => setHighlightZone(null)}
                   className="flex items-center justify-between gap-3"
                 >
-                  <span className="text-body-small-regular text-text-primary">
+                  <span className="text-body-regular text-text-primary">
                     Tracking QR code
                   </span>
                   <Switch
-                    checked={config.showTrackingQr}
-                    disabled={!canEdit}
-                    onCheckedChange={(checked) =>
+                    aria-label="Show order tracking QR code"
+                    isSelected={config.showTrackingQr}
+                    onChange={(checked) =>
                       onConfigChange({ showTrackingQr: checked })
                     }
-                    aria-label="Show order tracking QR code"
+                    isDisabled={!canEdit}
                   />
                 </div>
                 <div
@@ -800,91 +795,88 @@ export function PrintingCanvasStudio({
                   onMouseLeave={() => setHighlightZone(null)}
                   className="flex items-center justify-between gap-3"
                 >
-                  <span className="text-body-small-regular text-text-primary">
+                  <span className="text-body-regular text-text-primary">
                     Hide prices on sticker
                   </span>
                   <Switch
-                    checked={config.hidePricesOnParcelLabel}
-                    disabled={!canEdit}
-                    onCheckedChange={(checked) => {
+                    aria-label="Hide item prices on parcel stickers by default"
+                    isSelected={config.hidePricesOnParcelLabel}
+                    onChange={(checked) => {
                       setSelectedBoard("parcel_label")
                       onConfigChange({ hidePricesOnParcelLabel: checked })
                     }}
-                    aria-label="Hide item prices on parcel stickers by default"
+                    isDisabled={!canEdit}
                   />
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-body-small-regular text-text-primary">
+                  <span className="text-body-regular text-text-primary">
                     Auto-open on paid order
                   </span>
                   <Switch
-                    checked={config.autoPrint80mmOnPaid}
-                    disabled={!canEdit}
-                    onCheckedChange={(checked) =>
+                    aria-label="Auto-open print preview when an order is paid"
+                    isSelected={config.autoPrint80mmOnPaid}
+                    onChange={(checked) =>
                       onConfigChange({ autoPrint80mmOnPaid: checked })
                     }
-                    aria-label="Auto-open print preview when an order is paid"
+                    isDisabled={!canEdit}
                   />
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-body-small-regular text-text-primary">
+                  <span className="text-body-regular text-text-primary">
                     Auto-print on this browser
                   </span>
                   <Switch
-                    checked={deviceAutoPrint}
-                    onCheckedChange={onDeviceAutoPrintChange}
                     aria-label="Enable auto-print on this browser"
+                    isSelected={deviceAutoPrint}
+                    onChange={onDeviceAutoPrintChange}
                   />
                 </div>
               </div>
 
-              <Separator />
+              <div
+                role="separator"
+                className="h-px w-full shrink-0 bg-separator-border"
+              />
 
               <div className="flex flex-col gap-3">
-                <span className="text-body-mini-medium text-text-secondary">
+                <span className="text-body-2-medium text-text-secondary">
                   Header &amp; footer copy
                 </span>
                 <Input
                   ref={headerInputRef}
                   label="Header line"
-                  disabled={!canEdit}
+                  isDisabled={!canEdit}
                   value={config.headerText}
                   onFocus={() => setHighlightZone("header")}
                   onBlur={() => setHighlightZone(null)}
-                  onChange={(e) =>
-                    onConfigChange({ headerText: e.target.value })
-                  }
                   placeholder="Open daily 8:00 AM – 8:00 PM"
                   maxLength={240}
+                  onChange={(value) => onConfigChange({ headerText: value })}
                 />
                 <Input
                   ref={footerInputRef}
                   label="English footer"
-                  disabled={!canEdit}
+                  isDisabled={!canEdit}
                   value={config.footerTextEn}
                   onFocus={() => setHighlightZone("footer")}
                   onBlur={() => setHighlightZone(null)}
-                  onChange={(e) =>
-                    onConfigChange({ footerTextEn: e.target.value })
-                  }
                   placeholder="Thank you for your order."
                   maxLength={400}
+                  onChange={(value) => onConfigChange({ footerTextEn: value })}
                 />
                 <Input
                   label="Khmer footer"
-                  disabled={!canEdit}
+                  isDisabled={!canEdit}
                   value={config.footerTextKm}
                   onFocus={() => setHighlightZone("footer")}
                   onBlur={() => setHighlightZone(null)}
-                  onChange={(e) =>
-                    onConfigChange({ footerTextKm: e.target.value })
-                  }
                   placeholder="អរគុណសម្រាប់ការបញ្ជាទិញរបស់អ្នក។"
                   maxLength={400}
+                  onChange={(value) => onConfigChange({ footerTextKm: value })}
                 />
               </div>
             </div>
-          </ScrollArea>
+          </div>
         </aside>
       ) : null}
     </div>

@@ -1,8 +1,7 @@
-import type { BadgeType } from "@workspace/ui/components/ui/badge"
-
+import type { ChipTone } from "@/lib/chip-color"
 import type { StoreRole } from "@/lib/hangbong-types"
 
-export const ROLE_BADGE_TYPES: Record<StoreRole, BadgeType> = {
+export const ROLE_BADGE_TYPES: Record<StoreRole, ChipTone> = {
   owner: "blue",
   manager: "purple",
   cashier: "green",

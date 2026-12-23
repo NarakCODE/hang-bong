@@ -7,7 +7,7 @@ import {
   HANG_BONG_MARK_VARIANTS,
   type HangBongMarkVariant,
 } from "@/lib/brand-icon"
-import { cn } from "@/lib/utils"
+import { cx } from "@workspace/ui/utils/cx"
 
 export type { HangBongMarkVariant }
 
@@ -33,7 +33,7 @@ export function HangBongMark({
       fill="none"
       aria-hidden="true"
       data-variant={variant}
-      className={cn("shrink-0", className)}
+      className={cx("shrink-0", className)}
       {...props}
     >
       <defs>
@@ -77,7 +77,7 @@ export function HangBongMark({
               cx="208"
               cy="48"
               r="20"
-              className={spec.badgeDotClass ?? "fill-amber-base"}
+              className={spec.badgeDotClass ?? "fill-brand-local"}
             />
           </>
         ) : null}
@@ -92,8 +92,8 @@ export function HangBongWordmark({
 }: React.HTMLAttributes<HTMLSpanElement>) {
   return (
     <span
-      className={cn(
-        "font-brand text-title-mini-medium leading-none font-medium tracking-tight text-brand-cobalt select-none",
+      className={cx(
+        "font-brand text-lg leading-none font-medium tracking-tight text-brand-cobalt select-none",
         className
       )}
       {...props}
@@ -114,7 +114,7 @@ export function HangBongLogo({
 }: HangBongLogoProps) {
   return (
     <span
-      className={cn(
+      className={cx(
         "inline-flex h-5 items-center gap-2 text-brand-cobalt select-none",
         className
       )}

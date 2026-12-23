@@ -1,19 +1,20 @@
 "use client"
 
 import * as React from "react"
-import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
+
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { cx } from "@workspace/ui/utils/cx"
 import {
   SummarySparkline,
   type SummaryTone,
 } from "@/components/dashboard/summary-primitives"
-import { cn } from "@/lib/utils"
 
 const KPI_TONE_CLASSES: Record<SummaryTone, string> = {
   primary: "text-text-primary",
-  green: "text-green-emphasis",
-  amber: "text-amber-emphasis",
-  red: "text-red-emphasis",
-  blue: "text-blue-emphasis",
+  green: "text-status-lime-text",
+  amber: "text-status-yellow-text",
+  red: "text-text-error-primary",
+  blue: "text-accent-600",
 }
 
 export function ResourceIndexPage({
@@ -26,7 +27,7 @@ export function ResourceIndexPage({
   return (
     <div
       data-slot="resource-index-page"
-      className={cn(
+      className={cx(
         "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:gap-6 md:p-6",
         className
       )}
@@ -52,7 +53,7 @@ export function ResourceIndexHeader({
   return (
     <header
       data-slot="resource-index-header"
-      className={cn(
+      className={cx(
         "flex flex-wrap justify-between gap-3",
         description ? "items-start" : "items-center",
         className
@@ -60,15 +61,15 @@ export function ResourceIndexHeader({
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1
-          className={cn(
-            "wrap-anywhere text-title-small-medium text-text-primary",
+          className={cx(
+            "text-title-1-medium wrap-anywhere text-text-primary",
             khmer && "leading-relaxed"
           )}
         >
           {title}
         </h1>
         {description ? (
-          <p className="max-w-prose text-body-small-regular text-text-secondary">
+          <p className="max-w-prose text-body-regular text-text-secondary">
             {description}
           </p>
         ) : null}
@@ -92,7 +93,7 @@ export function ResourceIndexViewBar({
   return (
     <div
       data-slot="resource-index-view-bar"
-      className={cn(
+      className={cx(
         "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
         className
       )}
@@ -133,14 +134,15 @@ export function ResourceIndexKpiStrip({
   className?: string
 }) {
   if (items.length === 0) return null
-  const gridColsClass = KPI_GRID_COLS[items.length] ?? "grid-cols-2 lg:grid-cols-4"
+  const gridColsClass =
+    KPI_GRID_COLS[items.length] ?? "grid-cols-2 lg:grid-cols-4"
 
   return (
     <section
       data-slot="resource-index-kpi-strip"
       aria-label={ariaLabel}
-      className={cn(
-        "grid gap-px overflow-hidden rounded-xl border border-border-gray bg-border-gray",
+      className={cx(
+        "grid gap-px overflow-hidden rounded-3xl border border-border-button-default bg-separator-border",
         gridColsClass,
         className
       )}
@@ -148,29 +150,33 @@ export function ResourceIndexKpiStrip({
       {items.map((item, idx) => (
         <div
           key={item.label}
-          className={cn(
-            "flex min-w-0 flex-col justify-between gap-1.5 bg-bg-primary px-4 py-3.5 text-start",
+          className={cx(
+            "flex min-w-0 flex-col justify-between gap-1.5 bg-background-full px-4 py-3.5 text-start",
             items.length === 3 && idx === 2 && "col-span-2 sm:col-span-1"
           )}
         >
-          <span className="truncate text-body-mini-medium text-text-secondary">
+          <span className="truncate text-body-2-medium text-text-secondary">
             {item.label}
           </span>
           {item.loading ? (
-            <SkeletonText variant="text-title-small-medium" width="72px" />
+            <Skeleton
+              shape="text"
+              className="h-3.5"
+              style={{ width: "72px" }}
+            />
           ) : (
             <div className="flex min-w-0 items-end justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span
-                  className={cn(
-                    "text-title-small-medium tabular-nums",
+                  className={cx(
+                    "text-title-1-medium tabular-nums",
                     KPI_TONE_CLASSES[item.tone ?? "primary"]
                   )}
                 >
                   {item.value}
                 </span>
                 {item.detail ? (
-                  <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
+                  <span className="truncate text-body-2-regular text-text-tertiary tabular-nums">
                     {item.detail}
                   </span>
                 ) : null}
@@ -204,7 +210,7 @@ export function ResourceIndexToolbar({
   return (
     <div
       data-slot="resource-index-toolbar"
-      className={cn(
+      className={cx(
         "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between",
         className
       )}
@@ -235,8 +241,8 @@ export function ResourceIndexTableFrame({
       tabIndex={0}
       role="region"
       aria-label={ariaLabel}
-      className={cn(
-        "overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      className={cx(
+        "overflow-x-auto focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
         className
       )}
     >
@@ -255,8 +261,8 @@ export function ResourceIndexEmptyFrame({
   return (
     <div
       data-slot="resource-index-empty"
-      className={cn(
-        "rounded-xl border border-border-gray bg-bg-primary px-6 py-10",
+      className={cx(
+        "rounded-3xl border border-border-button-default bg-background-full px-6 py-10",
         className
       )}
     >

@@ -10,17 +10,17 @@ import setupComplete from "wobli/icons/setup-complete"
 import { WobliSticker } from "@/components/brand/wobli-sticker"
 
 export type OnboardingIllustrationKind =
-  | "password"
-  | "store"
-  | "business_type"
-  | "bot"
-  | "ready"
+  "password" | "store" | "business_type" | "bot" | "ready"
 
 const ONBOARDING_WOBLI_ICONS: Record<
   OnboardingIllustrationKind,
   { icon: Icon; label: string; loop: boolean }
 > = {
-  password: { icon: loginSuccess, label: "Create account password", loop: true },
+  password: {
+    icon: loginSuccess,
+    label: "Create account password",
+    loop: true,
+  },
   store: { icon: cartAdd, label: "Store setup", loop: true },
   business_type: {
     icon: pickInterests,

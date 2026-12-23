@@ -1,11 +1,9 @@
 import type { Metadata, Viewport } from "next"
 import { NextIntlClientProvider } from "next-intl"
 import { getLocale, getMessages } from "next-intl/server"
-import { Geist_Mono, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
-import localFont from "next/font/local"
+import { Geist_Mono, Inter, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
 
 import "@workspace/ui/globals.css"
-import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
 import { AppToaster } from "@/components/app-toaster"
 import { BrowserTabController } from "@/components/browser-tab-controller"
 import { NavigationProgressBar } from "@/components/navigation-progress-bar"
@@ -14,7 +12,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { resolveServerAppOrigin } from "@/lib/app-url"
 import { APPEARANCE_INIT_SCRIPT } from "@/lib/appearance"
 import { isLocalRuntime, resolveBrowserTabIcons } from "@/lib/browser-tab"
-import { cn } from "@workspace/ui/lib/utils"
+import { cx } from "@workspace/ui/utils/cx"
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -87,12 +85,10 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-const geistRounded = localFont({
-  src: "./fonts/GeistRounded.woff2",
-  weight: "100 900",
-  style: "normal",
+const inter = Inter({
+  subsets: ["latin"],
   display: "optional",
-  variable: "--font-geist-rounded",
+  variable: "--font-inter",
 })
 
 const geistMono = Geist_Mono({
@@ -127,9 +123,9 @@ export default async function RootLayout({
     <html
       lang={locale}
       suppressHydrationWarning
-      className={cn(
+      className={cx(
         "antialiased font-sans",
-        geistRounded.variable,
+        inter.variable,
         kantumruyPro.variable,
         geistMono.variable,
         plusJakartaSans.variable
@@ -147,11 +143,9 @@ export default async function RootLayout({
           <ThemeProvider>
             <QueryProvider>
               <BrowserTabController />
-              <TooltipProvider>
-                <NavigationProgressBar />
-                {children}
-                <AppToaster />
-              </TooltipProvider>
+              <NavigationProgressBar />
+              {children}
+              <AppToaster />
             </QueryProvider>
           </ThemeProvider>
         </NextIntlClientProvider>

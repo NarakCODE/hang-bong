@@ -2,48 +2,37 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { formatMinor } from "@hangbong/contracts"
-import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  ArrowRight01Icon,
-  DownloadIcon,
-  RepeatIcon,
-} from "@hugeicons/core-free-icons"
+  RiArrowRightSLine,
+  RiDownloadLine,
+  RiRefreshLine,
+} from "@remixicon/react"
 
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/ui/card"
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@workspace/ui/components/ui/chart"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { ButtonLink } from "@workspace/ui/components/base/buttons/button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
 import { useAdminPlatformRevenue, useAdminSystemHealth } from "@/hooks"
 import { getAuditActionMeta } from "@/lib/admin-audit-meta"
 import { hasPlatformPermission } from "@/lib/admin-types"
 import { formatMoney } from "@/lib/hangbong-types"
+import { ButtonNextLink } from "@/components/ui/links"
+import { ValueBarChart } from "@/components/ui/value-bar-chart"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
 
 type RevenueRange = "7d" | "30d" | "90d"
 type RevenueChartCurrency = "USD" | "KHR"
 
-const REVENUE_RANGE_OPTIONS: { value: RevenueRange; label: string; days: number }[] = [
+const REVENUE_RANGE_OPTIONS: {
+  value: RevenueRange
+  label: string
+  days: number
+}[] = [
   { value: "7d", label: "Last 7 days", days: 7 },
   { value: "30d", label: "Last 30 days", days: 30 },
   { value: "90d", label: "Last 90 days", days: 90 },
@@ -56,7 +45,10 @@ function formatIsoDate(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-function getRevenueDateBounds(range: RevenueRange): { from: string; to: string } {
+function getRevenueDateBounds(range: RevenueRange): {
+  from: string
+  to: string
+} {
   const option =
     REVENUE_RANGE_OPTIONS.find((item) => item.value === range) ??
     REVENUE_RANGE_OPTIONS[1]!
@@ -75,7 +67,7 @@ function formatShortChartDate(isoDate: string): string {
   })
 }
 
-function checkTone(value: string | undefined): BadgeType {
+function checkTone(value: string | undefined): ChipTone {
   if (!value) return "gray"
   if (value === "ok" || value === "ready" || value === "idle") return "green"
   if (value === "connecting" || value === "skipped") return "amber"
@@ -135,23 +127,12 @@ export default function AdminOverviewPage() {
     return chartCurrency
   }, [chartCurrency, revenue])
 
-  const revenueChartConfig = React.useMemo(
-    () =>
-      ({
-        amount: {
-          label:
-            effectiveChartCurrency === "USD"
-              ? "Collected (USD)"
-              : "Collected (KHR)",
-          color: "var(--chart-4)",
-        },
-      }) satisfies ChartConfig,
-    [effectiveChartCurrency]
-  )
-
   const chartSeries = React.useMemo(() => {
     if (!revenue) return []
-    const byDate = new Map<string, { date: string; label: string; amount: number; invoices: number }>()
+    const byDate = new Map<
+      string,
+      { date: string; label: string; amount: number; invoices: number }
+    >()
     for (const point of revenue.dailySeries) {
       if (point.currency !== effectiveChartCurrency) continue
       const existing = byDate.get(point.date) ?? {
@@ -271,297 +252,296 @@ export default function AdminOverviewPage() {
   return (
     <div className="flex flex-1 flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-title-mini-medium text-text-primary">
+        <h1 className="text-title-1-medium text-text-primary">
           Platform overview
         </h1>
-        <Button
-          mode="primary"
+        <ButtonNextLink
           size="small"
+          trailingIcon={RiArrowRightSLine}
           href="/admin/stores"
-          iconEnd={
-            <HugeiconsIcon
-              icon={ArrowRight01Icon}
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          }
         >
           Manage stores
-        </Button>
+        </ButtonNextLink>
       </div>
 
-      <section
-        aria-label="Action-required queues"
-        className={triageGridClass}
-      >
+      <section aria-label="Action-required queues" className={triageGridClass}>
         {triageCards.map((item) => {
           const needsAttention = item.count > 0
           return (
             <Link
               key={item.id}
               href={item.href}
-              className="group block rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="group block rounded-xl focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
             >
-              <Card
-                padding="md"
-                className="h-full border border-border-gray bg-bg-primary shadow-none transition-colors duration-150 ease-out group-hover:bg-brand-tint-subtle motion-reduce:transition-none"
-              >
-                <CardContent className="flex flex-col gap-2 p-0">
+              <div className="h-full rounded-3xl border border-border-button-default bg-background-full p-5 transition-colors duration-150 ease-out group-hover:bg-background-secondary-default motion-reduce:transition-none">
+                <div className="flex flex-col gap-2 p-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-body-mini-medium text-text-secondary">
+                    <span className="truncate text-body-2-medium text-text-secondary">
                       {item.label}
                     </span>
-                    <HugeiconsIcon
-                      icon={ArrowRight01Icon}
-                      strokeWidth={2}
+                    <RiArrowRightSLine
                       aria-hidden="true"
                       className="size-3.5 shrink-0 text-text-tertiary"
                     />
                   </div>
                   {item.loading ? (
                     <>
-                      <SkeletonText
-                        variant="text-title-small-medium"
-                        width="72px"
+                      <Skeleton
+                        shape="text"
+                        className="h-3.5"
+                        style={{ width: "72px" }}
                       />
-                      <SkeletonText
-                        variant="text-body-mini-regular"
-                        width="136px"
+                      <Skeleton
+                        shape="text"
+                        className="h-3.5"
+                        style={{ width: "136px" }}
                       />
                     </>
                   ) : (
                     <>
                       <div className="flex items-baseline gap-2">
-                        <span className="min-w-[2ch] text-title-small-medium text-text-primary tabular-nums">
+                        <span className="min-w-[2ch] text-title-1-medium text-text-primary tabular-nums">
                           {item.count}
                         </span>
-                        <Badge
-                          title={needsAttention ? item.alertLabel : item.clearLabel}
-                          type={needsAttention ? "amber" : "green"}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={needsAttention ? "yellow" : "lime"}
+                        >
+                          {needsAttention ? item.alertLabel : item.clearLabel}
+                        </Chip>
                       </div>
-                      <span className="truncate text-body-mini-regular text-text-tertiary">
+                      <span className="truncate text-body-2-regular text-text-tertiary">
                         {item.subtitle}
                       </span>
                     </>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             </Link>
           )
         })}
       </section>
 
-      <Card
-        padding="md"
-        className="border border-border-gray bg-bg-primary shadow-none"
-      >
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle className="text-body-regular-medium text-text-primary">
+      <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-headline-medium text-text-primary">
             Platform & worker health
-          </CardTitle>
-          <CardAction className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              mode="ghost"
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <LoadingButton
+              variant="secondary"
               size="small"
-              iconStart={
-                <HugeiconsIcon
-                  icon={RepeatIcon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
-              loading={{ isLoading: healthQuery.isFetching }}
+              leadingIcon={RiRefreshLine}
+              isLoading={healthQuery.isFetching}
+              type="button"
               onClick={() => void healthQuery.refetch()}
             >
               Refresh
-            </Button>
-            <Button mode="secondary" size="small" href="/admin/system">
+            </LoadingButton>
+            <ButtonNextLink
+              variant="secondary"
+              size="small"
+              href="/admin/system"
+            >
               System & outbox
-            </Button>
+            </ButtonNextLink>
             {canReadAudit ? (
-              <Button mode="secondary" size="small" href="/admin/country-access">
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/admin/country-access"
+              >
                 Country access
-              </Button>
+              </ButtonNextLink>
             ) : null}
-          </CardAction>
-        </CardHeader>
+          </div>
+        </div>
 
-        <CardContent className="pt-4">
+        <div className="pt-4">
           <div className="grid gap-6 md:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   API service
                 </span>
                 {healthQuery.isPending ? (
-                  <Skeleton width="64px" height="20px" className="rounded-full" />
-                ) : healthQuery.isError ? (
-                  <Badge title="Probe failed" type="red" size="micro" />
-                ) : (
-                  <Badge
-                    title={
-                      health?.api.ok
-                        ? "Ready"
-                        : health?.api.reachable
-                          ? "Degraded"
-                          : "Unreachable"
-                    }
-                    type={
-                      health?.api.ok
-                        ? "green"
-                        : health?.api.reachable
-                          ? "amber"
-                          : "red"
-                    }
-                    size="micro"
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "64px", height: "20px" }}
                   />
+                ) : healthQuery.isError ? (
+                  <Chip variant="caption" color="rose">
+                    Probe failed
+                  </Chip>
+                ) : (
+                  <Chip
+                    variant="caption"
+                    color={
+                      health?.api.ok
+                        ? "lime"
+                        : health?.api.reachable
+                          ? "yellow"
+                          : "rose"
+                    }
+                  >
+                    {health?.api.ok
+                      ? "Ready"
+                      : health?.api.reachable
+                        ? "Degraded"
+                        : "Unreachable"}
+                  </Chip>
                 )}
               </div>
-              <dl className="divide-y divide-border-gray text-body-mini-regular">
+              <dl className="divide-y divide-separator-border text-body-2-regular">
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">Database</dt>
                   <dd className="tabular-nums">
-                    <Badge
-                      title={health?.api.checks?.db ?? "—"}
-                      type={checkTone(health?.api.checks?.db)}
-                      size="micro"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(checkTone(health?.api.checks?.db))}
+                    >
+                      {health?.api.checks?.db ?? "—"}
+                    </Chip>
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">Redis</dt>
                   <dd className="tabular-nums">
-                    <Badge
-                      title={health?.api.checks?.redis ?? "—"}
-                      type={checkTone(health?.api.checks?.redis)}
-                      size="micro"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(checkTone(health?.api.checks?.redis))}
+                    >
+                      {health?.api.checks?.redis ?? "—"}
+                    </Chip>
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">Realtime subscriber</dt>
                   <dd className="tabular-nums">
-                    <Badge
-                      title={health?.api.checks?.realtimeSubscriber ?? "—"}
-                      type={checkTone(health?.api.checks?.realtimeSubscriber)}
-                      size="micro"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(
+                        checkTone(health?.api.checks?.realtimeSubscriber)
+                      )}
+                    >
+                      {health?.api.checks?.realtimeSubscriber ?? "—"}
+                    </Chip>
                   </dd>
                 </div>
               </dl>
             </div>
 
-            <div className="flex min-w-0 flex-col gap-2.5 md:border-s md:border-border-gray md:ps-6">
+            <div className="flex min-w-0 flex-col gap-2.5 md:border-s md:border-border-button-default md:ps-6">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   Background worker
                 </span>
                 {healthQuery.isPending ? (
-                  <Skeleton width="64px" height="20px" className="rounded-full" />
-                ) : healthQuery.isError ? (
-                  <Badge title="Probe failed" type="red" size="micro" />
-                ) : (
-                  <Badge
-                    title={
-                      health?.worker.ok
-                        ? "Ready"
-                        : health?.worker.reachable
-                          ? "Degraded"
-                          : "Unreachable"
-                    }
-                    type={
-                      health?.worker.ok
-                        ? "green"
-                        : health?.worker.reachable
-                          ? "amber"
-                          : "red"
-                    }
-                    size="micro"
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "64px", height: "20px" }}
                   />
+                ) : healthQuery.isError ? (
+                  <Chip variant="caption" color="rose">
+                    Probe failed
+                  </Chip>
+                ) : (
+                  <Chip
+                    variant="caption"
+                    color={
+                      health?.worker.ok
+                        ? "lime"
+                        : health?.worker.reachable
+                          ? "yellow"
+                          : "rose"
+                    }
+                  >
+                    {health?.worker.ok
+                      ? "Ready"
+                      : health?.worker.reachable
+                        ? "Degraded"
+                        : "Unreachable"}
+                  </Chip>
                 )}
               </div>
-              <dl className="divide-y divide-border-gray text-body-mini-regular">
+              <dl className="divide-y divide-separator-border text-body-2-regular">
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">Reachability</dt>
                   <dd>
-                    <Badge
-                      title={
-                        health
-                          ? health.worker.reachable
-                            ? "Online"
-                            : "Unreachable"
-                          : "—"
-                      }
-                      type={health?.worker.reachable ? "green" : "red"}
-                      size="micro"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={health?.worker.reachable ? "lime" : "rose"}
+                    >
+                      {health
+                        ? health.worker.reachable
+                          ? "Online"
+                          : "Unreachable"
+                        : "—"}
+                    </Chip>
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">Database</dt>
                   <dd>
-                    <Badge
-                      title={health?.worker.checks?.db ?? "—"}
-                      type={checkTone(health?.worker.checks?.db)}
-                      size="micro"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(checkTone(health?.worker.checks?.db))}
+                    >
+                      {health?.worker.checks?.db ?? "—"}
+                    </Chip>
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">Redis</dt>
                   <dd>
-                    <Badge
-                      title={health?.worker.checks?.redis ?? "—"}
-                      type={checkTone(health?.worker.checks?.redis)}
-                      size="micro"
-                    />
+                    <Chip
+                      variant="caption"
+                      color={chipColor(checkTone(health?.worker.checks?.redis))}
+                    >
+                      {health?.worker.checks?.redis ?? "—"}
+                    </Chip>
                   </dd>
                 </div>
               </dl>
             </div>
 
-            <div className="flex min-w-0 flex-col gap-2.5 md:border-s md:border-border-gray md:ps-6">
+            <div className="flex min-w-0 flex-col gap-2.5 md:border-s md:border-border-button-default md:ps-6">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   Geo-access & fleet
                 </span>
                 {overview?.geoPolicy ? (
-                  <Badge
-                    title={
+                  <Chip
+                    variant="caption"
+                    color={
                       overview.geoPolicy.mode === "enforce"
-                        ? "Enforce"
+                        ? "lime"
                         : overview.geoPolicy.mode === "monitor"
-                          ? "Monitor"
-                          : "Off"
+                          ? "yellow"
+                          : "soft"
                     }
-                    type={
-                      overview.geoPolicy.mode === "enforce"
-                        ? "green"
-                        : overview.geoPolicy.mode === "monitor"
-                          ? "amber"
-                          : "gray"
-                    }
-                    size="micro"
-                  />
+                  >
+                    {overview.geoPolicy.mode === "enforce"
+                      ? "Enforce"
+                      : overview.geoPolicy.mode === "monitor"
+                        ? "Monitor"
+                        : "Off"}
+                  </Chip>
                 ) : (
-                  <Badge
-                    title={overviewStatus.loading ? "Loading" : "Unavailable"}
-                    type="gray"
-                    size="micro"
-                  />
+                  <Chip variant="caption" color="soft">
+                    {overviewStatus.loading ? "Loading" : "Unavailable"}
+                  </Chip>
                 )}
               </div>
-              <dl className="divide-y divide-border-gray text-body-mini-regular">
+              <dl className="divide-y divide-separator-border text-body-2-regular">
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">Allowed countries</dt>
                   <dd className="truncate font-mono text-text-primary">
                     {overview?.geoPolicy
                       ? overview.geoPolicy.allowedCountries.includes("*")
                         ? "All (*)"
-                        : overview.geoPolicy.allowedCountries.join(", ") || "None"
+                        : overview.geoPolicy.allowedCountries.join(", ") ||
+                          "None"
                       : "—"}
                   </dd>
                 </div>
@@ -578,9 +558,10 @@ export default function AdminOverviewPage() {
                 <div className="flex items-center justify-between gap-2 py-1.5">
                   <dt className="text-text-secondary">24h GMV & webhooks</dt>
                   <dd className="text-text-primary tabular-nums">
-                    {formatMoney(totalGmvMinor, "USD")} · {totalOrders24h} orders
+                    {formatMoney(totalGmvMinor, "USD")} · {totalOrders24h}{" "}
+                    orders
                     {unhealthyWebhooksCount > 0 ? (
-                      <span className="text-amber-emphasis">
+                      <span className="text-status-yellow-text">
                         {" "}
                         · {unhealthyWebhooksCount} degraded
                       </span>
@@ -590,177 +571,151 @@ export default function AdminOverviewPage() {
               </dl>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {canReadBilling ? (
-        <Card
-          padding="md"
-          className="border border-border-gray bg-bg-primary shadow-none"
-        >
-          <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="text-body-regular-medium text-text-primary">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h2 className="text-headline-medium text-text-primary">
               Subscription revenue
-            </CardTitle>
-            <CardAction className="flex flex-wrap items-center gap-2">
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  mode="secondary"
-                  size="small"
-                  buttonWithChevron
-                  aria-label={`${activeRangeLabel} — revenue range`}
-                  className="min-w-32"
-                >
-                  {activeRangeLabel}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="end" className="min-w-36">
-                  <Dropdown.RadioGroup
-                    value={revenueRange}
-                    onValueChange={(next) =>
-                      setRevenueRange(next as RevenueRange)
-                    }
-                  >
-                    {REVENUE_RANGE_OPTIONS.map((option) => (
-                      <Dropdown.RadioItem
-                        key={option.value}
-                        value={option.value}
-                        className="transition-none"
-                      >
-                        {option.label}
-                      </Dropdown.RadioItem>
-                    ))}
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
-
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  mode="secondary"
-                  size="small"
-                  buttonWithChevron
-                  aria-label={`${effectiveChartCurrency} — chart currency`}
-                  className="min-w-20"
-                >
-                  {effectiveChartCurrency}
-                </Dropdown.Trigger>
-                <Dropdown.Content align="end" className="min-w-24">
-                  <Dropdown.RadioGroup
-                    value={effectiveChartCurrency}
-                    onValueChange={(next) =>
-                      setChartCurrency(next as RevenueChartCurrency)
-                    }
-                  >
-                    <Dropdown.RadioItem value="USD" className="transition-none">
-                      USD
-                    </Dropdown.RadioItem>
-                    <Dropdown.RadioItem value="KHR" className="transition-none">
-                      KHR
-                    </Dropdown.RadioItem>
-                  </Dropdown.RadioGroup>
-                </Dropdown.Content>
-              </Dropdown.Root>
-
-              <Button
-                mode="secondary"
-                size="small"
-                iconStart={
-                  <HugeiconsIcon
-                    icon={DownloadIcon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                }
-                asChild
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                size="sm"
+                aria-label={`${activeRangeLabel} — revenue range`}
+                className="min-w-32"
+                selectedKey={revenueRange}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setRevenueRange(next as RevenueRange)
+                }}
               >
-                <a href={exportHref} download>
-                  Export CSV
-                </a>
-              </Button>
-            </CardAction>
-          </CardHeader>
+                {REVENUE_RANGE_OPTIONS.map((option) => (
+                  <SelectItem
+                    id={option.value}
+                    key={option.value}
+                    textValue={option.label}
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </Select>
 
-          <CardContent className="flex flex-col gap-5 pt-4">
+              <Select
+                size="sm"
+                aria-label={`${effectiveChartCurrency} — chart currency`}
+                className="min-w-20"
+                selectedKey={effectiveChartCurrency}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setChartCurrency(next as RevenueChartCurrency)
+                }}
+              >
+                <SelectItem id="USD">USD</SelectItem>
+                <SelectItem id="KHR">KHR</SelectItem>
+              </Select>
+
+              <ButtonLink
+                variant="secondary"
+                size="small"
+                leadingIcon={RiDownloadLine}
+                href={exportHref}
+                download
+              >
+                Export CSV
+              </ButtonLink>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-5 pt-4">
             {revenueQuery.loading ? (
-              <SkeletonGroup
-                label="Loading subscription revenue"
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Loading subscription revenue"
                 className="flex flex-col gap-4"
               >
                 <div className="grid gap-4 sm:grid-cols-3">
                   {Array.from({ length: 3 }).map((_, idx) => (
                     <div key={idx} className="flex flex-col gap-1">
-                      <SkeletonText
-                        variant="text-body-mini-regular"
-                        width="96px"
+                      <Skeleton
+                        shape="text"
+                        className="h-3.5"
+                        style={{ width: "96px" }}
                       />
-                      <SkeletonText
-                        variant="text-title-mini-medium"
-                        width="112px"
+                      <Skeleton
+                        shape="text"
+                        className="h-3.5"
+                        style={{ width: "112px" }}
                       />
                     </div>
                   ))}
                 </div>
-                <Skeleton height="256px" className="w-full rounded-lg" />
-              </SkeletonGroup>
+                <Skeleton
+                  className="w-full rounded-lg"
+                  style={{ height: "256px" }}
+                />
+              </div>
             ) : revenueQuery.error && !revenue ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-muted-fill px-3.5 py-2.5">
-                <span className="text-body-small-regular text-red-emphasis">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-status-rose-background px-3.5 py-2.5">
+                <span className="text-body-regular text-text-error-primary">
                   {revenueQuery.error.message}
                 </span>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  secondarySurface="page"
+                <LoadingButton
+                  variant="secondary"
                   size="small"
-                  iconStart="refresh"
-                  loading={{ isLoading: revenueQuery.refreshing }}
+                  leadingIcon={RiRefreshLine}
+                  isLoading={revenueQuery.refreshing}
+                  type="button"
                   onClick={() => void revenueQuery.refresh()}
                 >
                   Retry
-                </Button>
+                </LoadingButton>
               </div>
             ) : (
               <>
-                <div className="grid gap-4 border-b border-border-gray pb-4 sm:grid-cols-3">
+                <div className="grid gap-4 border-b border-border-button-default pb-4 sm:grid-cols-3">
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-body-mini-medium text-text-secondary">
+                    <span className="text-body-2-medium text-text-secondary">
                       Collected (USD)
                     </span>
-                    <span className="text-title-mini-medium text-text-primary tabular-nums">
+                    <span className="text-title-3-medium text-text-primary tabular-nums">
                       {formatMinor(
                         revenue?.totalsByCurrency.USD.collectedMinor ?? 0,
                         "USD"
                       )}
                     </span>
-                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                    <span className="text-body-2-regular text-text-tertiary tabular-nums">
                       {revenue?.totalsByCurrency.USD.invoiceCount ?? 0} paid
                       invoices
                     </span>
                   </div>
 
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-body-mini-medium text-text-secondary">
+                    <span className="text-body-2-medium text-text-secondary">
                       Collected (KHR)
                     </span>
-                    <span className="text-title-mini-medium text-text-primary tabular-nums">
+                    <span className="text-title-3-medium text-text-primary tabular-nums">
                       {formatMinor(
                         revenue?.totalsByCurrency.KHR.collectedMinor ?? 0,
                         "KHR"
                       )}
                     </span>
-                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                    <span className="text-body-2-regular text-text-tertiary tabular-nums">
                       {revenue?.totalsByCurrency.KHR.invoiceCount ?? 0} paid
                       invoices
                     </span>
                   </div>
 
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-body-mini-medium text-text-secondary">
+                    <span className="text-body-2-medium text-text-secondary">
                       Estimated MRR (USD)
                     </span>
-                    <span className="text-title-mini-medium text-text-primary tabular-nums">
+                    <span className="text-title-3-medium text-text-primary tabular-nums">
                       {formatMinor(revenue?.mrrEstimatedUsdMinor ?? 0, "USD")}
                     </span>
-                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                    <span className="text-body-2-regular text-text-tertiary tabular-nums">
                       Starter {revenue?.activeSubscriptionsByPlan.starter ?? 0}{" "}
                       · Growth {revenue?.activeSubscriptionsByPlan.growth ?? 0}{" "}
                       · Pro {revenue?.activeSubscriptionsByPlan.pro ?? 0}
@@ -770,78 +725,63 @@ export default function AdminOverviewPage() {
 
                 {chartSeries.length === 0 ? (
                   <EmptyState
+                    figure="no-usage"
                     size="inline"
-                    icon="receipt"
                     title="No collected invoices in this period"
                     description="Approved subscription payments will appear here by date."
                   />
                 ) : (
-                  <ChartContainer
-                    config={revenueChartConfig}
-                    className="aspect-auto h-64 w-full"
-                  >
-                    <BarChart
-                      data={chartSeries}
-                      margin={{ top: 8, right: 8, left: 4, bottom: 0 }}
-                    >
-                      <CartesianGrid vertical={false} />
-                      <XAxis
-                        dataKey="label"
-                        tickLine={false}
-                        axisLine={false}
-                        tickMargin={8}
-                      />
-                      <YAxis
-                        tickLine={false}
-                        axisLine={false}
-                        width={56}
-                        tickFormatter={(val: number) =>
-                          effectiveChartCurrency === "USD"
-                            ? `$${val}`
-                            : `${Math.round(val / 1000)}k`
-                        }
-                      />
-                      <ChartTooltip
-                        cursor={false}
-                        content={<ChartTooltipContent />}
-                      />
-                      <Bar
-                        dataKey="amount"
-                        fill="var(--color-amount)"
-                        radius={4}
-                        isAnimationActive={false}
-                      />
-                    </BarChart>
-                  </ChartContainer>
+                  <ValueBarChart
+                    aria-label={`Collected invoices by day (${effectiveChartCurrency})`}
+                    data={chartSeries.map((point) => ({
+                      label: point.label,
+                      value: point.amount,
+                    }))}
+                    seriesLabel={`Collected (${effectiveChartCurrency})`}
+                    formatValue={(value) =>
+                      effectiveChartCurrency === "USD"
+                        ? `$${value.toLocaleString("en-US")}`
+                        : `${value.toLocaleString("en-US")}៛`
+                    }
+                    formatTick={(value) =>
+                      effectiveChartCurrency === "USD"
+                        ? `$${value}`
+                        : `${Math.round(value / 1000)}k`
+                    }
+                    className="h-64"
+                  />
                 )}
               </>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : null}
 
       <section className="grid gap-6 lg:grid-cols-2">
-        <Card
-          padding="md"
-          className="border border-border-gray bg-bg-primary shadow-none"
-        >
-          <CardHeader>
-            <CardTitle className="text-body-regular-medium text-text-primary">
+        <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-headline-medium text-text-primary">
               Stores needing attention
-            </CardTitle>
-            <CardAction>
-              <Button mode="ghost" size="small" href="/admin/stores">
+            </h2>
+            <div className="shrink-0">
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/admin/stores"
+              >
                 {attentionStores.length > 5
                   ? `Directory (${attentionStores.length})`
                   : "Directory"}
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="min-h-40 pt-3">
+              </ButtonNextLink>
+            </div>
+          </div>
+          <div className="min-h-40 pt-3">
             {storesStatus.loading ? (
-              <SkeletonGroup
-                label="Loading stores needing attention"
-                className="flex flex-col divide-y divide-border-gray"
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Loading stores needing attention"
+                className="flex flex-col divide-y divide-separator-border"
               >
                 {Array.from({ length: 3 }).map((_, index) => (
                   <div
@@ -850,50 +790,49 @@ export default function AdminOverviewPage() {
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <Skeleton
-                        width="36px"
-                        height="36px"
                         className="shrink-0 rounded-full"
+                        style={{ width: "36px", height: "36px" }}
                       />
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <SkeletonText
-                          variant="text-body-small-medium"
-                          width="130px"
+                        <Skeleton
+                          shape="text"
+                          className="h-3.5"
+                          style={{ width: "130px" }}
                         />
-                        <SkeletonText
-                          variant="text-body-mini-regular"
-                          width="170px"
+                        <Skeleton
+                          shape="text"
+                          className="h-3.5"
+                          style={{ width: "170px" }}
                         />
                       </div>
                     </div>
                     <Skeleton
-                      width="72px"
-                      height="22px"
                       className="shrink-0 rounded-full"
+                      style={{ width: "72px", height: "22px" }}
                     />
                   </div>
                 ))}
-              </SkeletonGroup>
+              </div>
             ) : storesStatus.error && stores.length === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-muted-fill px-3.5 py-2.5">
-                <span className="text-body-small-regular text-red-emphasis">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-status-rose-background px-3.5 py-2.5">
+                <span className="text-body-regular text-text-error-primary">
                   {storesStatus.error}
                 </span>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  secondarySurface="page"
+                <LoadingButton
+                  variant="secondary"
                   size="small"
-                  iconStart="refresh"
-                  loading={{ isLoading: storesStatus.refreshing }}
+                  leadingIcon={RiRefreshLine}
+                  isLoading={storesStatus.refreshing}
+                  type="button"
                   onClick={() => void storesStatus.retry()}
                 >
                   Retry
-                </Button>
+                </LoadingButton>
               </div>
             ) : attentionStores.length === 0 ? (
               <EmptyState
+                figure="no-usage"
                 size="inline"
-                icon="thumbs-up"
                 title="All stores healthy"
                 description="No suspended stores, webhook failures, or pending KYC checks."
               />
@@ -903,7 +842,7 @@ export default function AdminOverviewPage() {
                   <Link
                     key={store.id}
                     href={`/admin/stores?store=${store.id}`}
-                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-brand-tint-subtle"
+                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-background-secondary-default"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <StoreLogo
@@ -913,14 +852,14 @@ export default function AdminOverviewPage() {
                       />
                       <div className="flex min-w-0 flex-col gap-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="truncate text-body-small-medium text-text-primary">
+                          <span className="truncate text-body-medium text-text-primary">
                             {store.name}
                           </span>
-                          <span className="hidden truncate font-mono text-body-mini-regular text-text-tertiary sm:inline">
+                          <span className="hidden truncate font-mono text-body-2-regular text-text-tertiary sm:inline">
                             {store.botUsername}
                           </span>
                         </div>
-                        <span className="truncate text-body-mini-regular text-text-secondary">
+                        <span className="truncate text-body-2-regular text-text-secondary">
                           {store.suspendedReason ??
                             (!store.webhookHealthy
                               ? "Telegram webhook disconnected"
@@ -929,20 +868,17 @@ export default function AdminOverviewPage() {
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <Badge
-                        title={
-                          store.status === "suspended"
-                            ? "Suspended"
-                            : !store.webhookHealthy
-                              ? "Webhook issue"
-                              : "KYC pending"
-                        }
-                        type={store.status === "suspended" ? "red" : "amber"}
-                        size="small"
-                      />
-                      <HugeiconsIcon
-                        icon={ArrowRight01Icon}
-                        strokeWidth={2}
+                      <Chip
+                        variant="caption"
+                        color={store.status === "suspended" ? "rose" : "yellow"}
+                      >
+                        {store.status === "suspended"
+                          ? "Suspended"
+                          : !store.webhookHealthy
+                            ? "Webhook issue"
+                            : "KYC pending"}
+                      </Chip>
+                      <RiArrowRightSLine
                         aria-hidden="true"
                         className="size-3.5 text-text-tertiary"
                       />
@@ -951,28 +887,31 @@ export default function AdminOverviewPage() {
                 ))}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card
-          padding="md"
-          className="border border-border-gray bg-bg-primary shadow-none"
-        >
-          <CardHeader>
-            <CardTitle className="text-body-regular-medium text-text-primary">
+        <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-headline-medium text-text-primary">
               Recent audit trail
-            </CardTitle>
-            <CardAction>
-              <Button mode="ghost" size="small" href="/admin/audit-logs">
+            </h2>
+            <div className="shrink-0">
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/admin/audit-logs"
+              >
                 View all
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="min-h-40 pt-3">
+              </ButtonNextLink>
+            </div>
+          </div>
+          <div className="min-h-40 pt-3">
             {auditLogsStatus.loading ? (
-              <SkeletonGroup
-                label="Loading recent audit log"
-                className="flex flex-col divide-y divide-border-gray"
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Loading recent audit log"
+                className="flex flex-col divide-y divide-separator-border"
               >
                 {Array.from({ length: 3 }).map((_, index) => (
                   <div
@@ -980,44 +919,44 @@ export default function AdminOverviewPage() {
                     className="flex items-center justify-between gap-3 py-2.5"
                   >
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <SkeletonText
-                        variant="text-body-small-medium"
-                        width="150px"
+                      <Skeleton
+                        shape="text"
+                        className="h-3.5"
+                        style={{ width: "150px" }}
                       />
-                      <SkeletonText
-                        variant="text-body-mini-regular"
-                        width="200px"
+                      <Skeleton
+                        shape="text"
+                        className="h-3.5"
+                        style={{ width: "200px" }}
                       />
                     </div>
                     <Skeleton
-                      width="72px"
-                      height="16px"
                       className="hidden shrink-0 sm:block"
+                      style={{ width: "72px", height: "16px" }}
                     />
                   </div>
                 ))}
-              </SkeletonGroup>
+              </div>
             ) : auditLogsStatus.error && auditLogs.length === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-muted-fill px-3.5 py-2.5">
-                <span className="text-body-small-regular text-red-emphasis">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-status-rose-background px-3.5 py-2.5">
+                <span className="text-body-regular text-text-error-primary">
                   {auditLogsStatus.error}
                 </span>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  secondarySurface="page"
+                <LoadingButton
+                  variant="secondary"
                   size="small"
-                  iconStart="refresh"
-                  loading={{ isLoading: auditLogsStatus.refreshing }}
+                  leadingIcon={RiRefreshLine}
+                  isLoading={auditLogsStatus.refreshing}
+                  type="button"
                   onClick={() => void auditLogsStatus.retry()}
                 >
                   Retry
-                </Button>
+                </LoadingButton>
               </div>
             ) : auditLogs.length === 0 ? (
               <EmptyState
+                figure="no-usage"
                 size="inline"
-                icon="timeline"
                 title="No audit events"
                 description="Platform actions will appear here chronologically."
               />
@@ -1029,30 +968,26 @@ export default function AdminOverviewPage() {
                     <Link
                       key={entry.id}
                       href={`/admin/audit-logs?q=${encodeURIComponent(entry.requestId)}`}
-                      className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-brand-tint-subtle"
+                      className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-background-secondary-default"
                     >
                       <div className="flex min-w-0 flex-col gap-0.5">
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-body-small-medium text-text-primary">
+                          <span className="truncate text-body-medium text-text-primary">
                             {entry.storeName}
                           </span>
-                          <Badge
-                            title={meta.shortLabel}
-                            type={meta.type}
-                            size="micro"
-                          />
+                          <Chip variant="caption" color={chipColor(meta.type)}>
+                            {meta.shortLabel}
+                          </Chip>
                         </div>
-                        <span className="truncate text-body-mini-regular text-text-tertiary">
+                        <span className="truncate text-body-2-regular text-text-tertiary">
                           {entry.actorEmail} · {entry.createdAt}
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="hidden font-mono text-body-mini-regular text-text-tertiary sm:inline">
+                        <span className="hidden font-mono text-body-2-regular text-text-tertiary sm:inline">
                           {entry.requestId}
                         </span>
-                        <HugeiconsIcon
-                          icon={ArrowRight01Icon}
-                          strokeWidth={2}
+                        <RiArrowRightSLine
                           aria-hidden="true"
                           className="size-3.5 text-text-tertiary"
                         />
@@ -1062,8 +997,8 @@ export default function AdminOverviewPage() {
                 })}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </section>
     </div>
   )

@@ -2,8 +2,7 @@
 
 import { useParams } from "next/navigation"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { BroadcastFormPage } from "@/components/dashboard/broadcast-form-page"
 import {
   DashboardQueryError,
@@ -13,6 +12,7 @@ import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { useBroadcastDetail, useCustomerLabels } from "@/hooks"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { ButtonNextLink } from "@/components/ui/links"
 
 export default function EditBroadcastPageClient() {
   const params = useParams<{ broadcastId: string }>()
@@ -21,8 +21,7 @@ export default function EditBroadcastPageClient() {
   const { activeStore, role, locale } = useHangBong()
   const isKm = locale === "km"
 
-  const canSend =
-    !impersonation && hasStorePermission(role, "broadcasts:send")
+  const canSend = !impersonation && hasStorePermission(role, "broadcasts:send")
 
   const detailQuery = useBroadcastDetail(activeStore.id, broadcastId, {
     enabled: Boolean(activeStore.id && broadcastId) && canSend,
@@ -36,10 +35,10 @@ export default function EditBroadcastPageClient() {
   if (!canSend) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-files"
             size="section"
-            icon="lock"
             title={
               isKm
                 ? "មិនអាចកែសម្រួលសារជាក្រុមបានទេ"
@@ -50,10 +49,14 @@ export default function EditBroadcastPageClient() {
                 ? "មានតែម្ចាស់ហាង និងអ្នកគ្រប់គ្រងប៉ុណ្ណោះដែលអាចកែសម្រួលសារដែលបានកំណត់ពេលបាន។"
                 : "Only owners and managers can edit scheduled Telegram broadcasts."
             }
-            action={
-              <Button mode="secondary" href="/dashboard/broadcasts">
+            actions={
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/dashboard/broadcasts"
+              >
                 {isKm ? "ត្រឡប់ទៅសារជាក្រុម" : "Back to broadcasts"}
-              </Button>
+              </ButtonNextLink>
             }
           />
         </div>
@@ -75,9 +78,7 @@ export default function EditBroadcastPageClient() {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
         <DashboardQueryError
-          title={
-            isKm ? "មិនអាចផ្ទុកសារជាក្រុមបានទេ" : "Could not load broadcast"
-          }
+          title={isKm ? "មិនអាចផ្ទុកសារជាក្រុមបានទេ" : "Could not load broadcast"}
           message={detailQuery.error.message}
           onRetry={() => void detailQuery.refresh()}
           retrying={detailQuery.refreshing}
@@ -89,20 +90,24 @@ export default function EditBroadcastPageClient() {
   if (!broadcast) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-results"
             size="section"
-            icon="search"
             title={isKm ? "រកមិនឃើញសារជាក្រុមទេ" : "Broadcast not found"}
             description={
               isKm
                 ? "សារនេះអាចត្រូវបានលុប ឬជាកម្មសិទ្ធិរបស់ហាងផ្សេងទៀត។"
                 : "This broadcast may have been deleted or belongs to another store."
             }
-            action={
-              <Button mode="secondary" href="/dashboard/broadcasts">
+            actions={
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/dashboard/broadcasts"
+              >
                 {isKm ? "ត្រឡប់ទៅសារជាក្រុម" : "Back to broadcasts"}
-              </Button>
+              </ButtonNextLink>
             }
           />
         </div>
@@ -113,10 +118,10 @@ export default function EditBroadcastPageClient() {
   if (broadcast.status !== "scheduled") {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-files"
             size="section"
-            icon="lock"
             title={
               isKm
                 ? "មិនអាចកែសម្រួលសារនេះបានទេ"
@@ -127,10 +132,14 @@ export default function EditBroadcastPageClient() {
                 ? "មានតែសារដែលកំពុងស្ថិតក្នុងស្ថានភាពកំណត់ពេលប៉ុណ្ណោះដែលអាចកែសម្រួលបាន។"
                 : "Only scheduled broadcasts can be edited before delivery starts."
             }
-            action={
-              <Button mode="secondary" href="/dashboard/broadcasts">
+            actions={
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/dashboard/broadcasts"
+              >
                 {isKm ? "ត្រឡប់ទៅសារជាក្រុម" : "Back to broadcasts"}
-              </Button>
+              </ButtonNextLink>
             }
           />
         </div>

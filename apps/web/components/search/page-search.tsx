@@ -3,50 +3,55 @@
 import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  ArrowUpRightIcon,
-  CreditCardIcon,
-  DashboardSquare01Icon,
-  InboxIcon,
-  Message01Icon,
-  Notification03Icon,
-  PaintBoardIcon,
-  Plug01Icon,
-  SearchIcon,
-  SettingsIcon,
-  UserGroupIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import {
-  ActivityIcon,
-  FileCheck2Icon,
-  GlobeIcon,
-  LandmarkIcon,
-  MegaphoneIcon,
-  PackageIcon,
-  PlusIcon,
-  PrinterIcon,
-  QrCodeIcon,
-  ReceiptTextIcon,
-  ScrollTextIcon,
-  ServerIcon,
-  SlidersHorizontalIcon,
-  StoreIcon,
-  TagIcon,
-  TagsIcon,
-  TruckIcon,
-  UserCheckIcon,
-  UserRoundIcon,
-} from "lucide-react"
+  RiAddLine,
+  RiArchiveLine,
+  RiArrowDownLine,
+  RiArrowRightUpLine,
+  RiArrowUpLine,
+  RiBankCardLine,
+  RiBankLine,
+  RiChat3Line,
+  RiCornerDownLeftLine,
+  RiDashboardLine,
+  RiFileCheckLine,
+  RiFileList3Line,
+  RiGlobalLine,
+  RiGroupLine,
+  RiHistoryLine,
+  RiInbox2Line,
+  RiMegaphoneLine,
+  RiNotification3Line,
+  RiPaletteLine,
+  RiPlugLine,
+  RiPriceTag3Line,
+  RiPrinterLine,
+  RiPulseLine,
+  RiQrCodeLine,
+  RiRobot2Line,
+  RiSearchLine,
+  RiServerLine,
+  RiSettings4Line,
+  RiStore2Line,
+  RiTruckLine,
+  RiUserFollowLine,
+  RiUserLine,
+  RiWebhookLine,
+  type RemixiconComponentType,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Command } from "@workspace/ui/components/ui/command-bar"
-import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog"
-import { Kbd } from "@workspace/ui/components/ui/kbd"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
+import { Counter } from "@workspace/ui/components/base/badges/counter"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import {
+  CommandPalette,
+  CommandPaletteItem,
+  CommandPaletteSection,
+} from "@workspace/ui/components/base/command-palette/command-palette"
+import { Kbd } from "@workspace/ui/components/base/kbd/kbd"
+import { cx } from "@workspace/ui/utils/cx"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { Shortcut, useShortcutLabel } from "@/components/ui/shortcut"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import { hasStorePermission, type Locale } from "@/lib/hangbong-types"
@@ -61,9 +66,11 @@ import {
   type PageSearchIconId,
 } from "@/lib/page-search"
 import { getBrowserQueryClient } from "@/lib/query/client"
-import { prefetchAdminRoute, prefetchDashboardRoute } from "@/lib/query/prefetch"
+import {
+  prefetchAdminRoute,
+  prefetchDashboardRoute,
+} from "@/lib/query/prefetch"
 import { createAdminScope, createMerchantScope } from "@/lib/query/scope"
-import { cn } from "@/lib/utils"
 
 interface GlobalPageSearchContextValue {
   open: boolean
@@ -92,118 +99,48 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
 }
 
-function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
-  switch (icon) {
-    case "inbox":
-      return (
-        <HugeiconsIcon icon={InboxIcon} strokeWidth={2} aria-hidden="true" />
-      )
-    case "overview":
-      return (
-        <HugeiconsIcon
-          icon={DashboardSquare01Icon}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-      )
-    case "orders":
-      return <ReceiptTextIcon aria-hidden="true" />
-    case "customers":
-      return <UserRoundIcon aria-hidden="true" />
-    case "products":
-      return <PackageIcon aria-hidden="true" />
-    case "categories":
-      return <TagsIcon aria-hidden="true" />
-    case "builder":
-      return (
-        <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />
-      )
-    case "broadcasts":
-      return <MegaphoneIcon aria-hidden="true" />
-    case "finance":
-      return <LandmarkIcon aria-hidden="true" />
-    case "team":
-      return (
-        <HugeiconsIcon icon={UserGroupIcon} strokeWidth={2} aria-hidden="true" />
-      )
-    case "billing":
-      return (
-        <HugeiconsIcon
-          icon={CreditCardIcon}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-      )
-    case "settings":
-    case "store":
-      return (
-        <HugeiconsIcon icon={SettingsIcon} strokeWidth={2} aria-hidden="true" />
-      )
-    case "profile":
-      return <UserRoundIcon aria-hidden="true" />
-    case "appearance":
-      return (
-        <HugeiconsIcon
-          icon={PaintBoardIcon}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-      )
-    case "notifications":
-      return (
-        <HugeiconsIcon
-          icon={Notification03Icon}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-      )
-    case "channels":
-      return (
-        <HugeiconsIcon
-          icon={Plug01Icon}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-      )
-    case "payments":
-      return <QrCodeIcon aria-hidden="true" />
-    case "delivery":
-      return <TruckIcon aria-hidden="true" />
-    case "printing":
-      return <PrinterIcon aria-hidden="true" />
-    case "labels":
-      return <TagIcon aria-hidden="true" />
-    case "quick-replies":
-      return (
-        <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />
-      )
-    case "webhooks":
-      return <SlidersHorizontalIcon aria-hidden="true" />
-    case "plus":
-      return <PlusIcon aria-hidden="true" />
-    case "external":
-      return (
-        <HugeiconsIcon
-          icon={ArrowUpRightIcon}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-      )
-    case "admin":
-      return <ActivityIcon aria-hidden="true" />
-    case "stores":
-      return <StoreIcon aria-hidden="true" />
-    case "approvals":
-      return <UserCheckIcon aria-hidden="true" />
-    case "kyc":
-      return <FileCheck2Icon aria-hidden="true" />
-    case "audit":
-      return <ScrollTextIcon aria-hidden="true" />
-    case "system":
-      return <ServerIcon aria-hidden="true" />
-    case "country-access":
-      return <GlobeIcon aria-hidden="true" />
-  }
+const ENTRY_ICONS: Record<PageSearchIconId, RemixiconComponentType> = {
+  inbox: RiInbox2Line,
+  overview: RiDashboardLine,
+  orders: RiFileList3Line,
+  customers: RiUserLine,
+  products: RiArchiveLine,
+  categories: RiPriceTag3Line,
+  builder: RiRobot2Line,
+  broadcasts: RiMegaphoneLine,
+  finance: RiBankLine,
+  team: RiGroupLine,
+  billing: RiBankCardLine,
+  settings: RiSettings4Line,
+  store: RiStore2Line,
+  profile: RiUserLine,
+  appearance: RiPaletteLine,
+  notifications: RiNotification3Line,
+  channels: RiPlugLine,
+  payments: RiQrCodeLine,
+  delivery: RiTruckLine,
+  printing: RiPrinterLine,
+  labels: RiPriceTag3Line,
+  "quick-replies": RiChat3Line,
+  webhooks: RiWebhookLine,
+  plus: RiAddLine,
+  external: RiArrowRightUpLine,
+  admin: RiPulseLine,
+  stores: RiStore2Line,
+  approvals: RiUserFollowLine,
+  kyc: RiFileCheckLine,
+  audit: RiHistoryLine,
+  system: RiServerLine,
+  "country-access": RiGlobalLine,
+}
+
+/** Every word typed must appear somewhere in the entry, in any order. */
+function matchesEveryWord(text: string, query: string): boolean {
+  const haystack = text.toLowerCase()
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => haystack.includes(word))
 }
 
 export function PageSearchDialog({
@@ -227,13 +164,6 @@ export function PageSearchDialog({
 }) {
   const [search, setSearch] = React.useState("")
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) {
-      setSearch("")
-    }
-    onOpenChange(nextOpen)
-  }
-
   const productItems = React.useMemo(
     () => (dynamicProductEntries ? dynamicProductEntries(search) : []),
     [dynamicProductEntries, search]
@@ -251,122 +181,88 @@ export function PageSearchDialog({
     ]
   }, [groups, locale, productItems])
 
-  const entryByValue = React.useMemo(() => {
-    const map = new Map<string, PageSearchEntry>()
-    for (const group of allGroups) {
-      for (const item of group.items) {
-        map.set(`${item.titleEn} ${item.titleKm} ${item.href}`, item)
-      }
-    }
-    return map
-  }, [allGroups])
-
-  const handleHighlightChange = (value: string) => {
-    const matched = entryByValue.get(value)
-    if (matched) onHighlightEntry?.(matched)
-  }
-
   const placeholder =
-    locale === "km"
-      ? "ស្វែងរកទំព័រ ការកំណត់ ឬទំនិញ..."
-      : "Search pages and settings"
+    locale === "km" ? "ស្វែងរកទំព័រ ការកំណត់ ឬទំនិញ..." : "Search pages and settings"
   const emptyText =
-    locale === "km"
-      ? "រកមិនឃើញទំព័រដែលត្រូវគ្នាទេ"
-      : "No matching pages found."
+    locale === "km" ? "រកមិនឃើញទំព័រដែលត្រូវគ្នាទេ" : "No matching pages found."
+
+  const isKm = locale === "km"
+  const khmerClass = isKm ? "leading-relaxed" : undefined
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        aria-label={locale === "km" ? "ស្វែងរកទំព័រ" : "Global page search"}
-        showCloseButton={false}
-        className="top-12 w-150 min-w-0 translate-y-0 overflow-hidden sm:top-32"
-      >
-        <Command.Root inDialog loop onValueChange={handleHighlightChange}>
-          <Command.Input
-            autoFocus
-            value={search}
-            onValueChange={setSearch}
-            aria-label={placeholder}
-            placeholder={placeholder}
-          />
-          <Command.List>
-            <Command.Empty>{emptyText}</Command.Empty>
-            {allGroups.map((group, groupIdx) => (
-              <React.Fragment key={group.id}>
-                {groupIdx > 0 ? <Command.Separator /> : null}
-                <Command.Group heading={group.heading}>
-                  {group.items.map((item) => {
-                    const itemValue = `${item.titleEn} ${item.titleKm} ${item.href}`
-                    const isCurrent =
-                      !item.external && isPageEntryActive(pathname, item.href)
-                    return (
-                      <Command.Item
-                        key={item.id}
-                        value={itemValue}
-                        keywords={[...item.keywords]}
-                        onSelect={() => {
-                          handleOpenChange(false)
-                          onNavigate(item)
-                        }}
-                      >
-                        {renderEntryIcon(item.icon)}
-                        <span
-                          className={cn(
-                            "min-w-0 flex-1 truncate",
-                            locale === "km" && "leading-relaxed"
-                          )}
-                        >
-                          {item.title}
-                        </span>
-                        {item.badge && item.badge > 0 ? (
-                          <Badge
-                            title={item.badge}
-                            type={item.badgeTone ?? "amber"}
-                            size="micro"
-                            className="min-w-6 justify-center tabular-nums"
-                          />
-                        ) : isCurrent ? (
-                          <span className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            {locale === "km" ? "បច្ចុប្បន្ន" : "Current"}
-                          </span>
-                        ) : item.external ? (
-                          <HugeiconsIcon
-                            icon={ArrowUpRightIcon}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0 text-text-tertiary"
-                          />
-                        ) : item.subtitle && group.id === "products" ? (
-                          <span className="hidden shrink-0 font-mono text-body-mini-regular text-text-tertiary sm:inline">
-                            {item.subtitle}
-                          </span>
-                        ) : null}
-                      </Command.Item>
-                    )
-                  })}
-                </Command.Group>
-              </React.Fragment>
-            ))}
-          </Command.List>
-          <div className="flex flex-wrap items-center gap-3 border-t border-fill-quaternary px-4 py-2 text-body-mini-regular text-text-secondary">
-            <span className="flex items-center gap-1">
-              <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd>
-              <span>{locale === "km" ? "រុករក" : "Navigate"}</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <Kbd keys={["enter"]} />
-              <span>{locale === "km" ? "បើក" : "Open"}</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <Kbd>Esc</Kbd>
-              <span>{locale === "km" ? "បិទ" : "Close"}</span>
-            </span>
-          </div>
-        </Command.Root>
-      </DialogContent>
-    </Dialog>
+    <CommandPalette
+      isOpen={open}
+      onOpenChange={onOpenChange}
+      shortcut={false}
+      aria-label={isKm ? "ស្វែងរកទំព័រ" : "Global page search"}
+      placeholder={placeholder}
+      inputValue={search}
+      onInputChange={setSearch}
+      filter={matchesEveryWord}
+      emptyState={emptyText}
+      footer={
+        <>
+          <span className={cx("flex items-center gap-1.5", khmerClass)}>
+            <Kbd aria-hidden="true">
+              <RiArrowUpLine className="size-3" />
+            </Kbd>
+            <Kbd aria-hidden="true">
+              <RiArrowDownLine className="size-3" />
+            </Kbd>
+            {isKm ? "រុករក" : "Navigate"}
+          </span>
+          <span className={cx("flex items-center gap-1.5", khmerClass)}>
+            <Kbd aria-hidden="true">
+              <RiCornerDownLeftLine className="size-3" />
+            </Kbd>
+            {isKm ? "បើក" : "Open"}
+          </span>
+        </>
+      }
+    >
+      {allGroups.map((group) => (
+        <CommandPaletteSection key={group.id} title={group.heading}>
+          {group.items.map((item) => (
+            <CommandPaletteItem
+              key={item.id}
+              id={`${group.id}:${item.id}`}
+              textValue={[
+                item.title,
+                item.titleEn,
+                item.titleKm,
+                item.href,
+                ...item.keywords,
+              ].join(" ")}
+              icon={ENTRY_ICONS[item.icon]}
+              description={
+                item.badge && item.badge > 0 ? (
+                  <Counter className="min-w-5 tabular-nums">
+                    {item.badge}
+                  </Counter>
+                ) : !item.external && isPageEntryActive(pathname, item.href) ? (
+                  isKm ? (
+                    "បច្ចុប្បន្ន"
+                  ) : (
+                    "Current"
+                  )
+                ) : item.external ? (
+                  <RiArrowRightUpLine aria-hidden="true" className="size-4" />
+                ) : item.subtitle && group.id === "products" ? (
+                  <span className="font-mono max-sm:hidden">
+                    {item.subtitle}
+                  </span>
+                ) : undefined
+              }
+              onFocus={() => onHighlightEntry?.(item)}
+              onHoverStart={() => onHighlightEntry?.(item)}
+              onAction={() => onNavigate(item)}
+            >
+              <span className={cx("truncate", khmerClass)}>{item.title}</span>
+            </CommandPaletteItem>
+          ))}
+        </CommandPaletteSection>
+      ))}
+    </CommandPalette>
   )
 }
 
@@ -607,84 +503,63 @@ export function AdminPageSearchProvider({
 
 export function PageSearchTrigger({
   variant = "icon",
+  onOpen,
   className,
 }: {
-  variant?: "icon" | "header" | "sidebar"
+  /** `sidebar` is the full-width field, `rail` its round form in a folded sidebar. */
+  variant?: "icon" | "sidebar" | "rail"
+  onOpen?: () => void
   className?: string
 }) {
   const { openSearch, locale } = useGlobalPageSearch()
+  const shortcut = useShortcutLabel("K")
   const label = locale === "km" ? "ស្វែងរកទំព័រ" : "Search pages"
+  const handleClick = () => {
+    onOpen?.()
+    openSearch()
+  }
 
   if (variant === "sidebar") {
     return (
       <button
         type="button"
-        onClick={openSearch}
-        aria-label={label}
-        className={cn(
-          "flex h-7 w-full items-center justify-between gap-2 rounded-sm border border-border-gray bg-control-bg px-2 text-body-small-regular text-text-tertiary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+        onClick={handleClick}
+        className={cx(
+          "flex h-9 w-full cursor-pointer items-center gap-2 rounded-full bg-background-tertiary-default px-2 text-text-secondary transition-colors duration-150 ease-out outline-none hover:bg-background-tertiary-hover/55 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
           className
         )}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <HugeiconsIcon
-            icon={SearchIcon}
-            strokeWidth={2}
-            aria-hidden="true"
-            className="size-3.5 shrink-0"
-          />
-          <span
-            className={cn("truncate", locale === "km" && "leading-relaxed")}
-          >
-            {label}
-          </span>
+        <RiSearchLine
+          aria-hidden="true"
+          className="size-5 shrink-0 text-foreground-icon-secondary"
+        />
+        <span
+          className={cx(
+            "min-w-0 flex-1 truncate text-start text-body-medium",
+            locale === "km" && "leading-relaxed"
+          )}
+        >
+          {label}
         </span>
-        <Kbd keys={["mod", "K"]} />
+        <span aria-hidden="true">
+          <Shortcut letter="K" />
+        </span>
       </button>
     )
   }
 
-  if (variant === "header") {
-    return (
-      <Button
-        type="button"
-        mode="secondary"
-        secondarySurface="page"
-        size="small"
-        iconStart={
-          <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" />
-        }
-        aria-label={label}
-        onClick={openSearch}
-        className={cn("gap-2", className)}
-      >
-        <span className={cn("hidden sm:inline", locale === "km" && "leading-relaxed")}>
-          {label}
-        </span>
-        <Kbd keys={["mod", "K"]} className="hidden md:inline-flex" />
-      </Button>
-    )
-  }
-
   return (
-    <Tooltip
-      content={
-        <span className="inline-flex items-center gap-1.5">
-          <span>{label}</span>
-          <Kbd keys={["mod", "K"]} />
-        </span>
-      }
-    >
-      <Button
-        type="button"
-        mode="ghost"
-        size="icon-sm"
-        aria-label={label}
-        onClick={openSearch}
-        className={cn("text-text-secondary hover:text-text-primary", className)}
-      >
-        <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" />
-      </Button>
-    </Tooltip>
+    <IconButton
+      icon={RiSearchLine}
+      size={variant === "rail" ? "medium" : "small"}
+      aria-label={label}
+      title={`${label} (${shortcut})`}
+      onClick={handleClick}
+      className={cx(
+        variant === "rail" &&
+          "mx-auto rounded-full bg-background-tertiary-default",
+        className
+      )}
+    />
   )
 }

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import type { SessionUser } from "@/lib/models/session"
@@ -106,7 +106,7 @@ export function AccessProvider({
       startTransition(() => {
         setActiveStoreIdState(id)
       })
-      toast.success({ heading: `Switched to ${next.name}` })
+      toast.success(`Switched to ${next.name}`)
     },
     [activeStoreId, visibleMemberships]
   )
@@ -144,7 +144,7 @@ export function AccessProvider({
           setActiveStoreIdState(store.id)
         })
         if (options.notify) {
-          toast.success({ heading: `Switched to ${store.name}` })
+          toast.success(`Switched to ${store.name}`)
         }
       }
     },

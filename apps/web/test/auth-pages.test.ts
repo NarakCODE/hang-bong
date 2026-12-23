@@ -55,9 +55,10 @@ test("LoginPage renders forgot-password link and ?reset=1 banner, and hides both
     assert.match(mfaHtml, /aria-label="Two-factor verification"/)
     assert.match(mfaHtml, /id="login-mfa-hint"/)
     assert.match(mfaHtml, /aria-describedby="login-mfa-hint"/)
-    assert.match(mfaHtml, /aria-required="true"/)
+    assert.match(mfaHtml, /type="hidden" name="code"/)
     assert.match(mfaHtml, /novalidate=""/i)
-    assert.match(mfaHtml, /data-slot="input-otp-group"[^>]*aria-hidden="true"/)
+    assert.match(mfaHtml, /aria-label="Digit 1 of 6"/)
+    assert.match(mfaHtml, /aria-label="Digit 6 of 6"/)
     assert.match(mfaHtml, /role="status"/)
   } finally {
     __resetCookies()

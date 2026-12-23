@@ -8,46 +8,48 @@ import {
   type KeywordMatchType,
   type KeywordRule,
 } from "@hangbong/contracts"
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import {
-  Add01Icon,
-  Coffee01Icon,
-  Delete02Icon,
-  LaptopIcon,
-  ShoppingBag01Icon,
-  SparklesIcon,
-  Store01Icon,
-  Wallet01Icon,
-} from "@hugeicons/core-free-icons"
+  RiAddLine,
+  RiCupLine,
+  RiDeleteBinLine,
+  RiMacbookLine,
+  RiShoppingBag3Line,
+  RiSparklingLine,
+  RiStore2Line,
+  RiWallet3Line,
+  type RemixiconComponentType,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { cn } from "@/lib/utils"
 import {
   useApplyBotFlowTemplate,
   useGrowthSettings,
   useUpdateGrowthSettings,
 } from "@/hooks"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
-const MATCH_TYPE_LABELS: Record<KeywordMatchType, { en: string; km: string }> = {
-  contains: { en: "Contains", km: "មានពាក្យ" },
-  exact: { en: "Exact match", km: "ត្រូវគ្នាទាំងស្រុង" },
-  regex: { en: "Regex pattern", km: "លំនាំ Regex" },
-}
+const MATCH_TYPE_LABELS: Record<KeywordMatchType, { en: string; km: string }> =
+  {
+    contains: { en: "Contains", km: "មានពាក្យ" },
+    exact: { en: "Exact match", km: "ត្រូវគ្នាទាំងស្រុង" },
+    regex: { en: "Regex pattern", km: "លំនាំ Regex" },
+  }
 
-const TEMPLATE_HUGEICON_MAP: Partial<Record<BusinessType, IconSvgElement>> = {
-  food_beverage: Coffee01Icon,
-  clothing_fashion: ShoppingBag01Icon,
-  beauty_skincare: SparklesIcon,
-  electronics_gadgets: LaptopIcon,
-  digital_goods: Wallet01Icon,
+const TEMPLATE_ICONS: Partial<Record<BusinessType, RemixiconComponentType>> = {
+  food_beverage: RiCupLine,
+  clothing_fashion: RiShoppingBag3Line,
+  beauty_skincare: RiSparklingLine,
+  electronics_gadgets: RiMacbookLine,
+  digital_goods: RiWallet3Line,
 }
 
 export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
@@ -88,11 +90,11 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
   const saveRules = async (nextRules: KeywordRule[], notice: string) => {
     const res = await updateGrowth.mutate({ keywordRules: nextRules })
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return false
     }
     setRules(res.data.keywordRules)
-    toast.success({ heading: notice })
+    toast.success(notice)
     return true
   }
 
@@ -176,18 +178,20 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
       })
       setTemplateConfirm(null)
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setRules(res.data.keywordRules)
-      toast.success({
-        heading: isKm
+      toast.success(
+        isKm
           ? `បានប្រើគំរូចាប់ផ្តើម ${target.nameKm}`
           : `Applied ${target.name} starter pack`,
-        description: isKm
-          ? "សារស្វាគមន៍ និងច្បាប់ឆ្លើយតបតាមពាក្យគន្លឹះកំពុងដំណើរការ។"
-          : "Welcome message and keyword auto-replies are active.",
-      })
+        {
+          description: isKm
+            ? "សារស្វាគមន៍ និងច្បាប់ឆ្លើយតបតាមពាក្យគន្លឹះកំពុងដំណើរការ។"
+            : "Welcome message and keyword auto-replies are active.",
+        }
+      )
     } finally {
       setApplyingTemplateId(null)
     }
@@ -204,16 +208,16 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
       <section className="@container flex flex-col gap-4">
         <div className="flex flex-col gap-1 text-start">
           <h2
-            className={cn(
-              "text-body-regular-medium text-text-primary",
+            className={cx(
+              "text-headline-medium text-text-primary",
               isKm && "leading-relaxed"
             )}
           >
             {isKm ? "គំរូលំហូរចាប់ផ្តើម" : "Starter flow templates"}
           </h2>
           <p
-            className={cn(
-              "text-body-small-regular text-text-secondary",
+            className={cx(
+              "text-body-regular text-text-secondary",
               isKm && "leading-relaxed"
             )}
           >
@@ -224,43 +228,37 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
         </div>
         <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
           {BOT_FLOW_TEMPLATES.map((tpl) => {
-            const templateIcon =
-              TEMPLATE_HUGEICON_MAP[tpl.businessType] ?? Store01Icon
+            const TemplateIcon =
+              TEMPLATE_ICONS[tpl.businessType] ?? RiStore2Line
             return (
               <div
                 key={tpl.id}
-                className="flex h-full min-w-0 flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-4"
+                className="flex h-full min-w-0 flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-4"
               >
                 <div className="flex min-w-0 flex-col gap-3">
                   <div className="flex items-center justify-between gap-3">
-                    <HugeiconsIcon
-                      icon={templateIcon}
-                      strokeWidth={2}
+                    <TemplateIcon
                       aria-hidden="true"
                       className="size-5 shrink-0 text-text-secondary"
                     />
-                    <Badge
-                      title={
-                        isKm
-                          ? `${tpl.keywordRules.length} ច្បាប់`
-                          : `${tpl.keywordRules.length} rules`
-                      }
-                      type="gray"
-                      size="micro"
-                    />
+                    <Chip variant="caption" color="soft">
+                      {isKm
+                        ? `${tpl.keywordRules.length} ច្បាប់`
+                        : `${tpl.keywordRules.length} rules`}
+                    </Chip>
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 text-start">
                     <h3
-                      className={cn(
-                        "min-w-0 wrap-break-word text-body-small-medium text-text-primary",
+                      className={cx(
+                        "min-w-0 text-body-medium wrap-break-word text-text-primary",
                         isKm && "leading-relaxed"
                       )}
                     >
                       {isKm ? tpl.nameKm : tpl.name}
                     </h3>
                     <p
-                      className={cn(
-                        "min-w-0 wrap-break-word text-body-mini-regular text-text-secondary",
+                      className={cx(
+                        "min-w-0 text-body-2-regular wrap-break-word text-text-secondary",
                         isKm && "leading-relaxed"
                       )}
                     >
@@ -268,17 +266,19 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
                     </p>
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  mode="secondary"
+                <LoadingButton
+                  variant="secondary"
                   size="small"
-                  className="mt-auto self-start"
-                  disabled={applyTemplate.pending && applyingTemplateId !== tpl.id}
-                  loading={{ isLoading: applyingTemplateId === tpl.id }}
+                  isLoading={applyingTemplateId === tpl.id}
+                  type="button"
+                  disabled={
+                    applyTemplate.pending && applyingTemplateId !== tpl.id
+                  }
                   onClick={() => setTemplateConfirm(tpl)}
+                  className="mt-auto self-start"
                 >
                   {isKm ? "ប្រើគំរូចាប់ផ្តើម" : "Apply starter"}
-                </Button>
+                </LoadingButton>
               </div>
             )
           })}
@@ -288,16 +288,16 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
       <section className="flex flex-col gap-4">
         <div className="flex flex-col gap-1 text-start">
           <h2
-            className={cn(
-              "text-body-regular-medium text-text-primary",
+            className={cx(
+              "text-headline-medium text-text-primary",
               isKm && "leading-relaxed"
             )}
           >
             {isKm ? "ការឆ្លើយតបស្វ័យប្រវត្តិតាមពាក្យគន្លឹះ" : "Keyword auto-replies"}
           </h2>
           <p
-            className={cn(
-              "text-body-small-regular text-text-secondary",
+            className={cx(
+              "text-body-regular text-text-secondary",
               isKm && "leading-relaxed"
             )}
           >
@@ -309,193 +309,193 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
         <form
           onSubmit={(e) => void handleAddRule(e)}
           noValidate
-          className="space-y-3 rounded-xl border border-border-gray bg-bg-primary p-4"
+          className="space-y-3 rounded-3xl border border-border-button-default bg-background-full p-4"
         >
-            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-3">
-              <div className="md:col-span-2">
-                <Input
-                  ref={keywordsInputRef}
-                  label={isKm ? "ពាក្យគន្លឹះ" : "Trigger words"}
-                  placeholder="size, fit, ទំហំ, measurement"
-                  hint={
-                    isKm
-                      ? "បំបែកពាក្យ ឬឃ្លាច្រើនដោយសញ្ញាក្បៀស (អតិបរមា 20)"
-                      : "Separate multiple words or phrases with commas (up to 20)"
-                  }
-                  error={Boolean(keywordsError)}
-                  errorMessage={keywordsError ?? undefined}
-                  value={newKeywords}
-                  onChange={(e) => {
-                    setNewKeywords(e.target.value)
-                    if (keywordsError) setKeywordsError(null)
-                  }}
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor={matchModeId}
-                  className="w-max text-body-small-medium text-text-primary select-none"
-                >
-                  {isKm ? "របៀបផ្គូផ្គង" : "Match mode"}
-                </label>
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    id={matchModeId}
-                    fullSizeAndButtonWithChevronToTheRight
-                    mode="field"
-                    className="w-full"
-                  >
-                    {isKm
-                      ? MATCH_TYPE_LABELS[newMatchType].km
-                      : MATCH_TYPE_LABELS[newMatchType].en}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="start" fullWidth>
-                    <Dropdown.RadioGroup
-                      value={newMatchType}
-                      onValueChange={(next) =>
-                        setNewMatchType(next as KeywordMatchType)
-                      }
-                    >
-                      <Dropdown.RadioItem value="contains">
-                        {isKm ? MATCH_TYPE_LABELS.contains.km : MATCH_TYPE_LABELS.contains.en}
-                      </Dropdown.RadioItem>
-                      <Dropdown.RadioItem value="exact">
-                        {isKm ? MATCH_TYPE_LABELS.exact.km : MATCH_TYPE_LABELS.exact.en}
-                      </Dropdown.RadioItem>
-                      <Dropdown.RadioItem value="regex">
-                        {isKm ? MATCH_TYPE_LABELS.regex.km : MATCH_TYPE_LABELS.regex.en}
-                      </Dropdown.RadioItem>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
-              </div>
-            </div>
-
-            <Textarea
-              ref={replyInputRef}
-              label={isKm ? "សារឆ្លើយតបស្វ័យប្រវត្តិ" : "Auto-reply message"}
-              rows={2}
-              placeholder={
-                isKm
-                  ? "មានទំហំ S–L។ សូមចុចប៊ូតុង បើកហាង ខាងក្រោមដើម្បីជ្រើសរើសទំហំ។"
-                  : "Sizes run S–L. Tap Open shop below to pick your size."
-              }
-              error={Boolean(replyError)}
-              errorMessage={replyError ?? undefined}
-              value={newReply}
-              onChange={(e) => {
-                setNewReply(e.target.value)
-                if (replyError) setReplyError(null)
-              }}
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Switch
-                slim
-                title={
+          <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-3">
+            <div className="md:col-span-2">
+              <Input
+                ref={keywordsInputRef}
+                label={isKm ? "ពាក្យគន្លឹះ" : "Trigger words"}
+                placeholder="size, fit, ទំហំ, measurement"
+                hint={
                   isKm
-                    ? 'ភ្ជាប់ប៊ូតុង "បើកហាង" នៅខាងក្រោមចម្លើយ'
-                    : 'Include an "Open shop" button below the reply'
+                    ? "បំបែកពាក្យ ឬឃ្លាច្រើនដោយសញ្ញាក្បៀស (អតិបរមា 20)"
+                    : "Separate multiple words or phrases with commas (up to 20)"
                 }
-                checked={newAttachButton}
-                onCheckedChange={setNewAttachButton}
+                errorMessage={keywordsError ?? undefined}
+                value={newKeywords}
+                onChange={(value) => {
+                  setNewKeywords(value)
+                  if (keywordsError) setKeywordsError(null)
+                }}
+                isInvalid={Boolean(keywordsError)}
+                validationBehavior="aria"
               />
-              <Button
-                type="submit"
-                mode="primary"
-                loading={{ isLoading: updateGrowth.pending }}
-                iconStart={
-                  <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
-                }
+            </div>
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor={matchModeId}
+                className="w-max text-body-medium text-text-primary select-none"
               >
-                {isKm ? "បន្ថែមច្បាប់" : "Add rule"}
-              </Button>
-            </div>
-          </form>
-
-          {rules.length === 0 ? (
-            <p className="text-body-small-regular text-text-secondary">
-              {isKm
-                ? "មិនទាន់មានច្បាប់ឆ្លើយតបតាមពាក្យគន្លឹះទេ។ បន្ថែមខាងលើ ឬប្រើគំរូចាប់ផ្តើម។"
-                : "No keyword auto-reply rules yet. Add one above or apply an industry starter pack."}
-            </p>
-          ) : (
-            <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary px-4">
-              {rules.map((rule) => (
-                <div
-                  key={rule.id}
-                  className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+                {isKm ? "របៀបផ្គូផ្គង" : "Match mode"}
+              </label>
+              <Select
+                className="w-full"
+                selectedKey={newMatchType}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setNewMatchType(next as KeywordMatchType)
+                }}
+              >
+                <SelectItem
+                  id="contains"
+                  textValue={
+                    isKm
+                      ? MATCH_TYPE_LABELS.contains.km
+                      : MATCH_TYPE_LABELS.contains.en
+                  }
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        title={
-                          isKm
-                            ? MATCH_TYPE_LABELS[rule.matchType].km
-                            : MATCH_TYPE_LABELS[rule.matchType].en
-                        }
-                        type="blue"
-                        size="micro"
-                      />
-                      {rule.keywords.map((kw, i) => (
-                        <Badge key={`${kw}-${i}`} title={kw} type="gray" size="micro" />
-                      ))}
-                    </div>
-                    <p className="wrap-break-word text-body-small-regular text-text-primary">
-                      {rule.replyText}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Switch
-                      checked={rule.enabled}
-                      aria-label={
-                        isKm
-                          ? `បើកច្បាប់ឆ្លើយតបសម្រាប់ ${rule.keywords.join(", ")}`
-                          : `Enable auto-reply rule for ${rule.keywords.join(", ")}`
-                      }
-                      onCheckedChange={(checked) => {
-                        const updated = rules.map((r) =>
-                          r.id === rule.id ? { ...r, enabled: checked } : r
-                        )
-                        void saveRules(
-                          updated,
-                          checked
-                            ? isKm
-                              ? "បានបើកច្បាប់"
-                              : "Rule enabled"
-                            : isKm
-                              ? "បានផ្អាកច្បាប់"
-                              : "Rule paused"
-                        )
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      mode="ghost"
-                      size="icon-sm"
-                      aria-label={
-                        isKm
-                          ? `លុបច្បាប់សម្រាប់ ${rule.keywords.join(", ")}`
-                          : `Delete rule for ${rule.keywords.join(", ")}`
-                      }
-                      onClick={() => setDeleteRuleId(rule.id)}
-                      iconStart={
-                        <HugeiconsIcon
-                          icon={Delete02Icon}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      }
-                    />
-                  </div>
-                </div>
-              ))}
+                  {isKm
+                    ? MATCH_TYPE_LABELS.contains.km
+                    : MATCH_TYPE_LABELS.contains.en}
+                </SelectItem>
+                <SelectItem
+                  id="exact"
+                  textValue={
+                    isKm
+                      ? MATCH_TYPE_LABELS.exact.km
+                      : MATCH_TYPE_LABELS.exact.en
+                  }
+                >
+                  {isKm
+                    ? MATCH_TYPE_LABELS.exact.km
+                    : MATCH_TYPE_LABELS.exact.en}
+                </SelectItem>
+                <SelectItem
+                  id="regex"
+                  textValue={
+                    isKm
+                      ? MATCH_TYPE_LABELS.regex.km
+                      : MATCH_TYPE_LABELS.regex.en
+                  }
+                >
+                  {isKm
+                    ? MATCH_TYPE_LABELS.regex.km
+                    : MATCH_TYPE_LABELS.regex.en}
+                </SelectItem>
+              </Select>
             </div>
-          )}
+          </div>
+
+          <Textarea
+            ref={replyInputRef}
+            label={isKm ? "សារឆ្លើយតបស្វ័យប្រវត្តិ" : "Auto-reply message"}
+            rows={2}
+            placeholder={
+              isKm
+                ? "មានទំហំ S–L។ សូមចុចប៊ូតុង បើកហាង ខាងក្រោមដើម្បីជ្រើសរើសទំហំ។"
+                : "Sizes run S–L. Tap Open shop below to pick your size."
+            }
+            value={newReply}
+            onChange={(value) => {
+              setNewReply(value)
+              if (replyError) setReplyError(null)
+            }}
+            isInvalid={Boolean(replyError)}
+            validationBehavior="aria"
+            hint={replyError}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Switch isSelected={newAttachButton} onChange={setNewAttachButton}>
+              {isKm
+                ? 'ភ្ជាប់ប៊ូតុង "បើកហាង" នៅខាងក្រោមចម្លើយ'
+                : 'Include an "Open shop" button below the reply'}
+            </Switch>
+            <LoadingButton
+              size="small"
+              leadingIcon={RiAddLine}
+              isLoading={updateGrowth.pending}
+              type="submit"
+            >
+              {isKm ? "បន្ថែមច្បាប់" : "Add rule"}
+            </LoadingButton>
+          </div>
+        </form>
+
+        {rules.length === 0 ? (
+          <p className="text-body-regular text-text-secondary">
+            {isKm
+              ? "មិនទាន់មានច្បាប់ឆ្លើយតបតាមពាក្យគន្លឹះទេ។ បន្ថែមខាងលើ ឬប្រើគំរូចាប់ផ្តើម។"
+              : "No keyword auto-reply rules yet. Add one above or apply an industry starter pack."}
+          </p>
+        ) : (
+          <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full px-4">
+            {rules.map((rule) => (
+              <div
+                key={rule.id}
+                className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Chip variant="caption" color="blue">
+                      {isKm
+                        ? MATCH_TYPE_LABELS[rule.matchType].km
+                        : MATCH_TYPE_LABELS[rule.matchType].en}
+                    </Chip>
+                    {rule.keywords.map((kw, i) => (
+                      <Chip variant="caption" color="soft" key={`${kw}-${i}`}>
+                        {kw}
+                      </Chip>
+                    ))}
+                  </div>
+                  <p className="text-body-regular wrap-break-word text-text-primary">
+                    {rule.replyText}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Switch
+                    aria-label={
+                      isKm
+                        ? `បើកច្បាប់ឆ្លើយតបសម្រាប់ ${rule.keywords.join(", ")}`
+                        : `Enable auto-reply rule for ${rule.keywords.join(", ")}`
+                    }
+                    isSelected={rule.enabled}
+                    onChange={(checked) => {
+                      const updated = rules.map((r) =>
+                        r.id === rule.id ? { ...r, enabled: checked } : r
+                      )
+                      void saveRules(
+                        updated,
+                        checked
+                          ? isKm
+                            ? "បានបើកច្បាប់"
+                            : "Rule enabled"
+                          : isKm
+                            ? "បានផ្អាកច្បាប់"
+                            : "Rule paused"
+                      )
+                    }}
+                  />
+                  <IconButton
+                    icon={RiDeleteBinLine}
+                    type="button"
+                    aria-label={
+                      isKm
+                        ? `លុបច្បាប់សម្រាប់ ${rule.keywords.join(", ")}`
+                        : `Delete rule for ${rule.keywords.join(", ")}`
+                    }
+                    onClick={() => setDeleteRuleId(rule.id)}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
-      <ConfirmDialog
-        open={Boolean(templateConfirm)}
+      <ConfirmModal
+        isOpen={Boolean(templateConfirm)}
         onOpenChange={(open) => {
           if (!open) setTemplateConfirm(null)
         }}
@@ -509,15 +509,15 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
             ? `ធ្វើបច្ចុប្បន្នភាពសារស្វាគមន៍ និងបន្ថែមច្បាប់ឆ្លើយតបចាប់ផ្តើម ${templateConfirm?.keywordRules.length ?? 0}។ ច្បាប់ដែលមានស្រាប់របស់អ្នកនឹងរក្សាទុកដដែល។`
             : `Updates your welcome message and adds ${templateConfirm?.keywordRules.length ?? 0} starter reply rules. Your existing rules stay untouched.`
         }
-        confirmText={isKm ? "ប្រើគំរូចាប់ផ្តើម" : "Apply starter"}
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "ប្រើគំរូចាប់ផ្តើម" : "Apply starter"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         isLoading={applyTemplate.pending}
         onConfirm={() => void handleApplyTemplate()}
       />
 
-      <ConfirmDialog
-        variant="destructive"
-        open={Boolean(deleteRuleId)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(deleteRuleId)}
         onOpenChange={(open) => {
           if (!open) setDeleteRuleId(null)
         }}
@@ -535,8 +535,8 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
             ? "សារអតិថិជនដែលមានពាក្យទាំងនេះនឹងប្រើចម្លើយ bot ទូទៅ ឬ AI ជំនួសវិញ។ សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។"
             : "Future customer messages with these keywords will go to your standard bot reply or AI instead. You can't undo this."
         }
-        confirmText={isKm ? "លុបច្បាប់" : "Delete rule"}
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "លុបច្បាប់" : "Delete rule"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         isLoading={updateGrowth.pending}
         onConfirm={() => {
           if (!deleteRuleId) return

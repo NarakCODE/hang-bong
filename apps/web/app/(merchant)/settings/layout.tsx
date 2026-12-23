@@ -9,10 +9,12 @@ export default function SettingsLayout({
   children: React.ReactNode
 }>) {
   return (
-    <SettingsWorkspaceProvider>
-      <SettingsShell banner={<ImpersonationBanner />}>
-        <MerchantRouteGuard>{children}</MerchantRouteGuard>
-      </SettingsShell>
-    </SettingsWorkspaceProvider>
+    <>
+      <SettingsWorkspaceProvider>
+        <SettingsShell banner={<ImpersonationBanner />}>
+          <MerchantRouteGuard>{children}</MerchantRouteGuard>
+        </SettingsShell>
+      </SettingsWorkspaceProvider>
+    </>
   )
 }

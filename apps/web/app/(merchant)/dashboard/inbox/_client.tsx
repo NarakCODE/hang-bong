@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { QrCodeIcon } from "lucide-react"
 import {
   formatMinor,
   mergeMessageReactionsMetadata,
@@ -17,20 +16,27 @@ import {
   type PaymentRequest,
   type PaymentRequestListMeta,
 } from "@hangbong/contracts"
+import { RiQrCodeLine } from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
   type ResizableGroupHandle,
   type ResizableLayout,
-} from "@workspace/ui/components/ui/resizable"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
+} from "@workspace/ui/components/base/resizable/resizable"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import {
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "@workspace/ui/components/base/tabs/tabs"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
+import { toast } from "@/lib/toast"
 import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
@@ -114,7 +120,7 @@ import {
   upsertOrderDraftInCache,
   upsertPaymentRequestInCache,
 } from "@/lib/realtime/query-cache-sync"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
 
 type InboxTab = "conversations" | "payments"
 
@@ -389,10 +395,7 @@ function InboxWorkspace() {
     Record<string, DraftOrderLine[]>
   >({})
   const [orderForms] = React.useState(createInboxOrderFormStore)
-  const openDraftLines = (
-    conversationId: string,
-    draft: OrderDraft | null
-  ) => {
+  const openDraftLines = (conversationId: string, draft: OrderDraft | null) => {
     setSelectedDraftByConv((prev) => ({
       ...prev,
       [conversationId]: draft?.id ?? null,
@@ -650,9 +653,8 @@ function InboxWorkspace() {
         )
       }
       if (outcome.paymentVerified) {
-        toast.success({
+        toast.success("Payment verified", {
           id: `payment-verified:${outcome.paymentVerified.id}`,
-          heading: "Payment verified",
           description: `${outcome.paymentVerified.title} (${formatMinor(
             outcome.paymentVerified.amountMinor,
             outcome.paymentVerified.currency
@@ -660,9 +662,8 @@ function InboxWorkspace() {
         })
       }
       if (outcome.paymentNeedsReview) {
-        toast.warning({
+        toast.warning("Payment needs review", {
           id: `payment-review:${outcome.paymentNeedsReview.id}`,
-          heading: "Payment needs review",
           description: outcome.paymentNeedsReview.title,
         })
       }
@@ -754,7 +755,7 @@ function InboxWorkspace() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setPendingAttachment({
@@ -855,7 +856,7 @@ function InboxWorkspace() {
       if (attachmentSnapshot) {
         setPendingAttachment((prev) => prev ?? attachmentSnapshot)
       }
-      toast.warning({ heading: outcome.failure.message })
+      toast.warning(outcome.failure.message)
       return false
     }
 
@@ -874,7 +875,7 @@ function InboxWorkspace() {
         draftInboxAiReply(storeId, targetConvId, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return false
       }
       if (selectedConvIdRef.current !== targetConvId) {
@@ -882,12 +883,11 @@ function InboxWorkspace() {
       }
       setDraftText(res.data.draftText)
       if (res.data.needsHuman) {
-        toast.info({
-          heading:
-            locale === "km"
-              ? "AI ណែនាំឱ្យបុគ្គលិកពិនិត្យបន្ថែម"
-              : "AI flagged this reply for human review",
-        })
+        toast.info(
+          locale === "km"
+            ? "AI ណែនាំឱ្យបុគ្គលិកពិនិត្យបន្ថែម"
+            : "AI flagged this reply for human review"
+        )
       }
       return true
     } finally {
@@ -914,7 +914,7 @@ function InboxWorkspace() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       syncConversationMessageInCache({
@@ -975,7 +975,7 @@ function InboxWorkspace() {
           conversation: null,
         })
       }
-      toast.warning({ heading: outcome.failure.message })
+      toast.warning(outcome.failure.message)
     }
   }
 
@@ -1001,14 +1001,14 @@ function InboxWorkspace() {
         },
       })
       if (outcome.status === "rejected") {
-        toast.warning({ heading: outcome.failure.message })
+        toast.warning(outcome.failure.message)
         return
       }
       if (outcome.status === "queued") {
-        toast.info({ heading: `Queued status update (${status})` })
+        toast.info(`Queued status update (${status})`)
         return
       }
-      toast.success({ heading: `Marked conversation as ${status}` })
+      toast.success(`Marked conversation as ${status}`)
     } finally {
       setUpdatingStatus(false)
     }
@@ -1036,30 +1036,30 @@ function InboxWorkspace() {
         },
       })
       if (outcome.status === "rejected") {
-        toast.warning({ heading: outcome.failure.message })
+        toast.warning(outcome.failure.message)
         return
       }
       if (outcome.status === "queued") {
-        toast.info({
-          heading: archived
+        toast.info(
+          archived
             ? locale === "km"
               ? "បានដាក់ក្នុងជួររក្សាទុក"
               : "Queued archive update"
             : locale === "km"
               ? "បានដាក់ក្នុងជួរស្តារការសន្ទនា"
-              : "Queued unarchive update",
-        })
+              : "Queued unarchive update"
+        )
         return
       }
-      toast.success({
-        heading: archived
+      toast.success(
+        archived
           ? locale === "km"
             ? "បានរក្សាទុកការសន្ទនា"
             : "Conversation archived"
           : locale === "km"
             ? "បានស្តារការសន្ទនាទៅប្រអប់សារ"
-            : "Conversation moved back to inbox",
-      })
+            : "Conversation moved back to inbox"
+      )
       if (archived && statusFilter !== "archived" && !isDesktopMd) {
         setMobileView("list")
       }
@@ -1090,18 +1090,16 @@ function InboxWorkspace() {
         },
       })
       if (outcome.status === "rejected") {
-        toast.warning({ heading: outcome.failure.message })
+        toast.warning(outcome.failure.message)
         return
       }
       if (outcome.status === "queued") {
-        toast.info({ heading: "Bot handover change queued offline" })
+        toast.info("Bot handover change queued offline")
         return
       }
-      toast.success({
-        heading: pause
-          ? "Bot paused for human handover"
-          : "Bot auto-replies resumed",
-      })
+      toast.success(
+        pause ? "Bot paused for human handover" : "Bot auto-replies resumed"
+      )
     } finally {
       setTogglingHandover(false)
     }
@@ -1115,7 +1113,7 @@ function InboxWorkspace() {
         cancelOrderDraft(storeId, draftId, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       updateOrderDraftInCache({
@@ -1123,7 +1121,7 @@ function InboxWorkspace() {
         scope: merchantScope,
         draft: res.data,
       })
-      toast.success({ heading: "Order draft cancelled" })
+      toast.success("Order draft cancelled")
     } finally {
       setCancellingDraftId(null)
     }
@@ -1141,7 +1139,7 @@ function InboxWorkspace() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       const updated = res.data.paymentRequest
@@ -1151,11 +1149,11 @@ function InboxWorkspace() {
         paymentRequest: updated,
       })
       if (updated.status === "verified") {
-        toast.success({ heading: "Bakong payment verified" })
+        toast.success("Bakong payment verified")
       } else if (updated.status === "review_required") {
-        toast.warning({ heading: "Payment flagged for manual review" })
+        toast.warning("Payment flagged for manual review")
       } else {
-        toast.info({ heading: "Payment is still pending" })
+        toast.info("Payment is still pending")
       }
     } finally {
       setCheckingPaymentRequestId(null)
@@ -1214,8 +1212,7 @@ function InboxWorkspace() {
     [detailQuery.data]
   )
   const activeDrafts = React.useMemo(
-    () =>
-      (draftsQuery.data ?? []).filter((draft) => draft.status === "draft"),
+    () => (draftsQuery.data ?? []).filter((draft) => draft.status === "draft"),
     [draftsQuery.data]
   )
   const actionablePaymentCount = React.useMemo(
@@ -1231,14 +1228,14 @@ function InboxWorkspace() {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
+          figure="no-files"
           size="page"
-          icon="lock"
           title="Inbox is hidden for catalog editors"
           description="Switch to owner, manager, cashier, or fulfillment to view and reply to customer chats."
-          action={
-            <Button mode="primary" href="/dashboard/products">
+          actions={
+            <ButtonNextLink size="small" href="/dashboard/products">
               Open catalog
-            </Button>
+            </ButtonNextLink>
           }
         />
       </div>
@@ -1253,17 +1250,17 @@ function InboxWorkspace() {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
+          figure="no-prompts"
           size="page"
-          icon="bot"
           title="Connect a channel to start chatting"
           description="Once your Telegram bot or Facebook Page is linked, customer messages, photos, and order questions arrive here in real time."
-          action={
-            <Button
-              mode="primary"
+          actions={
+            <ButtonNextLink
+              size="small"
               href="/dashboard/settings?tab=channels"
             >
               Connect a channel
-            </Button>
+            </ButtonNextLink>
           }
         />
       </div>
@@ -1364,52 +1361,46 @@ function InboxWorkspace() {
 
   return (
     <>
-      <Tabs.Root
-        value={activeTab}
-        onValueChange={(next) => handleTabChange(next as InboxTab)}
-        className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100svh-3.25rem)]"
+      <Tabs
+        selectedKey={activeTab}
+        className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col gap-0 overflow-hidden md:h-[calc(100svh-3.25rem)]"
+        onSelectionChange={(next) => handleTabChange(next as InboxTab)}
       >
-        <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-3 sm:px-4">
-          <Tabs.List aria-label="Inbox sections" className="gap-4 pb-px sm:gap-5">
-            <Tabs.Trigger
-              value="conversations"
-              className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
-            >
+        <div className="flex min-h-11 shrink-0 items-end justify-between gap-2 border-b border-separator-border bg-background-full px-3 sm:px-4">
+          <TabList aria-label="Inbox sections" className="border-b-0">
+            <Tab id="conversations">
               <span>{locale === "km" ? "ការសន្ទនា" : "Conversations"}</span>
               {listMeta.unreadTotal > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-status-blue-background px-1.5 py-0.5 text-caption-1-medium text-accent-600 tabular-nums">
                   {listMeta.unreadTotal > 99 ? "99+" : listMeta.unreadTotal}
                 </span>
               ) : null}
-            </Tabs.Trigger>
-            <Tabs.Trigger
-              value="payments"
-              className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
-            >
+            </Tab>
+            <Tab id="payments">
               <span>{locale === "km" ? "ការទូទាត់" : "Payments"}</span>
               {actionablePaymentCount > 0 ? (
-                <Badge
-                  title={
-                    actionablePaymentCount > 99
-                      ? "99+"
-                      : String(actionablePaymentCount)
-                  }
-                  type="amber"
-                  size="micro"
+                <Chip
+                  variant="caption"
+                  color="yellow"
                   className="min-w-5 tabular-nums"
-                />
+                >
+                  {actionablePaymentCount > 99
+                    ? "99+"
+                    : String(actionablePaymentCount)}
+                </Chip>
               ) : null}
-            </Tabs.Trigger>
-          </Tabs.List>
+            </Tab>
+          </TabList>
 
           <div className="flex shrink-0 items-center gap-1.5 py-1.5">
             <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiQrCodeLine}
               type="button"
-              mode="secondary"
-              className="max-sm:size-8 max-sm:ps-0 max-sm:pe-0"
-              iconStart={<QrCodeIcon aria-hidden="true" />}
               aria-label={locale === "km" ? "តំណហាង" : "Entry kit"}
               onClick={() => setEntryKitOpen(true)}
+              className="max-sm:size-8 max-sm:ps-0 max-sm:pe-0"
             >
               <span className="hidden sm:inline">
                 {locale === "km" ? "តំណហាង" : "Entry kit"}
@@ -1418,9 +1409,9 @@ function InboxWorkspace() {
           </div>
         </div>
 
-        <Tabs.Content
-          value="payments"
-          className="min-h-0 flex-1 overflow-y-auto bg-bg-base"
+        <TabPanel
+          id="payments"
+          className="min-h-0 flex-1 overflow-y-auto bg-background-full"
         >
           <PaymentsInboxPanel
             storeId={storeId}
@@ -1454,75 +1445,81 @@ function InboxWorkspace() {
               })
             }}
           />
-        </Tabs.Content>
+        </TabPanel>
 
-        <Tabs.Content
-          value="conversations"
+        <TabPanel
+          id="conversations"
           className="flex min-h-0 flex-1 overflow-hidden"
         >
           <ResizablePanelGroup
-              id="inbox-workspace-panels"
-              groupRef={inboxPanelsRef}
-              orientation="horizontal"
-              disabled={!isDesktopMd}
-              onLayoutChanged={handleInboxLayoutChanged}
-              className={cn(
-                "min-w-0 flex-1",
-                mobileView === "list"
-                  ? "max-md:[&>#inbox-list]:flex-1! max-md:[&>#inbox-thread]:hidden!"
-                  : "max-md:[&>#inbox-list]:hidden! max-md:[&>#inbox-thread]:flex-1!"
-              )}
+            id="inbox-workspace-panels"
+            groupRef={inboxPanelsRef}
+            orientation="horizontal"
+            disabled={!isDesktopMd}
+            onLayoutChanged={handleInboxLayoutChanged}
+            className={cx(
+              "min-w-0 flex-1",
+              mobileView === "list"
+                ? "max-md:[&>#inbox-list]:flex-1! max-md:[&>#inbox-thread]:hidden!"
+                : "max-md:[&>#inbox-list]:hidden! max-md:[&>#inbox-thread]:flex-1!"
+            )}
+          >
+            <ResizablePanel
+              id="inbox-list"
+              defaultSize="288px"
+              minSize={isDesktopMd ? 240 : 0}
+              maxSize={
+                isDesktopMd
+                  ? hasResizableRightPane
+                    ? "40%"
+                    : "50%"
+                  : undefined
+              }
+              groupResizeBehavior="preserve-pixel-size"
+              className="flex min-h-0 flex-col overflow-hidden"
             >
-              <ResizablePanel
-                id="inbox-list"
-                defaultSize="288px"
-                minSize={isDesktopMd ? 240 : 0}
-                maxSize={isDesktopMd ? (hasResizableRightPane ? "40%" : "50%") : undefined}
-                groupResizeBehavior="preserve-pixel-size"
-                className="flex min-h-0 flex-col overflow-hidden"
-              >
-                <ConversationList
-                  conversations={conversations}
-                  connections={channelConnections}
-                  selectedId={effectiveSelectedConvId}
-                  statusFilter={statusFilter}
-                  channelFilter={channelFilter}
-                  search={searchInput}
-                  unreadTotal={listMeta.unreadTotal}
-                  loading={listLoading}
-                  loadingMore={loadingMoreConvs}
-                  hasMore={listMeta.hasMore}
-                  error={listError}
-                  locale={locale}
-                  onStatusFilterChange={setStatusFilter}
-                  onChannelFilterChange={setChannelFilter}
-                  onSearchChange={setSearchInput}
-                  onSelectConversation={(convId) => {
-                    setSelectedConvId(convId)
-                    setMobileView("thread")
-                  }}
-                  onLoadMore={() => void handleLoadMoreConversations()}
-                  onRetry={() => void conversationsQuery.refresh()}
-                  onOpenEntryKit={() => setEntryKitOpen(true)}
-                />
-              </ResizablePanel>
-
-              <ResizableHandle
-                withHandle
-                aria-label={
-                  locale === "km"
-                    ? "ប្តូរទំហំបញ្ជីការសន្ទនា"
-                    : "Resize conversation list"
-                }
-                className="hidden md:flex"
+              <ConversationList
+                conversations={conversations}
+                connections={channelConnections}
+                selectedId={effectiveSelectedConvId}
+                statusFilter={statusFilter}
+                channelFilter={channelFilter}
+                search={searchInput}
+                unreadTotal={listMeta.unreadTotal}
+                loading={listLoading}
+                loadingMore={loadingMoreConvs}
+                hasMore={listMeta.hasMore}
+                error={listError}
+                locale={locale}
+                onStatusFilterChange={setStatusFilter}
+                onChannelFilterChange={setChannelFilter}
+                onSearchChange={setSearchInput}
+                onSelectConversation={(convId) => {
+                  setSelectedConvId(convId)
+                  setMobileView("thread")
+                }}
+                onLoadMore={() => void handleLoadMoreConversations()}
+                onRetry={() => void conversationsQuery.refresh()}
+                onOpenEntryKit={() => setEntryKitOpen(true)}
               />
+            </ResizablePanel>
 
-              <ResizablePanel
-                id="inbox-thread"
-                minSize={isDesktopMd ? 260 : 0}
-                className="flex min-h-0 min-w-0 flex-col overflow-hidden"
-              >
-                <MessageThread
+            <ResizableHandle
+              withHandle
+              aria-label={
+                locale === "km"
+                  ? "ប្តូរទំហំបញ្ជីការសន្ទនា"
+                  : "Resize conversation list"
+              }
+              className="hidden md:flex"
+            />
+
+            <ResizablePanel
+              id="inbox-thread"
+              minSize={isDesktopMd ? 260 : 0}
+              className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+            >
+              <MessageThread
                 key={selectedConversation?.id ?? "none"}
                 storeId={storeId}
                 impersonationSessionId={impersonationSessionId}
@@ -1564,7 +1561,9 @@ function InboxWorkspace() {
                 onDraftTextChange={setDraftText}
                 onBackMobile={() => setMobileView("list")}
                 detailsPanelOpen={rightPaneOpen}
-                onToggleDetailsPanel={() => setRightPaneOverride(!rightPaneOpen)}
+                onToggleDetailsPanel={() =>
+                  setRightPaneOverride(!rightPaneOpen)
+                }
                 onOpenQuickRepliesDialog={() => setQuickRepliesOpen(true)}
                 onOpenProductPicker={
                   canReply
@@ -1578,18 +1577,22 @@ function InboxWorkspace() {
                   canReply
                     ? (productId) => {
                         if (!effectiveSelectedConvId) return
-                        const storeProd = products.find((p) => p.id === productId)
+                        const storeProd = products.find(
+                          (p) => p.id === productId
+                        )
                         if (storeProd) {
                           const inboxProd = productRecordToInboxProduct(
                             storeProd,
                             activeStore.currency
                           )
                           const firstVar =
-                            inboxProd.variants.find((v) => v.availableQty > 0) ??
-                            inboxProd.variants[0]
+                            inboxProd.variants.find(
+                              (v) => v.availableQty > 0
+                            ) ?? inboxProd.variants[0]
                           if (firstVar) {
                             setDraftLinesByConv((prev) => {
-                              const current = prev[effectiveSelectedConvId] ?? []
+                              const current =
+                                prev[effectiveSelectedConvId] ?? []
                               const res = addVariantToDraftLines(
                                 current,
                                 inboxProd,
@@ -1597,7 +1600,7 @@ function InboxWorkspace() {
                                 activeStore.currency
                               )
                               if (res.error) {
-                                toast.warning({ heading: res.error })
+                                toast.warning(res.error)
                               }
                               return {
                                 ...prev,
@@ -1656,7 +1659,7 @@ function InboxWorkspace() {
                   void handleUploadAttachment(payload)
                 }
                 onClearPendingAttachment={() => setPendingAttachment(null)}
-                onUploadError={(message) => toast.warning({ heading: message })}
+                onUploadError={(message) => toast.warning(message)}
                 onSend={(bodyOverride, options) =>
                   handleSend(bodyOverride, options)
                 }
@@ -1673,44 +1676,43 @@ function InboxWorkspace() {
                     : undefined
                 }
               />
-              </ResizablePanel>
+            </ResizablePanel>
 
-              {hasResizableRightPane ? (
-                <>
-                  <ResizableHandle
-                    withHandle
-                    aria-label={
-                      locale === "km"
-                        ? "ប្តូរទំហំបន្ទះបញ្ជាទិញ និងអតិថិជន"
-                        : "Resize order and customer panel"
-                    }
-                    className="flex"
-                  />
-                  <ResizablePanel
-                    id="inbox-right-pane"
-                    defaultSize="384px"
-                    minSize={320}
-                    maxSize="45%"
-                    groupResizeBehavior="preserve-pixel-size"
-                    className="flex min-h-0 flex-col overflow-hidden"
-                  >
-                    {renderRightWorkspace(true)}
-                  </ResizablePanel>
-                </>
-              ) : null}
-            </ResizablePanelGroup>
+            {hasResizableRightPane ? (
+              <>
+                <ResizableHandle
+                  withHandle
+                  aria-label={
+                    locale === "km"
+                      ? "ប្តូរទំហំបន្ទះបញ្ជាទិញ និងអតិថិជន"
+                      : "Resize order and customer panel"
+                  }
+                  className="flex"
+                />
+                <ResizablePanel
+                  id="inbox-right-pane"
+                  defaultSize="384px"
+                  minSize={320}
+                  maxSize="45%"
+                  groupResizeBehavior="preserve-pixel-size"
+                  className="flex min-h-0 flex-col overflow-hidden"
+                >
+                  {renderRightWorkspace(true)}
+                </ResizablePanel>
+              </>
+            ) : null}
+          </ResizablePanelGroup>
 
-            {!hasResizableRightPane ? renderRightWorkspace(false) : null}
-        </Tabs.Content>
-      </Tabs.Root>
+          {!hasResizableRightPane ? renderRightWorkspace(false) : null}
+        </TabPanel>
+      </Tabs>
 
-      <ConfirmDialog
-        open={discardFor !== null}
+      <ConfirmModal
+        variant="danger"
+        isOpen={discardFor !== null}
         onOpenChange={(open) => {
           if (!open) setDiscardFor(null)
         }}
-        variant="destructive"
-        overlayZIndex={isDesktopXl ? "dialog" : "drawer"}
         title={
           discardFor?.editingDraft
             ? locale === "km"
@@ -1729,7 +1731,7 @@ function InboxWorkspace() {
               ? "ការបញ្ជាទិញនេះមិនទាន់បានរក្សាទុកជាព្រាងទេ។"
               : "This order hasn’t been saved as a draft."
         }
-        confirmText={
+        confirmLabel={
           discardFor?.editingDraft
             ? locale === "km"
               ? "បោះបង់ការកែប្រែ"
@@ -1738,7 +1740,7 @@ function InboxWorkspace() {
               ? "សម្អាត"
               : "Clear order"
         }
-        cancelText={locale === "km" ? "បន្តកែ" : "Keep editing"}
+        cancelLabel={locale === "km" ? "បន្តកែ" : "Keep editing"}
         onConfirm={() => {
           if (discardFor) openOrder(discardFor.conversationId, discardFor.next)
           setDiscardFor(null)
@@ -1762,10 +1764,7 @@ function InboxWorkspace() {
         canManage={canReply}
         quickReplies={quickReplies}
         onQuickRepliesChange={(next) => {
-          queryClient.setQueryData(
-            queryKeys.quickReplies(merchantScope),
-            next
-          )
+          queryClient.setQueryData(queryKeys.quickReplies(merchantScope), next)
         }}
         impersonationSessionId={impersonationSessionId}
       />

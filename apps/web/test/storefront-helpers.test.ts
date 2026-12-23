@@ -13,7 +13,6 @@ import {
   getProductCartQty,
   getProductPriceSummary,
   groupCartItemsByProduct,
-  resolveTelegramPlatform,
 } from "@/lib/storefront-helpers"
 
 const SAMPLE_PRODUCTS: ProductRecord[] = [
@@ -83,15 +82,6 @@ const SAMPLE_PRODUCTS: ProductRecord[] = [
     ],
   },
 ]
-
-test("resolveTelegramPlatform maps ios and macos to ios and others to base", () => {
-  assert.equal(resolveTelegramPlatform("ios"), "ios")
-  assert.equal(resolveTelegramPlatform("macos"), "ios")
-  assert.equal(resolveTelegramPlatform("android"), "base")
-  assert.equal(resolveTelegramPlatform("tdesktop"), "base")
-  assert.equal(resolveTelegramPlatform("weba"), "base")
-  assert.equal(resolveTelegramPlatform(undefined), "base")
-})
 
 test("filterStorefrontProducts filters by category, search across fields, and out-of-stock setting", () => {
   const allVisible = filterStorefrontProducts(SAMPLE_PRODUCTS, {

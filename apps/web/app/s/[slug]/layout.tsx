@@ -1,9 +1,6 @@
 import * as React from "react"
 import type { Viewport } from "next"
-import "@telegram-apps/telegram-ui/dist/styles.css"
 
-import "./storefront.css"
-import { StorefrontChrome } from "@/components/storefront/storefront-chrome"
 import { TelegramWebAppScript } from "@/components/storefront/telegram-webapp-script"
 
 export const viewport: Viewport = {
@@ -14,7 +11,7 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#121110" },
+    { media: "(prefers-color-scheme: dark)", color: "#121212" },
   ],
 }
 
@@ -26,7 +23,6 @@ export default function StorefrontLayout({
   return (
     <>
       <TelegramWebAppScript />
-      <StorefrontChrome />
       {children}
     </>
   )

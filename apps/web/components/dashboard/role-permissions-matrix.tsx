@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon } from "lucide-react"
+import { RiCheckLine } from "@remixicon/react"
 
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import {
   hasStorePermission,
   STORE_ROLE_META,
@@ -41,34 +41,32 @@ export function RolePermissionsMatrix({
       {/* Mobile (< sm): role dropdown + flat permission list */}
       <div className="flex flex-col gap-3 sm:hidden">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-body-small-medium text-text-primary">Role</span>
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              buttonWithChevron
-              aria-label="Select role to view permissions"
-              className="min-w-44 justify-between"
-            >
-              {STORE_ROLE_META[mobileRole].label}
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={220}>
-              <Dropdown.RadioGroup
-                value={mobileRole}
-                onValueChange={(next) => setMobileRole(next as StoreRole)}
+          <span className="text-body-medium text-text-primary">Role</span>
+          <Select
+            aria-label="Select role to view permissions"
+            className="min-w-44 justify-between"
+            selectedKey={mobileRole}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setMobileRole(next as StoreRole)
+            }}
+          >
+            {MATRIX_ROLES.map((role) => (
+              <SelectItem
+                id={role}
+                key={role}
+                textValue={STORE_ROLE_META[role].label}
               >
-                {MATRIX_ROLES.map((role) => (
-                  <Dropdown.RadioItem key={role} value={role}>
-                    {STORE_ROLE_META[role].label}
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+                {STORE_ROLE_META[role].label}
+              </SelectItem>
+            ))}
+          </Select>
         </div>
 
-        <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+        <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
           {groups.map((group) => (
-            <div key={group.id} className="divide-y divide-border-gray">
-              <div className="bg-bg-secondary/60 px-3.5 py-2 text-body-mini-medium text-text-secondary">
+            <div key={group.id} className="divide-y divide-separator-border">
+              <div className="bg-background-secondary-default/60 px-3.5 py-2 text-body-2-medium text-text-secondary">
                 {group.title}
               </div>
               {group.permissions.map((perm) => {
@@ -78,15 +76,14 @@ export function RolePermissionsMatrix({
                     key={perm}
                     className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                   >
-                    <span className="min-w-0 text-body-small-regular text-text-primary">
+                    <span className="min-w-0 text-body-regular text-text-primary">
                       {labels[perm]}
                     </span>
                     <span className="shrink-0">
                       {allowed ? (
                         <>
-                          <CheckIcon
+                          <RiCheckLine
                             className="size-4 text-text-primary"
-                            strokeWidth={2}
                             aria-hidden="true"
                           />
                           <span className="sr-only">Allowed</span>
@@ -94,7 +91,7 @@ export function RolePermissionsMatrix({
                       ) : (
                         <>
                           <span
-                            className="text-body-small-regular text-text-tertiary"
+                            className="text-body-regular text-text-tertiary"
                             aria-hidden="true"
                           >
                             —
@@ -112,10 +109,10 @@ export function RolePermissionsMatrix({
       </div>
 
       {/* Desktop (>= sm): full RBAC matrix */}
-      <div className="hidden overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:block">
+      <div className="hidden overflow-hidden rounded-xl border border-border-button-default bg-background-full sm:block">
         <table className="w-full table-fixed border-collapse text-left">
           <thead>
-            <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
+            <tr className="border-b border-border-button-default bg-background-secondary-default/60 text-body-2-medium text-text-secondary">
               <th className="w-[40%] px-4 py-3 font-medium">Permission</th>
               {MATRIX_ROLES.map((role) => (
                 <th
@@ -129,13 +126,13 @@ export function RolePermissionsMatrix({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border-gray">
+          <tbody className="divide-y divide-separator-border">
             {groups.map((group) => (
               <React.Fragment key={group.id}>
-                <tr className="bg-bg-secondary/40">
+                <tr className="bg-background-secondary-default/40">
                   <td
                     colSpan={MATRIX_ROLES.length + 1}
-                    className="px-4 py-2 text-body-mini-medium text-text-secondary"
+                    className="px-4 py-2 text-body-2-medium text-text-secondary"
                   >
                     {group.title}
                   </td>
@@ -143,9 +140,9 @@ export function RolePermissionsMatrix({
                 {group.permissions.map((perm) => (
                   <tr
                     key={perm}
-                    className="transition-none hover:bg-brand-tint-subtle"
+                    className="transition-none hover:bg-background-secondary-default"
                   >
-                    <td className="px-4 py-3 text-body-small-regular text-text-primary">
+                    <td className="px-4 py-3 text-body-regular text-text-primary">
                       <span className="block truncate">{labels[perm]}</span>
                     </td>
                     {MATRIX_ROLES.map((role) => {
@@ -155,9 +152,8 @@ export function RolePermissionsMatrix({
                           <div className="flex items-center justify-center">
                             {allowed ? (
                               <>
-                                <CheckIcon
+                                <RiCheckLine
                                   className="size-4 text-text-primary"
-                                  strokeWidth={2}
                                   aria-hidden="true"
                                 />
                                 <span className="sr-only">
@@ -167,7 +163,7 @@ export function RolePermissionsMatrix({
                             ) : (
                               <>
                                 <span
-                                  className="text-body-small-regular text-text-tertiary"
+                                  className="text-body-regular text-text-tertiary"
                                   aria-hidden="true"
                                 >
                                   —
