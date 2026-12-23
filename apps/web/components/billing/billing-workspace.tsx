@@ -30,6 +30,14 @@ import {
   ModalFooter,
 } from "@workspace/ui/components/base/modal/modal"
 import { Input } from "@workspace/ui/components/base/input/input"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
 import { cx } from "@workspace/ui/utils/cx"
 import { ProgressBar } from "@workspace/ui/components/base/progress/progress"
 import { toast } from "@/lib/toast"
@@ -50,6 +58,11 @@ import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+} from "@/components/ui/data-table"
 
 const INVOICE_STATUS_META: Record<
   SubscriptionInvoiceStatus,
@@ -451,155 +464,158 @@ export function BillingWorkspace({ embedded = false }: { embedded?: boolean }) {
           </LoadingButton>
         </div>
 
-        {overview.invoices.length === 0 ? (
-          <div className="rounded-xl border border-border-button-default bg-background-full p-4">
-            <EmptyState
-              figure="no-usage"
-              size="inline"
-              title="No subscription invoices yet"
-              description="Select a paid plan above to generate a HangBong QR invoice and submit your bank transfer proof."
-            />
-          </div>
-        ) : (
-          <>
-            <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full sm:hidden">
-              {overview.invoices.map((inv) => {
-                const statusMeta = INVOICE_STATUS_META[inv.status]
-                const canPay =
-                  canManageBilling &&
-                  (inv.status === "open" || inv.status === "rejected")
-                return (
-                  <div key={inv.id} className="flex flex-col gap-2.5 p-3.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="min-w-0 truncate font-mono text-body-medium text-text-primary tabular-nums">
-                        {inv.invoiceNumber}
-                      </span>
-                      <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
-                        {formatMinor(inv.amountMinor, inv.currency)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-body-regular text-text-secondary">
-                        {inv.planName} · {inv.billingCycle}
-                      </span>
-                      <Chip
-                        variant="caption"
-                        color={chipColor(statusMeta.type)}
-                      >
-                        {statusMeta.label}
-                      </Chip>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-caption-1-regular text-text-tertiary tabular-nums">
-                        {formatDateShort(inv.periodStart)} –{" "}
-                        {formatDateShort(inv.periodEnd)}
-                      </span>
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        leadingIcon={canPay ? RiQrCodeLine : RiFileTextLine}
-                        type="button"
-                        onClick={() => setActiveInvoice(inv)}
-                      >
-                        {canPay ? "Pay invoice" : "Details"}
-                      </Button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Billing invoices table"
-              className="hidden overflow-x-auto rounded-xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
-            >
-              <table className="w-full table-fixed border-collapse text-left">
-                <colgroup>
-                  <col className="w-[22%]" />
-                  <col className="w-[19%]" />
-                  <col className="w-[15%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[16%]" />
-                  <col className="w-[14%]" />
-                </colgroup>
-                <thead>
-                  <tr className="border-b border-border-button-default text-body-2-medium text-text-secondary">
-                    <th className="px-4 py-2.5 font-medium">Invoice</th>
-                    <th className="px-4 py-2.5 font-medium">Plan</th>
-                    <th className="px-4 py-2.5 text-right font-medium">
-                      Amount
-                    </th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 font-medium">Period</th>
-                    <th className="px-4 py-2.5 text-right font-medium">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-separator-border">
-                  {overview.invoices.map((inv) => {
-                    const statusMeta = INVOICE_STATUS_META[inv.status]
-                    const canPay =
-                      canManageBilling &&
-                      (inv.status === "open" || inv.status === "rejected")
-                    return (
-                      <tr
-                        key={inv.id}
-                        className="transition-none hover:bg-background-secondary-default"
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="block truncate font-mono text-body-medium text-text-primary tabular-nums">
-                              {inv.invoiceNumber}
-                            </span>
-                            <span className="block truncate text-caption-1-regular text-text-tertiary">
-                              {formatDateShort(inv.createdAt)}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="block truncate text-body-regular text-text-primary">
-                            {inv.planName} · {inv.billingCycle}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right text-body-medium text-text-primary tabular-nums">
+        <DataTableCard
+          label="Total results"
+          count={`${overview.invoices.length} ${overview.invoices.length === 1 ? "invoice" : "invoices"}`}
+        >
+          {overview.invoices.length === 0 ? (
+            <DataTableMessage>
+              <EmptyState
+                figure="no-usage"
+                size="inline"
+                title="No subscription invoices yet"
+                description="Select a paid plan above to generate a HangBong QR invoice and submit your bank transfer proof."
+              />
+            </DataTableMessage>
+          ) : (
+            <>
+              <DataTableList className="sm:hidden">
+                {overview.invoices.map((inv) => {
+                  const statusMeta = INVOICE_STATUS_META[inv.status]
+                  const canPay =
+                    canManageBilling &&
+                    (inv.status === "open" || inv.status === "rejected")
+                  return (
+                    <div
+                      key={inv.id}
+                      className="flex flex-col gap-2.5 px-3 py-3.5"
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 truncate text-body-medium text-text-primary tabular-nums">
+                          {inv.invoiceNumber}
+                        </span>
+                        <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
                           {formatMinor(inv.amountMinor, inv.currency)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <Chip
-                            variant="caption"
-                            color={chipColor(statusMeta.type)}
-                          >
-                            {statusMeta.label}
-                          </Chip>
-                        </td>
-                        <td className="px-4 py-3 text-body-2-regular text-text-secondary tabular-nums">
-                          <span className="block truncate">
-                            {formatDateShort(inv.periodStart)} –{" "}
-                            {formatDateShort(inv.periodEnd)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            leadingIcon={canPay ? RiQrCodeLine : RiFileTextLine}
-                            type="button"
-                            onClick={() => setActiveInvoice(inv)}
-                          >
-                            {canPay ? "Pay invoice" : "Details"}
-                          </Button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-body-regular text-text-secondary">
+                          {inv.planName} · {inv.billingCycle}
+                        </span>
+                        <Chip
+                          variant="caption"
+                          color={chipColor(statusMeta.type)}
+                        >
+                          {statusMeta.label}
+                        </Chip>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-caption-1-regular text-text-tertiary tabular-nums">
+                          {formatDateShort(inv.periodStart)} –{" "}
+                          {formatDateShort(inv.periodEnd)}
+                        </span>
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          leadingIcon={canPay ? RiQrCodeLine : RiFileTextLine}
+                          type="button"
+                          onClick={() => setActiveInvoice(inv)}
+                        >
+                          {canPay ? "Pay invoice" : "Details"}
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </DataTableList>
+
+              <div className="hidden sm:block">
+                <Table
+                  aria-label="Billing invoices"
+                  className="w-full min-w-232 table-fixed"
+                >
+                  <TableHeader>
+                    <TableColumn isRowHeader className="w-[16%]">
+                      Invoice
+                    </TableColumn>
+                    <TableColumn className="w-[15%]">Plan</TableColumn>
+                    <TableColumn className="w-[12%] text-end">
+                      Amount
+                    </TableColumn>
+                    <TableColumn className="w-[17%]">Status</TableColumn>
+                    <TableColumn className="w-[25%]">Period</TableColumn>
+                    <TableColumn className="w-[15%] text-end">
+                      Action
+                    </TableColumn>
+                  </TableHeader>
+                  <TableBody>
+                    {overview.invoices.map((inv) => {
+                      const statusMeta = INVOICE_STATUS_META[inv.status]
+                      const canPay =
+                        canManageBilling &&
+                        (inv.status === "open" || inv.status === "rejected")
+                      return (
+                        <TableRow key={inv.id} id={inv.id}>
+                          <TableCell>
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <span className="block truncate text-body-medium text-text-primary tabular-nums">
+                                {inv.invoiceNumber}
+                              </span>
+                              <span className="block truncate text-caption-1-regular text-text-tertiary">
+                                {formatDateShort(inv.createdAt)}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className="block truncate">
+                              {inv.planName} · {inv.billingCycle}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-end">
+                            <Chip
+                              variant="subtle"
+                              color="gray"
+                              className="tabular-nums"
+                            >
+                              {formatMinor(inv.amountMinor, inv.currency)}
+                            </Chip>
+                          </TableCell>
+                          <TableCell>
+                            <Chip
+                              variant="bold"
+                              color={chipColor(statusMeta.type)}
+                            >
+                              {statusMeta.label}
+                            </Chip>
+                          </TableCell>
+                          <TableCell className="tabular-nums">
+                            <span className="block truncate">
+                              {formatDateShort(inv.periodStart)} –{" "}
+                              {formatDateShort(inv.periodEnd)}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-end">
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              leadingIcon={
+                                canPay ? RiQrCodeLine : RiFileTextLine
+                              }
+                              type="button"
+                              onClick={() => setActiveInvoice(inv)}
+                            >
+                              {canPay ? "Pay invoice" : "Details"}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </DataTableCard>
       </section>
 
       <BillingInvoiceDialog

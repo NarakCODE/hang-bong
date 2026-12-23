@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/base/table/table"
+import { cx } from "@workspace/ui/utils/cx"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
@@ -32,6 +33,12 @@ import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { createAdminScope } from "@/lib/query/scope"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSkeleton,
+} from "@/components/ui/data-table"
 
 function checkTone(value: string | undefined): ChipTone {
   if (!value) return "gray"
@@ -604,245 +611,229 @@ export default function AdminSystemPage() {
           </div>
 
           <div className="flex flex-col gap-4 pt-4">
-            {canRequeue && events.length > 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-button-default pb-3">
-                <span className="text-body-2-regular text-text-secondary tabular-nums">
-                  {visibleSelectedIds.size > 0
-                    ? `${visibleSelectedIds.size} selected`
-                    : `${events.length} failed ${events.length === 1 ? "event" : "events"} shown`}
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {visibleSelectedIds.size > 0 ? (
-                    <LoadingButton
-                      size="small"
-                      isLoading={requeueMode === "selected"}
-                      type="button"
-                      disabled={Boolean(requeueMode)}
-                      onClick={() => void handleRequeue("selected")}
-                    >
-                      Requeue selected ({visibleSelectedIds.size})
-                    </LoadingButton>
-                  ) : null}
-                  {storeFilter ? (
-                    <LoadingButton
+            <DataTableCard
+              label="Failed events"
+              count={
+                visibleSelectedIds.size > 0
+                  ? `${visibleSelectedIds.size} of ${events.length} selected`
+                  : `${events.length} shown`
+              }
+              countLoading={outboxQuery.loading}
+              filters={
+                canRequeue && events.length > 0 ? (
+                  <>
+                    {visibleSelectedIds.size > 0 ? (
+                      <LoadingButton
+                        size="small"
+                        isLoading={requeueMode === "selected"}
+                        type="button"
+                        disabled={Boolean(requeueMode)}
+                        onClick={() => void handleRequeue("selected")}
+                      >
+                        Requeue selected ({visibleSelectedIds.size})
+                      </LoadingButton>
+                    ) : null}
+                    {storeFilter ? (
+                      <LoadingButton
+                        variant="secondary"
+                        size="small"
+                        isLoading={requeueMode === "store"}
+                        type="button"
+                        disabled={Boolean(requeueMode)}
+                        onClick={() => void handleRequeue("store")}
+                      >
+                        Requeue filtered store
+                      </LoadingButton>
+                    ) : null}
+                    <Button
                       variant="secondary"
                       size="small"
-                      isLoading={requeueMode === "store"}
                       type="button"
                       disabled={Boolean(requeueMode)}
-                      onClick={() => void handleRequeue("store")}
+                      onClick={() => setBatchConfirmOpen(true)}
+                      className="text-text-error-primary hover:bg-status-rose-background"
                     >
-                      Requeue filtered store
-                    </LoadingButton>
-                  ) : null}
-                  <Button
+                      Requeue batch (50)
+                    </Button>
+                  </>
+                ) : undefined
+              }
+            >
+              {outboxQuery.loading ? (
+                <DataTableSkeleton
+                  label="Loading dead-letter outbox events"
+                  rows={4}
+                  columns={5}
+                />
+              ) : outboxQuery.error && events.length === 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-status-rose-background px-3.5 py-2.5">
+                  <span className="text-body-regular text-text-error-primary">
+                    {outboxQuery.error.message}
+                  </span>
+                  <LoadingButton
                     variant="secondary"
                     size="small"
+                    leadingIcon={RiRefreshLine}
+                    isLoading={outboxQuery.refreshing}
                     type="button"
-                    disabled={Boolean(requeueMode)}
-                    onClick={() => setBatchConfirmOpen(true)}
-                    className="text-text-error-primary hover:bg-status-rose-background"
+                    onClick={() => void outboxQuery.refresh()}
                   >
-                    Requeue batch (50)
-                  </Button>
+                    Retry
+                  </LoadingButton>
                 </div>
-              </div>
-            ) : null}
-
-            {outboxQuery.loading ? (
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label="Loading dead-letter outbox events"
-                className="flex flex-col divide-y divide-separator-border"
-              >
-                {Array.from({ length: 4 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-3 py-3"
-                  >
-                    <Skeleton
-                      shape="text"
-                      className="h-3.5"
-                      style={{ width: "180px" }}
-                    />
-                    <Skeleton
-                      shape="text"
-                      className="h-3.5"
-                      style={{ width: "120px" }}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : outboxQuery.error && events.length === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-status-rose-background px-3.5 py-2.5">
-                <span className="text-body-regular text-text-error-primary">
-                  {outboxQuery.error.message}
-                </span>
-                <LoadingButton
-                  variant="secondary"
-                  size="small"
-                  leadingIcon={RiRefreshLine}
-                  isLoading={outboxQuery.refreshing}
-                  type="button"
-                  onClick={() => void outboxQuery.refresh()}
-                >
-                  Retry
-                </LoadingButton>
-              </div>
-            ) : events.length === 0 ? (
-              <EmptyState
-                figure="no-usage"
-                size="inline"
-                title="No dead-letter events"
-                description="All outbound and background outbox events are delivering normally."
-              />
-            ) : (
-              <>
-                <div className="flex flex-col divide-y divide-separator-border sm:hidden">
-                  {events.map((item) => {
-                    const isChecked = visibleSelectedIds.has(item.id)
-                    const storeLabel =
-                      storeNameById.get(item.storeId) ??
-                      item.storeId.slice(0, 8)
-                    return (
-                      <div
-                        key={item.id}
-                        className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex min-w-0 items-start gap-2">
-                            {canRequeue ? (
-                              <Checkbox
-                                isSelected={isChecked}
-                                aria-label={`Select outbox event ${item.eventType}`}
-                                onChange={(checked) =>
-                                  toggleRow(item.id, checked)
-                                }
-                              />
-                            ) : null}
-                            <div className="flex min-w-0 flex-col">
-                              <span className="truncate font-mono text-body-medium text-text-primary">
-                                {item.eventType}
-                              </span>
-                              <span className="truncate text-body-2-regular text-text-secondary">
-                                {storeLabel}
-                              </span>
-                            </div>
-                          </div>
-                          <span className="shrink-0 text-body-2-medium text-status-yellow-text tabular-nums">
-                            {item.attempts}/{item.maxAttempts}
-                          </span>
-                        </div>
-                        {item.lastError ? (
-                          <p className="truncate text-body-2-regular text-text-error-primary">
-                            {item.lastError}
-                          </p>
-                        ) : null}
-                        <span className="text-caption-1-regular text-text-tertiary tabular-nums">
-                          {formatTimestamp(item.createdAt)}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Dead-letter outbox table"
-                  className="hidden overflow-x-auto focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
-                >
-                  <Table
-                    aria-label="Dead-letter outbox table"
-                    className="w-full min-w-170 table-fixed"
-                  >
-                    <TableHeader>
-                      {canRequeue ? (
-                        <TableColumn className="w-10">
-                          <Checkbox
-                            isSelected={allSelected}
-                            isIndeterminate={someSelected}
-                            aria-label="Select all dead-letter events"
-                            onChange={toggleSelectAll}
-                            slot={null}
-                          />
-                        </TableColumn>
-                      ) : null}
-                      <TableColumn isRowHeader className="w-48">
-                        Event type
-                      </TableColumn>
-                      <TableColumn className="w-40">Store</TableColumn>
-                      <TableColumn className="w-24 text-end">
-                        Attempts
-                      </TableColumn>
-                      <TableColumn className="w-64">Last error</TableColumn>
-                      <TableColumn className="w-36 text-end">
-                        Created
-                      </TableColumn>
-                    </TableHeader>
-                    <TableBody>
-                      {events.map((item) => {
-                        const isChecked = visibleSelectedIds.has(item.id)
-                        const storeLabel =
-                          storeNameById.get(item.storeId) ??
-                          item.storeId.slice(0, 8)
-                        return (
-                          <TableRow
-                            key={item.id}
-                            id={item.id}
-                            className="cursor-pointer hover:bg-background-secondary-default"
-                          >
-                            {canRequeue ? (
-                              <TableCell>
+              ) : events.length === 0 ? (
+                <DataTableMessage>
+                  <EmptyState
+                    figure="no-usage"
+                    size="inline"
+                    title="No dead-letter events"
+                    description="All outbound and background outbox events are delivering normally."
+                  />
+                </DataTableMessage>
+              ) : (
+                <>
+                  <DataTableList className="sm:hidden">
+                    {events.map((item) => {
+                      const isChecked = visibleSelectedIds.has(item.id)
+                      const storeLabel =
+                        storeNameById.get(item.storeId) ??
+                        item.storeId.slice(0, 8)
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex flex-col gap-1.5 px-3 py-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-start gap-2">
+                              {canRequeue ? (
                                 <Checkbox
                                   isSelected={isChecked}
                                   aria-label={`Select outbox event ${item.eventType}`}
                                   onChange={(checked) =>
                                     toggleRow(item.id, checked)
                                   }
-                                  slot={null}
                                 />
-                              </TableCell>
-                            ) : null}
-                            <TableCell>
-                              <span
-                                title={item.eventType}
-                                className="block truncate font-mono text-body-2-medium text-text-primary"
-                              >
-                                {item.eventType}
-                              </span>
-                            </TableCell>
-                            <TableCell>
-                              <span
-                                title={storeLabel}
-                                className="block truncate text-body-regular text-text-primary"
-                              >
-                                {storeLabel}
-                              </span>
-                            </TableCell>
-                            <TableCell className="text-end text-status-yellow-text tabular-nums">
+                              ) : null}
+                              <div className="flex min-w-0 flex-col">
+                                <span className="truncate font-mono text-body-medium text-text-primary">
+                                  {item.eventType}
+                                </span>
+                                <span className="truncate text-body-2-regular text-text-secondary">
+                                  {storeLabel}
+                                </span>
+                              </div>
+                            </div>
+                            <span className="shrink-0 text-body-2-medium text-status-yellow-text tabular-nums">
                               {item.attempts}/{item.maxAttempts}
-                            </TableCell>
-                            <TableCell>
-                              <span
-                                title={item.lastError ?? undefined}
-                                className="block truncate text-body-2-regular text-text-secondary"
-                              >
-                                {item.lastError || "—"}
-                              </span>
-                            </TableCell>
-                            <TableCell className="text-end tabular-nums">
-                              {formatTimestamp(item.createdAt)}
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              </>
-            )}
+                            </span>
+                          </div>
+                          {item.lastError ? (
+                            <p className="truncate text-body-2-regular text-text-error-primary">
+                              {item.lastError}
+                            </p>
+                          ) : null}
+                          <span className="text-caption-1-regular text-text-tertiary tabular-nums">
+                            {formatTimestamp(item.createdAt)}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </DataTableList>
+
+                  <div className="hidden sm:block">
+                    <Table
+                      aria-label="Dead-letter outbox table"
+                      className="w-full min-w-170 table-fixed"
+                    >
+                      <TableHeader>
+                        {canRequeue ? (
+                          <TableColumn className="w-10">
+                            <Checkbox
+                              isSelected={allSelected}
+                              isIndeterminate={someSelected}
+                              aria-label="Select all dead-letter events"
+                              onChange={toggleSelectAll}
+                              slot={null}
+                            />
+                          </TableColumn>
+                        ) : null}
+                        <TableColumn isRowHeader className="w-48">
+                          Event type
+                        </TableColumn>
+                        <TableColumn className="w-40">Store</TableColumn>
+                        <TableColumn className="w-24 text-end">
+                          Attempts
+                        </TableColumn>
+                        <TableColumn className="w-64">Last error</TableColumn>
+                        <TableColumn className="w-36 text-end">
+                          Created
+                        </TableColumn>
+                      </TableHeader>
+                      <TableBody>
+                        {events.map((item) => {
+                          const isChecked = visibleSelectedIds.has(item.id)
+                          const storeLabel =
+                            storeNameById.get(item.storeId) ??
+                            item.storeId.slice(0, 8)
+                          return (
+                            <TableRow
+                              key={item.id}
+                              id={item.id}
+                              className={cx(
+                                isChecked && "bg-background-secondary-default"
+                              )}
+                            >
+                              {canRequeue ? (
+                                <TableCell>
+                                  <Checkbox
+                                    isSelected={isChecked}
+                                    aria-label={`Select outbox event ${item.eventType}`}
+                                    onChange={(checked) =>
+                                      toggleRow(item.id, checked)
+                                    }
+                                    slot={null}
+                                  />
+                                </TableCell>
+                              ) : null}
+                              <TableCell>
+                                <span
+                                  title={item.eventType}
+                                  className="block truncate font-mono text-body-2-medium text-text-primary"
+                                >
+                                  {item.eventType}
+                                </span>
+                              </TableCell>
+                              <TableCell>
+                                <span
+                                  title={storeLabel}
+                                  className="block truncate text-body-regular text-text-primary"
+                                >
+                                  {storeLabel}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-end text-status-yellow-text tabular-nums">
+                                {item.attempts}/{item.maxAttempts}
+                              </TableCell>
+                              <TableCell>
+                                <span
+                                  title={item.lastError ?? undefined}
+                                  className="block truncate text-body-2-regular text-text-secondary"
+                                >
+                                  {item.lastError || "—"}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-end tabular-nums">
+                                {formatTimestamp(item.createdAt)}
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
+              )}
+            </DataTableCard>
           </div>
         </div>
       </div>

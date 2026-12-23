@@ -35,7 +35,6 @@ import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -86,6 +85,13 @@ import { rememberSettingsReturnHref } from "@/lib/settings-navigation"
 import { PersonAvatar } from "@/components/ui/person-avatar"
 import { ButtonNextLink } from "@/components/ui/links"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSkeleton,
+} from "@/components/ui/data-table"
 import { ListPagination } from "@/components/ui/list-pagination"
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const
@@ -969,21 +975,6 @@ function CustomersWorkspaceInner() {
         </div>
 
         <div className="flex flex-col gap-3">
-          <div className="w-full sm:max-w-sm">
-            <SearchField
-              value={searchInput}
-              placeholder={
-                isKm
-                  ? "ស្វែងរកឈ្មោះ @username លេខទូរសព្ទ លេខសម្គាល់..."
-                  : "Search name, @username, phone, ID, notes"
-              }
-              clearLabel={
-                isKm ? "សម្អាតការស្វែងរកអតិថិជន" : "Clear customer search"
-              }
-              onChange={(value) => setSearchInput(value)}
-            />
-          </div>
-
           <SegmentedControl
             className="max-w-full self-start overflow-x-auto"
             aria-label={isKm ? "តម្រងស្ថានភាពអតិថិជន" : "Customer status filters"}
@@ -997,7 +988,7 @@ function CustomersWorkspaceInner() {
             {filterTabs.map((tab) => (
               <SegmentedControlItem key={tab.id} id={tab.id}>
                 <span>{tab.label}</span>
-                <span className="min-w-4 text-center text-body-2-regular text-text-tertiary tabular-nums">
+                <span className="ms-1 text-body-2-regular text-text-tertiary tabular-nums">
                   {tab.count}
                 </span>
               </SegmentedControlItem>
@@ -1058,330 +1049,361 @@ function CustomersWorkspaceInner() {
           />
         ) : null}
 
-        {customersQuery.loading ? (
-          <DashboardListSkeleton
-            label={isKm ? "កំពុងផ្ទុកអតិថិជន" : "Loading customers"}
-            rows={6}
-          />
-        ) : customersQuery.error && customers.length === 0 ? (
-          <DashboardQueryError
-            title={isKm ? "មិនអាចផ្ទុកអតិថិជនបានទេ" : "Could not load customers"}
-            message={customersQuery.error.message}
-            onRetry={() => void customersQuery.refresh()}
-            retrying={customersQuery.refreshing}
-          />
-        ) : customers.length === 0 ? (
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
-            {debouncedQuery || statusFilter !== "active" || activeLabelId ? (
-              <EmptyState
-                figure="no-results"
-                size="section"
-                title={
-                  isKm ? "រកមិនឃើញអតិថិជនដែលត្រូវគ្នាទេ" : "No matching customers"
-                }
-                description={
-                  isKm
-                    ? "សាកល្បងប្តូរតម្រងស្ថានភាព សម្អាតពាក្យស្វែងរក ឬកំណត់តម្រងស្លាកឡើងវិញ។"
-                    : "Try switching the status tab, clearing your search query, or resetting the label filter."
-                }
-                actions={
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    onClick={() => {
-                      setSearchInput("")
-                      setDebouncedQuery("")
-                      setFilters({ status: "active", labelId: null })
-                    }}
-                  >
-                    {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
-                  </Button>
-                }
+        <DataTableCard
+          label={isKm ? "លទ្ធផលសរុប" : "Total results"}
+          count={
+            isKm
+              ? `${totalItems} នាក់`
+              : `${totalItems} ${totalItems === 1 ? "customer" : "customers"}`
+          }
+          countLoading={customersQuery.loading}
+          isBusy={customersQuery.isPlaceholderData}
+          search={
+            <DataTableSearch
+              value={searchInput}
+              placeholder={isKm ? "ស្វែងរកអតិថិជន" : "Search customers"}
+              aria-label={
+                isKm
+                  ? "ស្វែងរកឈ្មោះ @username លេខទូរសព្ទ លេខសម្គាល់..."
+                  : "Search name, @username, phone, ID, notes"
+              }
+              clearLabel={
+                isKm ? "សម្អាតការស្វែងរកអតិថិជន" : "Clear customer search"
+              }
+              onChange={(value) => setSearchInput(value)}
+            />
+          }
+          footer={
+            customers.length > 0 ? (
+              <ListPagination
+                page={page}
+                limit={pageSize}
+                totalItems={totalItems}
+                onPageChange={setPage}
+                isLoading={customersQuery.isPlaceholderData}
+                aria-label={isKm ? "ទំព័រអតិថិជន" : "Customers pagination"}
+                leftContent={pageSizeSelector}
               />
-            ) : (
-              <EmptyState
-                figure="no-files"
-                size="section"
-                title={isKm ? "មិនទាន់មានអតិថិជនទេ" : "No customers yet"}
-                description={
-                  botUrl
-                    ? isKm
-                      ? "អតិថិជនត្រូវបានរក្សាទុកដោយស្វ័យប្រវត្តិពេលបើកបូត Telegram របស់អ្នក និងចុច /start។"
-                      : "Customers are saved here automatically as soon as they open your Telegram bot and tap /start."
-                    : canManageBot || activeStore.botConnected
-                      ? isKm
-                        ? "ភ្ជាប់បូត Telegram របស់ហាងអ្នក ដើម្បីរក្សាទុកអតិថិជនដែលចុច /start ដោយស្វ័យប្រវត្តិ។"
-                        : "Connect your store Telegram bot so customers who tap /start are captured automatically."
-                      : isKm
-                        ? "សុំឱ្យម្ចាស់ហាងភ្ជាប់បូត Telegram របស់ហាងអ្នក ដើម្បីរក្សាទុកអតិថិជនដែលចុច /start ដោយស្វ័យប្រវត្តិ។"
-                        : "Ask a store owner to connect your store Telegram bot so customers who tap /start are captured automatically."
-                }
-                actions={
-                  botUrl ? (
-                    <ButtonLink
+            ) : undefined
+          }
+        >
+          {customersQuery.loading ? (
+            <DataTableSkeleton
+              label={isKm ? "កំពុងផ្ទុកអតិថិជន" : "Loading customers"}
+              columns={6}
+            />
+          ) : customersQuery.error && customers.length === 0 ? (
+            <DashboardQueryError
+              title={isKm ? "មិនអាចផ្ទុកអតិថិជនបានទេ" : "Could not load customers"}
+              message={customersQuery.error.message}
+              onRetry={() => void customersQuery.refresh()}
+              retrying={customersQuery.refreshing}
+              framed={false}
+            />
+          ) : customers.length === 0 ? (
+            <DataTableMessage>
+              {debouncedQuery || statusFilter !== "active" || activeLabelId ? (
+                <EmptyState
+                  figure="no-results"
+                  size="section"
+                  title={
+                    isKm ? "រកមិនឃើញអតិថិជនដែលត្រូវគ្នាទេ" : "No matching customers"
+                  }
+                  description={
+                    isKm
+                      ? "សាកល្បងប្តូរតម្រងស្ថានភាព សម្អាតពាក្យស្វែងរក ឬកំណត់តម្រងស្លាកឡើងវិញ។"
+                      : "Try switching the status tab, clearing your search query, or resetting the label filter."
+                  }
+                  actions={
+                    <Button
+                      variant="secondary"
                       size="small"
-                      trailingIcon={RiExternalLinkLine}
-                      href={botUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={() => {
+                        setSearchInput("")
+                        setDebouncedQuery("")
+                        setFilters({ status: "active", labelId: null })
+                      }}
                     >
-                      {isKm ? "បើកបូត Telegram" : "Open Telegram bot"}
-                    </ButtonLink>
-                  ) : !activeStore.botConnected ? (
-                    canManageBot ? (
-                      <Button
+                      {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  figure="no-files"
+                  size="section"
+                  title={isKm ? "មិនទាន់មានអតិថិជនទេ" : "No customers yet"}
+                  description={
+                    botUrl
+                      ? isKm
+                        ? "អតិថិជនត្រូវបានរក្សាទុកដោយស្វ័យប្រវត្តិពេលបើកបូត Telegram របស់អ្នក និងចុច /start។"
+                        : "Customers are saved here automatically as soon as they open your Telegram bot and tap /start."
+                      : canManageBot || activeStore.botConnected
+                        ? isKm
+                          ? "ភ្ជាប់បូត Telegram របស់ហាងអ្នក ដើម្បីរក្សាទុកអតិថិជនដែលចុច /start ដោយស្វ័យប្រវត្តិ។"
+                          : "Connect your store Telegram bot so customers who tap /start are captured automatically."
+                        : isKm
+                          ? "សុំឱ្យម្ចាស់ហាងភ្ជាប់បូត Telegram របស់ហាងអ្នក ដើម្បីរក្សាទុកអតិថិជនដែលចុច /start ដោយស្វ័យប្រវត្តិ។"
+                          : "Ask a store owner to connect your store Telegram bot so customers who tap /start are captured automatically."
+                  }
+                  actions={
+                    botUrl ? (
+                      <ButtonLink
                         size="small"
-                        type="button"
-                        onClick={() => setConnectBotOpen(true)}
+                        trailingIcon={RiExternalLinkLine}
+                        href={botUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
                       >
-                        {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
-                      </Button>
-                    ) : undefined
-                  ) : (
-                    <ButtonNextLink size="small" href="/settings/channels">
-                      {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
-                    </ButtonNextLink>
-                  )
-                }
-              />
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Compact mobile list (< md, verified cleanly down to 375px) */}
-            <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:hidden">
-              {customers.map((customer) => {
-                const name = resolveDisplayName(customer)
-                const primary = customer.primaryChannel
-                const tgHandle =
-                  primary?.provider === "telegram"
-                    ? formatTelegramHandle(primary.username)
-                    : null
-                return (
-                  <div
-                    key={customer.id}
-                    className="relative flex items-center gap-3 p-3.5 transition-none hover:bg-background-secondary-default"
-                  >
-                    <PersonAvatar
-                      name={name}
-                      src={safeCustomerAvatar(customer.avatarUrl)}
-                      size="lg"
-                      className="size-10"
-                    />
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <button
+                        {isKm ? "បើកបូត Telegram" : "Open Telegram bot"}
+                      </ButtonLink>
+                    ) : !activeStore.botConnected ? (
+                      canManageBot ? (
+                        <Button
+                          size="small"
                           type="button"
-                          onClick={() => setUrlCustomer(customer)}
-                          className={cx(
-                            "min-w-0 cursor-pointer truncate text-left text-body-medium text-text-primary outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring focus-visible:after:ring-inset",
-                            containsKhmer(name) && "leading-relaxed"
-                          )}
+                          onClick={() => setConnectBotOpen(true)}
                         >
-                          {name}
-                        </button>
-                        <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
-                          {formatSpentTotals(customer, currency)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate font-mono text-body-2-regular text-text-tertiary tabular-nums">
-                          {tgHandle ??
-                            customer.phone ??
-                            (primary ? `ID ${primary.externalUserId}` : "—")}
-                        </span>
-                        <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
-                          {customer.orderCount}{" "}
-                          {isKm
-                            ? "ការបញ្ជាទិញ"
-                            : customer.orderCount === 1
-                              ? "order"
-                              : "orders"}{" "}
-                          ·{" "}
-                          {formatInboxRelativeTime(
-                            customer.lastInteractionAt,
-                            nowMs
-                          ) || formatShortDate(customer.createdAt)}
-                        </span>
-                      </div>
-                      <CustomerLabelsCell
-                        storeId={activeStore.id}
-                        customerId={customer.id}
-                        customerName={name}
-                        labels={customer.labels}
-                        availableLabels={storeLabels}
-                        canEdit={canEditCustomers}
-                        locale={locale}
-                        impersonationSessionId={impersonation?.id}
-                        onCreateLabel={openCreateLabel}
-                        alwaysShowAdd
+                          {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
+                        </Button>
+                      ) : undefined
+                    ) : (
+                      <ButtonNextLink size="small" href="/settings/channels">
+                        {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
+                      </ButtonNextLink>
+                    )
+                  }
+                />
+              )}
+            </DataTableMessage>
+          ) : (
+            <>
+              {/* Compact mobile list (< md, verified cleanly down to 375px) */}
+              <DataTableList className="md:hidden">
+                {customers.map((customer) => {
+                  const name = resolveDisplayName(customer)
+                  const primary = customer.primaryChannel
+                  const tgHandle =
+                    primary?.provider === "telegram"
+                      ? formatTelegramHandle(primary.username)
+                      : null
+                  return (
+                    <div
+                      key={customer.id}
+                      className="relative flex items-center gap-3 px-3 py-3.5 transition-none hover:bg-background-secondary-default"
+                    >
+                      <PersonAvatar
+                        name={name}
+                        src={safeCustomerAvatar(customer.avatarUrl)}
+                        size="lg"
+                        className="size-10"
                       />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setUrlCustomer(customer)}
+                            className={cx(
+                              "min-w-0 cursor-pointer truncate text-left text-body-medium text-text-primary outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring focus-visible:after:ring-inset",
+                              containsKhmer(name) && "leading-relaxed"
+                            )}
+                          >
+                            {name}
+                          </button>
+                          <span className="shrink-0 text-body-medium text-text-primary tabular-nums">
+                            {formatSpentTotals(customer, currency)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 truncate font-mono text-body-2-regular text-text-tertiary tabular-nums">
+                            {tgHandle ??
+                              customer.phone ??
+                              (primary ? `ID ${primary.externalUserId}` : "—")}
+                          </span>
+                          <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
+                            {customer.orderCount}{" "}
+                            {isKm
+                              ? "ការបញ្ជាទិញ"
+                              : customer.orderCount === 1
+                                ? "order"
+                                : "orders"}{" "}
+                            ·{" "}
+                            {formatInboxRelativeTime(
+                              customer.lastInteractionAt,
+                              nowMs
+                            ) || formatShortDate(customer.createdAt)}
+                          </span>
+                        </div>
+                        <CustomerLabelsCell
+                          storeId={activeStore.id}
+                          customerId={customer.id}
+                          customerName={name}
+                          labels={customer.labels}
+                          availableLabels={storeLabels}
+                          canEdit={canEditCustomers}
+                          locale={locale}
+                          impersonationSessionId={impersonation?.id}
+                          onCreateLabel={openCreateLabel}
+                          alwaysShowAdd
+                        />
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
+                  )
+                })}
+              </DataTableList>
 
-            {/* Desktop table (>= md) */}
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label={isKm ? "តារាងអតិថិជន" : "Customers table"}
-              className="hidden overflow-x-auto rounded-3xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none md:block"
-            >
-              <Table
-                aria-label={isKm ? "តារាងអតិថិជន" : "Customers table"}
-                className="w-full min-w-184 table-fixed"
-              >
-                <TableHeader>
-                  <TableColumn isRowHeader className="w-1/5">
-                    {isKm ? "អតិថិជន" : "Customer"}
-                  </TableColumn>
-                  <TableColumn className="w-[15%]">
-                    {isKm ? "ស្លាក" : "Labels"}
-                  </TableColumn>
-                  <TableColumn className="w-[14%]">
-                    {isKm ? "ឆានែល" : "Channel"}
-                  </TableColumn>
-                  <TableColumn className="w-[15%]">
-                    {isKm ? "ទូរសព្ទ" : "Phone"}
-                  </TableColumn>
-                  <TableColumn className="w-[8%] text-end">
-                    {isKm ? "ការបញ្ជាទិញ" : "Orders"}
-                  </TableColumn>
-                  <TableColumn className="w-[12%] text-end">
-                    {isKm ? "សរុបចំណាយ" : "Total spent"}
-                  </TableColumn>
-                  <TableColumn className="w-[16%] text-end">
-                    {isKm ? "សកម្មភាពចុងក្រោយ" : "Last seen"}
-                  </TableColumn>
-                </TableHeader>
-                <TableBody>
-                  {customers.map((customer) => {
-                    const name = resolveDisplayName(customer)
-                    const primary = customer.primaryChannel
-                    const tgHandle =
-                      primary?.provider === "telegram"
-                        ? formatTelegramHandle(primary.username)
-                        : null
-                    const lastSeenText =
-                      formatInboxRelativeTime(
-                        customer.lastInteractionAt,
-                        nowMs
-                      ) || formatShortDate(customer.createdAt)
-                    return (
-                      <TableRow
-                        key={customer.id}
-                        id={customer.id}
-                        onAction={() => setUrlCustomer(customer)}
-                        className="group/row cursor-pointer hover:bg-background-secondary-default"
-                      >
-                        <TableCell>
-                          <div className="flex min-w-0 items-center gap-3">
-                            <PersonAvatar
-                              name={name}
-                              src={safeCustomerAvatar(customer.avatarUrl)}
-                              size="lg"
-                            />
-                            <div className="flex min-w-0 flex-col gap-0.5">
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setUrlCustomer(customer)}
-                                  className={cx(
-                                    "w-fit cursor-pointer truncate rounded-sm text-left text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
-                                    containsKhmer(name) && "leading-relaxed"
-                                  )}
-                                >
-                                  {name}
-                                </button>
-                                {customer.archivedAt ? (
-                                  <Chip variant="caption" color="soft">
-                                    {isKm ? "បានរក្សាទុក" : "Archived"}
-                                  </Chip>
-                                ) : null}
-                              </div>
-                              {customer.notes ? (
-                                <span className="truncate text-body-2-regular text-text-tertiary">
-                                  {customer.notes}
-                                </span>
-                              ) : customer.languageCode ? (
-                                <span className="text-body-2-regular text-text-tertiary tabular-nums">
-                                  Lang {customer.languageCode.toUpperCase()}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <CustomerLabelsCell
-                            storeId={activeStore.id}
-                            customerId={customer.id}
-                            customerName={name}
-                            labels={customer.labels}
-                            availableLabels={storeLabels}
-                            canEdit={canEditCustomers}
-                            locale={locale}
-                            impersonationSessionId={impersonation?.id}
-                            onCreateLabel={openCreateLabel}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          {primary ? (
-                            <div className="flex min-w-0 flex-col gap-1">
-                              <div className="flex items-center gap-1.5">
-                                <ChannelBadge
-                                  channel={primary.provider}
-                                  locale={locale}
-                                />
-                                {tgHandle ? (
-                                  <span className="truncate font-mono text-body-2-regular text-text-secondary tabular-nums">
-                                    {tgHandle}
+              {/* Desktop table (>= md) */}
+              <div className="hidden md:block">
+                <Table
+                  aria-label={isKm ? "តារាងអតិថិជន" : "Customers table"}
+                  className="w-full min-w-184 table-fixed"
+                >
+                  <TableHeader>
+                    <TableColumn isRowHeader className="w-1/5">
+                      {isKm ? "អតិថិជន" : "Customer"}
+                    </TableColumn>
+                    <TableColumn className="w-[14%]">
+                      {isKm ? "ស្លាក" : "Labels"}
+                    </TableColumn>
+                    <TableColumn className="w-[18%]">
+                      {isKm ? "ឆានែល" : "Channel"}
+                    </TableColumn>
+                    <TableColumn className="w-[15%]">
+                      {isKm ? "ទូរសព្ទ" : "Phone"}
+                    </TableColumn>
+                    <TableColumn className="w-[9%] text-end">
+                      {isKm ? "ការបញ្ជាទិញ" : "Orders"}
+                    </TableColumn>
+                    <TableColumn className="w-[12%] text-end">
+                      {isKm ? "សរុបចំណាយ" : "Total spent"}
+                    </TableColumn>
+                    <TableColumn className="w-[12%] text-end">
+                      {isKm ? "ឃើញចុងក្រោយ" : "Last seen"}
+                    </TableColumn>
+                  </TableHeader>
+                  <TableBody>
+                    {customers.map((customer) => {
+                      const name = resolveDisplayName(customer)
+                      const primary = customer.primaryChannel
+                      const tgHandle =
+                        primary?.provider === "telegram"
+                          ? formatTelegramHandle(primary.username)
+                          : null
+                      const lastSeenText =
+                        formatInboxRelativeTime(
+                          customer.lastInteractionAt,
+                          nowMs
+                        ) || formatShortDate(customer.createdAt)
+                      return (
+                        <TableRow
+                          key={customer.id}
+                          id={customer.id}
+                          onAction={() => setUrlCustomer(customer)}
+                          className="group/row cursor-pointer hover:bg-background-secondary-default"
+                        >
+                          <TableCell>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <PersonAvatar
+                                name={name}
+                                src={safeCustomerAvatar(customer.avatarUrl)}
+                                size="lg"
+                              />
+                              <div className="flex min-w-0 flex-col gap-0.5">
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setUrlCustomer(customer)}
+                                    className={cx(
+                                      "w-fit cursor-pointer truncate rounded-sm text-left text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
+                                      containsKhmer(name) && "leading-relaxed"
+                                    )}
+                                  >
+                                    {name}
+                                  </button>
+                                  {customer.archivedAt ? (
+                                    <Chip variant="caption" color="soft">
+                                      {isKm ? "បានរក្សាទុក" : "Archived"}
+                                    </Chip>
+                                  ) : null}
+                                </div>
+                                {customer.notes ? (
+                                  <span className="truncate text-body-2-regular text-text-tertiary">
+                                    {customer.notes}
+                                  </span>
+                                ) : customer.languageCode ? (
+                                  <span className="text-body-2-regular text-text-tertiary tabular-nums">
+                                    Lang {customer.languageCode.toUpperCase()}
                                   </span>
                                 ) : null}
                               </div>
-                              <span className="truncate font-mono text-caption-1-regular text-text-tertiary tabular-nums">
-                                ID {primary.externalUserId}
-                              </span>
                             </div>
-                          ) : (
-                            <span className="text-body-regular text-text-tertiary">
-                              —
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="tabular-nums">
-                          {customer.phone ?? (
-                            <span className="text-text-tertiary">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-end whitespace-nowrap tabular-nums">
-                          {customer.orderCount}
-                        </TableCell>
-                        <TableCell className="text-end whitespace-nowrap tabular-nums">
-                          {formatSpentTotals(customer, currency)}
-                        </TableCell>
-                        <TableCell className="text-end whitespace-nowrap tabular-nums">
-                          {lastSeenText}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            <ListPagination
-              page={page}
-              limit={pageSize}
-              totalItems={totalItems}
-              onPageChange={setPage}
-              isLoading={customersQuery.isPlaceholderData}
-              aria-label={isKm ? "ទំព័រអតិថិជន" : "Customers pagination"}
-              leftContent={pageSizeSelector}
-            />
-          </>
-        )}
+                          </TableCell>
+                          <TableCell>
+                            <CustomerLabelsCell
+                              storeId={activeStore.id}
+                              customerId={customer.id}
+                              customerName={name}
+                              labels={customer.labels}
+                              availableLabels={storeLabels}
+                              canEdit={canEditCustomers}
+                              locale={locale}
+                              impersonationSessionId={impersonation?.id}
+                              onCreateLabel={openCreateLabel}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            {primary ? (
+                              <div className="flex min-w-0 flex-col gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <ChannelBadge
+                                    channel={primary.provider}
+                                    locale={locale}
+                                  />
+                                  {tgHandle ? (
+                                    <span className="truncate font-mono text-body-2-regular text-text-secondary tabular-nums">
+                                      {tgHandle}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <span className="truncate font-mono text-caption-1-regular text-text-tertiary tabular-nums">
+                                  ID {primary.externalUserId}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-body-regular text-text-tertiary">
+                                —
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="tabular-nums">
+                            {customer.phone ?? (
+                              <span className="text-text-tertiary">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap tabular-nums">
+                            {customer.orderCount}
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap">
+                            <Chip
+                              variant="subtle"
+                              color="gray"
+                              className="tabular-nums"
+                            >
+                              {formatSpentTotals(customer, currency)}
+                            </Chip>
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap tabular-nums">
+                            {lastSeenText}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </DataTableCard>
       </div>
 
       <CustomerDetailSheet
