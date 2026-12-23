@@ -611,7 +611,7 @@ function QrAccountEditorForm({
             </div>
           </div>
 
-          <div className="grid items-start gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
             <Input
               label="Bank name"
               placeholder="ABA Bank"
@@ -628,37 +628,32 @@ function QrAccountEditorForm({
             />
           </div>
 
-          <div className="grid items-start gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
             <Input
-              label="Masked account number (optional)"
+              label="Masked account number"
+              hint="Optional"
               placeholder="*** 458 910"
               value={accountNumberMasked}
               onChange={(value) => setAccountNumberMasked(value)}
             />
-            <div className="flex flex-col gap-2">
-              <label
-                htmlFor="qr-currency"
-                className="w-max text-body-medium text-text-primary select-none"
-              >
-                Currency
-              </label>
-              <Select
-                aria-label="QR currency"
-                selectedKey={currency}
-                onSelectionChange={(key) => {
-                  const next = String(key)
-                  setCurrency(next as Currency)
-                }}
-              >
-                <SelectItem id="USD">USD ($)</SelectItem>
-                <SelectItem id="KHR">KHR (៛)</SelectItem>
-              </Select>
-            </div>
+            <Select
+              label="Currency"
+
+              selectedKey={currency}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                setCurrency(next as Currency)
+              }}
+            >
+              <SelectItem id="USD">USD ($)</SelectItem>
+              <SelectItem id="KHR">KHR (៛)</SelectItem>
+            </Select>
           </div>
 
           <Textarea
             id="qr-instructions"
-            label="Payment instructions (optional)"
+            label="Payment instructions"
+            hint="Optional"
             rows={2}
             placeholder="Include your order number in the transfer remark and send the screenshot."
             value={instructions}

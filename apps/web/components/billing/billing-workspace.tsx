@@ -846,22 +846,18 @@ function BillingInvoiceDialogBody({
           ) : null}
 
           {canSubmit && platformQrs.length > 1 ? (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-2-medium text-text-secondary">
-                HangBong bank QR
-              </span>
-              <Select
-                aria-label="HangBong bank QR"
-                selectedKey={selectedQrId}
-                onSelectionChange={(key) => setSelectedQrId(String(key))}
-              >
-                {platformQrs.map((qr) => (
-                  <SelectItem id={qr.id} key={qr.id}>
-                    {qr.bankName} · {qr.accountName} ({qr.currency})
-                  </SelectItem>
-                ))}
-              </Select>
-            </div>
+            <Select
+              label="HangBong bank QR"
+
+              selectedKey={selectedQrId}
+              onSelectionChange={(key) => setSelectedQrId(String(key))}
+            >
+              {platformQrs.map((qr) => (
+                <SelectItem id={qr.id} key={qr.id}>
+                  {qr.bankName} · {qr.accountName} ({qr.currency})
+                </SelectItem>
+              ))}
+            </Select>
           ) : null}
 
           <div className="flex flex-col items-center gap-3 rounded-xl bg-background-secondary-default p-4">
@@ -907,7 +903,7 @@ function BillingInvoiceDialogBody({
               <span className="text-body-medium text-text-primary">
                 Submit transfer evidence
               </span>
-              <div className="grid items-start gap-3 sm:grid-cols-2">
+              <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
                 <Input
                   label="Transaction reference"
                   placeholder="ABA-20261206-88421"
@@ -925,7 +921,8 @@ function BillingInvoiceDialogBody({
                 />
               </div>
               <Input
-                label="Sender account name (optional)"
+                label="Sender account name"
+                hint="Optional"
                 placeholder="SOKHA COFFEE CO."
                 value={senderAccountName}
                 onChange={(value) => setSenderAccountName(value)}

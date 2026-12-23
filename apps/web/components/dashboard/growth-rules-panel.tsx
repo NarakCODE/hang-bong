@@ -54,7 +54,6 @@ const TEMPLATE_ICONS: Partial<Record<BusinessType, RemixiconComponentType>> = {
 
 export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
   const { activeStore } = useHangBong()
-  const matchModeId = React.useId()
   const settingsQuery = useGrowthSettings(activeStore.id)
   const updateGrowth = useUpdateGrowthSettings(activeStore.id)
   const applyTemplate = useApplyBotFlowTemplate(activeStore.id)
@@ -311,7 +310,7 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
           noValidate
           className="space-y-3 rounded-3xl border border-border-button-default bg-background-full p-4"
         >
-          <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 md:grid-cols-3">
             <div className="md:col-span-2">
               <Input
                 ref={keywordsInputRef}
@@ -332,59 +331,44 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
                 validationBehavior="aria"
               />
             </div>
-            <div className="flex flex-col gap-2">
-              <label
-                htmlFor={matchModeId}
-                className="w-max text-body-medium text-text-primary select-none"
-              >
-                {isKm ? "របៀបផ្គូផ្គង" : "Match mode"}
-              </label>
-              <Select
-                className="w-full"
-                selectedKey={newMatchType}
-                onSelectionChange={(key) => {
-                  const next = String(key)
-                  setNewMatchType(next as KeywordMatchType)
-                }}
-              >
-                <SelectItem
-                  id="contains"
-                  textValue={
-                    isKm
-                      ? MATCH_TYPE_LABELS.contains.km
-                      : MATCH_TYPE_LABELS.contains.en
-                  }
-                >
-                  {isKm
+            <Select
+              label={isKm ? "របៀបផ្គូផ្គង" : "Match mode"}
+              className="w-full"
+              selectedKey={newMatchType}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                setNewMatchType(next as KeywordMatchType)
+              }}
+            >
+              <SelectItem
+                id="contains"
+                textValue={
+                  isKm
                     ? MATCH_TYPE_LABELS.contains.km
-                    : MATCH_TYPE_LABELS.contains.en}
-                </SelectItem>
-                <SelectItem
-                  id="exact"
-                  textValue={
-                    isKm
-                      ? MATCH_TYPE_LABELS.exact.km
-                      : MATCH_TYPE_LABELS.exact.en
-                  }
-                >
-                  {isKm
-                    ? MATCH_TYPE_LABELS.exact.km
-                    : MATCH_TYPE_LABELS.exact.en}
-                </SelectItem>
-                <SelectItem
-                  id="regex"
-                  textValue={
-                    isKm
-                      ? MATCH_TYPE_LABELS.regex.km
-                      : MATCH_TYPE_LABELS.regex.en
-                  }
-                >
-                  {isKm
-                    ? MATCH_TYPE_LABELS.regex.km
-                    : MATCH_TYPE_LABELS.regex.en}
-                </SelectItem>
-              </Select>
-            </div>
+                    : MATCH_TYPE_LABELS.contains.en
+                }
+              >
+                {isKm
+                  ? MATCH_TYPE_LABELS.contains.km
+                  : MATCH_TYPE_LABELS.contains.en}
+              </SelectItem>
+              <SelectItem
+                id="exact"
+                textValue={
+                  isKm ? MATCH_TYPE_LABELS.exact.km : MATCH_TYPE_LABELS.exact.en
+                }
+              >
+                {isKm ? MATCH_TYPE_LABELS.exact.km : MATCH_TYPE_LABELS.exact.en}
+              </SelectItem>
+              <SelectItem
+                id="regex"
+                textValue={
+                  isKm ? MATCH_TYPE_LABELS.regex.km : MATCH_TYPE_LABELS.regex.en
+                }
+              >
+                {isKm ? MATCH_TYPE_LABELS.regex.km : MATCH_TYPE_LABELS.regex.en}
+              </SelectItem>
+            </Select>
           </div>
 
           <Textarea

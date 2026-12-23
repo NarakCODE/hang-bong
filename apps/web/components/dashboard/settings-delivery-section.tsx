@@ -68,6 +68,7 @@ import {
   patchStoreDeliverySettings,
 } from "@/lib/api/delivery"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 
 /** The option for charging the flat fee instead of a carrier rate. */
 const FALLBACK_RATE_ID = "none"
@@ -1254,7 +1255,7 @@ export function SettingsDeliverySection({
                 />
               ) : null}
 
-              <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-2">
                 <Input
                   id="provider-name"
                   label="Display name"
@@ -1429,7 +1430,7 @@ export function SettingsDeliverySection({
                           ) : null}
                         </div>
 
-                        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-2">
                           <Input
                             label="Name"
                             placeholder="Phnom Penh"
@@ -1464,68 +1465,63 @@ export function SettingsDeliverySection({
                           />
                         </div>
 
-                        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-body-medium text-text-primary">
-                              Currency
-                            </span>
-                            <RadioGroup
-                              orientation="horizontal"
-                              aria-label={`Currency for rate ${idx + 1}`}
-                              value={row.currency}
-                              className="min-h-8 items-center gap-4"
-                              onChange={(nextValue) =>
-                                setStarterRates((prev) =>
-                                  prev.map((item) =>
-                                    item.localId === row.localId
-                                      ? {
-                                          ...item,
-                                          currency: nextValue as Currency,
-                                        }
-                                      : item
+                        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-2">
+                          <LabeledField label="Currency">
+                            {(labelId) => (
+                              <RadioGroup
+                                orientation="horizontal"
+                                aria-labelledby={labelId}
+                                value={row.currency}
+                                className="min-h-9 flex-row items-center gap-4"
+                                onChange={(nextValue) =>
+                                  setStarterRates((prev) =>
+                                    prev.map((item) =>
+                                      item.localId === row.localId
+                                        ? {
+                                            ...item,
+                                            currency: nextValue as Currency,
+                                          }
+                                        : item
+                                    )
                                   )
-                                )
-                              }
-                            >
-                              <Radio value="USD">USD ($)</Radio>
-                              <Radio value="KHR">KHR (៛)</Radio>
-                            </RadioGroup>
-                          </div>
+                                }
+                              >
+                                <Radio value="USD">USD ($)</Radio>
+                                <Radio value="KHR">KHR (៛)</Radio>
+                              </RadioGroup>
+                            )}
+                          </LabeledField>
 
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-body-medium text-text-primary">
-                              Fee collection
-                            </span>
-                            <Select
-                              aria-label={`Collection mode for rate ${idx + 1}`}
-                              className="w-full"
-                              selectedKey={row.feeCollectionMode}
-                              onSelectionChange={(key) => {
-                                const nextValue = String(key)
-                                setStarterRates((prev) =>
-                                  prev.map((item) =>
-                                    item.localId === row.localId
-                                      ? {
-                                          ...item,
-                                          feeCollectionMode:
-                                            nextValue as DeliveryFeeCollectionMode,
-                                        }
-                                      : item
-                                  )
+                          <Select
+                            label="Fee collection"
+
+                            className="w-full"
+                            selectedKey={row.feeCollectionMode}
+                            onSelectionChange={(key) => {
+                              const nextValue = String(key)
+                              setStarterRates((prev) =>
+                                prev.map((item) =>
+                                  item.localId === row.localId
+                                    ? {
+                                        ...item,
+                                        feeCollectionMode:
+                                          nextValue as DeliveryFeeCollectionMode,
+                                      }
+                                    : item
                                 )
-                              }}
-                            >
-                              <SelectItem id="included_in_order">
-                                Included in order total
-                              </SelectItem>
-                              <SelectItem id="pay_to_courier">
-                                Pay directly to courier
-                              </SelectItem>
-                            </Select>
-                          </div>
+                              )
+                            }}
+                          >
+                            <SelectItem id="included_in_order">
+                              Included in order total
+                            </SelectItem>
+                            <SelectItem id="pay_to_courier">
+                              Pay directly to courier
+                            </SelectItem>
+                          </Select>
                         </div>
 
-                        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-3">
                           <NumberInput
                             label={`Fee (${row.currency})`}
                             min={0}
@@ -1632,7 +1628,7 @@ export function SettingsDeliverySection({
           className="flex min-h-0 flex-1 flex-col gap-2"
         >
           <ModalBody className="flex flex-col gap-3.5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
               <Input
                 id="rate-name"
                 label="Rate name"
@@ -1651,7 +1647,7 @@ export function SettingsDeliverySection({
                 hint="Optional"
               />
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
               <NumberInput
                 id="rate-fee"
                 label={`Delivery fee (${rateCurrency})`}
@@ -1673,50 +1669,40 @@ export function SettingsDeliverySection({
                 inputClassName="font-mono tabular-nums"
               />
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1">
-                <span className="text-body-medium text-text-primary">
-                  Rate currency
-                </span>
-                <Select
-                  aria-label="Rate currency"
-                  className="w-full justify-between"
-                  selectedKey={rateCurrency}
-                  onSelectionChange={(key) => {
-                    const nextValue = String(key)
-                    setRateCurrency(nextValue as Currency)
-                  }}
-                >
-                  <SelectItem id="USD">USD</SelectItem>
-                  <SelectItem id="KHR">KHR</SelectItem>
-                </Select>
-              </div>
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
+              <Select
+                label="Rate currency"
 
-              <div className="flex flex-col gap-1">
-                <span className="text-body-medium text-text-primary">
-                  Fee collection mode
-                </span>
-                <Select
-                  aria-label="Fee collection mode"
-                  className="w-full justify-between"
-                  selectedKey={rateCollectionMode}
-                  onSelectionChange={(key) => {
-                    const nextValue = String(key)
-                    setRateCollectionMode(
-                      nextValue as DeliveryFeeCollectionMode
-                    )
-                  }}
-                >
-                  <SelectItem id="included_in_order">
-                    Included in order total
-                  </SelectItem>
-                  <SelectItem id="pay_to_courier">
-                    Pay directly to courier
-                  </SelectItem>
-                </Select>
-              </div>
+                className="w-full justify-between"
+                selectedKey={rateCurrency}
+                onSelectionChange={(key) => {
+                  const nextValue = String(key)
+                  setRateCurrency(nextValue as Currency)
+                }}
+              >
+                <SelectItem id="USD">USD</SelectItem>
+                <SelectItem id="KHR">KHR</SelectItem>
+              </Select>
+
+              <Select
+                label="Fee collection mode"
+
+                className="w-full justify-between"
+                selectedKey={rateCollectionMode}
+                onSelectionChange={(key) => {
+                  const nextValue = String(key)
+                  setRateCollectionMode(nextValue as DeliveryFeeCollectionMode)
+                }}
+              >
+                <SelectItem id="included_in_order">
+                  Included in order total
+                </SelectItem>
+                <SelectItem id="pay_to_courier">
+                  Pay directly to courier
+                </SelectItem>
+              </Select>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
               <Input
                 id="rate-eta"
                 label="Estimated ETA"
@@ -1725,31 +1711,23 @@ export function SettingsDeliverySection({
                 onChange={(value) => setRateEta(value)}
                 hint="Optional"
               />
-              <div className="flex flex-col gap-1">
-                <span className="text-body-medium text-text-primary">
-                  Linked delivery zone
-                </span>
-                <Select
-                  aria-label="Linked delivery zone"
-                  className="w-full justify-between"
-                  selectedKey={rateZoneId ?? "none"}
-                  onSelectionChange={(key) => {
-                    const nextValue = String(key)
-                    setRateZoneId(nextValue === "none" ? null : nextValue)
-                  }}
-                >
-                  <SelectItem id="none">None (applies broadly)</SelectItem>
-                  {activeZones.map((zone) => (
-                    <SelectItem
-                      id={zone.id}
-                      key={zone.id}
-                      textValue={zone.name}
-                    >
-                      {zone.name}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </div>
+              <Select
+                label="Linked delivery zone"
+
+                className="w-full justify-between"
+                selectedKey={rateZoneId ?? "none"}
+                onSelectionChange={(key) => {
+                  const nextValue = String(key)
+                  setRateZoneId(nextValue === "none" ? null : nextValue)
+                }}
+              >
+                <SelectItem id="none">None (applies broadly)</SelectItem>
+                {activeZones.map((zone) => (
+                  <SelectItem id={zone.id} key={zone.id} textValue={zone.name}>
+                    {zone.name}
+                  </SelectItem>
+                ))}
+              </Select>
             </div>
             <div className="flex flex-col gap-2.5 pt-1">
               <div className="flex items-center justify-between gap-4">

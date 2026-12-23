@@ -33,6 +33,7 @@ import { NumberInput } from "@workspace/ui/components/base/input/number-input"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { cx } from "@workspace/ui/utils/cx"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { BarcodeScannerDialog } from "@/components/pos/barcode-scanner-dialog"
@@ -1396,10 +1397,10 @@ export function ProductFormPage({
                 <span className="text-body-medium text-text-primary">
                   Product name
                 </span>
-                <div className="grid items-start gap-4 sm:grid-cols-2">
+                <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
                   <Input
                     label={
-                      <span className="text-body-2-medium text-text-secondary">
+                      <span className="text-body-2-medium leading-5 text-text-secondary">
                         English
                       </span>
                     }
@@ -1412,7 +1413,7 @@ export function ProductFormPage({
                   />
                   <Input
                     label={
-                      <span className="text-body-2-medium text-text-secondary">
+                      <span className="text-body-2-medium leading-5 text-text-secondary">
                         Khmer
                       </span>
                     }
@@ -1425,47 +1426,36 @@ export function ProductFormPage({
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="product-form-category"
-                  className="text-body-medium text-text-primary"
-                >
-                  Category
-                </label>
-                <CategoryCombobox
-                  id="product-form-category"
-                  categories={sortedCategories}
-                  value={effectiveCategoryId}
-                  disabled={isReadOnly}
-                  onValueChange={setCategoryIdState}
-                  onCreateCategory={canEditCatalog ? addCategory : undefined}
-                  locale={locale}
-                />
-              </div>
+              <LabeledField label="Category" htmlFor="product-form-category">
+                {() => (
+                  <CategoryCombobox
+                    id="product-form-category"
+                    categories={sortedCategories}
+                    value={effectiveCategoryId}
+                    disabled={isReadOnly}
+                    onValueChange={setCategoryIdState}
+                    onCreateCategory={canEditCatalog ? addCategory : undefined}
+                    locale={locale}
+                  />
+                )}
+              </LabeledField>
 
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="product-form-description"
-                  className="text-body-medium text-text-primary"
-                >
-                  Description
-                </label>
-                <Textarea
-                  id="product-form-description"
-                  rows={4}
-                  maxLength={MAX_DESCRIPTION}
-                  isDisabled={isReadOnly}
-                  value={description}
-                  placeholder="Short description shown on your Telegram product sheet and Mini App."
-                  onChange={(value) => setDescription(value)}
-                  hint={
-                    <span className="tabular-nums">
-                      {description.length.toLocaleString("en-US")} /{" "}
-                      {MAX_DESCRIPTION.toLocaleString("en-US")}
-                    </span>
-                  }
-                />
-              </div>
+              <Textarea
+                label="Description"
+                id="product-form-description"
+                rows={4}
+                maxLength={MAX_DESCRIPTION}
+                isDisabled={isReadOnly}
+                value={description}
+                placeholder="Short description shown on your Telegram product sheet and Mini App."
+                onChange={(value) => setDescription(value)}
+                hint={
+                  <span className="tabular-nums">
+                    {description.length.toLocaleString("en-US")} /{" "}
+                    {MAX_DESCRIPTION.toLocaleString("en-US")}
+                  </span>
+                }
+              />
             </section>
 
             {/* Media gallery */}
@@ -1783,7 +1773,7 @@ export function ProductFormPage({
               </div>
 
               {isCreate && !hasMultiVariants ? (
-                <div className="grid grid-cols-1 items-start gap-4 @sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 @sm:grid-cols-2">
                   <NumberInput
                     label={
                       activeStore.currency === "KHR"
@@ -1833,7 +1823,6 @@ export function ProductFormPage({
                       </div>
                       <Button
                         variant="secondary"
-                        size="small"
                         type="button"
                         onClick={() =>
                           setExpandedVariantIds(
@@ -2021,7 +2010,7 @@ export function ProductFormPage({
                           </div>
 
                           {isExpanded ? (
-                            <div className="grid grid-cols-1 items-start gap-4 @sm:grid-cols-2 @2xl:grid-cols-3">
+                            <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 @sm:grid-cols-2 @2xl:grid-cols-3">
                               <Input
                                 label="Option title"
                                 maxLength={MAX_VARIANT_TITLE}
@@ -2149,7 +2138,6 @@ export function ProductFormPage({
                                 {!isReadOnly ? (
                                   <Button
                                     variant="secondary"
-                                    size="small"
                                     iconOnly
                                     leadingIcon={RiBarcodeLine}
                                     type="button"
@@ -2243,46 +2231,40 @@ export function ProductFormPage({
               ) : product ? (
                 <div className="flex flex-col gap-3">
                   {activeStore.botUsername ? (
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-body-medium text-text-primary">
-                        Telegram deep link
-                      </span>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                          <Input
-                            isReadOnly
-                            value={buildProductDeepLink(
-                              activeStore.botUsername,
-                              product.id
-                            )}
-                            aria-label="Telegram product deep link"
-                            inputClassName="font-mono"
-                          />
-                        </div>
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          leadingIcon={RiFileCopyLine}
-                          type="button"
-                          onClick={() => {
-                            const url = buildProductDeepLink(
-                              activeStore.botUsername,
-                              product.id
-                            )
-                            void navigator.clipboard
-                              .writeText(url)
-                              .then(() => {
-                                toast.success("Product link copied")
-                              })
-                              .catch(() => {
-                                toast.warning("Could not copy link")
-                              })
-                          }}
-                          className="shrink-0"
-                        >
-                          Copy
-                        </Button>
+                    <div className="flex min-w-0 items-end gap-2">
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          isReadOnly
+                          value={buildProductDeepLink(
+                            activeStore.botUsername,
+                            product.id
+                          )}
+                          label="Telegram deep link"
+                          inputClassName="font-mono"
+                        />
                       </div>
+                      <Button
+                        variant="secondary"
+                        leadingIcon={RiFileCopyLine}
+                        type="button"
+                        onClick={() => {
+                          const url = buildProductDeepLink(
+                            activeStore.botUsername,
+                            product.id
+                          )
+                          void navigator.clipboard
+                            .writeText(url)
+                            .then(() => {
+                              toast.success("Product link copied")
+                            })
+                            .catch(() => {
+                              toast.warning("Could not copy link")
+                            })
+                        }}
+                        className="shrink-0"
+                      >
+                        Copy
+                      </Button>
                     </div>
                   ) : (
                     <p className="text-body-2-regular text-text-secondary">

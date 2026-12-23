@@ -302,7 +302,7 @@ export default function CategoriesPage() {
                 <Input
                   ref={categoryNameInputRef}
                   label={
-                    <span className="text-body-2-medium text-text-secondary">
+                    <span className="text-body-2-medium leading-5 text-text-secondary">
                       English
                     </span>
                   }
@@ -319,7 +319,7 @@ export default function CategoriesPage() {
                 />
                 <Input
                   label={
-                    <span className="text-body-2-medium text-text-secondary">
+                    <span className="text-body-2-medium leading-5 text-text-secondary">
                       Khmer
                     </span>
                   }

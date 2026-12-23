@@ -834,11 +834,8 @@ export function PaymentStatusView({
                     inputClassName="font-mono"
                   />
                   <Input
-                    label={
-                      locale === "km"
-                        ? "ធនាគារអ្នកផ្ញើ (ជម្រើស)"
-                        : "Sender bank (optional)"
-                    }
+                    label={locale === "km" ? "ធនាគារអ្នកផ្ញើ" : "Sender bank"}
+                    hint={locale === "km" ? "ស្រេចចិត្ត" : "Optional"}
                     placeholder="ABA Bank"
                     value={proofBank}
                     onChange={(value) => setProofBank(value)}

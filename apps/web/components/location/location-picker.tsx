@@ -87,8 +87,8 @@ function DivisionCombobox<
     <div
       className={cx(
         layout === "row"
-          ? "flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
-          : "flex flex-col gap-1.5"
+          ? "flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"
+          : "flex flex-col gap-1"
       )}
     >
       <div
@@ -430,7 +430,7 @@ export function LocationPicker({
     <div className={cx("flex flex-col gap-3", className)}>
       <div
         className={cx(
-          "grid gap-3",
+          "grid gap-x-3 gap-y-4",
           showDistrict && showCommune
             ? "grid-cols-1 sm:grid-cols-3"
             : showDistrict
@@ -542,7 +542,6 @@ export function LocationPicker({
             </div>
             <LoadingButton
               variant="secondary"
-              size="small"
               leadingIcon={RiFocus3Line}
               isLoading={gpsLoading}
               type="button"

@@ -436,7 +436,6 @@ function StorePlanTabForm({
         currentPeriodEnd={store.subscription?.currentPeriodEnd}
         note={note}
         onNoteChange={setNote}
-        ariaLabelPrefix="Store plan"
       />
 
       <div className="flex flex-col gap-3.5 border-t border-border-button-default pt-4">
@@ -444,7 +443,7 @@ function StorePlanTabForm({
           Quota & payment overrides
         </span>
 
-        <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2 sm:items-start">
           <NumberInput
             id="store-plan-max-products"
             label="Max products quota"
@@ -455,26 +454,19 @@ function StorePlanTabForm({
             onChange={(value) => setMaxProducts(value)}
           />
 
-          <div className="flex flex-col gap-1.5">
-            <span
-              id="store-plan-khqr-label"
-              className="text-body-medium text-text-primary"
-            >
-              KHQR tier
-            </span>
-            <Select
-              aria-labelledby="store-plan-khqr-label"
-              className="w-full"
-              selectedKey={khqrTier}
-              onSelectionChange={(key) => {
-                const next = String(key)
-                setKhqrTier(next as KhqrTier)
-              }}
-            >
-              <SelectItem id="tier1">Tier 1 (Slip)</SelectItem>
-              <SelectItem id="tier2">Tier 2 (Auto)</SelectItem>
-            </Select>
-          </div>
+          <Select
+            label="KHQR tier"
+
+            className="w-full"
+            selectedKey={khqrTier}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setKhqrTier(next as KhqrTier)
+            }}
+          >
+            <SelectItem id="tier1">Tier 1 (Slip)</SelectItem>
+            <SelectItem id="tier2">Tier 2 (Auto)</SelectItem>
+          </Select>
         </div>
 
         <div className="flex items-center justify-between gap-3">
@@ -1734,6 +1726,7 @@ function AdminStoresContent() {
 
       <div className="flex">
         <SegmentedControl
+          className="max-w-full overflow-x-auto [scrollbar-width:none]"
           aria-label="Filter stores by status"
           selectedKeys={[statusFilter]}
           onSelectionChange={(keys) => {

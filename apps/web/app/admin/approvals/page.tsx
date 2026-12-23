@@ -324,47 +324,41 @@ function UserPlanSection({
       </div>
 
       {hasOwnedStores && ownedStores.length > 1 && targetStore ? (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-body-medium text-text-primary">
-            Target store
-          </span>
-          <Select
-            aria-label={`${targetStore.name} — target store`}
-            className="w-full"
-            selectedKey={targetStore.id}
-            onSelectionChange={(key) => {
-              const nextId = String(key)
-              setSelectedStoreId(nextId)
-              const nextStore = ownedStores.find((s) => s.id === nextId)
-              if (nextStore) {
-                const nextStatus: AdminPlanActivationStatus =
-                  nextStore.subscription?.status === "trialing"
-                    ? "trialing"
-                    : "active"
-                setPlanCode(nextStore.plan)
-                setSubscriptionStatus(nextStatus)
-                setBillingCycle(
-                  nextStore.subscription?.billingCycle ?? "monthly"
-                )
-                setDurationMode(
-                  nextStore.plan !== "free" &&
-                    nextStatus !== "trialing" &&
-                    nextStore.subscription &&
-                    !nextStore.subscription.currentPeriodEnd
-                    ? "no_expiry"
-                    : "cycle"
-                )
-                setExtendCurrentPeriod(false)
-              }
-            }}
-          >
-            {ownedStores.map((item) => (
-              <SelectItem id={item.id} key={item.id}>
-                {item.name} (/{item.slug})
-              </SelectItem>
-            ))}
-          </Select>
-        </div>
+        <Select
+          label="Target store"
+
+          className="w-full"
+          selectedKey={targetStore.id}
+          onSelectionChange={(key) => {
+            const nextId = String(key)
+            setSelectedStoreId(nextId)
+            const nextStore = ownedStores.find((s) => s.id === nextId)
+            if (nextStore) {
+              const nextStatus: AdminPlanActivationStatus =
+                nextStore.subscription?.status === "trialing"
+                  ? "trialing"
+                  : "active"
+              setPlanCode(nextStore.plan)
+              setSubscriptionStatus(nextStatus)
+              setBillingCycle(nextStore.subscription?.billingCycle ?? "monthly")
+              setDurationMode(
+                nextStore.plan !== "free" &&
+                  nextStatus !== "trialing" &&
+                  nextStore.subscription &&
+                  !nextStore.subscription.currentPeriodEnd
+                  ? "no_expiry"
+                  : "cycle"
+              )
+              setExtendCurrentPeriod(false)
+            }
+          }}
+        >
+          {ownedStores.map((item) => (
+            <SelectItem id={item.id} key={item.id}>
+              {item.name} (/{item.slug})
+            </SelectItem>
+          ))}
+        </Select>
       ) : null}
 
       <PlanScheduleFields
@@ -392,7 +386,6 @@ function UserPlanSection({
         currentPeriodEnd={targetStore?.subscription?.currentPeriodEnd}
         note={note}
         onNoteChange={setNote}
-        ariaLabelPrefix="Merchant plan"
       />
 
       <div className="flex justify-end">
@@ -1288,7 +1281,6 @@ function AdminApprovalsContent() {
                         }
                         plans={plansQuery.data ?? []}
                         allowFreeLabel="Free (default)"
-                        ariaLabelPrefix="Launch plan"
                       />
                     </div>
                   ) : null}

@@ -61,7 +61,6 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
             </div>
             <Button
               variant="secondary"
-              size="small"
               type="submit"
               className="w-full shrink-0 sm:w-auto"
             >

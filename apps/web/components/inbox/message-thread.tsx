@@ -2554,7 +2554,6 @@ function MessageThreadInner({
             </span>
             <div className="flex shrink-0 items-center gap-0.5">
               <IconButton
-                size="xs"
                 icon={RiArrowUpSLine}
                 type="button"
                 aria-label="Previous match"
@@ -2562,7 +2561,6 @@ function MessageThreadInner({
                 onClick={() => stepSearchMatch(-1)}
               />
               <IconButton
-                size="xs"
                 icon={RiArrowDownSLine}
                 type="button"
                 aria-label="Next match"
@@ -2570,7 +2568,6 @@ function MessageThreadInner({
                 onClick={() => stepSearchMatch(1)}
               />
               <IconButton
-                size="xs"
                 icon={RiCloseLine}
                 type="button"
                 aria-label="Close search"
@@ -3346,7 +3343,7 @@ function MessageThreadInner({
                   onKeyDown={handleTextareaKeyDown}
                   onPaste={handleComposerPaste}
                   className={cx(
-                    "field-sizing-content scrollbar-custom max-h-32 min-h-8 w-full resize-none bg-transparent text-body-regular text-text-primary outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed",
+                    "scrollbar-custom field-sizing-content max-h-32 min-h-8 w-full resize-none bg-transparent text-body-regular text-text-primary outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed",
                     (locale === "km" || containsKhmer(draftText)) &&
                       "leading-relaxed"
                   )}

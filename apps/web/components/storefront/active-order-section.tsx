@@ -211,7 +211,8 @@ export function ActiveOrderSection({
           ) : (
             <>
               <Input
-                label="Transaction reference (optional)"
+                label="Transaction reference"
+                hint="Optional"
                 enterKeyHint="next"
                 autoCorrect="off"
                 spellCheck="false"
@@ -220,7 +221,8 @@ export function ActiveOrderSection({
                 onChange={setTxRef}
               />
               <Input
-                label="Sender bank (optional)"
+                label="Sender bank"
+                hint="Optional"
                 enterKeyHint="done"
                 autoCorrect="off"
                 placeholder="ABA Bank"
