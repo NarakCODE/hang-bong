@@ -331,7 +331,12 @@ function ThemeHotkey() {
         return
       }
 
-      if (isTypingTarget(event.target)) {
+      // A search field in a menu passes its key presses on to the focused item,
+      // so also check which element has the focus.
+      if (
+        isTypingTarget(event.target) ||
+        isTypingTarget(document.activeElement)
+      ) {
         return
       }
 
