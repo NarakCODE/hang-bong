@@ -49,3 +49,10 @@ var/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Spec Kit and Claude Code (local setup)
+.claude/
+.specify/*
+!.specify/memory/
+.specify/memory/*
+!.specify/memory/constitution.md
