@@ -1,87 +1,100 @@
 import * as React from "react"
 
 import {
-  HANG_BONG_MARK_BORDER_RX,
-  HANG_BONG_MARK_PATH,
-  HANG_BONG_MARK_TILE_RX,
-  HANG_BONG_MARK_VARIANTS,
-  type HangBongMarkVariant,
+  HANG_BONG_LETTER_STOPS,
+  HANG_BONG_MARK_B_PATH,
+  HANG_BONG_MARK_H_PATH,
+  HANG_BONG_TILE_STOPS,
 } from "@/lib/brand-icon"
 import { cx } from "@workspace/ui/utils/cx"
 
-export type { HangBongMarkVariant }
-
-export interface HangBongMarkProps extends React.SVGProps<SVGSVGElement> {
-  variant?: HangBongMarkVariant
-  showLocalBadge?: boolean
-}
-
+/** The app icon: the HB mark on its blue tile. */
 export function HangBongMark({
   className,
-  variant = "cobalt",
-  showLocalBadge,
   ...props
-}: HangBongMarkProps) {
-  const clipId = `hangbong-mark-${React.useId().replace(/:/g, "")}`
-  const spec = HANG_BONG_MARK_VARIANTS[variant]
-  const renderBadge = showLocalBadge ?? variant === "local"
+}: React.SVGProps<SVGSVGElement>) {
+  const id = React.useId().replace(/:/g, "")
+  const tileId = `hb-bg-${id}`
+  const letterId = `hb-fg-${id}`
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 256 256"
+      viewBox="0 0 128 128"
       fill="none"
       aria-hidden="true"
-      data-variant={variant}
       className={cx("shrink-0", className)}
       {...props}
     >
       <defs>
-        <clipPath id={clipId}>
-          <rect width="256" height="256" rx={HANG_BONG_MARK_TILE_RX} />
-        </clipPath>
+        <linearGradient
+          id={tileId}
+          x1="0"
+          y1="0"
+          x2="0"
+          y2="128"
+          gradientUnits="userSpaceOnUse"
+        >
+          {HANG_BONG_TILE_STOPS.map((stop) => (
+            <stop
+              key={stop.offset}
+              offset={stop.offset}
+              stopColor={stop.color}
+            />
+          ))}
+        </linearGradient>
+        <linearGradient
+          id={letterId}
+          x1="0"
+          y1="30"
+          x2="0"
+          y2="98"
+          gradientUnits="userSpaceOnUse"
+        >
+          {HANG_BONG_LETTER_STOPS.map((stop) => (
+            <stop
+              key={stop.offset}
+              offset={stop.offset}
+              stopColor={stop.color}
+            />
+          ))}
+        </linearGradient>
       </defs>
-      <g clipPath={`url(#${clipId})`}>
-        <rect
-          width="256"
-          height="256"
-          rx={HANG_BONG_MARK_TILE_RX}
-          className={spec.tileClass}
-        />
-        {spec.borderClass ? (
-          <rect
-            x="4"
-            y="4"
-            width="248"
-            height="248"
-            rx={HANG_BONG_MARK_BORDER_RX}
-            fill="none"
-            strokeWidth={spec.borderWidth ?? 8}
-            className={spec.borderClass}
-          />
-        ) : null}
-        <path
-          className={spec.markClass}
-          fillRule="evenodd"
-          d={HANG_BONG_MARK_PATH}
-        />
-        {renderBadge ? (
-          <>
-            <circle
-              cx="208"
-              cy="48"
-              r="32"
-              className={spec.badgeHaloClass ?? spec.tileClass}
-            />
-            <circle
-              cx="208"
-              cy="48"
-              r="20"
-              className={spec.badgeDotClass ?? "fill-brand-local"}
-            />
-          </>
-        ) : null}
+      <rect width="128" height="128" rx="32" fill={`url(#${tileId})`} />
+      <rect
+        x="0.75"
+        y="0.75"
+        width="126.5"
+        height="126.5"
+        rx="31.25"
+        stroke="white"
+        strokeWidth="1.5"
+        className="[stroke-opacity:0.16] dark:[stroke-opacity:0.24]"
+      />
+      <g fill={`url(#${letterId})`}>
+        <path d={HANG_BONG_MARK_H_PATH} />
+        <path d={HANG_BONG_MARK_B_PATH} />
       </g>
+    </svg>
+  )
+}
+
+/** The mark alone in the text color, cropped to its edges. For receipts and other one-color print. */
+export function HangBongMarkMono({
+  className,
+  ...props
+}: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="22 22 84 84"
+      fill="currentColor"
+      aria-hidden="true"
+      className={cx("shrink-0", className)}
+      {...props}
+    >
+      <path d={HANG_BONG_MARK_H_PATH} />
+      <path d={HANG_BONG_MARK_B_PATH} />
     </svg>
   )
 }
@@ -93,7 +106,7 @@ export function HangBongWordmark({
   return (
     <span
       className={cx(
-        "font-brand text-lg leading-none font-medium tracking-tight text-brand-cobalt select-none",
+        "font-brand leading-none font-semibold tracking-[-0.035em] text-brand-ink select-none dark:text-brand-frost",
         className
       )}
       {...props}
@@ -103,25 +116,24 @@ export function HangBongWordmark({
   )
 }
 
-export interface HangBongLogoProps extends React.HTMLAttributes<HTMLSpanElement> {
-  variant?: HangBongMarkVariant
-}
-
+/**
+ * The horizontal lockup. The mark and the gap follow the font size in the
+ * brand kit's proportions, so set a `text-*` size to scale the whole logo.
+ */
 export function HangBongLogo({
   className,
-  variant = "cobalt",
   ...props
-}: HangBongLogoProps) {
+}: React.HTMLAttributes<HTMLSpanElement>) {
   return (
     <span
       className={cx(
-        "inline-flex h-5 items-center gap-2 text-brand-cobalt select-none",
+        "inline-flex items-center gap-[0.36em] text-lg leading-none text-brand-ink select-none dark:text-brand-frost",
         className
       )}
       {...props}
     >
-      <HangBongMark variant={variant} className="h-full w-auto shrink-0" />
-      <HangBongWordmark className="text-current" />
+      <HangBongMark className="size-[1.28em]" />
+      <HangBongWordmark className="text-current dark:text-current" />
     </span>
   )
 }

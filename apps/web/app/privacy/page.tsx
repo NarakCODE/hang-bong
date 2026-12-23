@@ -20,7 +20,7 @@ export default function PrivacyPage() {
             aria-label="HangBong home"
             className="flex items-center"
           >
-            <HangBongLogo className="h-5 w-auto text-text-primary" />
+            <HangBongLogo />
           </Link>
           <Link
             href="/"

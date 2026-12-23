@@ -227,8 +227,7 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     assert.match(loginHtml, /One stock count/)
     assert.doesNotMatch(loginHtml, /cambodia-dot-pulse/)
     assert.doesNotMatch(loginHtml, /class="dark min-h-screen/)
-    assert.match(loginHtml, /fill-rule="evenodd"/)
-    assert.match(loginHtml, /M112 48H174A32 32/)
+    assert.match(loginHtml, /M27,30 H32 A4,4/)
     assert.match(loginHtml, /font-brand[^>]*>HangBong</)
   } finally {
     __resetCookies()

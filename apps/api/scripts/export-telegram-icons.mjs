@@ -12,14 +12,22 @@ const ICONS = [
     name: "01-brand-hangbong.png",
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
       <defs>
-        <clipPath id="brand-clip">
-          <rect x="4" y="4" width="92" height="92" rx="22"/>
-        </clipPath>
+        <linearGradient id="hb-bg" x1="0" y1="0" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#0047FF"/>
+          <stop offset="50%" stop-color="#146EFF"/>
+          <stop offset="100%" stop-color="#0EA5E9"/>
+        </linearGradient>
+        <linearGradient id="hb-fg" x1="0" y1="30" x2="0" y2="98" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FFFFFF"/>
+          <stop offset="55%" stop-color="#EFF8FF"/>
+          <stop offset="100%" stop-color="#BAE6FD"/>
+        </linearGradient>
       </defs>
-      <g clip-path="url(#brand-clip)">
-        <rect x="4" y="4" width="92" height="92" fill="#1647FF"/>
-        <g transform="translate(4 4) scale(0.359375)">
-          <path d="M0 28H20A60 60 0 0 1 80 88V168A12 12 0 0 0 104 168V148A60 60 0 0 1 224 148V256H176V148A12 12 0 0 0 152 148V168A60 60 0 0 1 32 168V88A12 12 0 0 0 20 76H0Z" fill="#FFFFFF"/>
+      <g transform="translate(4 4) scale(0.71875)">
+        <rect width="128" height="128" rx="32" fill="url(#hb-bg)"/>
+        <g fill="url(#hb-fg)">
+          <path d="M27,30 H32 A4,4 0 0 1 36,34 V58 H47 V34 A4,4 0 0 1 51,30 H56 A4,4 0 0 1 60,34 V94 A4,4 0 0 1 56,98 H51 A4,4 0 0 1 47,94 V70 H36 V94 A4,4 0 0 1 32,98 H27 A4,4 0 0 1 23,94 V34 A4,4 0 0 1 27,30 Z"/>
+          <path d="M70,30 H86 A19,19 0 0 1 97.66,64 A19,19 0 0 1 86,98 H70 A4,4 0 0 1 66,94 V89 A4,4 0 0 1 70,85 H85 A7.5,7.5 0 0 0 85,70 H70 A4,4 0 0 1 66,66 V62 A4,4 0 0 1 70,58 H85 A7.5,7.5 0 0 0 85,43 H70 A4,4 0 0 1 66,39 V34 A4,4 0 0 1 70,30 Z"/>
         </g>
       </g>
     </svg>`,

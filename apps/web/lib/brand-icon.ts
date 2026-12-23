@@ -1,119 +1,79 @@
-/** Bold Crown split HB mark drawn directly on a 256×256 canvas (`fill-rule="evenodd"`). */
-export const HANG_BONG_MARK_PATH =
-  "M112 48H174A32 32 0 0 1 206 80V91A32 32 0 0 1 174 123H112A8 8 0 0 1 104 115V56A8 8 0 0 1 112 48ZM136 73H169A9 9 0 0 1 178 82V89A9 9 0 0 1 169 98H136A4 4 0 0 1 132 94V77A4 4 0 0 1 136 73ZM58 48H70A8 8 0 0 1 78 56V133H174A32 32 0 0 1 206 165V176A32 32 0 0 1 174 208H112A8 8 0 0 1 104 200V158H78V200A8 8 0 0 1 70 208H58A8 8 0 0 1 50 200V56A8 8 0 0 1 58 48ZM136 158H169A9 9 0 0 1 178 167V174A9 9 0 0 1 169 183H136A4 4 0 0 1 132 179V162A4 4 0 0 1 136 158Z"
+/** The HB mark from the brand kit, drawn on a 128×128 canvas. */
+export const HANG_BONG_MARK_H_PATH =
+  "M27,30 H32 A4,4 0 0 1 36,34 V58 H47 V34 A4,4 0 0 1 51,30 H56 A4,4 0 0 1 60,34 V94 A4,4 0 0 1 56,98 H51 A4,4 0 0 1 47,94 V70 H36 V94 A4,4 0 0 1 32,98 H27 A4,4 0 0 1 23,94 V34 A4,4 0 0 1 27,30 Z"
+export const HANG_BONG_MARK_B_PATH =
+  "M70,30 H86 A19,19 0 0 1 97.66,64 A19,19 0 0 1 86,98 H70 A4,4 0 0 1 66,94 V89 A4,4 0 0 1 70,85 H85 A7.5,7.5 0 0 0 85,70 H70 A4,4 0 0 1 66,66 V62 A4,4 0 0 1 70,58 H85 A7.5,7.5 0 0 0 85,43 H70 A4,4 0 0 1 66,39 V34 A4,4 0 0 1 70,30 Z"
 
-export const HANG_BONG_MARK_TILE_RX = 56
-export const HANG_BONG_MARK_BORDER_RX = 52
-
-export const HANG_BONG_MARK_BLUE = "#2563FF"
-export const HANG_BONG_MARK_INK = "#090D16"
-
-export type HangBongMarkVariant = "cobalt" | "dark" | "outline" | "local"
-
-export type BrandFaviconVariant =
-  | "cobalt"
-  | "cobalt-dark"
-  | "local"
-  | "local-dark"
-
-export interface HangBongMarkStyleSpec {
-  tileClass: string
-  markClass: string
-  borderClass?: string
-  borderWidth?: number
-  badgeHaloClass?: string
-  badgeDotClass?: string
+interface GradientStop {
+  offset: string
+  color: string
 }
 
-export const HANG_BONG_MARK_VARIANTS: Record<
-  HangBongMarkVariant,
-  HangBongMarkStyleSpec
-> = {
-  cobalt: {
-    tileClass: "fill-brand-mark",
-    markClass: "fill-white",
-  },
-  dark: {
-    tileClass: "fill-brand-mark-ink",
-    markClass: "fill-brand-mark",
-  },
-  outline: {
-    tileClass: "fill-white",
-    markClass: "fill-brand-mark",
-  },
-  local: {
-    tileClass: "fill-brand-local dark:fill-brand-mark-ink",
-    markClass: "fill-brand-mark-ink dark:fill-white",
-    borderClass: "stroke-transparent dark:stroke-white/10",
-    borderWidth: 8,
-    badgeHaloClass: "fill-brand-local dark:fill-brand-mark-ink",
-    badgeDotClass: "fill-brand-mark dark:fill-brand-local",
-  },
+/** Top to bottom across the tile. */
+export const HANG_BONG_TILE_STOPS: GradientStop[] = [
+  { offset: "0%", color: "#0047FF" },
+  { offset: "50%", color: "#146EFF" },
+  { offset: "100%", color: "#0EA5E9" },
+]
+
+/** Top to bottom across the letters. */
+export const HANG_BONG_LETTER_STOPS: GradientStop[] = [
+  { offset: "0%", color: "#FFFFFF" },
+  { offset: "55%", color: "#EFF8FF" },
+  { offset: "100%", color: "#BAE6FD" },
+]
+
+function renderStops(stops: GradientStop[]): string {
+  return stops
+    .map(
+      ({ offset, color }) =>
+        `      <stop offset="${offset}" stop-color="${color}"/>`
+    )
+    .join("\n")
 }
 
-interface FaviconSvgSpec {
-  title: string
-  tileFill: string
-  markFill: string
-  borderStroke?: string
-  borderWidth?: number
-  badgeHaloFill?: string
-  badgeDotFill?: string
-}
-
-const FAVICON_SVG_SPECS: Record<BrandFaviconVariant, FaviconSvgSpec> = {
-  cobalt: {
-    title: "HangBong",
-    tileFill: HANG_BONG_MARK_BLUE,
-    markFill: "#FFFFFF",
-  },
-  "cobalt-dark": {
-    title: "HangBong",
-    tileFill: HANG_BONG_MARK_INK,
-    markFill: HANG_BONG_MARK_BLUE,
-  },
-  local: {
-    title: "HangBong (Local)",
-    tileFill: "#F59E0B",
-    markFill: "#18181A",
-    badgeHaloFill: "#F59E0B",
-    badgeDotFill: HANG_BONG_MARK_BLUE,
-  },
-  "local-dark": {
-    title: "HangBong (Local)",
-    tileFill: "#18181A",
-    markFill: "#FFFFFF",
-    borderStroke: "#2E2D2B",
-    borderWidth: 8,
-    badgeHaloFill: "#18181A",
-    badgeDotFill: "#F59E0B",
-  },
-}
-
-function renderBadgeOverlay(spec: FaviconSvgSpec): string {
-  if (!spec.badgeHaloFill || !spec.badgeDotFill) return ""
-  return `\n    <circle cx="208" cy="48" r="32" fill="${spec.badgeHaloFill}" />\n    <circle cx="208" cy="48" r="20" fill="${spec.badgeDotFill}" />`
-}
-
-export function renderBrandFaviconSvg(variant: BrandFaviconVariant): string {
-  const spec = FAVICON_SVG_SPECS[variant]
-  const clipId = `hangbong-icon-clip-${variant}`
-  const borderRect = spec.borderStroke
-    ? `\n    <rect x="4" y="4" width="248" height="248" rx="${HANG_BONG_MARK_BORDER_RX}" fill="none" stroke="${spec.borderStroke}" stroke-width="${spec.borderWidth ?? 8}" />`
-    : ""
-  const badgeOverlay = renderBadgeOverlay(spec)
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="${spec.title}">
-  <title>${spec.title}</title>
+/** `public/icon.svg`, the same file as `hangbong-icon.svg` in the brand kit. */
+export function renderBrandIconSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
   <defs>
-    <clipPath id="${clipId}">
-      <rect width="256" height="256" rx="${HANG_BONG_MARK_TILE_RX}" />
-    </clipPath>
+    <linearGradient id="hb-bg" x1="0" y1="0" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+${renderStops(HANG_BONG_TILE_STOPS)}
+    </linearGradient>
+    <linearGradient id="hb-fg" x1="0" y1="30" x2="0" y2="98" gradientUnits="userSpaceOnUse">
+${renderStops(HANG_BONG_LETTER_STOPS)}
+    </linearGradient>
   </defs>
-  <g clip-path="url(#${clipId})">
-    <rect width="256" height="256" rx="${HANG_BONG_MARK_TILE_RX}" fill="${spec.tileFill}" />${borderRect}
-    <path fill="${spec.markFill}" fill-rule="evenodd" d="${HANG_BONG_MARK_PATH}" />${badgeOverlay}
+  <rect width="128" height="128" rx="32" fill="url(#hb-bg)"/>
+  <rect x="0.75" y="0.75" width="126.5" height="126.5" rx="31.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+  <g fill="url(#hb-fg)">
+    <path d="${HANG_BONG_MARK_H_PATH}"/>
+    <path d="${HANG_BONG_MARK_B_PATH}"/>
   </g>
+</svg>
+`
+}
+
+export type LocalIconVariant = "local" | "local-dark"
+
+const LOCAL_ICON_COLORS: Record<
+  LocalIconVariant,
+  { tile: string; letters: string; dot: string }
+> = {
+  local: { tile: "#F59E0B", letters: "#18181A", dot: "#0047FF" },
+  "local-dark": { tile: "#18181A", letters: "#FFFFFF", dot: "#F59E0B" },
+}
+
+/** Tab icon for a local server, amber with a dot so it isn't mistaken for the live site. */
+export function renderLocalIconSvg(variant: LocalIconVariant): string {
+  const { tile, letters, dot } = LOCAL_ICON_COLORS[variant]
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect width="128" height="128" rx="32" fill="${tile}"/>
+  <g fill="${letters}">
+    <path d="${HANG_BONG_MARK_H_PATH}"/>
+    <path d="${HANG_BONG_MARK_B_PATH}"/>
+  </g>
+  <circle cx="106" cy="22" r="16" fill="${tile}"/>
+  <circle cx="106" cy="22" r="10" fill="${dot}"/>
 </svg>
 `
 }

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 140" fill="none">
-  <rect width="420" height="140" rx="20" fill="#FFFFFF" />
-  <g transform="translate(77, 48)">
-    <g transform="scale(0.275) translate(-50, -48)">
-      <path fill="#2563FF" fill-rule="evenodd" d="M112 48H174A32 32 0 0 1 206 80V91A32 32 0 0 1 174 123H112A8 8 0 0 1 104 115V56A8 8 0 0 1 112 48ZM136 73H169A9 9 0 0 1 178 82V89A9 9 0 0 1 169 98H136A4 4 0 0 1 132 94V77A4 4 0 0 1 136 73ZM58 48H70A8 8 0 0 1 78 56V133H174A32 32 0 0 1 206 165V176A32 32 0 0 1 174 208H112A8 8 0 0 1 104 200V158H78V200A8 8 0 0 1 70 208H58A8 8 0 0 1 50 200V56A8 8 0 0 1 58 48ZM136 158H169A9 9 0 0 1 178 167V174A9 9 0 0 1 169 183H136A4 4 0 0 1 132 179V162A4 4 0 0 1 136 158Z" />
-    </g>
-    <text x="60" y="38.5" fill="#0F172A" font-family="&#39;Plus Jakarta Sans&#39;, &#39;Geist&#39;, &#39;Inter&#39;, -apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, sans-serif" font-size="46" font-weight="500" letter-spacing="-0.03em">HangBong</text>
-  </g>
-</svg>

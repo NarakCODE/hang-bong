@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { NextIntlClientProvider } from "next-intl"
 import { getLocale, getMessages } from "next-intl/server"
-import { Geist_Mono, Inter, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
+import { Geist, Geist_Mono, Inter, Kantumruy_Pro } from "next/font/google"
 
 import "@workspace/ui/globals.css"
 import { AppToaster } from "@/components/app-toaster"
@@ -104,9 +104,9 @@ const kantumruyPro = Kantumruy_Pro({
   variable: "--font-khmer",
 })
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const geist = Geist({
   subsets: ["latin"],
-  weight: ["500"],
+  weight: ["600"],
   display: "optional",
   variable: "--font-wordmark",
 })
@@ -128,7 +128,7 @@ export default async function RootLayout({
         inter.variable,
         kantumruyPro.variable,
         geistMono.variable,
-        plusJakartaSans.variable
+        geist.variable
       )}
     >
       <head>

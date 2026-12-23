@@ -32,10 +32,7 @@ export function AuthShell({
             aria-label="HangBong home"
             className="inline-flex items-center rounded-sm focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
           >
-            <HangBongLogo
-              variant="cobalt"
-              className="h-5 w-auto dark:text-text-primary"
-            />
+            <HangBongLogo />
           </Link>
           <ModeToggle />
         </div>
