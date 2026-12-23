@@ -2,25 +2,26 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Avatar } from "@workspace/ui/components/ui/avatar"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu"
+  RiLogoutBoxRLine,
+  RiSettings4Line,
+  RiShieldUserLine,
+  RiUserLine,
+} from "@remixicon/react"
+
 import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "@workspace/ui/components/ui/sidebar"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
+  Dropdown,
+  DropdownDivider,
+  DropdownItem,
+  DropdownPopover,
+  DropdownTrigger,
+} from "@workspace/ui/components/base/dropdown/dropdown"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
+import { ChevronUpDownSmall } from "@workspace/ui/components/foundations/icons/chevrons"
+import { cx } from "@workspace/ui/utils/cx"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import { logoutAction } from "@/lib/auth/actions"
@@ -28,19 +29,15 @@ import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { hasPlatformPermission } from "@/lib/admin-types"
 import { hasStorePermission, resolveUserAvatarUrl } from "@/lib/hangbong-types"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { UnfoldMoreIcon, Logout01Icon, ShieldIcon, UserIcon } from "@hugeicons/core-free-icons";
-
-function getUserInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return ""
-  if (parts.length === 1) return parts[0]?.slice(0, 1).toUpperCase() ?? ""
-  return `${parts[0]?.slice(0, 1) ?? ""}${parts[parts.length - 1]?.slice(0, 1) ?? ""}`.toUpperCase()
-}
 
 export function NavUser({
   user,
+  folded = false,
+  mobile = false,
 }: {
+  /** Only the avatar, for the sidebar's icon rail. */
+  folded?: boolean
+  mobile?: boolean
   user: {
     name: string
     email: string
@@ -48,7 +45,7 @@ export function NavUser({
   }
 }) {
   const router = useRouter()
-  const { isMobile } = useSidebar()
+  const [isOpen, setIsOpen] = React.useState(false)
   const { role, locale } = useHangBong()
   const isKm = locale === "km"
   const access = useAccess()
@@ -75,152 +72,114 @@ export function NavUser({
     },
     [router]
   )
-  const prefetchMenuRoutes = React.useCallback(
-    (open: boolean) => {
-      if (!open) return
-      router.prefetch("/settings/profile")
-      router.prefetch(defaultSettingsHref)
-      if (canOpenAdmin) router.prefetch("/admin")
-    },
-    [canOpenAdmin, defaultSettingsHref, router]
-  )
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open)
+    if (!open) return
+    router.prefetch("/settings/profile")
+    router.prefetch(defaultSettingsHref)
+    if (canOpenAdmin) router.prefetch("/admin")
+  }
+  const handleLogout = () => {
+    if (logoutLockRef.current || isLoggingOut) return
+    logoutLockRef.current = true
+    startLogoutTransition(async () => {
+      try {
+        resetPrivateQueries(getBrowserQueryClient())
+        await logoutAction()
+      } finally {
+        logoutLockRef.current = false
+      }
+    })
+  }
   const avatarSrc = resolveUserAvatarUrl(
     user.avatar,
     user.email.trim() || user.name
   )
-  const initials = getUserInitials(user.name)
-  const avatarFallback = (
-    <span aria-hidden="true" className="text-body-mini-medium text-text-primary">
-      {initials}
+  const email = user.email.trim()
+  const iconClass = "size-5 shrink-0 text-foreground-icon-secondary"
+  const labelClass = cx("text-body-medium", isKm && "leading-relaxed")
+  const go = (href: string) => {
+    if (isLoggingOut) return
+    setIsOpen(false)
+    navigateTo(href)
+  }
+
+  const identity = (
+    <span className="flex min-w-0 flex-1 flex-col text-start">
+      <span className="truncate text-body-medium text-text-primary">
+        {user.name}
+      </span>
+      {email ? (
+        <span className="truncate text-body-2-regular text-text-secondary">
+          {email}
+        </span>
+      ) : null}
     </span>
   )
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu onOpenChange={prefetchMenuRoutes}>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="transition-none data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-            >
-              <Avatar
-                src={avatarSrc}
-                fallbackText={user.name}
-                imageAlt={user.name}
-                fallback={avatarFallback}
-                size={32}
-                textSize="small"
-                className="rounded-full"
-              />
-              <div className="grid flex-1 text-left">
-                <span className="truncate text-body-small-medium text-text-primary">
-                  {user.name}
-                </span>
-                {user.email.trim().length > 0 ? (
-                  <span className="truncate text-body-mini-regular text-text-secondary">
-                    {user.email}
-                  </span>
-                ) : null}
-              </div>
-              <HugeiconsIcon icon={UnfoldMoreIcon} strokeWidth={2} aria-hidden="true" className="ml-auto size-4 text-text-secondary" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
-            side={isMobile ? "bottom" : "right"}
-            align="end"
-            sideOffset={6}
-          >
-            <DropdownMenuLabel className="p-0 font-normal">
-              <div className="flex items-center gap-2 px-1 py-1.5 text-left">
-                <Avatar
-                  src={avatarSrc}
-                  fallbackText={user.name}
-                  imageAlt={user.name}
-                  fallback={avatarFallback}
-                  size={32}
-                  textSize="small"
-                  className="rounded-full"
-                />
-                <div className="grid flex-1 text-left">
-                  <span className="truncate text-body-small-medium text-text-primary">
-                    {user.name}
-                  </span>
-                  {user.email.trim().length > 0 ? (
-                    <span className="truncate text-body-mini-regular text-text-secondary">
-                      {user.email}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem
-                className="transition-none"
-                start={
-                  <HugeiconsIcon icon={UserIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
-                }
-                onSelect={() => navigateTo("/settings/profile")}
-              >
-                {isKm ? "ប្រវត្តិរូប" : "Profile"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="transition-none"
-                start="settings"
-                onSelect={() => navigateTo(defaultSettingsHref)}
-              >
-                {isKm ? "ការកំណត់" : "Settings"}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              {canOpenAdmin ? (
-                <DropdownMenuItem
-                  className="transition-none"
-                  start={
-                    <HugeiconsIcon icon={ShieldIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
-                  }
-                  disabled={isLoggingOut}
-                  onSelect={() => navigateTo("/admin")}
-                >
-                  {isKm ? "គ្រប់គ្រងប្រព័ន្ធ" : "Platform admin"}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                className="transition-none"
-                start={
-                  isLoggingOut ? (
-                    <Spinner
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-text-secondary"
-                    />
-                  ) : (
-                    <HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
-                  )
-                }
-                disabled={isLoggingOut}
-                onSelect={(event) => {
-                  event.preventDefault()
-                  if (logoutLockRef.current || isLoggingOut) return
-                  logoutLockRef.current = true
-                  startLogoutTransition(async () => {
-                    try {
-                      resetPrivateQueries(getBrowserQueryClient())
-                      await logoutAction()
-                    } finally {
-                      logoutLockRef.current = false
-                    }
-                  })
-                }}
-              >
-                {isKm ? "ចាកចេញ" : "Log out"}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+    <Dropdown isOpen={isOpen} onOpenChange={handleOpenChange}>
+      <DropdownTrigger
+        aria-label={
+          isKm ? `${user.name} — ម៉ឺនុយគណនី` : `${user.name} — Account menu`
+        }
+        className={cx(
+          "flex items-center",
+          folded
+            ? "mx-auto rounded-full"
+            : "w-full gap-2 rounded-xl border-2 border-transparent bg-background-tertiary-default py-1.5 ps-2 pe-3 transition-colors duration-150 ease-out hover:border-border-button-hover"
+        )}
+      >
+        <PersonAvatar name={user.name} src={avatarSrc} alt="" size="md" />
+        {folded ? null : (
+          <>
+            {identity}
+            <ChevronUpDownSmall className="size-4 shrink-0 text-foreground-icon-tertiary" />
+          </>
+        )}
+      </DropdownTrigger>
+      <DropdownPopover
+        aria-label={isKm ? "ម៉ឺនុយគណនី" : "Account menu"}
+        variant="compact"
+        placement={mobile ? "top start" : "right bottom"}
+        offset={8}
+      >
+        <div className="flex items-center gap-2 px-2 py-1">
+          <PersonAvatar name={user.name} src={avatarSrc} alt="" size="md" />
+          {identity}
+        </div>
+        <DropdownDivider />
+        <DropdownItem onSelect={() => go("/settings/profile")}>
+          <RiUserLine aria-hidden="true" className={iconClass} />
+          <span className={labelClass}>{isKm ? "ប្រវត្តិរូប" : "Profile"}</span>
+        </DropdownItem>
+        <DropdownItem onSelect={() => go(defaultSettingsHref)}>
+          <RiSettings4Line aria-hidden="true" className={iconClass} />
+          <span className={labelClass}>{isKm ? "ការកំណត់" : "Settings"}</span>
+        </DropdownItem>
+        <DropdownDivider />
+        {canOpenAdmin ? (
+          <DropdownItem onSelect={() => go("/admin")}>
+            <RiShieldUserLine aria-hidden="true" className={iconClass} />
+            <span className={labelClass}>
+              {isKm ? "គ្រប់គ្រងប្រព័ន្ធ" : "Platform admin"}
+            </span>
+          </DropdownItem>
+        ) : null}
+        <DropdownItem
+          onSelect={handleLogout}
+          className={isLoggingOut ? "opacity-60" : undefined}
+        >
+          {isLoggingOut ? (
+            <span className="flex size-5 shrink-0 items-center justify-center">
+              <Spinner size="sm" />
+            </span>
+          ) : (
+            <RiLogoutBoxRLine aria-hidden="true" className={iconClass} />
+          )}
+          <span className={labelClass}>{isKm ? "ចាកចេញ" : "Log out"}</span>
+        </DropdownItem>
+      </DropdownPopover>
+    </Dropdown>
   )
 }

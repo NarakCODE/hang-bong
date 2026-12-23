@@ -4,17 +4,19 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  InboxIcon,
-  LayoutDashboardIcon,
-  MessageSquareIcon,
-  PackageIcon,
-  ReceiptTextIcon,
-  SettingsIcon,
-} from "lucide-react"
+  RiArchiveLine,
+  RiBankLine,
+  RiDashboardLine,
+  RiFileList3Line,
+  RiInbox2Line,
+  RiRobot2Line,
+  RiSettings4Line,
+} from "@remixicon/react"
 
+import { Counter } from "@workspace/ui/components/base/badges/counter"
+import { cx } from "@workspace/ui/utils/cx"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission, NAV_LABELS } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 export function MobileBottomNav() {
   const pathname = usePathname()
@@ -44,66 +46,59 @@ export function MobileBottomNav() {
     {
       href: "/dashboard/inbox",
       label: labels.inbox,
-      icon: InboxIcon,
+      icon: RiInbox2Line,
       visible: hasStorePermission(role, "inbox:view"),
       badge: inboxUnreadCount,
-      tone: "blue" as const,
     },
     {
       href: "/dashboard/orders",
       label: labels.orders,
-      icon: ReceiptTextIcon,
+      icon: RiFileList3Line,
       visible: hasStorePermission(role, "orders:view"),
       badge: hasStorePermission(role, "orders:verify_payment")
         ? awaitingVerificationCount
         : 0,
-      tone: "amber" as const,
     },
     {
       href: "/dashboard/products",
       label: labels.products,
-      icon: PackageIcon,
+      icon: RiArchiveLine,
       visible: hasStorePermission(role, "catalog:view"),
       badge: 0,
-      tone: "amber" as const,
     },
     {
       href: "/dashboard/builder",
       label: locale === "km" ? "ជជែក" : "Bot",
-      icon: MessageSquareIcon,
+      icon: RiRobot2Line,
       visible: hasStorePermission(role, "builder:edit"),
       badge: 0,
-      tone: "amber" as const,
     },
     {
       href: "/dashboard?view=overview",
       label: locale === "km" ? "សង្ខេប" : labels.overview,
-      icon: LayoutDashboardIcon,
+      icon: RiDashboardLine,
       visible: hasStorePermission(role, "analytics:view"),
       badge: 0,
-      tone: "amber" as const,
     },
     {
       href: "/dashboard?tab=finance",
       label: labels.finance,
-      icon: LayoutDashboardIcon,
+      icon: RiBankLine,
       visible:
         !hasStorePermission(role, "analytics:view") &&
         hasStorePermission(role, "finance:view"),
       badge: 0,
-      tone: "amber" as const,
     },
     {
       href: defaultSettingsHref,
       label: labels.settings,
-      icon: SettingsIcon,
+      icon: RiSettings4Line,
       visible:
         hasStorePermission(role, "settings:payment") ||
         hasStorePermission(role, "settings:delivery") ||
         hasStorePermission(role, "settings:channels") ||
         hasStorePermission(role, "settings:bot"),
       badge: 0,
-      tone: "amber" as const,
     },
   ].filter((item) => item.visible)
 
@@ -111,8 +106,10 @@ export function MobileBottomNav() {
 
   return (
     <nav
-      aria-label={locale === "km" ? "របាររុករកទូរសព្ទ" : "Mobile dashboard navigation"}
-      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-border-gray bg-bg-primary px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
+      aria-label={
+        locale === "km" ? "របាររុករកទូរសព្ទ" : "Mobile dashboard navigation"
+      }
+      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-separator-border bg-background-full px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {items.map((item) => {
         const Icon = item.icon
@@ -147,22 +144,16 @@ export function MobileBottomNav() {
                 setPendingHref({ from: pathname, to: item.href })
               }
             }}
-            className={cn(
-              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-body-micro-medium transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            className={cx(
+              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2lg px-0.5 py-1 text-[11px] leading-4 font-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
               isActive
-                ? "bg-brand-tint-hover text-blue-emphasis"
+                ? "bg-button-ghost-background text-button-ghost-foreground"
                 : "text-text-secondary"
             )}
           >
-            {isActive ? (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-0 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-blue-emphasis"
-              />
-            ) : null}
-            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <Icon aria-hidden="true" className="size-5 shrink-0" />
             <span
-              className={cn(
+              className={cx(
                 "max-w-full truncate",
                 locale === "km" && "leading-relaxed"
               )}
@@ -170,16 +161,9 @@ export function MobileBottomNav() {
               {item.label}
             </span>
             {item.badge > 0 ? (
-              <span
-                className={cn(
-                  "absolute top-1 left-[calc(50%+6px)] inline-flex min-w-6 items-center justify-center rounded-full border px-1 text-body-micro-medium tabular-nums",
-                  item.tone === "blue"
-                    ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                    : "border-amber-border bg-amber-muted-fill text-amber-emphasis"
-                )}
-              >
+              <Counter className="absolute start-[calc(50%+4px)] top-0.5 min-w-5 bg-accent-500 text-white tabular-nums">
                 {item.badge}
-              </span>
+              </Counter>
             ) : null}
           </Link>
         )

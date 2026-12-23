@@ -223,6 +223,11 @@ function pickFirstStoreSubscription<
   return null
 }
 
+/** Node has a `navigator` without `onLine`, so only an explicit false means offline. */
+function isBrowserOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false
+}
+
 export function NotificationsProvider({
   principalId: principalIdProp,
   children,
@@ -242,7 +247,7 @@ export function NotificationsProvider({
   const [connectionState, setConnectionState] =
     React.useState<NotificationsConnectionState>("connecting")
   const [isOnline, setIsOnline] = React.useState<boolean>(() =>
-    typeof navigator === "undefined" ? true : navigator.onLine
+    isBrowserOnline()
   )
   const [reconnectAttempt, setReconnectAttempt] = React.useState(0)
   const [nextReconnectAt, setNextReconnectAt] = React.useState<number | null>(
@@ -1106,8 +1111,7 @@ export function NotificationsProvider({
   React.useEffect(() => {
     unmountedRef.current = false
     stoppedRef.current = false
-    const initialOnline =
-      typeof navigator === "undefined" ? true : navigator.onLine
+    const initialOnline = isBrowserOnline()
     queueMicrotask(() => {
       if (!unmountedRef.current && !stoppedRef.current) {
         setIsOnline(initialOnline)

@@ -2,54 +2,55 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Kbd } from "@workspace/ui/components/ui/kbd"
+import { usePathname, useRouter } from "next/navigation"
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarRail,
-  useSidebar,
-} from "@workspace/ui/components/ui/sidebar"
-import { toast } from "@/lib/toast"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
-import { useRouter } from "next/navigation"
-import { cn } from "@/lib/utils"
-import { getBrowserQueryClient } from "@/lib/query/client"
-import { prefetchDashboardRoute } from "@/lib/query/prefetch"
-import { createMerchantScope } from "@/lib/query/scope"
+  RiArchiveLine,
+  RiBankCardLine,
+  RiBankLine,
+  RiCloseLine,
+  RiDashboardLine,
+  RiFileList3Line,
+  RiGroupLine,
+  RiInbox2Line,
+  RiMegaphoneLine,
+  RiPriceTag3Line,
+  RiRobot2Line,
+  RiSideBarFill,
+  RiStore2Line,
+  RiUserLine,
+  type RemixiconComponentType,
+} from "@remixicon/react"
+
+import { Counter } from "@workspace/ui/components/base/badges/counter"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { Drawer } from "@workspace/ui/components/base/drawer/drawer"
+import { cx } from "@workspace/ui/utils/cx"
+import { useAppFrame } from "@/components/app-frame"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { StoreSetupCard } from "@/components/dashboard/store-setup-card"
-import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
 import { NavUser } from "@/components/nav-user"
 import { PageSearchTrigger } from "@/components/search/page-search"
 import { StoreSwitcher } from "@/components/store-switcher"
+import { useShortcutLabel } from "@/components/ui/shortcut"
 import {
   hasStorePermission,
   NAV_LABELS,
   type StorePermission,
 } from "@/lib/hangbong-types"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Store01Icon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { prefetchDashboardRoute } from "@/lib/query/prefetch"
+import { createMerchantScope } from "@/lib/query/scope"
+import { toast } from "@/lib/toast"
 
 type SidebarSectionId = "desk" | "catalog" | "telegram" | "store"
 
 interface NavItemConfig {
   key: keyof typeof NAV_LABELS.en
   href: string
-  icon: React.ReactNode
+  icon: RemixiconComponentType
   permission?: StorePermission
   badgeCount?: number
   section?: SidebarSectionId
-  keywords?: string
 }
 
 const SECTION_ORDER: readonly SidebarSectionId[] = [
@@ -80,11 +81,71 @@ function matchRouteHref(
   )
 }
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+/** The dashboard's navigation: a floating panel that folds to an icon rail, and a drawer on phones. */
+export function AppSidebar() {
+  const pathname = usePathname()
+  const { locale } = useHangBong()
+  const { collapsed, drawerOpen, setDrawerOpen } = useAppFrame()
+
+  React.useEffect(() => {
+    setDrawerOpen(false)
+  }, [pathname, setDrawerOpen])
+
+  return (
+    <>
+      <div className="sticky top-0 hidden h-dvh shrink-0 py-3 ps-3 md:block">
+        <aside
+          className={cx(
+            "flex h-full flex-col overflow-hidden rounded-3xl border border-border-button-white bg-background-secondary-default shadow-sidebar transition-[width] duration-300 ease-in-out motion-reduce:transition-none",
+            collapsed ? "w-15" : "w-65"
+          )}
+        >
+          <SidebarContents />
+        </aside>
+      </div>
+      <Drawer
+        isOpen={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        placement="start"
+        size="sm"
+        aria-label={locale === "km" ? "ម៉ឺនុយ" : "Navigation"}
+        className="gap-0 bg-background-secondary-default py-0"
+      >
+        <SidebarContents mobile />
+      </Drawer>
+    </>
+  )
+}
+
+/** Text beside an icon. It fades and folds away as the sidebar becomes a rail. */
+function Foldable({
+  folded,
+  className,
+  children,
+}: {
+  folded: boolean
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <span
+      className={cx(
+        "flex min-w-0 items-center overflow-hidden transition-[max-width,opacity,filter] duration-300 ease-in-out motion-reduce:transition-none",
+        folded ? "max-w-0 opacity-0 blur-[3px]" : "max-w-full opacity-100",
+        className
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+function SidebarContents({ mobile = false }: { mobile?: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { isMobile, setOpen, setOpenMobile } = useSidebar()
-  const prevPathRef = React.useRef(pathname)
+  const { collapsed, setCollapsed, setDrawerOpen } = useAppFrame()
+  const folded = !mobile && collapsed
+  const toggleShortcut = useShortcutLabel("B")
 
   const [pendingNav, setPendingNav] = React.useState<{
     from: string
@@ -127,19 +188,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "inbox",
       href: "/dashboard/inbox",
-      icon: <HugeiconsIcon icon={InboxIcon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiInbox2Line,
       permission: "inbox:view",
       badgeCount: inboxUnreadCount,
       section: "desk",
-      keywords: "chat dm telegram messages khqr",
     },
     {
       key: "overview",
       href: "/dashboard?view=overview",
-      icon: <HugeiconsIcon icon={DashboardSquare01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiDashboardLine,
       permission: "analytics:view",
       section: "desk",
-      keywords: "home dashboard summary finance settlements payouts reconciliation",
     },
     ...(hasStorePermission(role, "analytics:view")
       ? []
@@ -147,85 +206,75 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           {
             key: "finance",
             href: "/dashboard?tab=finance",
-            icon: <HugeiconsIcon icon={BankIcon} strokeWidth={1.75} aria-hidden="true" />,
+            icon: RiBankLine,
             permission: "finance:view",
             section: "desk",
-            keywords: "finance settlements payouts reconciliation",
           },
         ] as NavItemConfig[])),
     {
       key: "orders",
       href: "/dashboard/orders",
-      icon: <HugeiconsIcon icon={Invoice01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiFileList3Line,
       permission: "orders:view",
       badgeCount: hasStorePermission(role, "orders:verify_payment")
         ? awaitingVerificationCount
         : 0,
       section: "desk",
-      keywords: "sales slips receipts fulfillment",
     },
     {
       key: "customers",
       href: "/dashboard/customers",
-      icon: <HugeiconsIcon icon={User02Icon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiUserLine,
       permission: "customers:view",
       section: "desk",
-      keywords: "crm buyers telegram contacts users phone",
     },
     {
       key: "products",
       href: "/dashboard/products",
-      icon: <HugeiconsIcon icon={PackageIcon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiArchiveLine,
       permission: "catalog:view",
       section: "catalog",
-      keywords: "inventory stock sku variants",
     },
     {
       key: "categories",
       href: "/dashboard/categories",
-      icon: <HugeiconsIcon icon={Tag01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiPriceTag3Line,
       permission: "catalog:view",
       section: "catalog",
-      keywords: "collections menu groups",
     },
     {
       key: "builder",
       href: "/dashboard/builder",
-      icon: <HugeiconsIcon icon={Message01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiRobot2Line,
       permission: "builder:edit",
       section: "telegram",
-      keywords: "bot auto reply mini app flow",
     },
     {
       key: "broadcasts",
       href: "/dashboard/broadcasts",
-      icon: <HugeiconsIcon icon={Megaphone01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiMegaphoneLine,
       permission: "broadcasts:view",
       section: "telegram",
-      keywords: "broadcast campaigns telegram promo labels audience",
     },
     {
       key: "stores",
       href: "/dashboard/stores",
-      icon: <HugeiconsIcon icon={Store01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiStore2Line,
       section: "store",
-      keywords: "stores shops branches workspaces create switch manage",
     },
     {
       key: "team",
       href: "/dashboard/team",
-      icon: <HugeiconsIcon icon={UserGroupIcon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiGroupLine,
       permission: "team:view",
       section: "store",
-      keywords: "staff roles invites permissions",
     },
     {
       key: "billing",
       href: "/dashboard/billing",
-      icon: <HugeiconsIcon icon={CreditCardIcon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: RiBankCardLine,
       permission: "settings:billing",
       section: "store",
-      keywords: "plan subscription usage",
     },
   ]
 
@@ -248,28 +297,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const matchedRouteHref = matchRouteHref(pathname, visibleItems)
   const activeHref =
-    pendingNav && pendingNav.from === pathname ? pendingNav.to : matchedRouteHref
-
-  React.useEffect(() => {
-    if (prevPathRef.current !== pathname) {
-      prevPathRef.current = pathname
-      if (isMobile) setOpenMobile(false)
-    }
-  }, [isMobile, pathname, setOpenMobile])
-
-  const handleCollapse = () => {
-    if (isMobile) {
-      setOpenMobile(false)
-      return
-    }
-    setOpen(false)
-    window.requestAnimationFrame(() => {
-      const expandButton = document.querySelector<HTMLButtonElement>(
-        '[data-sidebar="trigger"]'
-      )
-      expandButton?.focus()
-    })
-  }
+    pendingNav && pendingNav.from === pathname
+      ? pendingNav.to
+      : matchedRouteHref
 
   const handlePrefetch = React.useCallback(
     (href: string) => {
@@ -296,162 +326,206 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     ]
   )
 
+  const isKm = locale === "km"
+
   const renderNavLink = (item: NavItemConfig) => {
     const isActive = item.href === activeHref
+    const label = labels[item.key]
+    const hasBadge = Boolean(item.badgeCount && item.badgeCount > 0)
+    const Icon = item.icon
     return (
-      <SidebarMenuItem key={item.href}>
-        <SidebarMenuButton
-          asChild
-          isActive={isActive}
-          tooltip={labels[item.key]}
-          className="transition-none"
-        >
-          <Link
-            href={item.href}
-            aria-current={isActive ? "page" : undefined}
-            onMouseEnter={() => {
-              if (!isActive) handlePrefetch(item.href)
-            }}
-            onFocus={() => {
-              if (!isActive) handlePrefetch(item.href)
-            }}
-            onClick={(event) => {
-              if (
-                !isActive &&
-                event.button === 0 &&
-                !event.metaKey &&
-                !event.ctrlKey &&
-                !event.shiftKey &&
-                !event.altKey
-              ) {
-                setPendingNav({ from: pathname, to: item.href })
-              }
-              if (isMobile) {
-                setOpenMobile(false)
-              }
-            }}
-          >
-            {item.icon}
-            <span className={locale === "km" ? "leading-relaxed" : undefined}>
-              {labels[item.key]}
-            </span>
-          </Link>
-        </SidebarMenuButton>
-        {item.badgeCount && item.badgeCount > 0 ? (
-          <SidebarMenuBadge
-            className={cn(
-              "min-w-6 justify-center tabular-nums",
-              item.key === "inbox"
-                ? "bg-blue-muted-fill text-blue-emphasis"
-                : "bg-amber-muted-fill text-amber-emphasis"
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={isActive ? "page" : undefined}
+        title={folded ? label : undefined}
+        onMouseEnter={() => {
+          if (!isActive) handlePrefetch(item.href)
+        }}
+        onFocus={() => {
+          if (!isActive) handlePrefetch(item.href)
+        }}
+        onClick={(event) => {
+          if (
+            !isActive &&
+            event.button === 0 &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
+            setPendingNav({ from: pathname, to: item.href })
+          }
+          if (mobile) setDrawerOpen(false)
+        }}
+        className={cx(
+          "relative flex h-9 items-center justify-between overflow-hidden rounded-2lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
+          isActive
+            ? "bg-linear-to-b from-accent-500 to-accent-600 text-white shadow-nav-selected focus-visible:ring-white"
+            : "text-text-secondary hover:bg-background-secondary-hover"
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <Icon
+            aria-hidden="true"
+            className={cx(
+              "size-5 shrink-0",
+              isActive ? "text-white" : "text-foreground-icon-secondary"
             )}
-          >
-            {item.badgeCount}
-          </SidebarMenuBadge>
+          />
+          <Foldable folded={folded}>
+            <span
+              className={cx(
+                "truncate text-body-medium",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {label}
+            </span>
+          </Foldable>
+        </span>
+        {hasBadge ? (
+          <>
+            <Foldable folded={folded} className="shrink-0">
+              <Counter
+                color={isActive ? "primary" : "neutral"}
+                className="min-w-5 tabular-nums"
+              >
+                {item.badgeCount}
+              </Counter>
+            </Foldable>
+            {folded ? (
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "absolute end-1 top-1 size-2 rounded-full",
+                  isActive ? "bg-white" : "bg-accent-500"
+                )}
+              />
+            ) : null}
+          </>
         ) : null}
-      </SidebarMenuItem>
+      </Link>
     )
   }
 
+  const collapseLabel = collapsed
+    ? isKm
+      ? "បង្ហាញរបារចំហៀង"
+      : "Show sidebar"
+    : isKm
+      ? "លាក់របារចំហៀង"
+      : "Hide sidebar"
+
   return (
-    <Sidebar variant="sidebar" {...props}>
-      <SidebarHeader className="gap-2">
-        <div className="flex items-center gap-1">
-          <div className="flex min-w-0 flex-1 items-center gap-1">
-            <div className="min-w-0 flex-1">
-              <StoreSwitcher
-                stores={storeOptions}
-                value={activeStore.id}
-                locale={locale}
-                onValueChange={setActiveStoreId}
-                settingsHref={canOpenSettings ? defaultSettingsHref : undefined}
-                inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
-                onSettingsClick={
-                  canOpenSettings
-                    ? undefined
-                    : () =>
-                        toast.warning(locale === "km"
-                              ? "ការកំណត់ហាងត្រូវការសិទ្ធិជាម្ចាស់ហាង"
-                              : "Store settings require the owner role in HangBong")
-                }
-                onInviteClick={
-                  canInvite
-                    ? undefined
-                    : () =>
-                        toast.warning(locale === "km"
-                              ? "ការអញ្ជើញបុគ្គលិកត្រូវការសិទ្ធិម្ចាស់ហាង ឬអ្នកគ្រប់គ្រង"
-                              : "Staff invitations require owner or manager role")
-                }
-                createStoreHref="/onboarding?mode=new-store"
-              />
-            </div>
-            <WorkspaceSyncIndicator compact className="group-data-[collapsible=icon]:hidden" />
-          </div>
-          <Tooltip
-            content={
-              <span className="inline-flex items-center gap-1.5">
-                <span>
-                  {locale === "km" ? "លាក់របារចំហៀង" : "Hide sidebar"}
-                </span>
-                <Kbd keys={["mod", "B"]} />
-              </span>
+    <>
+      <div className="flex shrink-0 flex-col gap-3 px-2.75 pt-2.75">
+        <div
+          className={cx(
+            "flex gap-1",
+            folded ? "flex-col-reverse items-center gap-2" : "items-center"
+          )}
+        >
+          <StoreSwitcher
+            stores={storeOptions}
+            value={activeStore.id}
+            locale={locale}
+            folded={folded}
+            onValueChange={setActiveStoreId}
+            settingsHref={canOpenSettings ? defaultSettingsHref : undefined}
+            inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
+            onSettingsClick={
+              canOpenSettings
+                ? undefined
+                : () =>
+                    toast.warning(
+                      isKm
+                        ? "ការកំណត់ហាងត្រូវការសិទ្ធិជាម្ចាស់ហាង"
+                        : "Store settings require the owner role in HangBong"
+                    )
             }
-          >
-            <Button
-              type="button"
-              mode="ghost"
-              size="icon-sm"
-              aria-label={locale === "km" ? "លាក់របារចំហៀង" : "Hide sidebar"}
-              onClick={handleCollapse}
-              className="shrink-0 text-text-secondary hover:text-text-primary"
-            >
-              <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
-            </Button>
-          </Tooltip>
+            onInviteClick={
+              canInvite
+                ? undefined
+                : () =>
+                    toast.warning(
+                      isKm
+                        ? "ការអញ្ជើញបុគ្គលិកត្រូវការសិទ្ធិម្ចាស់ហាង ឬអ្នកគ្រប់គ្រង"
+                        : "Staff invitations require owner or manager role"
+                    )
+            }
+            createStoreHref="/onboarding?mode=new-store"
+          />
+          {mobile ? (
+            <IconButton
+              icon={RiCloseLine}
+              aria-label={isKm ? "បិទម៉ឺនុយ" : "Close navigation"}
+              onClick={() => setDrawerOpen(false)}
+            />
+          ) : (
+            <IconButton
+              icon={RiSideBarFill}
+              aria-label={collapseLabel}
+              aria-expanded={!collapsed}
+              title={`${collapseLabel} (${toggleShortcut})`}
+              onClick={() => setCollapsed((current) => !current)}
+              className="text-foreground-icon-tertiary aria-expanded:bg-transparent aria-expanded:hover:bg-background-tertiary-default"
+            />
+          )}
         </div>
+        <PageSearchTrigger
+          variant={folded ? "rail" : "sidebar"}
+          onOpen={mobile ? () => setDrawerOpen(false) : undefined}
+        />
+      </div>
 
-        <div className="px-0.5 group-data-[collapsible=icon]:hidden">
-          <PageSearchTrigger variant="sidebar" />
-        </div>
-        <div className="hidden justify-center group-data-[collapsible=icon]:flex">
-          <PageSearchTrigger variant="icon" />
-        </div>
-      </SidebarHeader>
-
-      <SidebarContent>
+      <nav
+        aria-label={isKm ? "ម៉ឺនុយផ្ទាំងគ្រប់គ្រង" : "Dashboard"}
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto overscroll-contain px-2.75 py-3 [scrollbar-width:none]"
+      >
         {SECTION_ORDER.map((sectionId) => {
           const sectionItems = visibleItems.filter(
             (item) => item.section === sectionId
           )
           if (sectionItems.length === 0) return null
-          const meta = SECTION_TITLES[sectionId]
+          const title = SECTION_TITLES[sectionId][isKm ? "km" : "en"]
 
           return (
-            <SidebarGroup key={sectionId}>
-              <SidebarGroupLabel
-                className={locale === "km" ? "leading-relaxed" : undefined}
-              >
-                {locale === "km" ? meta.km : meta.en}
-              </SidebarGroupLabel>
-              <SidebarMenu>
-                {sectionItems.map(renderNavLink)}
-              </SidebarMenu>
-            </SidebarGroup>
+            <div
+              key={sectionId}
+              role="group"
+              aria-label={title}
+              className="flex flex-col gap-1"
+            >
+              {folded ? null : (
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "truncate px-2 pb-0.5 text-body-2-medium text-text-tertiary",
+                    isKm && "leading-relaxed"
+                  )}
+                >
+                  {title}
+                </span>
+              )}
+              {sectionItems.map(renderNavLink)}
+            </div>
           )
         })}
-      </SidebarContent>
+      </nav>
 
-      <SidebarFooter>
-        <StoreSetupCard />
+      <div className="flex shrink-0 flex-col gap-3 px-2.75 pb-2.75">
+        {folded ? null : <StoreSetupCard />}
         <NavUser
+          folded={folded}
+          mobile={mobile}
           user={{
             name: ownerProfile.name,
             email: ownerProfile.contact,
             avatar: ownerProfile.avatarUrl ?? undefined,
           }}
         />
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+      </div>
+    </>
   )
 }
