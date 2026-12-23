@@ -351,51 +351,37 @@ function PaymentRequestDialogBody({
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <ModalBody className="flex flex-col gap-4">
             {payableOrders.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="payment-request-type"
-                  className="w-max text-body-medium text-text-primary select-none"
-                >
-                  Payment type
-                </label>
-                <Select
-                  aria-label="Payment request type"
-                  selectedKey={mode}
-                  onSelectionChange={(key) => {
-                    const next = String(key)
-                    handleModeChange(next as "custom" | "order")
-                  }}
-                >
-                  <SelectItem id="custom">Custom amount</SelectItem>
-                  <SelectItem id="order">Link to existing order</SelectItem>
-                </Select>
-              </div>
+              <Select
+                label="Payment type"
+
+                selectedKey={mode}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  handleModeChange(next as "custom" | "order")
+                }}
+              >
+                <SelectItem id="custom">Custom amount</SelectItem>
+                <SelectItem id="order">Link to existing order</SelectItem>
+              </Select>
             ) : null}
 
             {mode === "order" && payableOrders.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="payment-request-order"
-                  className="w-max text-body-medium text-text-primary select-none"
-                >
-                  Customer order
-                </label>
-                <Select
-                  aria-label="Select order"
-                  selectedKey={selectedOrderId}
-                  onSelectionChange={(key) => handleOrderChange(String(key))}
-                >
-                  {payableOrders.map((order) => (
-                    <SelectItem id={order.id} key={order.id}>
-                      #{order.orderNumber} ·{" "}
-                      {formatMinor(
-                        order.totalMinor,
-                        order.currency === "KHR" ? "KHR" : "USD"
-                      )}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </div>
+              <Select
+                label="Customer order"
+
+                selectedKey={selectedOrderId}
+                onSelectionChange={(key) => handleOrderChange(String(key))}
+              >
+                {payableOrders.map((order) => (
+                  <SelectItem id={order.id} key={order.id}>
+                    #{order.orderNumber} ·{" "}
+                    {formatMinor(
+                      order.totalMinor,
+                      order.currency === "KHR" ? "KHR" : "USD"
+                    )}
+                  </SelectItem>
+                ))}
+              </Select>
             ) : null}
 
             <Input
@@ -407,26 +393,19 @@ function PaymentRequestDialogBody({
             />
 
             {mode === "custom" ? (
-              <div className="grid items-start gap-3 sm:grid-cols-[8rem_1fr]">
-                <div className="flex flex-col gap-2">
-                  <label
-                    htmlFor="payment-request-currency"
-                    className="w-max text-body-medium text-text-primary select-none"
-                  >
-                    Currency
-                  </label>
-                  <Select
-                    aria-label="Payment currency"
-                    selectedKey={currency}
-                    onSelectionChange={(key) => {
-                      const next = String(key)
-                      setCurrency(next as Currency)
-                    }}
-                  >
-                    <SelectItem id="USD">USD ($)</SelectItem>
-                    <SelectItem id="KHR">KHR (៛)</SelectItem>
-                  </Select>
-                </div>
+              <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
+                <Select
+                  label="Currency"
+
+                  selectedKey={currency}
+                  onSelectionChange={(key) => {
+                    const next = String(key)
+                    setCurrency(next as Currency)
+                  }}
+                >
+                  <SelectItem id="USD">USD ($)</SelectItem>
+                  <SelectItem id="KHR">KHR (៛)</SelectItem>
+                </Select>
 
                 <Input
                   label={`Amount (${currency})`}
@@ -440,55 +419,42 @@ function PaymentRequestDialogBody({
             ) : null}
 
             {matchingQrAccounts.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="payment-request-bank-qr"
-                  className="w-max text-body-medium text-text-primary select-none"
-                >
-                  Bank QR account
-                </label>
-                <Select
-                  aria-label="Bank QR account"
-                  selectedKey={selectedQrId}
-                  onSelectionChange={(key) => setSelectedQrId(String(key))}
-                >
-                  <SelectItem id="auto">Default store QR / KHQR</SelectItem>
-                  {matchingQrAccounts.map((qr) => (
-                    <SelectItem id={qr.id} key={qr.id}>
-                      {qr.bankName} · {qr.accountName} ({qr.currency})
-                      {qr.isDefault ? " · Default" : ""}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-2">
-              <label
-                htmlFor="payment-request-expiry"
-                className="w-max text-body-medium text-text-primary select-none"
-              >
-                Expires in
-              </label>
               <Select
-                aria-label="Payment request expiry"
-                selectedKey={expiryMinutes}
-                onSelectionChange={(key) => setExpiryMinutes(String(key))}
+                label="Bank QR account"
+
+                selectedKey={selectedQrId}
+                onSelectionChange={(key) => setSelectedQrId(String(key))}
               >
-                {EXPIRY_PRESETS.map((preset) => (
-                  <SelectItem
-                    id={preset.minutes}
-                    key={preset.minutes}
-                    textValue={preset.label}
-                  >
-                    {preset.label}
+                <SelectItem id="auto">Default store QR / KHQR</SelectItem>
+                {matchingQrAccounts.map((qr) => (
+                  <SelectItem id={qr.id} key={qr.id}>
+                    {qr.bankName} · {qr.accountName} ({qr.currency})
+                    {qr.isDefault ? " · Default" : ""}
                   </SelectItem>
                 ))}
               </Select>
-            </div>
+            ) : null}
+
+            <Select
+              label="Expires in"
+
+              selectedKey={expiryMinutes}
+              onSelectionChange={(key) => setExpiryMinutes(String(key))}
+            >
+              {EXPIRY_PRESETS.map((preset) => (
+                <SelectItem
+                  id={preset.minutes}
+                  key={preset.minutes}
+                  textValue={preset.label}
+                >
+                  {preset.label}
+                </SelectItem>
+              ))}
+            </Select>
 
             <Input
-              label="Note (optional)"
+              label="Note"
+              hint="Optional"
               placeholder="Reference note for customer"
               value={note}
               onChange={(value) => setNote(value)}

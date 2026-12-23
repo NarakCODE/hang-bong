@@ -11,6 +11,7 @@ import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Input } from "@workspace/ui/components/base/input/input"
+import { hintTextClassName } from "@workspace/ui/components/base/input/hint-text"
 import { NumberInput } from "@workspace/ui/components/base/input/number-input"
 import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
 import { cx } from "@workspace/ui/utils/cx"
@@ -266,7 +267,6 @@ export function SettingsAiAutoReplySection({
     }
   }
 
-  const modeLabelId = React.useId()
   const hoursHeadingId = React.useId()
   const scheduleState = getAiAutoReplyScheduleState(draft, ictMinutes)
 
@@ -375,14 +375,13 @@ export function SettingsAiAutoReplySection({
   }
 
   const renderModeDropdown = (options?: {
-    align?: "start" | "end"
     triggerClassName?: string
-    labelledBy?: string
-    menuSize?: number
+    /** Shown above the dropdown. Without it, the dropdown is named for AT only. */
+    label?: string
   }) => (
     <Select
-      aria-labelledby={options?.labelledBy}
-      aria-label="AI auto-reply mode"
+      label={options?.label}
+      aria-label={options?.label ? undefined : "AI auto-reply mode"}
       className={options?.triggerClassName}
       isDisabled={busy}
       selectedKey={draft.mode}
@@ -685,27 +684,11 @@ export function SettingsAiAutoReplySection({
 
         <section className="flex flex-col gap-4">
           <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-2">
-              <span
-                id={modeLabelId}
-                className={cx(
-                  "text-body-medium text-text-primary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {isKm ? "របៀបដំណើរការ" : "Reply mode"}
-              </span>
+            <div className="flex min-w-0 flex-col gap-1">
               {renderModeDropdown({
-                align: "start",
-                labelledBy: modeLabelId,
-                menuSize: 280,
+                label: isKm ? "របៀបដំណើរការ" : "Reply mode",
               })}
-              <p
-                className={cx(
-                  "min-h-4.5 text-body-2-regular text-text-tertiary",
-                  isKm && "leading-relaxed"
-                )}
-              >
+              <p className={hintTextClassName(false)}>
                 {isKm
                   ? "កំណត់ពេលណា AI ចាប់ផ្តើមឆ្លើយតប។"
                   : "When AI starts replying to customers."}
@@ -756,7 +739,7 @@ export function SettingsAiAutoReplySection({
                   Asia/Phnom_Penh (ICT, UTC+7)
                 </span>
               </div>
-              <div className="grid grid-cols-1 items-start gap-3 @sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 @sm:grid-cols-2">
                 <Input
                   id="settings-ai-start-time"
                   label={isKm ? "ចាប់ផ្តើម" : "Start"}

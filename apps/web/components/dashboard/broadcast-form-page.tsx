@@ -24,6 +24,7 @@ import { Radio, RadioGroup } from "@workspace/ui/components/base/radio/radio"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { cx } from "@workspace/ui/utils/cx"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import { toast } from "@/lib/toast"
 import {
   AUDIENCE_LABELS,
@@ -528,14 +529,10 @@ export function BroadcastFormPage({
                 </p>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor={messageId}
-                    className="text-body-medium text-text-primary select-none"
-                  >
-                    {isKm ? "ខ្លឹមសារសារ" : "Message text"}
-                  </label>
+              <LabeledField
+                label={isKm ? "ខ្លឹមសារសារ" : "Message text"}
+                htmlFor={messageId}
+                action={
                   <div className="flex flex-wrap items-center gap-3">
                     <Button
                       variant="secondary"
@@ -563,34 +560,38 @@ export function BroadcastFormPage({
                       {formatBroadcastNumber(maxMessageChars, isKm)}
                     </span>
                   </div>
-                </div>
-                <Textarea
-                  ref={messageInputRef}
-                  id={messageId}
-                  name="messageText"
-                  value={messageText}
-                  placeholder={
-                    isKm
-                      ? "សួស្តី {{first_name}} កាហ្វេត្រជាក់ថ្មីមានស្តុកវិញហើយថ្ងៃនេះ។"
-                      : "Hi {{first_name}}, fresh cold brew is back in stock today."
-                  }
-                  rows={6}
-                  maxLength={maxMessageChars}
-                  isRequired
-                  onChange={(value) => {
-                    setMessageText(value)
-                    if (fieldErrors.messageText) {
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        messageText: undefined,
-                      }))
+                }
+              >
+                {(labelId) => (
+                  <Textarea
+                    aria-labelledby={labelId}
+                    ref={messageInputRef}
+                    id={messageId}
+                    name="messageText"
+                    value={messageText}
+                    placeholder={
+                      isKm
+                        ? "សួស្តី {{first_name}} កាហ្វេត្រជាក់ថ្មីមានស្តុកវិញហើយថ្ងៃនេះ។"
+                        : "Hi {{first_name}}, fresh cold brew is back in stock today."
                     }
-                  }}
-                  isInvalid={Boolean(fieldErrors.messageText)}
-                  validationBehavior="aria"
-                  hint={fieldErrors.messageText}
-                />
-              </div>
+                    rows={6}
+                    maxLength={maxMessageChars}
+                    isRequired
+                    onChange={(value) => {
+                      setMessageText(value)
+                      if (fieldErrors.messageText) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          messageText: undefined,
+                        }))
+                      }
+                    }}
+                    isInvalid={Boolean(fieldErrors.messageText)}
+                    validationBehavior="aria"
+                    hint={fieldErrors.messageText}
+                  />
+                )}
+              </LabeledField>
 
               <div className="flex flex-col gap-2">
                 <input
@@ -851,7 +852,7 @@ export function BroadcastFormPage({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 @md:grid-cols-2">
                 <Input
                   ref={scheduledInputRef}
                   id={scheduledId}

@@ -50,7 +50,6 @@ export function InviteLinkField({
         </div>
         <Button
           variant="secondary"
-          size="small"
           type="button"
           onClick={() => void copyLink()}
           className="shrink-0"

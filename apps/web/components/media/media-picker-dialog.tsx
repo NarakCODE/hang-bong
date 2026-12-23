@@ -255,7 +255,6 @@ export function MediaPickerDialog({
         >
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <SearchField
-              size="small"
               value={searchInput}
               onChange={setSearchInput}
               placeholder={isKm ? "ស្វែងរករូបភាព" : "Search photos"}
@@ -289,7 +288,6 @@ export function MediaPickerDialog({
                 />
                 <LoadingButton
                   variant="secondary"
-                  size="small"
                   leadingIcon={RiUpload2Line}
                   isLoading={uploading}
                   disabled={isQuotaFull}

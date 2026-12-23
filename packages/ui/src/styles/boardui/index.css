@@ -71,10 +71,24 @@
   vertical-align: middle;
 }
 
-/* Fields keep their height; the taller line stops Khmer marks being cut off. */
+/* The taller line stops Khmer marks being cut off. */
 input,
 textarea {
   line-height: 1.7;
+}
+
+/* Controls that share a row share a height: 36px, or 32px for the small size.
+ * The input gives back what the taller line adds, so its field stays at
+ * BoardUI's 36px (h-6 is the input between a ComboBox's tags). BoardUI's Select
+ * is 38px and 28px on its own; the button inside a ComboBox is not a Select. */
+:is([role="group"], [role="presentation"]) > div > div > input:not(.h-6) {
+  margin-block: calc((20px - 1.7em) / 2);
+}
+button[aria-haspopup="listbox"]:not([role="group"] *) {
+  padding-block: 7px;
+}
+button[aria-haspopup="listbox"].text-body-2-medium:not([role="group"] *) {
+  padding-block: 6px;
 }
 
 /* iOS Safari zooms the page when a focused field is under 16px. */

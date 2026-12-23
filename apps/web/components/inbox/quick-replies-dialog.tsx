@@ -233,7 +233,7 @@ export function QuickRepliesDialog({
               onSubmit={handleSave}
               className="flex flex-col gap-3 rounded-lg bg-background-secondary-default p-4"
             >
-              <div className="grid items-start gap-3 sm:grid-cols-2">
+              <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
                 <Input
                   label="Shortcut"
                   placeholder="delivery"
@@ -262,7 +262,7 @@ export function QuickRepliesDialog({
                 <div className="flex flex-col gap-2.5">
                   <Textarea
                     label={
-                      <span className="text-body-2-medium text-text-secondary">
+                      <span className="text-body-2-medium leading-5 text-text-secondary">
                         English
                       </span>
                     }
@@ -273,7 +273,7 @@ export function QuickRepliesDialog({
                   />
                   <Textarea
                     label={
-                      <span className="text-body-2-medium text-text-secondary">
+                      <span className="text-body-2-medium leading-5 text-text-secondary">
                         Khmer
                       </span>
                     }

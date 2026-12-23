@@ -147,7 +147,6 @@ function LabelColorButton({
     >
       <Button
         variant="secondary"
-        size="small"
         type="button"
         aria-label={ariaLabel}
         onMouseDown={(event) => event.preventDefault()}

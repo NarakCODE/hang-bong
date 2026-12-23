@@ -1331,7 +1331,7 @@ function PlatformQrEditorForm({
             </div>
           </div>
 
-          <div className="grid items-start gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
             <Input
               label="Bank name"
               placeholder="ABA Bank"
@@ -1348,31 +1348,26 @@ function PlatformQrEditorForm({
             />
           </div>
 
-          <div className="grid items-start gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
             <Input
-              label="Masked account number (optional)"
+              label="Masked account number"
+              hint="Optional"
               placeholder="*** 001 234"
               value={accountNumberMasked}
               onChange={(value) => setAccountNumberMasked(value)}
             />
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-2-medium text-text-secondary">
-                Currency
-              </span>
-              <Select
-                aria-label={`${
-                  currency === "KHR" ? "KHR (៛)" : "USD ($)"
-                } — platform QR currency`}
-                selectedKey={currency}
-                onSelectionChange={(key) => {
-                  const next = String(key)
-                  setCurrency(next as Currency)
-                }}
-              >
-                <SelectItem id="USD">USD ($)</SelectItem>
-                <SelectItem id="KHR">KHR (៛)</SelectItem>
-              </Select>
-            </div>
+            <Select
+              label="Currency"
+
+              selectedKey={currency}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                setCurrency(next as Currency)
+              }}
+            >
+              <SelectItem id="USD">USD ($)</SelectItem>
+              <SelectItem id="KHR">KHR (៛)</SelectItem>
+            </Select>
           </div>
 
           <Textarea
@@ -1481,7 +1476,6 @@ function RevenueAndPlansTab({
         </div>
         <ButtonLink
           variant="secondary"
-          size="small"
           leadingIcon={RiDownloadLine}
           href={exportHref}
           download
@@ -1864,7 +1858,7 @@ function PlanEditorForm({
             isRequired
             onChange={(value) => setName(value)}
           />
-          <div className="grid items-start gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
             <NumberInput
               label="Monthly price (USD)"
               min="0"
@@ -1882,7 +1876,7 @@ function PlanEditorForm({
               inputClassName="font-mono tabular-nums"
             />
           </div>
-          <div className="grid items-start gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
             <NumberInput
               label="Max products"
               min="1"
@@ -1898,26 +1892,18 @@ function PlanEditorForm({
               inputClassName="font-mono tabular-nums"
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-body-2-medium text-text-secondary">
-              KHQR tier
-            </span>
-            <Select
-              aria-label={`${
-                khqrTier === "tier2"
-                  ? "Tier 2 (Automated Bakong)"
-                  : "Tier 1 (Standard / Manual QR)"
-              } — KHQR tier`}
-              selectedKey={khqrTier}
-              onSelectionChange={(key) => {
-                const next = String(key)
-                setKhqrTier(next as "tier1" | "tier2")
-              }}
-            >
-              <SelectItem id="tier1">Tier 1 (Standard / Manual QR)</SelectItem>
-              <SelectItem id="tier2">Tier 2 (Automated Bakong)</SelectItem>
-            </Select>
-          </div>
+          <Select
+            label="KHQR tier"
+
+            selectedKey={khqrTier}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setKhqrTier(next as "tier1" | "tier2")
+            }}
+          >
+            <SelectItem id="tier1">Tier 1 (Standard / Manual QR)</SelectItem>
+            <SelectItem id="tier2">Tier 2 (Automated Bakong)</SelectItem>
+          </Select>
           <div className="flex items-center justify-between gap-3 rounded-lg bg-background-secondary-default px-3 py-2.5">
             <span className="text-body-medium text-text-primary">
               Customer wallet enabled

@@ -541,7 +541,7 @@ export default function WebhooksAndAutomationSettingsPage() {
             onSubmit={(e) => void handleCreateWebhook(e)}
             className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 sm:py-4"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <Input
                 label="Name"
                 placeholder="n8n order sync"

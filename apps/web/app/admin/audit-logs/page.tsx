@@ -176,7 +176,6 @@ function AdminAuditLogsContent() {
           </Select>
 
           <Select
-            size="sm"
             aria-label={`${activeDateLabel} — date range`}
             className="min-w-28"
             selectedKey={dateRange}
@@ -199,7 +198,6 @@ function AdminAuditLogsContent() {
           {hasActiveFilters ? (
             <Button
               variant="secondary"
-              size="small"
               type="button"
               onClick={() => {
                 setQueryInput("")
