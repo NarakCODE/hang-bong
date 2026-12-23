@@ -63,7 +63,7 @@ export default function SettingsPaymentsPage() {
   if (storeUnavailable || !canManageStore) return null
 
   return (
-    <div id="settings-payments" className="flex flex-col gap-8">
+    <div id="settings-payments" className="flex flex-col gap-6">
       <SettingsGroup
         title="KHQR payments"
         footer={
@@ -165,7 +165,7 @@ export default function SettingsPaymentsPage() {
                   </>
                 }
               />
-              <div className="flex justify-center px-4 py-4 sm:px-5">
+              <div className="flex justify-center py-4 pe-3">
                 {toSafeMediaUrl(staticQrImageUrl) ? (
                   <div className="w-full max-w-xs overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-border-button-default ring-inset">
                     <LightboxImage
@@ -272,7 +272,7 @@ export default function SettingsPaymentsPage() {
                   />
                 }
               />
-              <div className="flex justify-center px-4 py-4 sm:px-5">
+              <div className="flex justify-center py-4 pe-3">
                 <KhqrCard
                   merchantName={name || activeStore.name}
                   bakongAccountId={

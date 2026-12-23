@@ -290,14 +290,9 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
   const canManageChannels =
     hasStorePermission(role, "settings:channels") || canManageBot
   const canManageDelivery = hasStorePermission(role, "settings:delivery")
-  const canViewTeam = hasStorePermission(role, "team:view")
   const canViewBilling =
     hasStorePermission(role, "settings:billing") || canManageStore
-  const canViewCustomerLabels = hasStorePermission(role, "customers:view")
-  const canViewQuickReplies = hasStorePermission(role, "inbox:view")
-  const canViewWebhooks =
-    hasStorePermission(role, "webhooks:manage") ||
-    hasStorePermission(role, "builder:edit")
+  const canManageWebhooks = hasStorePermission(role, "webhooks:manage")
   const canManageSettings =
     canManageStore || canManageChannels || canManageDelivery
 
@@ -306,21 +301,15 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
       store: canManageStore,
       channels: canManageChannels,
       delivery: canManageDelivery,
-      team: canViewTeam,
       billing: canViewBilling,
-      customerLabels: canViewCustomerLabels,
-      quickReplies: canViewQuickReplies,
-      webhooks: canViewWebhooks,
+      developer: canManageWebhooks,
     }),
     [
       canManageStore,
       canManageChannels,
       canManageDelivery,
-      canViewTeam,
       canViewBilling,
-      canViewCustomerLabels,
-      canViewQuickReplies,
-      canViewWebhooks,
+      canManageWebhooks,
     ]
   )
 

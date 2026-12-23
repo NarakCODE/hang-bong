@@ -175,9 +175,10 @@ export function StorefrontCoverEditor({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           className={cx(
-            "group relative min-h-36 w-full overflow-hidden border-b border-border-button-default bg-background-secondary-default sm:aspect-3/1 sm:min-h-0",
-            compact && "rounded-xl border",
-            isDragging && "bg-background-secondary-default"
+            "group relative min-h-36 w-full overflow-hidden sm:aspect-3/1 sm:min-h-0",
+            compact
+              ? "rounded-xl border border-border-button-default bg-background-secondary-default"
+              : "bg-background-tertiary-default"
           )}
         >
           {hasVisibleCover && displayUrl ? (
@@ -257,8 +258,8 @@ export function StorefrontCoverEditor({
               className={cx(
                 "flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-1.5 px-4 pt-3 pb-10 text-center transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:size-full sm:py-4",
                 isDragging
-                  ? "bg-background-secondary-default"
-                  : "bg-background-secondary-default/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-default"
+                  ? "bg-background-tertiary-hover"
+                  : "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-tertiary-hover"
               )}
             >
               {uploading ? (
@@ -296,9 +297,9 @@ export function StorefrontCoverEditor({
 
         {/* Storefront identity lockup overlapping bottom seam */}
         {!compact ? (
-          <div className="flex min-w-0 items-start justify-between gap-3 px-4 pt-0 pb-4 sm:px-5">
+          <div className="flex min-w-0 items-start justify-between gap-3 px-3 pt-0 pb-3">
             <div className="flex min-w-0 flex-1 items-start gap-3.5">
-              <div className="relative z-10 -mt-7 shrink-0 rounded-xl">
+              <div className="relative z-10 -mt-7 shrink-0 rounded-xl ring-4 ring-background-secondary-default">
                 <StoreLogo src={logoUrl} name={storeName} size="xl" />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-2">

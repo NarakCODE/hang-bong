@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
+  RiBankCardLine,
   RiLogoutBoxRLine,
   RiSettings4Line,
   RiShieldUserLine,
@@ -23,12 +24,17 @@ import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { PersonAvatar } from "@/components/ui/person-avatar"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
+import { ThemeMenuRow } from "@/components/theme-switcher"
 import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import { logoutAction } from "@/lib/auth/actions"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { hasPlatformPermission } from "@/lib/admin-types"
-import { hasStorePermission, resolveUserAvatarUrl } from "@/lib/hangbong-types"
+import {
+  hasStorePermission,
+  NAV_LABELS,
+  resolveUserAvatarUrl,
+} from "@/lib/hangbong-types"
 
 export function NavUser({
   user,
@@ -59,6 +65,7 @@ export function NavUser({
           hasStorePermission(role, "settings:bot")
         ? "/settings/channels"
         : "/settings/appearance"
+  const canOpenBilling = hasStorePermission(role, "settings:billing")
   const canOpenAdmin = access
     ? hasPlatformPermission(access.user.platformRole, "stores:read") &&
       access.user.amr.includes("otp")
@@ -77,6 +84,7 @@ export function NavUser({
     if (!open) return
     router.prefetch("/settings/profile")
     router.prefetch(defaultSettingsHref)
+    if (canOpenBilling) router.prefetch("/settings/billing")
     if (canOpenAdmin) router.prefetch("/admin")
   }
   const handleLogout = () => {
@@ -157,6 +165,13 @@ export function NavUser({
           <RiSettings4Line aria-hidden="true" className={iconClass} />
           <span className={labelClass}>{isKm ? "ការកំណត់" : "Settings"}</span>
         </DropdownItem>
+        {canOpenBilling ? (
+          <DropdownItem onSelect={() => go("/settings/billing")}>
+            <RiBankCardLine aria-hidden="true" className={iconClass} />
+            <span className={labelClass}>{NAV_LABELS[locale].billing}</span>
+          </DropdownItem>
+        ) : null}
+        <ThemeMenuRow isKm={isKm} />
         <DropdownDivider />
         {canOpenAdmin ? (
           <DropdownItem onSelect={() => go("/admin")}>

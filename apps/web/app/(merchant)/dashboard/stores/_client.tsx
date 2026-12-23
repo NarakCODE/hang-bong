@@ -382,15 +382,6 @@ export default function StoresPageClient() {
           ) : null}
 
           <DataTableCard
-            label={isKm ? "លទ្ធផលសរុប" : "Total results"}
-            count={
-              isKm
-                ? hasActiveFilters
-                  ? `${filteredStores.length} ក្នុងចំណោម ${displayedStores.length} ហាង`
-                  : `${displayedStores.length} ហាង`
-                : `${hasActiveFilters ? `${filteredStores.length} of ` : ""}${displayedStores.length} ${displayedStores.length === 1 ? "store" : "stores"}`
-            }
-            countLoading={showSkeleton}
             filters={
               <>
                 {distinctRoles.length > 1 ? (

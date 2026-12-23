@@ -6,7 +6,12 @@ import { containsKhmer } from "@/components/inbox/inbox-utils"
 export const SETTINGS_CONTROL_CLASS = "w-full sm:w-72"
 export const SETTINGS_DROPDOWN_CLASS = "w-full sm:w-72"
 
-/** Single-column settings group with header above a flat divided container. */
+/**
+ * A settings section laid out like BoardUI's settings: a small gray heading
+ * above a borderless gray card. The start padding is on the card, so dividers
+ * line up with the text. Rows bring their own end padding (`pe-2.5`). Disabled
+ * fields get a darker fill, because their usual one matches the card.
+ */
 export function SettingsGroup({
   id,
   title,
@@ -30,14 +35,14 @@ export function SettingsGroup({
     <section
       id={id}
       className={cx(
-        "flex scroll-mt-28 flex-col gap-2.5 md:scroll-mt-6",
+        "flex scroll-mt-28 flex-col gap-2 md:scroll-mt-6",
         className
       )}
     >
       {trimmedTitle || description || action ? (
         <div
           className={cx(
-            "flex flex-col gap-2 px-4 sm:flex-row sm:justify-between sm:gap-6",
+            "flex flex-col gap-2 px-3 sm:flex-row sm:justify-between sm:gap-6",
             description && trimmedTitle ? "sm:items-end" : "sm:items-center"
           )}
         >
@@ -45,7 +50,7 @@ export function SettingsGroup({
             {trimmedTitle ? (
               <h2
                 className={cx(
-                  "text-body-medium wrap-anywhere text-text-primary",
+                  "text-body-2-medium wrap-anywhere text-text-secondary",
                   containsKhmer(trimmedTitle) && "leading-relaxed"
                 )}
               >
@@ -65,11 +70,11 @@ export function SettingsGroup({
           ) : null}
         </div>
       ) : null}
-      <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full">
+      <div className="divide-y divide-separator-border overflow-hidden rounded-2xl bg-background-secondary-default ps-3 [--color-input-disabled-background:color-mix(in_srgb,var(--color-background-tertiary-default)_60%,transparent)]">
         {children}
       </div>
       {footer ? (
-        <p className="max-w-prose px-4 text-body-2-regular text-text-tertiary">
+        <p className="max-w-prose px-3 text-body-2-regular text-text-tertiary">
           {footer}
         </p>
       ) : null}
@@ -86,6 +91,7 @@ export function SettingsRow({
   action,
   destructive = false,
   align = "center",
+  isRecord = false,
   className,
 }: {
   title: string
@@ -96,6 +102,8 @@ export function SettingsRow({
   destructive?: boolean
   /** Tall controls (a checkbox stack or textarea) sit at the top of the row. */
   align?: "center" | "start"
+  /** A saved item, such as a zone or webhook: its name is medium weight. */
+  isRecord?: boolean
   className?: string
 }) {
   const TitleTag = htmlFor ? "label" : "p"
@@ -105,14 +113,23 @@ export function SettingsRow({
       <TitleTag
         {...(htmlFor ? { htmlFor } : {})}
         className={cx(
-          "text-body-medium wrap-anywhere",
+          "wrap-anywhere",
+          isRecord ? "text-body-medium" : "text-body-regular",
+          containsKhmer(title) && "leading-relaxed",
           destructive ? "text-text-error-primary" : "text-text-primary"
         )}
       >
         {title}
       </TitleTag>
       {description ? (
-        <p className="max-w-prose text-body-2-regular text-text-secondary">
+        <p
+          className={cx(
+            "max-w-prose text-body-2-regular text-text-secondary",
+            typeof description === "string" &&
+              containsKhmer(description) &&
+              "leading-relaxed"
+          )}
+        >
           {description}
         </p>
       ) : null}
@@ -122,7 +139,7 @@ export function SettingsRow({
   return (
     <div
       className={cx(
-        "flex flex-col gap-3 px-4 py-3 sm:min-h-[52px] sm:flex-row sm:justify-between sm:gap-8",
+        "flex flex-col gap-3 py-2.5 pe-2.5 sm:min-h-[52px] sm:flex-row sm:justify-between sm:gap-8",
         align === "start" ? "sm:items-start" : "sm:items-center",
         className
       )}

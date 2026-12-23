@@ -95,6 +95,7 @@ export function NotificationRow({
   storeName,
   onOpen,
   onMarkRead,
+  variant = "row",
   className,
 }: {
   item: NotificationItem
@@ -105,9 +106,11 @@ export function NotificationRow({
   onOpen: (item: NotificationItem) => void
   /** Turns the unread dot into a "Mark as read" button. */
   onMarkRead?: (item: NotificationItem) => void
+  variant?: "row" | "card"
   className?: string
 }) {
   const unread = item.readAt === null
+  const isCard = variant === "card"
   const href = resolveNotificationHref(item)
   const CategoryIcon = CATEGORY_ICON[notificationCategory(item.type)]
   const time = formatNotificationTime(item.createdAt, nowMs, isKm)
@@ -135,34 +138,48 @@ export function NotificationRow({
   )
   const titleClass = cx(
     "line-clamp-2 min-w-0 text-left wrap-anywhere",
-    unread
+    isCard || unread
       ? "text-body-medium text-text-primary"
       : "text-body-regular text-text-secondary",
     containsKhmer(item.title) && "leading-relaxed"
   )
   // The title's hit area covers the row, so the whole row opens it.
-  const coverClass =
-    "outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring focus-visible:after:ring-inset"
+  const coverClass = cx(
+    "outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring focus-visible:after:ring-inset",
+    isCard && "after:rounded-notification-card"
+  )
 
   return (
     <div
       className={cx(
-        "group/row relative flex items-start gap-3 px-4 py-3",
-        (href || unread) && "hover:bg-background-secondary-default",
+        "group/row relative flex items-start gap-3",
+        isCard
+          ? cx(
+              "rounded-notification-card bg-background-primary-default px-3 py-3",
+              (href || unread) && "hover:bg-background-primary-hover"
+            )
+          : cx(
+              "px-4 py-3",
+              (href || unread) && "hover:bg-background-secondary-default"
+            ),
         className
       )}
     >
       <span
         className={cx(
-          "flex size-8 shrink-0 items-center justify-center rounded-full",
+          "flex shrink-0 items-center justify-center rounded-full",
+          isCard ? "size-10" : "size-8",
           SEVERITY_CLASS[item.severity]
         )}
       >
-        <CategoryIcon aria-hidden="true" className="size-4" />
+        <CategoryIcon
+          aria-hidden="true"
+          className={isCard ? "size-5" : "size-4"}
+        />
       </span>
 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-start justify-between gap-3">
           {href ? (
             <Link
               href={href}
@@ -194,24 +211,50 @@ export function NotificationRow({
           ) : (
             <span className={titleClass}>{title}</span>
           )}
-          <time
-            dateTime={item.createdAt}
-            title={
-              nowMs === null
-                ? undefined
-                : new Date(item.createdAt).toLocaleString(
-                    isKm ? "km-KH" : "en-US",
-                    { dateStyle: "medium", timeStyle: "short" }
-                  )
-            }
-            className="relative shrink-0 text-body-2-regular text-text-tertiary tabular-nums"
-          >
-            {time}
-          </time>
+          {isCard ? (
+            <div className="flex shrink-0 items-center gap-2 pt-0.5">
+              <time
+                dateTime={item.createdAt}
+                title={
+                  nowMs === null
+                    ? undefined
+                    : new Date(item.createdAt).toLocaleString(
+                        isKm ? "km-KH" : "en-US",
+                        { dateStyle: "medium", timeStyle: "short" }
+                      )
+                }
+                className="relative text-caption-1-medium whitespace-nowrap text-text-tertiary tabular-nums"
+              >
+                {time}
+              </time>
+              {unread ? (
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-accent-500"
+                />
+              ) : null}
+            </div>
+          ) : (
+            <time
+              dateTime={item.createdAt}
+              title={
+                nowMs === null
+                  ? undefined
+                  : new Date(item.createdAt).toLocaleString(
+                      isKm ? "km-KH" : "en-US",
+                      { dateStyle: "medium", timeStyle: "short" }
+                    )
+              }
+              className="relative shrink-0 text-body-2-regular text-text-tertiary tabular-nums"
+            >
+              {time}
+            </time>
+          )}
         </div>
         <p
           className={cx(
-            "line-clamp-2 text-body-2-regular wrap-anywhere text-text-secondary",
+            "line-clamp-2 wrap-anywhere text-text-secondary",
+            isCard ? "text-body-regular" : "text-body-2-regular",
             containsKhmer(item.body) && "leading-relaxed"
           )}
         >
@@ -225,39 +268,41 @@ export function NotificationRow({
       </div>
 
       {/* Keeps its width once read, so nothing shifts. */}
-      <span
-        className={cx(
-          "-my-1.5 -mr-1.5 flex h-8 shrink-0 items-center justify-center",
-          onMarkRead ? "w-8" : "w-4"
-        )}
-      >
-        {unread && onMarkRead ? (
-          <IconButton
-            aria-label={
-              isKm
-                ? `សម្គាល់ថាបានអាន៖ ${item.title}`
-                : `Mark as read: ${item.title}`
-            }
-            title={isKm ? "សម្គាល់ថាបានអាន" : "Mark as read"}
-            onClick={() => onMarkRead(item)}
-            className="group/read relative z-10"
-          >
+      {!isCard ? (
+        <span
+          className={cx(
+            "-my-1.5 -mr-1.5 flex h-8 shrink-0 items-center justify-center",
+            onMarkRead ? "w-8" : "w-4"
+          )}
+        >
+          {unread && onMarkRead ? (
+            <IconButton
+              aria-label={
+                isKm
+                  ? `សម្គាល់ថាបានអាន៖ ${item.title}`
+                  : `Mark as read: ${item.title}`
+              }
+              title={isKm ? "សម្គាល់ថាបានអាន" : "Mark as read"}
+              onClick={() => onMarkRead(item)}
+              className="group/read relative z-10"
+            >
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full bg-accent-500 group-hover/row:hidden group-focus-visible/read:hidden"
+              />
+              <RiCheckLine
+                aria-hidden="true"
+                className="hidden group-hover/row:block group-focus-visible/read:block"
+              />
+            </IconButton>
+          ) : unread ? (
             <span
               aria-hidden="true"
-              className="size-2 rounded-full bg-accent-500 group-hover/row:hidden group-focus-visible/read:hidden"
+              className="size-2 rounded-full bg-accent-500"
             />
-            <RiCheckLine
-              aria-hidden="true"
-              className="hidden group-hover/row:block group-focus-visible/read:block"
-            />
-          </IconButton>
-        ) : unread ? (
-          <span
-            aria-hidden="true"
-            className="size-2 rounded-full bg-accent-500"
-          />
-        ) : null}
-      </span>
+          ) : null}
+        </span>
+      ) : null}
     </div>
   )
 }

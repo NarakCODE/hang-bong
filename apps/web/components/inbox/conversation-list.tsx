@@ -43,7 +43,6 @@ interface ConversationListProps {
   statusFilter: ConversationStatusFilter
   channelFilter?: ConversationChannelFilter
   search: string
-  unreadTotal: number
   loading: boolean
   loadingMore: boolean
   hasMore: boolean
@@ -77,7 +76,6 @@ export function ConversationList({
   statusFilter,
   channelFilter = { provider: "all", connectionId: "all" },
   search,
-  unreadTotal,
   loading,
   loadingMore,
   hasMore,
@@ -100,25 +98,6 @@ export function ConversationList({
       : channelFilter.provider !== "all"
         ? `prov:${channelFilter.provider}`
         : "all"
-
-  const channelFilterLabel = React.useMemo(() => {
-    if (channelFilter.connectionId !== "all") {
-      const matched = connections.find(
-        (conn) => conn.id === channelFilter.connectionId
-      )
-      if (matched) {
-        return (
-          matched.displayName ||
-          matched.handle ||
-          formatChannelProviderLabel(matched.provider, locale)
-        )
-      }
-    }
-    if (channelFilter.provider !== "all") {
-      return formatChannelProviderLabel(channelFilter.provider, locale)
-    }
-    return locale === "km" ? "គ្រប់ប៉ុស្តិ៍" : "All channels"
-  }, [channelFilter.connectionId, channelFilter.provider, connections, locale])
 
   const handleChannelRadioChange = (value: string) => {
     if (!onChannelFilterChange) return
@@ -247,15 +226,21 @@ export function ConversationList({
             ))}
             {connections.length > 1 ? (
               <SelectSection title={locale === "km" ? "គណនី" : "Accounts"}>
-                {connections.map((conn) => (
-                  <SelectItem id={`conn:${conn.id}`} key={conn.id}>
-                    <span className="truncate">
-                      {conn.displayName ||
-                        conn.handle ||
-                        formatChannelProviderLabel(conn.provider, locale)}
-                    </span>
-                  </SelectItem>
-                ))}
+                {connections.map((conn) => {
+                  const connLabel =
+                    conn.displayName ||
+                    conn.handle ||
+                    formatChannelProviderLabel(conn.provider, locale)
+                  return (
+                    <SelectItem
+                      id={`conn:${conn.id}`}
+                      key={conn.id}
+                      textValue={connLabel}
+                    >
+                      <span className="truncate">{connLabel}</span>
+                    </SelectItem>
+                  )
+                })}
               </SelectSection>
             ) : null}
           </Select>
@@ -271,7 +256,7 @@ export function ConversationList({
       >
         <TabList
           aria-label="Conversation status filters"
-          className="gap-0 px-1"
+          className="gap-0 overflow-x-auto px-1 [scrollbar-width:none]"
         >
           {STATUS_TABS.map((tab) => (
             <Tab key={tab.id} id={tab.id} className="px-2">
@@ -283,7 +268,7 @@ export function ConversationList({
 
       <div
         onKeyDown={(event) => handleListKeyDown(event, true)}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {loading && conversations.length === 0 ? (
           <div className="flex flex-col gap-0.5 px-2 py-1.5">
@@ -380,7 +365,8 @@ export function ConversationList({
               const name = formatCustomerName(conv.customer)
               const relTime = formatInboxRelativeTime(
                 conv.lastMessageAt ?? conv.createdAt,
-                nowMs
+                nowMs,
+                locale
               )
               const preview = conv.lastMessagePreview?.trim() || "Started chat"
               const isPaused = conv.automationPausedAt !== null
@@ -397,7 +383,7 @@ export function ConversationList({
                   onClick={() => onSelectConversation(conv.id)}
                   aria-current={isSelected ? "true" : undefined}
                   className={cx(
-                    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-none outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
+                    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-start transition-none outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
                     isSelected
                       ? "bg-background-tertiary-default"
                       : "hover:bg-background-secondary-default"
@@ -415,7 +401,7 @@ export function ConversationList({
                       size="lg"
                       className="size-10.5"
                     />
-                    <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full bg-background-full ring-2 ring-background-primary-default">
+                    <span className="pointer-events-none absolute -end-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full bg-background-full ring-2 ring-background-primary-default">
                       <ChannelBadge
                         channel={conv.channel}
                         locale={locale}

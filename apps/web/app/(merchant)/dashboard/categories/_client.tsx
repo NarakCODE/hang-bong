@@ -5,7 +5,6 @@ import { RiAddLine, RiArrowDownLine, RiArrowUpLine } from "@remixicon/react"
 
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { Button } from "@workspace/ui/components/base/buttons/button"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
@@ -15,16 +14,30 @@ import {
   ModalBody,
   ModalFooter,
   ModalHeader,
+  ModalTrigger,
 } from "@workspace/ui/components/base/modal/modal"
 import { Input } from "@workspace/ui/components/base/input/input"
-import { cx } from "@workspace/ui/utils/cx"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import {
-  DashboardListSkeleton,
-  DashboardQueryError,
-} from "@/components/dashboard/dashboard-skeletons"
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { cx } from "@workspace/ui/utils/cx"
+import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSkeleton,
+} from "@/components/ui/data-table"
 
 export default function CategoriesPage() {
   const {
@@ -122,55 +135,162 @@ export default function CategoriesPage() {
   }
 
   return (
-    <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-0.5">
-            <h1
-              className={cx(
-                "text-title-1-medium text-text-primary",
-                locale === "km" && "leading-relaxed"
-              )}
-            >
-              {locale === "km" ? "ប្រភេទទំនិញ" : "Categories"}
-            </h1>
-            {!canEditCatalog ? (
-              <p className="text-body-regular text-text-secondary">
-                Read-only category view for your role.
-              </p>
-            ) : null}
-          </div>
-          {canEditCatalog ? (
-            <Button
-              size="small"
-              leadingIcon={RiAddLine}
-              onClick={() => setAddOpen(true)}
-            >
-              Add category
-            </Button>
+    <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-0.5">
+          <h1
+            className={cx(
+              "text-title-1-medium text-text-primary",
+              locale === "km" && "leading-relaxed"
+            )}
+          >
+            {locale === "km" ? "ប្រភេទទំនិញ" : "Categories"}
+          </h1>
+          {!canEditCatalog ? (
+            <p className="text-body-regular text-text-secondary">
+              Read-only category view for your role.
+            </p>
           ) : null}
         </div>
+        {canEditCatalog ? (
+          <ModalTrigger
+            isOpen={addOpen}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen && creatingRef.current) return
+              if (!nextOpen) setNameError(null)
+              setAddOpen(nextOpen)
+            }}
+          >
+            <Button size="small" leadingIcon={RiAddLine}>
+              Add category
+            </Button>
+            <Modal>
+              {({ close }) => (
+                <>
+                  <ModalHeader
+                    title="Add category"
+                    description="Group products into sections shown in your Telegram Mini App storefront."
+                  />
+                  <ModalBody>
+                    <form
+                      id="add-category-form"
+                      noValidate
+                      onSubmit={(event) => void handleAddCategory(event)}
+                      className="flex flex-col gap-4"
+                    >
+                      <Input
+                        ref={categoryNameInputRef}
+                        label="English name"
+                        placeholder="e.g. Seasonal specials"
+                        value={newCategoryName}
+                        errorMessage={nameError ?? undefined}
+                        isRequired
+                        onChange={(value) => {
+                          setNewCategoryName(value)
+                          if (nameError) setNameError(null)
+                        }}
+                        isInvalid={Boolean(nameError)}
+                        validationBehavior="aria"
+                      />
+                      <Input
+                        label="Khmer name"
+                        hint="Optional"
+                        placeholder="e.g. ភេសជ្ជៈពិសេស"
+                        value={newCategoryKm}
+                        onChange={(value) => setNewCategoryKm(value)}
+                      />
+                      {rootCategories.length > 0 ? (
+                        <LabeledField
+                          label="Parent category"
+                          action={
+                            <span className="text-body-2-regular text-text-tertiary">
+                              Optional
+                            </span>
+                          }
+                        >
+                          {(labelId) => (
+                            <Select
+                              aria-labelledby={labelId}
+                              triggerClassName="w-full"
+                              popoverClassName="w-(--trigger-width)"
+                              selectedKey={newParentId || "none"}
+                              onSelectionChange={(key) =>
+                                setNewParentId(
+                                  key === "none" ? "" : String(key)
+                                )
+                              }
+                            >
+                              <SelectItem
+                                id="none"
+                                textValue="None (top-level category)"
+                              >
+                                None (top-level category)
+                              </SelectItem>
+                              {rootCategories.map((root) => (
+                                <SelectItem
+                                  key={root.id}
+                                  id={root.id}
+                                  textValue={root.name}
+                                >
+                                  {root.name}
+                                </SelectItem>
+                              ))}
+                            </Select>
+                          )}
+                        </LabeledField>
+                      ) : null}
+                    </form>
+                  </ModalBody>
+                  <ModalFooter>
+                    <Button
+                      variant="secondary"
+                      type="button"
+                      disabled={creating}
+                      onClick={close}
+                    >
+                      Cancel
+                    </Button>
+                    <LoadingButton
+                      isLoading={creating}
+                      type="submit"
+                      form="add-category-form"
+                    >
+                      Add category
+                    </LoadingButton>
+                  </ModalFooter>
+                </>
+              )}
+            </Modal>
+          </ModalTrigger>
+        ) : null}
+      </div>
 
-        <div className="w-full sm:max-w-sm">
-          <SearchField
+      <DataTableCard
+        search={
+          <DataTableSearch
             value={search}
             placeholder="Search categories"
             clearLabel="Clear category search"
             onChange={(value) => setSearch(value)}
           />
-        </div>
-
+        }
+      >
         {categoriesStatus.loading ? (
-          <DashboardListSkeleton label="Loading categories" rows={5} />
+          <DataTableSkeleton
+            label="Loading categories"
+            rows={5}
+            columns={canEditCatalog ? 4 : 3}
+          />
         ) : categoriesStatus.error && categories.length === 0 ? (
           <DashboardQueryError
             title="Could not load categories"
             message={categoriesStatus.error}
             onRetry={() => void categoriesStatus.retry()}
             retrying={categoriesStatus.refreshing}
+            framed={false}
           />
         ) : filteredCategories.length === 0 ? (
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
+          <DataTableMessage>
             <EmptyState
               figure="no-files"
               size="section"
@@ -192,183 +312,207 @@ export default function CategoriesPage() {
                 ) : undefined
               }
             />
-          </div>
+          </DataTableMessage>
         ) : (
-          <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
-            {filteredCategories.map((category, index) => {
-              const count = products.filter(
-                (product) => product.categoryId === category.id
-              ).length
-              return (
-                <div
-                  key={category.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    {canEditCatalog ? (
-                      <div className="flex items-center gap-0.5">
-                        <IconButton
-                          size="xs"
-                          icon={RiArrowUpLine}
-                          isLoading={reorderingKey === `${category.id}:up`}
-                          aria-label={`Move ${category.name} up`}
-                          disabled={
-                            isSearching ||
-                            index === 0 ||
-                            reorderingKey !== null ||
-                            isActionPending("category:reorder")
-                          }
-                          onClick={() => void handleReorder(category.id, "up")}
-                        />
-                        <IconButton
-                          size="xs"
-                          icon={RiArrowDownLine}
-                          isLoading={reorderingKey === `${category.id}:down`}
-                          aria-label={`Move ${category.name} down`}
-                          disabled={
-                            isSearching ||
-                            index === filteredCategories.length - 1 ||
-                            reorderingKey !== null ||
-                            isActionPending("category:reorder")
-                          }
-                          onClick={() =>
-                            void handleReorder(category.id, "down")
-                          }
-                        />
-                      </div>
-                    ) : null}
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-body-medium leading-relaxed text-text-primary">
-                          {locale === "km" ? category.nameKm : category.name}
+          <>
+            <DataTableList className="sm:hidden">
+              {filteredCategories.map((category, index) => {
+                const count = products.filter(
+                  (product) => product.categoryId === category.id
+                ).length
+                const parentName = category.parentId
+                  ? categoryNameById.get(category.parentId)
+                  : undefined
+                return (
+                  <div
+                    key={category.id}
+                    className="flex items-center justify-between gap-3 px-3 py-3.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {canEditCatalog ? (
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <IconButton
+                            size="xs"
+                            icon={RiArrowUpLine}
+                            isLoading={reorderingKey === `${category.id}:up`}
+                            aria-label={`Move ${category.name} up`}
+                            disabled={
+                              isSearching ||
+                              index === 0 ||
+                              reorderingKey !== null ||
+                              isActionPending("category:reorder")
+                            }
+                            onClick={() => void handleReorder(category.id, "up")}
+                          />
+                          <IconButton
+                            size="xs"
+                            icon={RiArrowDownLine}
+                            isLoading={reorderingKey === `${category.id}:down`}
+                            aria-label={`Move ${category.name} down`}
+                            disabled={
+                              isSearching ||
+                              index === filteredCategories.length - 1 ||
+                              reorderingKey !== null ||
+                              isActionPending("category:reorder")
+                            }
+                            onClick={() =>
+                              void handleReorder(category.id, "down")
+                            }
+                          />
+                        </div>
+                      ) : null}
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="truncate text-body-medium leading-relaxed text-text-primary">
+                            {locale === "km" ? category.nameKm : category.name}
+                          </span>
+                          {parentName ? (
+                            <Chip variant="caption" color="blue">
+                              {`In ${parentName}`}
+                            </Chip>
+                          ) : null}
+                        </div>
+                        <span className="truncate text-body-2-regular leading-relaxed text-text-tertiary">
+                          {locale === "km" ? category.name : category.nameKm}
                         </span>
-                        {category.parentId &&
-                        categoryNameById.get(category.parentId) ? (
-                          <Chip
-                            variant="caption"
-                            color="blue"
-                          >{`In ${categoryNameById.get(category.parentId)}`}</Chip>
-                        ) : null}
                       </div>
-                      <span className="truncate text-body-2-regular leading-relaxed text-text-tertiary">
-                        {locale === "km" ? category.name : category.nameKm}
-                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <Chip
+                        variant="caption"
+                        color="soft"
+                        className="tabular-nums"
+                      >{`${count} ${count === 1 ? "product" : "products"}`}</Chip>
+                      <Switch
+                        aria-label={`Toggle ${category.name} visibility`}
+                        isSelected={category.active}
+                        onChange={() => void toggleCategory(category.id)}
+                        isDisabled={
+                          !canEditCatalog ||
+                          isActionPending(`category:${category.id}`)
+                        }
+                      />
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <Chip
-                      variant="caption"
-                      color="soft"
-                    >{`${count} ${count === 1 ? "product" : "products"}`}</Chip>
-                    <Switch
-                      aria-label={`Toggle ${category.name} visibility`}
-                      isSelected={category.active}
-                      onChange={() => void toggleCategory(category.id)}
-                      isDisabled={
-                        !canEditCatalog ||
-                        isActionPending(`category:${category.id}`)
-                      }
-                    />
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
+                )
+              })}
+            </DataTableList>
 
-      <Modal
-        isOpen={addOpen}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && creatingRef.current) return
-          if (!nextOpen) setNameError(null)
-          setAddOpen(nextOpen)
-        }}
-      >
-        <ModalHeader
-          title="Add category"
-          description="Group products into sections shown in your Telegram Mini App storefront."
-        />
-        <ModalBody>
-          <form
-            id="add-category-form"
-            noValidate
-            onSubmit={(event) => void handleAddCategory(event)}
-            className="flex flex-col gap-4"
-          >
-            <div className="flex flex-col gap-2">
-              <span className="text-body-medium text-text-primary">Name</span>
-              <div className="flex flex-col gap-3">
-                <Input
-                  ref={categoryNameInputRef}
-                  label={
-                    <span className="text-body-2-medium leading-5 text-text-secondary">
-                      English
-                    </span>
-                  }
-                  placeholder="e.g. Seasonal specials"
-                  value={newCategoryName}
-                  errorMessage={nameError ?? undefined}
-                  isRequired
-                  onChange={(value) => {
-                    setNewCategoryName(value)
-                    if (nameError) setNameError(null)
-                  }}
-                  isInvalid={Boolean(nameError)}
-                  validationBehavior="aria"
-                />
-                <Input
-                  label={
-                    <span className="text-body-2-medium leading-5 text-text-secondary">
-                      Khmer
-                    </span>
-                  }
-                  placeholder="e.g. ភេសជ្ជៈពិសេស"
-                  value={newCategoryKm}
-                  onChange={(value) => setNewCategoryKm(value)}
-                />
-                {rootCategories.length > 0 ? (
-                  <Select
-                    label="Parent category (optional sub-category)"
-                    className="w-full"
-                    selectedKey={newParentId || "none"}
-                    onSelectionChange={(key) =>
-                      setNewParentId(key === "none" ? "" : String(key))
-                    }
-                  >
-                    <SelectItem id="none">None (top-level category)</SelectItem>
-                    {rootCategories.map((root) => (
-                      <SelectItem key={root.id} id={root.id}>
-                        {root.name}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                ) : null}
-              </div>
+            <div className="hidden sm:block">
+              <Table
+                aria-label="Categories table"
+                className="w-full table-fixed"
+              >
+                <TableHeader>
+                  {canEditCatalog ? (
+                    <TableColumn className="w-22">Order</TableColumn>
+                  ) : null}
+                  <TableColumn isRowHeader className="w-auto">
+                    Category
+                  </TableColumn>
+                  <TableColumn className="w-36 text-end">Products</TableColumn>
+                  <TableColumn className="w-24 text-end">Visible</TableColumn>
+                </TableHeader>
+                <TableBody>
+                  {filteredCategories.map((category, index) => {
+                    const count = products.filter(
+                      (product) => product.categoryId === category.id
+                    ).length
+                    const parentName = category.parentId
+                      ? categoryNameById.get(category.parentId)
+                      : undefined
+                    return (
+                      <TableRow key={category.id} id={category.id}>
+                        {canEditCatalog ? (
+                          <TableCell className="whitespace-nowrap">
+                            <div className="flex items-center gap-0.5">
+                              <IconButton
+                                size="xs"
+                                icon={RiArrowUpLine}
+                                isLoading={
+                                  reorderingKey === `${category.id}:up`
+                                }
+                                aria-label={`Move ${category.name} up`}
+                                disabled={
+                                  isSearching ||
+                                  index === 0 ||
+                                  reorderingKey !== null ||
+                                  isActionPending("category:reorder")
+                                }
+                                onClick={() =>
+                                  void handleReorder(category.id, "up")
+                                }
+                              />
+                              <IconButton
+                                size="xs"
+                                icon={RiArrowDownLine}
+                                isLoading={
+                                  reorderingKey === `${category.id}:down`
+                                }
+                                aria-label={`Move ${category.name} down`}
+                                disabled={
+                                  isSearching ||
+                                  index === filteredCategories.length - 1 ||
+                                  reorderingKey !== null ||
+                                  isActionPending("category:reorder")
+                                }
+                                onClick={() =>
+                                  void handleReorder(category.id, "down")
+                                }
+                              />
+                            </div>
+                          </TableCell>
+                        ) : null}
+                        <TableCell>
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="truncate text-body-medium leading-relaxed text-text-primary">
+                                {locale === "km"
+                                  ? category.nameKm
+                                  : category.name}
+                              </span>
+                              {parentName ? (
+                                <Chip variant="bold" color="blue">
+                                  {`In ${parentName}`}
+                                </Chip>
+                              ) : null}
+                            </div>
+                            <span className="truncate text-body-2-regular leading-relaxed text-text-tertiary">
+                              {locale === "km"
+                                ? category.name
+                                : category.nameKm}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-end whitespace-nowrap">
+                          <Chip
+                            variant="subtle"
+                            color="gray"
+                            className="tabular-nums"
+                          >{`${count} ${count === 1 ? "product" : "products"}`}</Chip>
+                        </TableCell>
+                        <TableCell className="text-end whitespace-nowrap">
+                          <div className="flex justify-end">
+                            <Switch
+                              aria-label={`Toggle ${category.name} visibility`}
+                              isSelected={category.active}
+                              onChange={() => void toggleCategory(category.id)}
+                              isDisabled={
+                                !canEditCatalog ||
+                                isActionPending(`category:${category.id}`)
+                              }
+                            />
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
             </div>
-          </form>
-        </ModalBody>
-        <ModalFooter>
-          <Button
-            variant="secondary"
-            size="small"
-            type="button"
-            disabled={creating}
-            onClick={() => setAddOpen(false)}
-          >
-            Cancel
-          </Button>
-          <LoadingButton
-            size="small"
-            leadingIcon={RiAddLine}
-            isLoading={creating}
-            type="submit"
-            form="add-category-form"
-          >
-            Add category
-          </LoadingButton>
-        </ModalFooter>
-      </Modal>
-    </>
+          </>
+        )}
+      </DataTableCard>
+    </div>
   )
 }

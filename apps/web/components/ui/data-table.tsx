@@ -79,14 +79,29 @@ export function DataTableCard({
             </div>
           ) : null}
           {filters || search ? (
-            <div className="flex w-full min-w-0 flex-col gap-2.5 sm:w-auto sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+            <div
+              className={cx(
+                "flex w-full min-w-0 flex-col gap-2.5 sm:w-auto sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center",
+                hasCount ? "sm:justify-end" : "sm:justify-start"
+              )}
+            >
+              {!hasCount && search ? (
+                <div className="w-full sm:w-60">{search}</div>
+              ) : null}
               {filters ? (
                 // One row that scrolls on phones, like BoardUI's.
-                <div className="-mx-3 flex items-center gap-2.5 overflow-x-auto px-3 [scrollbar-width:none] *:shrink-0 max-sm:order-last sm:contents">
+                <div
+                  className={cx(
+                    "-mx-3 flex items-center gap-2.5 overflow-x-auto px-3 [scrollbar-width:none] *:shrink-0 sm:contents",
+                    hasCount && "max-sm:order-last"
+                  )}
+                >
                   {filters}
                 </div>
               ) : null}
-              {search ? <div className="w-full sm:w-60">{search}</div> : null}
+              {hasCount && search ? (
+                <div className="w-full sm:w-60">{search}</div>
+              ) : null}
             </div>
           ) : null}
         </div>

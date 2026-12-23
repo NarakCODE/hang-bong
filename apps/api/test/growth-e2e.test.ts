@@ -11,6 +11,8 @@ import {
 import {
   claimDueScheduledBroadcasts,
   closeDb,
+  customerBroadcastRecipients,
+  customerBroadcasts,
   customers,
   getDb,
   orders,
@@ -134,6 +136,20 @@ describe("growth, webhooks, scheduled broadcasts, public tracking & tma-admin E2
     assert.ok(cashier)
     createdUserIds.add(cashier.id)
 
+    const [catalogEditor] = await db
+      .insert(users)
+      .values({
+        email: `editor-${runId}-${counter}@example.test`,
+        displayName: "Catalog Editor",
+        platformRole: "user",
+        approvalStatus: "approved",
+        mfaEnabled: false,
+        sessionVersion: 1,
+      })
+      .returning()
+    assert.ok(catalogEditor)
+    createdUserIds.add(catalogEditor.id)
+
     const storeSlug = `growth-${runId}`
     const [store] = await db
       .insert(stores)
@@ -173,6 +189,11 @@ describe("growth, webhooks, scheduled broadcasts, public tracking & tma-admin E2
         userId: cashier.id,
         role: "cashier",
         receiveOrderAlerts: false,
+      },
+      {
+        storeId: store.id,
+        userId: catalogEditor.id,
+        role: "catalog_editor",
       },
     ])
     const synced = await syncTelegramBotChannelConnection({
@@ -266,6 +287,20 @@ describe("growth, webhooks, scheduled broadcasts, public tracking & tma-admin E2
     })
     assert.equal(patchGrowth.statusCode, 200)
     assert.equal(patchGrowth.json().data.autoPrint80mmOnPaid, true)
+
+    // Catalog editors can save these settings, so they can read them too.
+    const editorRead = await app.inject({
+      method: "GET",
+      url: `/api/v1/stores/${store.id}/growth-settings`,
+      headers: { authorization: `Bearer ${signMemberToken(catalogEditor)}` },
+    })
+    assert.equal(editorRead.statusCode, 200)
+    const editorOrders = await app.inject({
+      method: "GET",
+      url: `/api/v1/stores/${store.id}/orders`,
+      headers: { authorization: `Bearer ${signMemberToken(catalogEditor)}` },
+    })
+    assert.equal(editorOrders.statusCode, 403)
 
     // 2. Webhooks RBAC & secret masking
     const cashierHook = await app.inject({
@@ -365,6 +400,42 @@ describe("growth, webhooks, scheduled broadcasts, public tracking & tma-admin E2
     // 6. Scheduled broadcast claim sanity (no past-due accidental leak)
     const claimedNone = await claimDueScheduledBroadcasts(5)
     assert.ok(Array.isArray(claimedNone))
+
+    // 7. A due scheduled broadcast is claimed with each customer's first name
+    const [dueBroadcast] = await db
+      .insert(customerBroadcasts)
+      .values({
+        storeId: store.id,
+        createdByUserId: owner.id,
+        title: "Due restock",
+        messageText: "Hi {{first_name}}",
+        audienceMode: "all_telegram",
+        includeLabelIds: [],
+        excludeLabelIds: [],
+        status: "scheduled",
+        scheduledAt: new Date(Date.now() - 1_000),
+        totalRecipients: 1,
+      })
+      .returning()
+    assert.ok(dueBroadcast)
+    await db.insert(customerBroadcastRecipients).values({
+      storeId: store.id,
+      broadcastId: dueBroadcast.id,
+      customerId: customer.id,
+      externalUserId: "55667788",
+      status: "pending",
+    })
+    const claimedDue = (await claimDueScheduledBroadcasts(5)).find(
+      (item) => item.broadcast.id === dueBroadcast.id
+    )
+    assert.deepEqual(
+      claimedDue?.recipients.map((item) => [
+        item.externalUserId,
+        item.firstName,
+      ]),
+      [["55667788", customer.firstName]]
+    )
+    assert.ok(customer.firstName)
     void eq
   })
 })

@@ -22,6 +22,26 @@ export function useDismissOnOutsidePress(
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (refs.some((ref) => ref.current?.contains(target))) return;
+      // Keep a parent popover open when interacting with a portaled Select listbox owned by a trigger inside it.
+      if (
+        target instanceof Element &&
+        refs.some((ref) => {
+          const triggers = ref.current?.querySelectorAll(
+            '[aria-expanded="true"][aria-haspopup="listbox"]',
+          );
+          if (!triggers?.length) return false;
+          return Array.from(triggers).some((trigger) => {
+            const id = trigger.getAttribute("aria-controls");
+            const listbox = id ? document.getElementById(id) : null;
+            return Boolean(
+              listbox?.contains(target) ||
+                listbox?.parentElement?.contains(target),
+            );
+          });
+        })
+      ) {
+        return;
+      }
       onDismiss();
     };
 

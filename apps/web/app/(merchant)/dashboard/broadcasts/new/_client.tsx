@@ -129,6 +129,7 @@ export default function NewBroadcastPageClient() {
       storeId={activeStore.id}
       botUsername={activeStore.botUsername}
       labels={labelsQuery.data ?? []}
+      labelsFailed={Boolean(labelsQuery.error) && !labelsQuery.data}
       isKm={isKm}
     />
   )

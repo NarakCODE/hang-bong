@@ -226,7 +226,7 @@ export function QuickRepliesDialog({
           description="Type / in the message composer to insert saved Khmer or English replies."
         />
 
-        <ModalBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
+        <ModalBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto overscroll-contain">
           {formOpen && canManage ? (
             <form
               id="quick-reply-form"
@@ -389,7 +389,6 @@ export function QuickRepliesDialog({
         <ModalFooter>
           <Button
             variant="secondary"
-            size="small"
             type="button"
             onClick={() => onOpenChange(false)}
           >

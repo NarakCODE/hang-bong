@@ -96,7 +96,7 @@ export function TabList<T extends object>({ className, ref, ...props }: TabListP
   }, [direction]);
 
   return (
-    <div ref={wrapperRef} className="relative w-full">
+    <div ref={wrapperRef} className="relative w-full shrink-0">
       <AriaTabList
         ref={ref}
         {...props}

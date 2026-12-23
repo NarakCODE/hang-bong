@@ -4,6 +4,7 @@ import type {
 } from "@hangbong/contracts"
 
 import type { ChipTone } from "@/lib/chip-color"
+import type { Locale } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
 export const CONVERSATION_STATUS_META: Record<
@@ -57,7 +58,8 @@ export function containsKhmer(text?: string | null): boolean {
 
 export function formatInboxRelativeTime(
   iso: string | null | undefined,
-  nowMs: number | null
+  nowMs: number | null,
+  locale: Locale = "en"
 ): string {
   if (!iso) return ""
   const ts = Date.parse(iso)
@@ -71,16 +73,19 @@ export function formatInboxRelativeTime(
   if (diffHours < 24) return `${diffHours}h`
   const diffDays = Math.floor(diffHours / 24)
   if (diffDays < 7) return `${diffDays}d`
-  return new Date(ts).toLocaleDateString("en-US", {
+  return new Date(ts).toLocaleDateString(locale === "km" ? "km-KH" : "en-US", {
     month: "short",
     day: "numeric",
   })
 }
 
-export function formatMessageTimestamp(iso: string): string {
+export function formatMessageTimestamp(
+  iso: string,
+  locale: Locale = "en"
+): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ""
-  return date.toLocaleTimeString("en-US", {
+  return date.toLocaleTimeString(locale === "km" ? "km-KH" : "en-US", {
     hour: "2-digit",
     minute: "2-digit",
   })

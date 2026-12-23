@@ -758,7 +758,7 @@ export function SettingsDeliverySection({
   const activeZones: DeliveryZoneDto[] = zones.filter((zone) => zone.active)
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       {status.error ? (
         <DashboardInlineError
           message={status.error}
@@ -923,7 +923,7 @@ export function SettingsDeliverySection({
             {Array.from({ length: 2 }).map((_, index) => (
               <div
                 key={index}
-                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+                className="flex flex-col gap-3 py-3 pe-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <Skeleton
@@ -957,7 +957,7 @@ export function SettingsDeliverySection({
             ))}
           </div>
         ) : providers.length === 0 ? (
-          <div className="px-4 py-6 sm:px-5">
+          <div className="py-6 pe-3">
             <EmptyState
               figure="no-files"
               size="section"
@@ -969,7 +969,7 @@ export function SettingsDeliverySection({
           providers.map((provider) => {
             const expanded = isProviderExpanded(provider.id)
             return (
-              <div key={provider.id} className="px-4 py-3.5 sm:px-5 sm:py-4">
+              <div key={provider.id} className="py-3 pe-2.5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
                   <div className="flex min-w-0 flex-1 items-start gap-2.5">
                     <IconButton
@@ -1004,7 +1004,7 @@ export function SettingsDeliverySection({
                         ) : null}
                         <Chip
                           variant="caption"
-                          color={provider.supportsCod ? "lime" : "soft"}
+                          color={provider.supportsCod ? "lime" : "neutral"}
                         >
                           {provider.supportsCod
                             ? "COD supported"
@@ -1012,7 +1012,7 @@ export function SettingsDeliverySection({
                         </Chip>
                         <Chip
                           variant="caption"
-                          color="soft"
+                          color="neutral"
                         >{`${provider.rates.length} ${
                           provider.rates.length === 1 ? "rate" : "rates"
                         }`}</Chip>
@@ -1063,9 +1063,9 @@ export function SettingsDeliverySection({
                 </div>
 
                 {expanded ? (
-                  <div className="mt-3 ml-0 rounded-lg bg-background-secondary-default px-4 py-2 sm:ml-7">
+                  <div className="mt-3 border-t border-separator-border sm:ms-7">
                     {provider.rates.length === 0 ? (
-                      <div className="flex flex-col items-start justify-between gap-2 py-2 sm:flex-row sm:items-center">
+                      <div className="flex flex-col items-start justify-between gap-2 pt-3 sm:flex-row sm:items-center">
                         <span className="text-body-2-regular text-text-secondary">
                           No rates yet. Add a predefined shipping fee for this
                           provider.
@@ -1166,7 +1166,7 @@ export function SettingsDeliverySection({
                             </div>
                           </div>
                         ))}
-                        <div className="flex justify-end py-2">
+                        <div className="flex justify-end pt-3">
                           <Button
                             variant="secondary"
                             size="xs"
@@ -1597,7 +1597,6 @@ export function SettingsDeliverySection({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiCheckLine}
             isLoading={savingProvider}
             type="submit"
             form="delivery-provider-form"
@@ -1766,7 +1765,6 @@ export function SettingsDeliverySection({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiCheckLine}
             isLoading={savingRate}
             type="submit"
             form="delivery-rate-form"

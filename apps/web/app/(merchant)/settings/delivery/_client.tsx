@@ -15,7 +15,7 @@ export default function SettingsDeliveryPage() {
   if (storeUnavailable || !canManageDelivery) return null
 
   return (
-    <div id="settings-delivery" className="flex flex-col gap-8">
+    <div id="settings-delivery" className="flex flex-col gap-6">
       <SettingsDeliverySection
         storeId={activeStore.id}
         currency={storeCurrency}

@@ -12,7 +12,7 @@ import { directionalIconClass } from "@workspace/ui/utils/directional-icon";
  * Figma source: Board UI → Buttons (node 3656:13819).
  *
  * Variant matrix from Figma:
- *   Type     = Primary | Secondary | Ghost | Danger
+ *   Type     = Primary | Secondary | Ghost | Danger | Link
  *   Size     = Medium  | Small | Xs
  *   State    = Default | Hover | Active | Disabled        (CSS pseudo)
  *   OnlyIcon = false   | true
@@ -50,7 +50,7 @@ import { directionalIconClass } from "@workspace/ui/utils/directional-icon";
  * `variant` to avoid the clash.
  */
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "link";
 type ButtonSize = "medium" | "small" | "xs";
 
 type IconComponent = ComponentType<{
@@ -155,10 +155,18 @@ const styles = sortCx({
       "aria-disabled:bg-background-primary-disabled aria-disabled:border-border-button-default aria-disabled:text-text-tertiary aria-disabled:shadow-none",
     ].join(" "),
     ghost: [
-      "bg-button-ghost-background text-button-ghost-foreground",
-      "hover:bg-button-ghost-hover active:bg-button-ghost-active",
-      "disabled:bg-button-ghost-disabled disabled:text-button-ghost-disabled-foreground disabled:shadow-none",
-      "aria-disabled:bg-button-ghost-disabled aria-disabled:text-button-ghost-disabled-foreground aria-disabled:shadow-none",
+      "bg-transparent text-text-secondary",
+      "hover:bg-background-tertiary-default hover:text-text-primary",
+      "active:bg-background-tertiary-hover active:text-text-primary",
+      "disabled:bg-transparent disabled:text-text-tertiary disabled:shadow-none",
+      "aria-disabled:bg-transparent aria-disabled:text-text-tertiary aria-disabled:shadow-none",
+    ].join(" "),
+    link: [
+      "bg-transparent text-accent-600 shadow-none",
+      "underline-offset-3 hover:underline",
+      "active:text-accent-800",
+      "disabled:text-text-tertiary disabled:no-underline",
+      "aria-disabled:text-text-tertiary aria-disabled:no-underline",
     ].join(" "),
   },
 });

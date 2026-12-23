@@ -95,7 +95,7 @@ export function EntryKitDialog({
         }
       />
 
-      <ModalBody className="flex max-h-[68vh] flex-col gap-5 overflow-y-auto">
+      <ModalBody className="flex max-h-[68vh] flex-col gap-5 overflow-y-auto overscroll-contain">
         {loading ? (
           <div className="flex flex-col items-center gap-4 py-4">
             <Skeleton className="size-44 rounded-lg" />
@@ -281,7 +281,6 @@ export function EntryKitDialog({
       <ModalFooter>
         <Button
           variant="secondary"
-          size="small"
           type="button"
           onClick={() => onOpenChange(false)}
         >

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { merchantRouteAllowed } from "@/lib/models/access"
+import { MOVED_ROUTES } from "@/lib/moved-routes"
 import {
   buildSettingsRedirectHref,
   getVisibleSettingsNavItems,
@@ -19,11 +20,8 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     store: true,
     channels: true,
     delivery: true,
-    team: true,
     billing: true,
-    customerLabels: true,
-    quickReplies: true,
-    webhooks: true,
+    developer: true,
   }
   const deliveryOnly = { store: false, channels: false, delivery: true }
 
@@ -34,15 +32,12 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
       "appearance",
       "notifications",
       "store",
-      "team",
       "billing",
       "channels",
       "payments",
       "delivery",
       "printing",
-      "labels",
-      "quick-replies",
-      "webhooks",
+      "developer",
     ]
   )
   assert.deepEqual(
@@ -50,15 +45,24 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     ["profile", "appearance", "notifications", "delivery", "printing"]
   )
 
-  assert.equal(resolveSettingsSectionByPathname("/settings/payments"), "payments")
+  assert.equal(
+    resolveSettingsSectionByPathname("/settings/payments"),
+    "payments"
+  )
   assert.equal(
     resolveSettingsSectionByPathname("/dashboard/settings/payments"),
     "payments"
   )
   assert.equal(resolveSettingsSectionByPathname("/settings"), null)
 
-  assert.equal(resolveSettingsSectionFromTab("telegram", fullAccess), "channels")
-  assert.equal(resolveSettingsSectionFromTab("telegram", deliveryOnly), "profile")
+  assert.equal(
+    resolveSettingsSectionFromTab("telegram", fullAccess),
+    "channels"
+  )
+  assert.equal(
+    resolveSettingsSectionFromTab("telegram", deliveryOnly),
+    "profile"
+  )
   assert.equal(resolveSettingsSectionFromTab(null, deliveryOnly), "profile")
   assert.equal(resolveSettingsSectionFromTab(null, fullAccess), "profile")
   assert.equal(
@@ -90,11 +94,54 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
   assert.equal(merchantRouteAllowed("manager", "/settings/printing"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/printing"), false)
   assert.equal(merchantRouteAllowed("manager", "/settings/store"), false)
-  assert.equal(merchantRouteAllowed("cashier", "/settings/labels"), true)
-  assert.equal(merchantRouteAllowed("fulfillment", "/settings/labels"), false)
+  assert.equal(
+    merchantRouteAllowed("cashier", "/dashboard/customers/labels"),
+    true
+  )
+  assert.equal(
+    merchantRouteAllowed("fulfillment", "/dashboard/customers/labels"),
+    false
+  )
+  assert.equal(
+    merchantRouteAllowed("fulfillment", "/dashboard/quick-replies"),
+    true
+  )
+  assert.equal(
+    merchantRouteAllowed("catalog_editor", "/dashboard/quick-replies"),
+    false
+  )
   assert.equal(merchantRouteAllowed("cashier", "/settings/profile"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/appearance"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/notifications"), true)
+})
+
+test("pages moved out of Settings keep their old links working", () => {
+  const access = { store: true, channels: true, delivery: true }
+  for (const [tab, expected] of [
+    ["team", "/dashboard/team"],
+    ["customer-labels", "/dashboard/customers/labels"],
+    ["quick-replies", "/dashboard/quick-replies"],
+  ]) {
+    assert.equal(
+      buildSettingsRedirectHref(new URLSearchParams(`tab=${tab}&x=1`), access),
+      `${expected}?x=1`
+    )
+  }
+
+  const moved = new Map(
+    MOVED_ROUTES.map((route) => [route.source, route.destination])
+  )
+  assert.equal(moved.get("/settings/labels"), "/dashboard/customers/labels")
+  assert.equal(moved.get("/settings/quick-replies"), "/dashboard/quick-replies")
+  assert.equal(moved.get("/settings/team"), "/dashboard/team")
+  assert.equal(moved.get("/dashboard/billing"), "/settings/billing")
+  for (const destination of moved.values()) {
+    assert.equal(
+      moved.has(destination),
+      false,
+      `${destination} redirects again`
+    )
+  }
 })
 
 test("settings back navigation resolves user history safely and respects RBAC fallback", () => {

@@ -86,7 +86,7 @@ function TelegramChatShopBuilderInner() {
           ? "កម្មវិធីរចនាឆាតបូត Telegram"
           : "Telegram chat bot builder"}
       </h1>
-      <div className="flex h-[calc(100dvh-3.25rem-4rem)] min-h-80 flex-1 flex-col overflow-hidden md:h-[calc(100dvh-3.25rem)]">
+      <div className="flex h-[calc(100dvh-3.25rem-4rem)] min-h-80 shrink-0 flex-col overflow-hidden md:h-[calc(100dvh-3.25rem)]">
         <BotCanvasStudio
           isKm={locale === "km"}
           onConnectBot={

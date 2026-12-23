@@ -50,10 +50,10 @@ import {
   HangBongMark,
   HangBongWordmark,
 } from "@/components/brand/hangbong-logo"
-import { ModeToggle } from "@/components/mode-toggle"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PageSearchTrigger } from "@/components/search/page-search"
+import { ThemeMenuRow } from "@/components/theme-switcher"
 import { logoutAction } from "@/lib/auth/actions"
 import {
   formatBrowserTabTitle,
@@ -406,7 +406,6 @@ function AdminHeader() {
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <PageSearchTrigger variant="icon" className="md:hidden" />
         <NotificationBell />
-        <ModeToggle />
       </div>
     </header>
   )
@@ -487,6 +486,7 @@ function AdminAccountMenu({
           <RiArrowRightUpLine aria-hidden="true" className={iconClass} />
           <span className="text-body-medium">Merchant app</span>
         </DropdownItem>
+        <ThemeMenuRow />
         <DropdownDivider />
         <DropdownItem
           onSelect={handleLogout}

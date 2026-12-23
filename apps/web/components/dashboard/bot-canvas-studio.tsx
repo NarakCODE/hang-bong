@@ -70,11 +70,12 @@ import {
   DashboardCardsSkeleton,
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
-import { GrowthRulesPanel } from "@/components/dashboard/growth-rules-panel"
 import { WaiterCheckoutPanel } from "@/components/dashboard/waiter-checkout-panel"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { TextNextLink } from "@/components/ui/links"
+import { AUTO_REPLIES_HREF } from "@/lib/auto-replies"
 import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 
 const COL1_X = 48
@@ -269,7 +270,7 @@ function BotCanvasStudioInner({
     "en" | "km" | null
   >(null)
   const [rightPanel, setRightPanel] = React.useState<
-    "preview" | "rules" | null
+    "preview" | "checkout" | null
   >(null)
   const [previewCommandsOpen, setPreviewCommandsOpen] = React.useState(false)
   const [previewTappedIdx, setPreviewTappedIdx] = React.useState<number | null>(
@@ -295,18 +296,18 @@ function BotCanvasStudioInner({
   const commandsCardRef = React.useRef<HTMLDivElement | null>(null)
   const welcomeEnRef = React.useRef<HTMLTextAreaElement | null>(null)
   const welcomeKmRef = React.useRef<HTMLTextAreaElement | null>(null)
-  const rulesButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const checkoutButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const previewButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const previewCloseRef = React.useRef<HTMLButtonElement | null>(null)
-  const rulesCloseRef = React.useRef<HTMLButtonElement | null>(null)
-  const prevRightPanelRef = React.useRef<"preview" | "rules" | null>(null)
+  const checkoutCloseRef = React.useRef<HTMLButtonElement | null>(null)
+  const prevRightPanelRef = React.useRef<"preview" | "checkout" | null>(null)
   const nodeButtonRefs = React.useRef<Record<string, HTMLButtonElement | null>>(
     {}
   )
   const lastEditedKeyRef = React.useRef<string | null>(null)
 
   const previewOpen = rightPanel === "preview"
-  const rulesOpen = rightPanel === "rules"
+  const checkoutOpen = rightPanel === "checkout"
 
   const nodeKeyForTarget = React.useCallback((target: SelectedNodeTarget) => {
     return target.kind === "item" ? `item-${target.index}` : target.kind
@@ -332,12 +333,12 @@ function BotCanvasStudioInner({
     prevRightPanelRef.current = rightPanel
     if (rightPanel === "preview") {
       window.requestAnimationFrame(() => previewCloseRef.current?.focus())
-    } else if (rightPanel === "rules") {
-      window.requestAnimationFrame(() => rulesCloseRef.current?.focus())
+    } else if (rightPanel === "checkout") {
+      window.requestAnimationFrame(() => checkoutCloseRef.current?.focus())
     } else if (prev === "preview") {
       previewButtonRef.current?.focus()
-    } else if (prev === "rules") {
-      rulesButtonRef.current?.focus()
+    } else if (prev === "checkout") {
+      checkoutButtonRef.current?.focus()
     }
   }, [rightPanel])
 
@@ -2175,28 +2176,21 @@ function BotCanvasStudioInner({
             {onConnectBot ? (
               <Button
                 variant="secondary"
-                size={activeStore.botUsername.trim() ? "medium" : "small"}
-                leadingIcon={
-                  activeStore.botUsername.trim() ? undefined : RiPlugLine
-                }
+                iconOnly
+                size="small"
+                leadingIcon={RiPlugLine}
                 type="button"
                 aria-label={
                   activeStore.botUsername.trim()
                     ? isKm
                       ? "ការតភ្ជាប់បូត Telegram"
                       : "Telegram bot connection"
-                    : undefined
+                    : isKm
+                      ? "ភ្ជាប់បូត Telegram"
+                      : "Connect Telegram bot"
                 }
                 onClick={onConnectBot}
-              >
-                {activeStore.botUsername.trim() ? (
-                  <RiPlugLine aria-hidden="true" className="size-4" />
-                ) : isKm ? (
-                  "ភ្ជាប់បូត"
-                ) : (
-                  "Connect bot"
-                )}
-              </Button>
+              />
             ) : null}
             {botLinkAction ? (
               <Button
@@ -2224,18 +2218,18 @@ function BotCanvasStudioInner({
             <Button
               variant="secondary"
               size="small"
-              ref={rulesButtonRef}
+              ref={checkoutButtonRef}
               type="button"
-              aria-pressed={rulesOpen}
+              aria-pressed={checkoutOpen}
               onClick={() =>
-                setRightPanel((prev) => (prev === "rules" ? null : "rules"))
+                setRightPanel((prev) => (prev === "checkout" ? null : "checkout"))
               }
               className={cx(
-                rulesOpen &&
+                checkoutOpen &&
                   "border-transparent bg-status-blue-background text-accent-600"
               )}
             >
-              {isKm ? "ច្បាប់ឆ្លើយតប" : "Rules"}
+              {isKm ? "ការទូទាត់" : "Checkout"}
             </Button>
             <Button
               variant="secondary"
@@ -2554,28 +2548,46 @@ function BotCanvasStudioInner({
         </aside>
       ) : null}
 
-      {/* Right Aside 2: Growth & Keyword Automation Rules */}
-      {rulesOpen ? (
+      {/* Right Aside 2: Checkout and upsell offers */}
+      {checkoutOpen ? (
         <aside
           data-canvas-ui
-          aria-label="Bot automation rules"
-          className="flex w-full max-w-lg shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
+          aria-label="Checkout settings"
+          className="flex h-full min-h-0 w-full max-w-lg shrink-0 origin-right flex-col overflow-hidden border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
         >
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-button-default px-5 py-3.5">
-            <span className="text-body-medium text-text-primary">
-              {isKm ? "ច្បាប់ឆ្លើយតបស្វ័យប្រវត្តិ" : "Automation & keyword rules"}
+          <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-3.5">
+            <span
+              className={cx(
+                "text-headline-medium text-text-primary",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {isKm ? "ការទូទាត់" : "Checkout"}
             </span>
             <IconButton
               icon={RiCloseLine}
-              ref={rulesCloseRef}
+              ref={checkoutCloseRef}
               type="button"
-              aria-label="Close rules panel"
+              aria-label="Close checkout panel"
               onClick={() => setRightPanel(null)}
             />
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-5 pb-5">
+            <p
+              className={cx(
+                "text-body-2-regular text-text-secondary",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {isKm
+                ? "ច្បាប់ពាក្យគន្លឹះ គំរូ និងសំណើវាយតម្លៃ ឥឡូវនៅក្នុង "
+                : "Keyword rules, templates and review requests are now in "}
+              <TextNextLink href={AUTO_REPLIES_HREF}>
+                {isKm ? "ឆ្លើយតបស្វ័យប្រវត្តិ" : "Auto-replies"}
+              </TextNextLink>
+              {isKm ? "។" : "."}
+            </p>
             <WaiterCheckoutPanel isKm={isKm} />
-            <GrowthRulesPanel isKm={isKm} />
           </div>
         </aside>
       ) : null}

@@ -3,14 +3,13 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { useLocale } from "next-intl"
-import { RiCheckDoubleLine, RiNotification3Line } from "@remixicon/react"
+import { RiNotification3Line, RiNotificationOffLine } from "@remixicon/react"
 import type { NotificationItem } from "@hangbong/contracts"
 
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
-import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import {
   Popover,
   PopoverTrigger,
@@ -40,6 +39,25 @@ const CONNECTION_LABEL: Partial<Record<NotificationsConnectionState, string>> =
     reconnecting: "Reconnecting",
     polling: "Polling",
   }
+
+function TabLabel({
+  label,
+  count,
+  khmerClass,
+}: {
+  label: string
+  count: number
+  khmerClass?: string
+}) {
+  return (
+    <span className={cx("inline-flex items-center gap-1.5", khmerClass)}>
+      {label}
+      <span className="inline-flex min-w-5 items-center justify-center rounded-sm bg-badge-neutral-background px-1 py-px text-caption-1-medium text-text-secondary tabular-nums">
+        {count}
+      </span>
+    </span>
+  )
+}
 
 export function NotificationBell({
   viewAllHref,
@@ -130,38 +148,51 @@ export function NotificationBell({
       <Popover
         placement="bottom end"
         aria-label={isKm ? "ការជូនដំណឹង" : "Notifications"}
-        className="w-96 overflow-hidden p-0"
-        dialogClassName="gap-0 p-0"
+        className="w-107.5"
       >
-        <div className="flex flex-col gap-3 p-4 pb-3">
-          <div className="flex min-h-8 items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <h2
+        <div className="flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <h2
+                  className={cx(
+                    "text-title-3-medium text-text-primary",
+                    khmerClass
+                  )}
+                >
+                  {isKm ? "ការជូនដំណឹង" : "Notifications"}
+                </h2>
+                {connectionLabel ? (
+                  <Chip variant="caption" color="yellow" className="py-0.5">
+                    {connectionLabel}
+                  </Chip>
+                ) : null}
+              </div>
+              <p
                 className={cx(
-                  "text-title-3-medium text-text-primary",
+                  "text-body-regular text-text-secondary tabular-nums",
                   khmerClass
                 )}
               >
-                {isKm ? "ការជូនដំណឹង" : "Notifications"}
-              </h2>
-              {connectionLabel ? (
-                <Chip variant="caption" color="yellow" className="py-0.5">
-                  {connectionLabel}
-                </Chip>
-              ) : null}
+                {unreadCount === 0
+                  ? isKm
+                    ? "គ្មានការជូនដំណឹងមិនទាន់អាន"
+                    : "No unread notifications"
+                  : isKm
+                    ? `${unreadCount} មិនទាន់អាន`
+                    : `${unreadCount} unread`}
+              </p>
             </div>
-            {unreadCount > 0 ? (
-              <LoadingButton
-                type="button"
-                variant="secondary"
-                size="small"
-                leadingIcon={RiCheckDoubleLine}
-                isLoading={markingAll}
-                onClick={() => void handleMarkAllRead()}
-              >
-                {isKm ? "អានទាំងអស់" : "Mark all read"}
-              </LoadingButton>
-            ) : null}
+            <LoadingButton
+              type="button"
+              variant="ghost"
+              size="small"
+              isLoading={markingAll}
+              disabled={unreadCount === 0}
+              onClick={() => void handleMarkAllRead()}
+            >
+              {isKm ? "អានទាំងអស់" : "Mark all read"}
+            </LoadingButton>
           </div>
 
           <SegmentedControl
@@ -174,43 +205,61 @@ export function NotificationBell({
             className="flex w-full"
           >
             <SegmentedControlItem id="all" className="flex-1">
-              <span className={khmerClass}>{isKm ? "ទាំងអស់" : "All"}</span>
+              <TabLabel
+                label={isKm ? "ទាំងអស់" : "All"}
+                count={items.length}
+                khmerClass={khmerClass}
+              />
             </SegmentedControlItem>
             <SegmentedControlItem id="unread" className="flex-1">
-              <span
-                className={cx("inline-flex items-center gap-1.5", khmerClass)}
-              >
-                {isKm ? "មិនទាន់អាន" : "Unread"}
-                {unreadCount > 0 ? (
-                  <span className="inline-flex min-w-5 items-center justify-center rounded-sm bg-badge-neutral-background px-1 py-px text-caption-1-medium text-text-secondary tabular-nums">
-                    {unreadCount}
-                  </span>
-                ) : null}
-              </span>
+              <TabLabel
+                label={isKm ? "មិនទាន់អាន" : "Unread"}
+                count={unreadCount}
+                khmerClass={khmerClass}
+              />
             </SegmentedControlItem>
           </SegmentedControl>
         </div>
 
-        <div className="max-h-96 divide-y divide-separator-border overflow-y-auto overscroll-contain border-y border-separator-border">
-          {loading && items.length === 0 ? (
-            <div role="status" aria-label="Loading notifications">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="flex items-start gap-3 px-4 py-3">
-                  <Skeleton className="size-8 shrink-0 rounded-full" />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <Skeleton className="h-4.5 w-2/3" />
-                    <Skeleton className="h-4 w-11/12" />
+        <div className="overflow-hidden rounded-2xl bg-background-secondary-default">
+          <div className="max-h-[min(516px,60vh)] overflow-y-auto overscroll-contain bg-background-secondary-default p-2">
+            {loading && items.length === 0 ? (
+              <div
+                role="status"
+                aria-label="Loading notifications"
+                className="flex flex-col gap-2"
+              >
+                {[0, 1, 2].map((index) => (
+                  <div
+                    key={index}
+                    className="flex gap-3 rounded-notification-card bg-background-primary-default px-3 py-3"
+                  >
+                    <Skeleton shape="circle" className="size-10 shrink-0" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <Skeleton shape="text" className="h-4 w-2/3" />
+                      <Skeleton shape="text" className="h-3.5 w-11/12" />
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : error && items.length === 0 ? (
-            <EmptyState
-              size="inline"
-              title={
-                isKm ? "មិនអាចផ្ទុកការជូនដំណឹងបានទេ" : "Could not load notifications"
-              }
-              actions={
+                ))}
+              </div>
+            ) : error && items.length === 0 ? (
+              <div className="flex min-h-64 flex-col items-center justify-center gap-2 rounded-2xl bg-background-primary-default px-6 text-center">
+                <span className="flex size-11 items-center justify-center rounded-full bg-background-secondary-default text-foreground-icon-secondary">
+                  <RiNotificationOffLine
+                    className="size-5"
+                    aria-hidden="true"
+                  />
+                </span>
+                <p
+                  className={cx(
+                    "text-body-medium text-text-primary",
+                    khmerClass
+                  )}
+                >
+                  {isKm
+                    ? "មិនអាចផ្ទុកការជូនដំណឹងបានទេ"
+                    : "Could not load notifications"}
+                </p>
                 <LoadingButton
                   type="button"
                   variant="secondary"
@@ -220,70 +269,84 @@ export function NotificationBell({
                 >
                   {isKm ? "ព្យាយាមម្តងទៀត" : "Try again"}
                 </LoadingButton>
-              }
-              className="py-8"
-            />
-          ) : visibleItems.length === 0 ? (
-            <EmptyState
-              size="inline"
-              title={
-                filter === "unread"
-                  ? isKm
-                    ? "គ្មានការជូនដំណឹងមិនទាន់អានទេ"
-                    : "No unread notifications"
-                  : isKm
-                    ? "មិនទាន់មានការជូនដំណឹងទេ"
-                    : "No notifications yet"
-              }
-              description={
-                filter === "unread"
-                  ? isKm
-                    ? "ការជូនដំណឹងថ្មីៗទាំងអស់ត្រូវបានអានរួចហើយ។"
-                    : "All recent notifications have been read."
-                  : isKm
-                    ? "ការជូនដំណឹងអំពីការបញ្ជាទិញ ស្តុកទំនិញ និងគណនីនឹងបង្ហាញនៅទីនេះ។"
-                    : "Order, stock, and account alerts appear here."
-              }
-              className="py-8"
-            />
-          ) : (
-            visibleItems.map((item) => (
-              <NotificationRow
-                key={item.id}
-                item={item}
-                nowMs={nowMs}
-                isKm={isKm}
-                onOpen={handleOpen}
-              />
-            ))
-          )}
+              </div>
+            ) : visibleItems.length === 0 ? (
+              <div className="flex min-h-64 flex-col items-center justify-center gap-2 rounded-2xl bg-background-primary-default px-6 text-center">
+                <span className="flex size-11 items-center justify-center rounded-full bg-background-secondary-default text-foreground-icon-secondary">
+                  <RiNotificationOffLine
+                    className="size-5"
+                    aria-hidden="true"
+                  />
+                </span>
+                <p
+                  className={cx(
+                    "text-body-medium text-text-primary",
+                    khmerClass
+                  )}
+                >
+                  {filter === "unread"
+                    ? isKm
+                      ? "គ្មានការជូនដំណឹងមិនទាន់អានទេ"
+                      : "No unread notifications"
+                    : isKm
+                      ? "អ្នកបានអានអស់ហើយ។"
+                      : "You’re all caught up."}
+                </p>
+                <p
+                  className={cx(
+                    "max-w-64 text-body-regular text-text-secondary",
+                    khmerClass
+                  )}
+                >
+                  {filter === "unread"
+                    ? isKm
+                      ? "ការជូនដំណឹងថ្មីៗទាំងអស់ត្រូវបានអានរួចហើយ។"
+                      : "All recent notifications have been read."
+                    : isKm
+                      ? "សកម្មភាពថ្មីនឹងបង្ហាញនៅទីនេះនៅពេលមាន។"
+                      : "New activity will appear here when it arrives."}
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {visibleItems.map((item) => (
+                  <NotificationRow
+                    key={item.id}
+                    variant="card"
+                    item={item}
+                    nowMs={nowMs}
+                    isKm={isKm}
+                    onOpen={handleOpen}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {viewAllHref || hasMore ? (
-          <div className="p-2.5">
-            {viewAllHref ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="small"
-                className="w-full"
-                onClick={() => handleViewAll(viewAllHref)}
-              >
-                {isKm ? "មើលទាំងអស់" : "View all notifications"}
-              </Button>
-            ) : (
-              <LoadingButton
-                type="button"
-                variant="secondary"
-                size="small"
-                className="w-full"
-                isLoading={loadingMore}
-                onClick={() => void loadMore()}
-              >
-                {isKm ? "ផ្ទុកបន្ថែម" : "Load more"}
-              </LoadingButton>
-            )}
-          </div>
+          viewAllHref ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="small"
+              className="w-full"
+              onClick={() => handleViewAll(viewAllHref)}
+            >
+              {isKm ? "មើលទាំងអស់" : "View all notifications"}
+            </Button>
+          ) : (
+            <LoadingButton
+              type="button"
+              variant="secondary"
+              size="small"
+              className="w-full"
+              isLoading={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {isKm ? "ផ្ទុកបន្ថែម" : "Load more"}
+            </LoadingButton>
+          )
         ) : null}
       </Popover>
     </PopoverTrigger>

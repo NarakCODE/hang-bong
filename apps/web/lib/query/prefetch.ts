@@ -222,10 +222,7 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
-  if (
-    (route === "/dashboard/team" || route === "/settings/team") &&
-    can("team:view")
-  ) {
+  if (route === "/dashboard/team" && can("team:view")) {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.members(scope),
       staleTime: QUERY_POLICIES.team.staleTime,
@@ -253,7 +250,7 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
-  if (route === "/dashboard/billing" || route === "/settings/billing") {
+  if (route === "/settings/billing") {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.storeBilling(scope),
       staleTime: QUERY_POLICIES.orders.staleTime,
@@ -316,7 +313,27 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
-  if (route === "/settings/labels" && can("customers:view")) {
+  if (route === "/dashboard/auto-replies" && can("builder:edit")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.growthSettings(scope),
+      staleTime: QUERY_POLICIES.customers.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.getGrowthSettings(scope.storeId, call)),
+    })
+    return
+  }
+
+  if (route === "/settings/developer" && can("webhooks:manage")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.storeWebhooks(scope),
+      staleTime: QUERY_POLICIES.customers.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listStoreWebhooks(scope.storeId, call)),
+    })
+    return
+  }
+
+  if (route === "/dashboard/customers/labels" && can("customers:view")) {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.customerLabels(scope),
       staleTime: QUERY_POLICIES.customers.staleTime,
@@ -327,7 +344,7 @@ export function prefetchDashboardRoute(options: {
   }
 
   if (
-    route === "/settings/quick-replies" &&
+    route === "/dashboard/quick-replies" &&
     (can("inbox:reply") || can("settings:bot"))
   ) {
     void queryClient.prefetchQuery({
