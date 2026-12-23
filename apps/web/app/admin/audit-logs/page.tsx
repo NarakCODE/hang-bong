@@ -2,15 +2,16 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowDown01Icon, RepeatIcon } from "@hugeicons/core-free-icons"
+import { RiArrowDownSLine, RiRefreshLine } from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { cx } from "@workspace/ui/utils/cx"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { useAuditLogs, useCursorQueryStatus } from "@/hooks"
 import {
@@ -18,7 +19,7 @@ import {
   getAuditActionMeta,
 } from "@/lib/admin-audit-meta"
 import { mapApiAuditLogToAdmin } from "@/lib/api/mappers"
-import { cn } from "@/lib/utils"
+import { chipColor } from "@/lib/chip-color"
 
 type DateRangeFilter = "7d" | "30d" | "all"
 
@@ -115,143 +116,91 @@ function AdminAuditLogsContent() {
 
   return (
     <div className="flex flex-1 flex-col gap-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-title-mini-medium text-text-primary">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-title-1-medium text-text-primary">
           Immutable audit log
         </h1>
-        <Button
-          type="button"
-          mode="ghost"
+        <LoadingButton
+          variant="secondary"
           size="small"
-          iconStart={
-            <HugeiconsIcon
-              icon={RepeatIcon}
-              strokeWidth={2}
-              aria-hidden="true"
-            />
+          leadingIcon={RiRefreshLine}
+          isLoading={
+            auditLogsStatus.refreshing && !auditLogsQuery.isPlaceholderData
           }
-          loading={{
-            isLoading:
-              auditLogsStatus.refreshing && !auditLogsQuery.isPlaceholderData,
-          }}
+          type="button"
           onClick={() => void auditLogsQuery.refresh()}
         >
           Refresh
-        </Button>
+        </LoadingButton>
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="w-full lg:max-w-sm">
           <SearchField
             value={queryInput}
-            onValueChange={setQueryInput}
+            onChange={setQueryInput}
             placeholder="Search actor, action, target, or request ID"
             aria-label="Search audit logs"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              mode="secondary"
-              buttonWithChevron
-              aria-label={`${activeActionLabel} — filter by action`}
-              className="max-w-52 min-w-36"
-            >
-              <span className="truncate">{activeActionLabel}</span>
-            </Dropdown.Trigger>
-            <Dropdown.Content
-              align="end"
-              className="max-h-72 w-64 overflow-y-auto"
-            >
-              <Dropdown.RadioGroup
-                value={actionFilter}
-                onValueChange={setActionFilter}
-              >
-                <Dropdown.RadioItem value="" className="transition-none">
-                  All actions
-                </Dropdown.RadioItem>
-                {AUDIT_ACTION_OPTIONS.map((action) => (
-                  <Dropdown.RadioItem
-                    key={action}
-                    value={action}
-                    className="transition-none"
-                  >
-                    <span className="truncate font-mono text-body-mini-regular">
-                      {action}
-                    </span>
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+          <Select
+            aria-label={`${activeActionLabel} — filter by action`}
+            className="max-w-52 min-w-36"
+            selectedKey={actionFilter}
+            onSelectionChange={(key) => setActionFilter(String(key))}
+          >
+            <SelectItem id="">All actions</SelectItem>
+            {AUDIT_ACTION_OPTIONS.map((action) => (
+              <SelectItem id={action} key={action}>
+                <span className="truncate font-mono text-body-2-regular">
+                  {action}
+                </span>
+              </SelectItem>
+            ))}
+          </Select>
 
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              mode="secondary"
-              buttonWithChevron
-              aria-label={`${activeStoreLabel} — filter by store`}
-              className="max-w-44 min-w-32"
-            >
-              <span className="truncate">{activeStoreLabel}</span>
-            </Dropdown.Trigger>
-            <Dropdown.Content
-              align="end"
-              className="max-h-64 w-56 overflow-y-auto"
-            >
-              <Dropdown.RadioGroup
-                value={storeFilter}
-                onValueChange={setStoreFilter}
-              >
-                <Dropdown.RadioItem value="" className="transition-none">
-                  All stores
-                </Dropdown.RadioItem>
-                {stores.map((store) => (
-                  <Dropdown.RadioItem
-                    key={store.id}
-                    value={store.id}
-                    className="transition-none"
-                  >
-                    <span className="truncate">{store.name}</span>
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+          <Select
+            aria-label={`${activeStoreLabel} — filter by store`}
+            className="max-w-44 min-w-32"
+            selectedKey={storeFilter}
+            onSelectionChange={(key) => setStoreFilter(String(key))}
+          >
+            <SelectItem id="">All stores</SelectItem>
+            {stores.map((store) => (
+              <SelectItem id={store.id} key={store.id}>
+                <span className="truncate">{store.name}</span>
+              </SelectItem>
+            ))}
+          </Select>
 
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              mode="secondary"
-              size="small"
-              buttonWithChevron
-              aria-label={`${activeDateLabel} — date range`}
-              className="min-w-28"
-            >
-              {activeDateLabel}
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" className="min-w-36">
-              <Dropdown.RadioGroup
-                value={dateRange}
-                onValueChange={(next) => setDateRange(next as DateRangeFilter)}
+          <Select
+            size="sm"
+            aria-label={`${activeDateLabel} — date range`}
+            className="min-w-28"
+            selectedKey={dateRange}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setDateRange(next as DateRangeFilter)
+            }}
+          >
+            {DATE_RANGE_OPTIONS.map((option) => (
+              <SelectItem
+                id={option.value}
+                key={option.value}
+                textValue={option.label}
               >
-                {DATE_RANGE_OPTIONS.map((option) => (
-                  <Dropdown.RadioItem
-                    key={option.value}
-                    value={option.value}
-                    className="transition-none"
-                  >
-                    {option.label}
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+                {option.label}
+              </SelectItem>
+            ))}
+          </Select>
 
           {hasActiveFilters ? (
             <Button
-              type="button"
-              mode="ghost"
+              variant="secondary"
               size="small"
+              type="button"
               onClick={() => {
                 setQueryInput("")
                 setDebouncedQuery("")
@@ -267,9 +216,11 @@ function AdminAuditLogsContent() {
       </div>
 
       {auditLogsStatus.loading ? (
-        <SkeletonGroup
-          label="Loading audit logs"
-          className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary"
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading audit logs"
+          className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full"
         >
           {Array.from({ length: 6 }).map((_, index) => (
             <div
@@ -277,46 +228,45 @@ function AdminAuditLogsContent() {
               className="flex items-center justify-between gap-3 px-4 py-3"
             >
               <div className="flex flex-col gap-1.5">
-                <Skeleton width="220px" height="16px" />
-                <Skeleton width="260px" height="12px" />
+                <Skeleton style={{ width: "220px", height: "16px" }} />
+                <Skeleton style={{ width: "260px", height: "12px" }} />
               </div>
-              <Skeleton width="16px" height="16px" />
+              <Skeleton style={{ width: "16px", height: "16px" }} />
             </div>
           ))}
-        </SkeletonGroup>
+        </div>
       ) : auditLogsStatus.error && entries.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
-          <span className="text-body-small-regular text-red-emphasis">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-status-rose-background px-4 py-3">
+          <span className="text-body-regular text-text-error-primary">
             {auditLogsStatus.error}
           </span>
-          <Button
-            type="button"
-            mode="secondary"
-            secondarySurface="page"
+          <LoadingButton
+            variant="secondary"
             size="small"
-            iconStart="refresh"
-            loading={{ isLoading: auditLogsStatus.refreshing }}
+            leadingIcon={RiRefreshLine}
+            isLoading={auditLogsStatus.refreshing}
+            type="button"
             onClick={() => void auditLogsStatus.retry()}
           >
             Retry
-          </Button>
+          </LoadingButton>
         </div>
       ) : entries.length === 0 ? (
         <EmptyState
+          figure="no-usage"
           size="page"
-          icon="timeline"
           title="No matching audit events"
           description="Try another filter, date range, or search query."
         />
       ) : (
         <div
           aria-busy={auditLogsQuery.isPlaceholderData}
-          className={cn(
+          className={cx(
             "flex flex-col gap-4 transition-opacity duration-150 ease-out motion-reduce:transition-none",
             auditLogsQuery.isPlaceholderData && "opacity-60"
           )}
         >
-          <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+          <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
             {entries.map((entry) => {
               const isExpanded = expandedId === entry.id
               const meta = getAuditActionMeta(entry.action)
@@ -334,32 +284,29 @@ function AdminAuditLogsContent() {
                             : entry.id,
                       }))
                     }
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-none hover:bg-brand-tint-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
                   >
                     <div className="flex min-w-0 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                          title={meta.label}
-                          type={meta.type}
-                          size="small"
-                        />
-                        <span className="truncate text-body-small-medium text-text-primary">
+                        <Chip variant="caption" color={chipColor(meta.type)}>
+                          {meta.label}
+                        </Chip>
+                        <span className="truncate text-body-medium text-text-primary">
                           {entry.storeName}
                         </span>
-                        <span className="hidden font-mono text-body-mini-regular text-text-tertiary sm:inline">
+                        <span className="hidden font-mono text-body-2-regular text-text-tertiary sm:inline">
                           {entry.requestId}
                         </span>
                       </div>
-                      <span className="truncate text-body-mini-regular text-text-secondary">
-                        {entry.actorEmail} ({entry.actorRole}) · {entry.createdAt}
+                      <span className="truncate text-body-2-regular text-text-secondary">
+                        {entry.actorEmail} ({entry.actorRole}) ·{" "}
+                        {entry.createdAt}
                       </span>
                     </div>
 
-                    <HugeiconsIcon
-                      icon={ArrowDown01Icon}
-                      strokeWidth={2}
+                    <RiArrowDownSLine
                       aria-hidden="true"
-                      className={cn(
+                      className={cx(
                         "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
                         isExpanded && "rotate-180"
                       )}
@@ -367,12 +314,12 @@ function AdminAuditLogsContent() {
                   </button>
 
                   {isExpanded ? (
-                    <div className="px-4 pb-4 starting:opacity-0 starting:blur-xs transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none">
+                    <div className="px-4 pb-4 transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none starting:opacity-0 starting:blur-xs">
                       <pre
                         tabIndex={0}
                         role="region"
                         aria-label="Audit log payload"
-                        className="overflow-x-auto rounded-lg bg-bg-secondary p-3 font-mono text-body-mini-regular text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        className="overflow-x-auto rounded-lg bg-background-secondary-default p-3 font-mono text-body-2-regular text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                       >
                         {JSON.stringify(
                           {
@@ -396,36 +343,35 @@ function AdminAuditLogsContent() {
           </div>
 
           {auditLogsStatus.error ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-2.5">
-              <span className="text-body-mini-regular text-red-emphasis">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-rose-background px-3.5 py-2.5">
+              <span className="text-body-2-regular text-text-error-primary">
                 {auditLogsStatus.error}
               </span>
-              <Button
+              <LoadingButton
+                variant="secondary"
+                size="xs"
+                leadingIcon={RiRefreshLine}
+                isLoading={auditLogsStatus.refreshing}
                 type="button"
-                mode="secondary"
-                secondarySurface="page"
-                size="micro"
-                iconStart="refresh"
-                loading={{ isLoading: auditLogsStatus.refreshing }}
                 onClick={() => void auditLogsStatus.retry()}
               >
                 Retry
-              </Button>
+              </LoadingButton>
             </div>
           ) : null}
 
           {auditLogsStatus.hasMore ? (
             <div className="flex justify-center">
-              <Button
-                type="button"
-                mode="secondary"
+              <LoadingButton
+                variant="secondary"
                 size="small"
-                iconStart="refresh"
-                loading={{ isLoading: auditLogsStatus.loadingMore }}
+                leadingIcon={RiRefreshLine}
+                isLoading={auditLogsStatus.loadingMore}
+                type="button"
                 onClick={() => void auditLogsStatus.loadMore()}
               >
                 Load more events
-              </Button>
+              </LoadingButton>
             </div>
           ) : null}
         </div>
@@ -438,13 +384,18 @@ export default function AdminAuditLogsPage() {
   return (
     <React.Suspense
       fallback={
-        <SkeletonGroup
-          label="Loading audit logs"
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading audit logs"
           className="flex flex-1 flex-col gap-5"
         >
-          <Skeleton width="180px" height="24px" />
-          <Skeleton width="100%" height="240px" className="rounded-xl" />
-        </SkeletonGroup>
+          <Skeleton style={{ width: "180px", height: "24px" }} />
+          <Skeleton
+            className="rounded-xl"
+            style={{ width: "100%", height: "240px" }}
+          />
+        </div>
       }
     >
       <AdminAuditLogsContent />

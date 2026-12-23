@@ -15,38 +15,69 @@ import type {
   SubscriptionBillingCycle,
   SubscriptionPlanDto,
 } from "@hangbong/contracts"
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Checkbox } from "@workspace/ui/components/ui/checkbox"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
+  RiAlertLine,
+  RiArrowRightUpLine,
+  RiCheckLine,
+  RiEqualizerLine,
+  RiExternalLinkLine,
+  RiEyeLine,
+  RiFileCopyLine,
+  RiImageLine,
+  RiInformationLine,
+  RiMoreLine,
+  RiRefreshLine,
+} from "@remixicon/react"
+
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@workspace/ui/components/ui/sheet"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
-import { Switch } from "@workspace/ui/components/ui/switch"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+  Drawer,
+  DrawerBody,
+  DrawerHeader,
+} from "@workspace/ui/components/base/drawer/drawer"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Switch } from "@workspace/ui/components/base/switch/switch"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSeparator,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import {
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "@workspace/ui/components/base/tabs/tabs"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { Checkbox } from "@workspace/ui/components/base/checkbox/checkbox"
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import {
@@ -69,17 +100,9 @@ import { formatMoney } from "@/lib/hangbong-types"
 import { prepareValidatedImageUpload } from "@/lib/upload-image"
 import { queryKeys } from "@/lib/query/keys"
 import { createAdminScope } from "@/lib/query/scope"
-import { cn } from "@/lib/utils"
-import { EllipsisIcon } from "lucide-react"
-import { HugeiconsIcon } from "@hugeicons/react"
-import {
-  ArrowUpRightIcon,
-  Copy01Icon,
-  EyeIcon,
-  Image01Icon,
-  RepeatIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
+import { ButtonNextLink } from "@/components/ui/links"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type StatusFilter = "all" | AdminStoreStatus
 type PlanFilter = "all" | AdminPlanTier
@@ -87,14 +110,14 @@ type DrawerTab = "health" | "entitlements" | "lifecycle"
 
 const STATUS_BADGE: Record<
   AdminStoreStatus,
-  { label: string; type: BadgeType }
+  { label: string; type: ChipTone }
 > = {
   active: { label: "Active", type: "green" },
   draft: { label: "Draft", type: "amber" },
   suspended: { label: "Suspended", type: "red" },
 }
 
-const PLAN_BADGE: Record<AdminPlanTier, { label: string; type: BadgeType }> = {
+const PLAN_BADGE: Record<AdminPlanTier, { label: string; type: ChipTone }> = {
   free: { label: "Free", type: "gray" },
   starter: { label: "Starter", type: "blue" },
   growth: { label: "Growth", type: "cyan" },
@@ -120,7 +143,7 @@ const ALERT_MILESTONE_OPTIONS: readonly SubscriptionAlertMilestone[] = [
 
 const ALERT_MILESTONE_META: Record<
   SubscriptionAlertMilestone,
-  { label: string; type: BadgeType }
+  { label: string; type: ChipTone }
 > = {
   "7d": { label: "7d", type: "blue" },
   "3d": { label: "3d", type: "amber" },
@@ -138,7 +161,7 @@ const ALERT_CHANNEL_LABEL: Record<SubscriptionAlertChannel, string> = {
 
 const ALERT_DELIVERY_STATUS_META: Record<
   SubscriptionAlertDeliveryStatus,
-  { label: string; type: BadgeType }
+  { label: string; type: ChipTone }
 > = {
   sent: { label: "Sent", type: "green" },
   failed: { label: "Failed", type: "red" },
@@ -148,7 +171,7 @@ const ALERT_DELIVERY_STATUS_META: Record<
 
 function getSubscriptionStatusBadge(
   subscription?: StoreSubscriptionDto | null
-): { label: string; type: BadgeType } | null {
+): { label: string; type: ChipTone } | null {
   if (subscription?.status === "trialing") {
     return { label: "Trial", type: "blue" }
   }
@@ -237,7 +260,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 function getWebhookBadge(store: AdminStoreRecord): {
   label: string
-  type: BadgeType
+  type: ChipTone
 } {
   if (!store.botConnected) {
     return { label: "Not connected", type: "gray" }
@@ -351,7 +374,7 @@ function StorePlanTabForm({
   }
 
   const subStatus = store.subscription?.status
-  const subBadge: { label: string; type: BadgeType } =
+  const subBadge: { label: string; type: ChipTone } =
     subStatus === "trialing"
       ? { label: "Trial", type: "blue" }
       : subStatus === "past_due"
@@ -362,31 +385,29 @@ function StorePlanTabForm({
 
   const canExtendExisting = Boolean(
     store.subscription &&
-      (store.subscription.status === "active" ||
-        store.subscription.status === "trialing") &&
-      store.subscription.planCode === plan &&
-      store.subscription.currentPeriodEnd
+    (store.subscription.status === "active" ||
+      store.subscription.status === "trialing") &&
+    store.subscription.planCode === plan &&
+    store.subscription.currentPeriodEnd
   )
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5 rounded-lg bg-bg-secondary px-3.5 py-3">
+      <div className="flex flex-col gap-1.5 rounded-lg bg-background-secondary-default px-3.5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-body-small-medium text-text-primary">
+            <span className="text-body-medium text-text-primary">
               Current plan: {resolvePlanDefaults(store.plan, plans).label}
             </span>
-            <Badge
-              title={subBadge.label}
-              type={subBadge.type}
-              size="micro"
-            />
+            <Chip variant="caption" color={chipColor(subBadge.type)}>
+              {subBadge.label}
+            </Chip>
           </div>
-          <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+          <span className="text-body-2-regular text-text-tertiary tabular-nums">
             {store.productCount} / {store.maxProducts} products
           </span>
         </div>
-        <span className="text-body-mini-regular text-text-secondary tabular-nums">
+        <span className="text-body-2-regular text-text-secondary tabular-nums">
           {formatSubscriptionSummary(store.subscription)}
         </span>
       </div>
@@ -412,81 +433,68 @@ function StorePlanTabForm({
         ariaLabelPrefix="Store plan"
       />
 
-      <div className="flex flex-col gap-3.5 border-t border-border-gray pt-4">
-        <span className="text-body-mini-medium text-text-secondary">
+      <div className="flex flex-col gap-3.5 border-t border-border-button-default pt-4">
+        <span className="text-body-2-medium text-text-secondary">
           Quota & payment overrides
         </span>
 
         <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-          <Input
+          <NumberInput
             id="store-plan-max-products"
             label="Max products quota"
-            type="number"
             inputMode="numeric"
             min={1}
             max={100000}
             value={maxProducts}
-            onChange={(event) => setMaxProducts(event.target.value)}
+            onChange={(value) => setMaxProducts(value)}
           />
 
           <div className="flex flex-col gap-1.5">
             <span
               id="store-plan-khqr-label"
-              className="text-body-small-medium text-text-primary"
+              className="text-body-medium text-text-primary"
             >
               KHQR tier
             </span>
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                fullSizeAndButtonWithChevronToTheRight
-                aria-labelledby="store-plan-khqr-label"
-                className="w-full"
-              >
-                {khqrTier === "tier2" ? "Tier 2 (Auto)" : "Tier 1 (Slip)"}
-              </Dropdown.Trigger>
-              <Dropdown.Content fullWidth align="start">
-                <Dropdown.RadioGroup
-                  value={khqrTier}
-                  onValueChange={(next) => setKhqrTier(next as KhqrTier)}
-                >
-                  <Dropdown.RadioItem value="tier1">
-                    Tier 1 (Slip)
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="tier2">
-                    Tier 2 (Auto)
-                  </Dropdown.RadioItem>
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+            <Select
+              aria-labelledby="store-plan-khqr-label"
+              className="w-full"
+              selectedKey={khqrTier}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                setKhqrTier(next as KhqrTier)
+              }}
+            >
+              <SelectItem id="tier1">Tier 1 (Slip)</SelectItem>
+              <SelectItem id="tier2">Tier 2 (Auto)</SelectItem>
+            </Select>
           </div>
         </div>
 
         <div className="flex items-center justify-between gap-3">
           <label
             htmlFor="store-plan-wallet-switch"
-            className="cursor-pointer text-body-small-regular text-text-primary select-none"
+            className="cursor-pointer text-body-regular text-text-primary select-none"
           >
             Customer store wallet enabled
           </label>
           <Switch
             id="store-plan-wallet-switch"
-            color="green"
-            checked={walletEnabled}
-            onCheckedChange={setWalletEnabled}
+            isSelected={walletEnabled}
+            onChange={setWalletEnabled}
           />
         </div>
       </div>
 
       <div className="flex justify-end pt-2">
-        <Button
-          type="submit"
-          mode="primary"
+        <LoadingButton
           size="small"
-          iconStart="check"
-          loading={{ isLoading: savingPlan }}
+          leadingIcon={RiCheckLine}
+          isLoading={savingPlan}
+          type="submit"
         >
           Activate plan
-        </Button>
+        </LoadingButton>
       </div>
     </form>
   )
@@ -511,16 +519,14 @@ function StoreExpiryAlertsSection({
   error: string | null
   sending: boolean
   onRetry: () => Promise<unknown>
-  onSendReminder: (
-    milestone: SubscriptionAlertMilestone
-  ) => Promise<void>
+  onSendReminder: (milestone: SubscriptionAlertMilestone) => Promise<void>
 }) {
   const [milestone, setMilestone] =
     React.useState<SubscriptionAlertMilestone>("manual")
   const selectedMilestoneMeta = ALERT_MILESTONE_META[milestone]
 
   const rows = (
-    <div className="divide-y divide-border-gray">
+    <div className="divide-y divide-separator-border">
       {alerts.map((delivery) => {
         const milestoneMeta = ALERT_MILESTONE_META[delivery.milestone]
         const statusMeta = ALERT_DELIVERY_STATUS_META[delivery.status]
@@ -531,29 +537,26 @@ function StoreExpiryAlertsSection({
           <div key={delivery.id} className="flex flex-col gap-1 px-4 py-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5">
-                <Badge
-                  title={milestoneMeta.label}
-                  type={milestoneMeta.type}
-                  size="micro"
-                />
-                <span className="shrink-0 text-body-mini-medium text-text-primary">
+                <Chip variant="caption" color={chipColor(milestoneMeta.type)}>
+                  {milestoneMeta.label}
+                </Chip>
+                <span className="shrink-0 text-body-2-medium text-text-primary">
                   {ALERT_CHANNEL_LABEL[delivery.channel]}
                 </span>
                 <span
                   title={delivery.recipient}
-                  className="min-w-0 truncate font-mono text-body-micro-regular text-text-tertiary tabular-nums"
+                  className="min-w-0 truncate font-mono text-caption-1-regular text-text-tertiary tabular-nums"
                 >
                   {delivery.recipient}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <Badge
-                  title={statusMeta.label}
-                  type={statusMeta.type}
-                  size="micro"
-                  tooltip={delivery.errorMessage ?? undefined}
-                />
-                <span className="whitespace-nowrap text-body-micro-regular text-text-tertiary tabular-nums">
+                <span title={delivery.errorMessage ?? undefined}>
+                  <Chip variant="caption" color={chipColor(statusMeta.type)}>
+                    {statusMeta.label}
+                  </Chip>
+                </span>
+                <span className="text-caption-1-regular whitespace-nowrap text-text-tertiary tabular-nums">
                   {formatAlertTimestamp(delivery.sentAt ?? delivery.createdAt)}
                 </span>
               </div>
@@ -561,10 +564,10 @@ function StoreExpiryAlertsSection({
             {showErrorSubline ? (
               <p
                 title={delivery.errorMessage ?? undefined}
-                className={cn(
-                  "truncate text-body-micro-regular",
+                className={cx(
+                  "truncate text-caption-1-regular",
                   delivery.status === "failed"
-                    ? "text-red-emphasis"
+                    ? "text-text-error-primary"
                     : "text-text-tertiary"
                 )}
               >
@@ -580,70 +583,63 @@ function StoreExpiryAlertsSection({
   return (
     <section
       aria-labelledby="store-expiry-alerts-heading"
-      className="flex flex-col rounded-xl border border-border-gray bg-bg-primary shadow-none"
+      className="flex flex-col rounded-3xl border border-border-button-default bg-background-full"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3
             id="store-expiry-alerts-heading"
-            className="text-body-regular-medium text-text-primary"
+            className="text-headline-medium text-text-primary"
           >
             Expiry alerts
           </h3>
-          <p className="text-body-mini-regular text-text-secondary">
+          <p className="text-body-2-regular text-text-secondary">
             Email, Telegram, and in-app renewal reminders.
           </p>
         </div>
         {canWriteEntitlements ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                mode="secondary"
-                size="small"
-                buttonWithChevron
-                disabled={sending}
-                aria-label={`${selectedMilestoneMeta.label} — reminder milestone for ${store.name}`}
-                className="min-w-24"
-              >
-                {selectedMilestoneMeta.label}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" className="min-w-32">
-                <Dropdown.RadioGroup
-                  value={milestone}
-                  onValueChange={(next) =>
-                    setMilestone(next as SubscriptionAlertMilestone)
-                  }
+            <Select
+              size="sm"
+              aria-label={`${selectedMilestoneMeta.label} — reminder milestone for ${store.name}`}
+              className="min-w-24"
+              isDisabled={sending}
+              selectedKey={milestone}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                setMilestone(next as SubscriptionAlertMilestone)
+              }}
+            >
+              {ALERT_MILESTONE_OPTIONS.map((option) => (
+                <SelectItem
+                  id={option}
+                  key={option}
+                  textValue={ALERT_MILESTONE_META[option].label}
                 >
-                  {ALERT_MILESTONE_OPTIONS.map((option) => (
-                    <Dropdown.RadioItem
-                      key={option}
-                      value={option}
-                      className="transition-none"
-                    >
-                      {ALERT_MILESTONE_META[option].label}
-                    </Dropdown.RadioItem>
-                  ))}
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
-            <Button
-              type="button"
-              mode="secondary"
+                  {ALERT_MILESTONE_META[option].label}
+                </SelectItem>
+              ))}
+            </Select>
+            <LoadingButton
+              variant="secondary"
               size="small"
-              loading={{ isLoading: sending }}
+              isLoading={sending}
+              type="button"
               onClick={() => void onSendReminder(milestone)}
             >
               Send reminder
-            </Button>
+            </LoadingButton>
           </div>
         ) : null}
       </div>
 
-      <div className="border-t border-border-gray">
+      <div className="border-t border-border-button-default">
         {loading && alerts.length === 0 ? (
-          <SkeletonGroup
-            label="Loading expiry alert history"
-            className="divide-y divide-border-gray"
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading expiry alert history"
+            className="divide-y divide-separator-border"
           >
             {[0, 1, 2].map((index) => (
               <div
@@ -651,66 +647,70 @@ function StoreExpiryAlertsSection({
                 className="flex items-center justify-between gap-3 px-4 py-2.5"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <Skeleton width="44px" height="18px" className="rounded-full" />
-                  <Skeleton width="52px" height="14px" />
-                  <Skeleton width="96px" height="12px" />
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "44px", height: "18px" }}
+                  />
+                  <Skeleton style={{ width: "52px", height: "14px" }} />
+                  <Skeleton style={{ width: "96px", height: "12px" }} />
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <Skeleton width="48px" height="18px" className="rounded-full" />
-                  <Skeleton width="68px" height="12px" />
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "48px", height: "18px" }}
+                  />
+                  <Skeleton style={{ width: "68px", height: "12px" }} />
                 </div>
               </div>
             ))}
-          </SkeletonGroup>
+          </div>
         ) : error && alerts.length === 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-red-muted-fill px-4 py-3">
-            <span className="text-body-mini-regular text-red-emphasis">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-status-rose-background px-4 py-3">
+            <span className="text-body-2-regular text-text-error-primary">
               {error}
             </span>
-            <Button
+            <LoadingButton
+              variant="secondary"
+              size="xs"
+              leadingIcon={RiRefreshLine}
+              isLoading={fetching}
               type="button"
-              mode="secondary"
-              secondarySurface="page"
-              size="micro"
-              iconStart="refresh"
-              loading={{ isLoading: fetching }}
               onClick={() => void onRetry()}
             >
               Retry
-            </Button>
+            </LoadingButton>
           </div>
         ) : alerts.length === 0 ? (
           <EmptyState
+            figure="no-prompts"
             size="inline"
-            icon="bell"
             title="No alerts sent yet"
             description="Scheduled reminders and manual alerts for this store appear here."
             className="px-4 py-6"
           />
         ) : alerts.length > 6 ? (
-          <ScrollArea viewportClassName="max-h-72 overscroll-contain [&>div]:block!">
+          <div className="max-h-72 overflow-y-auto overscroll-contain [&>div]:block!">
             {rows}
-          </ScrollArea>
+          </div>
         ) : (
           rows
         )}
 
         {error && alerts.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-gray bg-red-muted-fill px-4 py-2.5">
-            <span className="text-body-mini-regular text-red-emphasis">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-button-default bg-status-rose-background px-4 py-2.5">
+            <span className="text-body-2-regular text-text-error-primary">
               {error}
             </span>
-            <Button
+            <LoadingButton
+              variant="secondary"
+              size="xs"
+              leadingIcon={RiRefreshLine}
+              isLoading={fetching}
               type="button"
-              mode="secondary"
-              secondarySurface="page"
-              size="micro"
-              iconStart="refresh"
-              loading={{ isLoading: fetching }}
               onClick={() => void onRetry()}
             >
               Retry
-            </Button>
+            </LoadingButton>
           </div>
         ) : null}
       </div>
@@ -751,106 +751,92 @@ function StoreRowActionsMenu({
     (canSuspend && store.botConnected)
 
   return (
-    <Dropdown.Root>
-      <Dropdown.Trigger asChild>
-        <Button
+    <ActionMenu
+      aria-label={`Support and lifecycle actions for ${store.name}`}
+      trigger={
+        <IconButton
+          icon={RiMoreLine}
           type="button"
-          mode="ghost"
-          size="icon-sm"
           disabled={rowBusy}
           aria-label={`Support and lifecycle actions for ${store.name}`}
-          className="relative z-10 text-text-tertiary hover:text-text-primary group-hover/row:text-text-primary focus-visible:text-text-primary"
           onClick={(event) => event.stopPropagation()}
+          className="relative z-10 text-text-tertiary group-hover/row:text-text-primary hover:text-text-primary focus-visible:text-text-primary"
+        />
+      }
+    >
+      <ActionMenuItem
+        icon={RiInformationLine}
+        onAction={() => onOpenDrawer(store.id, "health")}
+      >
+        Store details
+      </ActionMenuItem>
+      {canWriteEntitlements ? (
+        <ActionMenuItem
+          icon={RiEqualizerLine}
+          onAction={() => onOpenDrawer(store.id, "entitlements")}
         >
-          <EllipsisIcon aria-hidden="true" className="size-4" />
-        </Button>
-      </Dropdown.Trigger>
-      <Dropdown.Content align="end" className="w-56">
-        <Dropdown.Item
-          start="info"
-          onSelect={() => onOpenDrawer(store.id, "health")}
-        >
-          Store details
-        </Dropdown.Item>
-        {canWriteEntitlements ? (
-          <Dropdown.Item
-            start="sliders"
-            onSelect={() => onOpenDrawer(store.id, "entitlements")}
-          >
-            Plan & quota
-          </Dropdown.Item>
-        ) : null}
-
-        {showSupportGroup ? (
-          <>
-            <Dropdown.Separator />
-            <Dropdown.Label>Support</Dropdown.Label>
-            {canImpersonate ? (
-              <Dropdown.Item
-                start="eye"
-                onSelect={() => onImpersonate(store)}
-              >
-                View store (read-only)
-              </Dropdown.Item>
-            ) : null}
-            {canManageUsers && store.ownerEmail ? (
-              <Dropdown.Item
-                start="external-link"
-                href={`/admin/approvals?q=${encodeURIComponent(store.ownerEmail)}`}
-              >
-                Review owner status
-              </Dropdown.Item>
-            ) : null}
-            {canSuspend && store.botConnected && store.status !== "suspended" ? (
-              <Dropdown.Item
-                start="refresh"
-                onSelect={() => onResyncWebhook(store.id)}
-              >
-                Resync webhook
-              </Dropdown.Item>
-            ) : null}
-            {canSuspend && store.botConnected ? (
-              <Dropdown.Item
-                start={
-                  <HugeiconsIcon
-                    icon={Image01Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className="size-4"
-                  />
-                }
-                onSelect={() => onSyncLogo(store.id)}
-              >
-                Sync bot logo
-              </Dropdown.Item>
-            ) : null}
-          </>
-        ) : null}
-
-        {canSuspend ? (
-          <>
-            <Dropdown.Separator />
-            <Dropdown.Label>Lifecycle</Dropdown.Label>
-            {store.status === "suspended" ? (
-              <Dropdown.Item
-                start="refresh"
-                onSelect={() => onReactivate(store)}
-              >
-                Reactivate store
-              </Dropdown.Item>
-            ) : (
-              <Dropdown.Item
-                destructive
-                start="warning"
-                onSelect={() => onSuspend(store)}
-              >
-                Suspend store
-              </Dropdown.Item>
-            )}
-          </>
-        ) : null}
-      </Dropdown.Content>
-    </Dropdown.Root>
+          Plan & quota
+        </ActionMenuItem>
+      ) : null}
+      {showSupportGroup ? (
+        <>
+          <ActionMenuSeparator />
+          {canImpersonate ? (
+            <ActionMenuItem
+              icon={RiEyeLine}
+              onAction={() => onImpersonate(store)}
+            >
+              View store (read-only)
+            </ActionMenuItem>
+          ) : null}
+          {canManageUsers && store.ownerEmail ? (
+            <ActionMenuItem
+              icon={RiExternalLinkLine}
+              href={`/admin/approvals?q=${encodeURIComponent(store.ownerEmail)}`}
+            >
+              Review owner status
+            </ActionMenuItem>
+          ) : null}
+          {canSuspend && store.botConnected && store.status !== "suspended" ? (
+            <ActionMenuItem
+              icon={RiRefreshLine}
+              onAction={() => onResyncWebhook(store.id)}
+            >
+              Resync webhook
+            </ActionMenuItem>
+          ) : null}
+          {canSuspend && store.botConnected ? (
+            <ActionMenuItem
+              icon={RiImageLine}
+              onAction={() => onSyncLogo(store.id)}
+            >
+              Sync bot logo
+            </ActionMenuItem>
+          ) : null}
+        </>
+      ) : null}
+      {canSuspend ? (
+        <>
+          <ActionMenuSeparator />
+          {store.status === "suspended" ? (
+            <ActionMenuItem
+              icon={RiRefreshLine}
+              onAction={() => onReactivate(store)}
+            >
+              Reactivate store
+            </ActionMenuItem>
+          ) : (
+            <ActionMenuItem
+              icon={RiAlertLine}
+              variant="danger"
+              onAction={() => onSuspend(store)}
+            >
+              Suspend store
+            </ActionMenuItem>
+          )}
+        </>
+      ) : null}
+    </ActionMenu>
   )
 }
 
@@ -984,7 +970,9 @@ function StoreLifecycleDrawer({
       }
       await alertsQuery.refetch()
     } catch (error) {
-      toast.warning(error instanceof Error ? error.message : "Could not send reminder")
+      toast.warning(
+        error instanceof Error ? error.message : "Could not send reminder"
+      )
     }
   }
 
@@ -993,7 +981,7 @@ function StoreLifecycleDrawer({
   const subStatusBadge = store
     ? getSubscriptionStatusBadge(store.subscription)
     : null
-  const kycBadge: { label: string; type: BadgeType } | null = store
+  const kycBadge: { label: string; type: ChipTone } | null = store
     ? store.kycStatus === "verified"
       ? { label: "Verified", type: "green" }
       : store.kycStatus === "pending"
@@ -1004,524 +992,464 @@ function StoreLifecycleDrawer({
     : null
 
   return (
-    <Sheet open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 overflow-hidden border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
-      >
-        {store ? (
-          <>
-            <SheetHeader className="shrink-0 gap-3 border-b border-border-gray bg-bg-primary px-6 py-4">
-              <div className="flex items-start gap-3 pe-8">
-                <StoreLogo
-                  src={store.logoUrl}
-                  name={store.name}
-                  size="lg"
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SheetTitle className="wrap-anywhere text-title-mini-medium text-text-primary">
-                      {store.name}
-                    </SheetTitle>
-                    <Badge
-                      title={STATUS_BADGE[store.status].label}
-                      type={STATUS_BADGE[store.status].type}
-                      size="small"
-                    />
-                    {subStatusBadge ? (
-                      <Badge
-                        title={subStatusBadge.label}
-                        type={subStatusBadge.type}
-                        size="small"
-                      />
-                    ) : null}
-                  </div>
-                  <SheetDescription className="wrap-anywhere text-body-mini-regular text-text-secondary">
-                    {store.ownerName}
-                    {store.ownerEmail ? ` · ${store.ownerEmail}` : ""}
-                  </SheetDescription>
-                </div>
+    <Drawer
+      size="lg"
+      isOpen={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose()
+      }}
+    >
+      {store ? (
+        <>
+          <DrawerHeader
+            title={
+              <span className="flex min-w-0 items-center gap-3">
+                <StoreLogo src={store.logoUrl} name={store.name} size="lg" />
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span className="text-headline-medium leading-relaxed wrap-anywhere">
+                    {store.name}
+                  </span>
+                  <Chip
+                    variant="caption"
+                    color={chipColor(STATUS_BADGE[store.status].type)}
+                  >
+                    {STATUS_BADGE[store.status].label}
+                  </Chip>
+                  {subStatusBadge ? (
+                    <Chip
+                      variant="caption"
+                      color={chipColor(subStatusBadge.type)}
+                    >
+                      {subStatusBadge.label}
+                    </Chip>
+                  ) : null}
+                </span>
+              </span>
+            }
+            description={
+              store.ownerEmail
+                ? `${store.ownerName} · ${store.ownerEmail}`
+                : store.ownerName
+            }
+          >
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-2xl bg-background-secondary-default px-3.5 py-2.5 sm:grid-cols-4">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <dt className="text-caption-1-regular text-text-tertiary">
+                  24h GMV
+                </dt>
+                <dd className="truncate text-body-medium text-text-primary tabular-nums">
+                  {formatMoney(store.gmv24hMinorUsd, "USD")}
+                </dd>
               </div>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <dt className="text-caption-1-regular text-text-tertiary">
+                  24h orders
+                </dt>
+                <dd className="truncate text-body-medium text-text-primary tabular-nums">
+                  {store.orders24h}
+                </dd>
+              </div>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <dt className="text-caption-1-regular text-text-tertiary">
+                  Products
+                </dt>
+                <dd className="truncate text-body-medium text-text-primary tabular-nums">
+                  {store.productCount}/{store.maxProducts}
+                </dd>
+              </div>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <dt className="text-caption-1-regular text-text-tertiary">
+                  Plan
+                </dt>
+                <dd className="flex items-center pt-0.5">
+                  {planBadge ? (
+                    <Chip variant="caption" color={chipColor(planBadge.type)}>
+                      {planBadge.label}
+                    </Chip>
+                  ) : null}
+                </dd>
+              </div>
+            </dl>
+          </DrawerHeader>
 
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg bg-bg-secondary px-3.5 py-2.5 sm:grid-cols-4">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-body-micro-regular text-text-tertiary">
-                    24h GMV
-                  </dt>
-                  <dd className="truncate text-body-small-medium text-text-primary tabular-nums">
-                    {formatMoney(store.gmv24hMinorUsd, "USD")}
-                  </dd>
-                </div>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-body-micro-regular text-text-tertiary">
-                    24h orders
-                  </dt>
-                  <dd className="truncate text-body-small-medium text-text-primary tabular-nums">
-                    {store.orders24h}
-                  </dd>
-                </div>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-body-micro-regular text-text-tertiary">
-                    Products
-                  </dt>
-                  <dd className="truncate text-body-small-medium text-text-primary tabular-nums">
-                    {store.productCount}/{store.maxProducts}
-                  </dd>
-                </div>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-body-micro-regular text-text-tertiary">
-                    Plan
-                  </dt>
-                  <dd className="flex items-center pt-0.5">
-                    {planBadge ? (
-                      <Badge
-                        title={planBadge.label}
-                        type={planBadge.type}
-                        size="micro"
-                      />
-                    ) : null}
-                  </dd>
-                </div>
-              </dl>
-            </SheetHeader>
+          <DrawerBody className="flex flex-1 flex-col gap-5">
+            {store.status === "suspended" && store.suspendedReason ? (
+              <div
+                role="status"
+                className="flex flex-col gap-1 rounded-lg bg-status-rose-background px-3.5 py-3 text-text-error-primary"
+              >
+                <span className="text-body-2-medium">
+                  Suspended ({formatShortDate(store.suspendedAt)})
+                </span>
+                <span className="text-body-regular">
+                  {store.suspendedReason}
+                </span>
+              </div>
+            ) : null}
 
-            <ScrollArea
-              className="min-h-0 flex-1"
-              viewportClassName="overscroll-contain [&>div]:block!"
+            <Tabs
+              key={`${store.id}:${initialTab}`}
+              defaultSelectedKey={initialTab}
+              className="flex flex-col gap-5"
             >
-              <div className="flex flex-col gap-5 px-6 py-5">
-                {store.status === "suspended" && store.suspendedReason ? (
-                  <div
-                    role="status"
-                    className="flex flex-col gap-1 rounded-lg bg-red-muted-fill px-3.5 py-3 text-red-emphasis"
-                  >
-                    <span className="text-body-mini-medium">
-                      Suspended ({formatShortDate(store.suspendedAt)})
-                    </span>
-                    <span className="text-body-small-regular">
-                      {store.suspendedReason}
-                    </span>
-                  </div>
-                ) : null}
+              <TabList aria-label="Store administration sections">
+                <Tab id="health">Health</Tab>
+                <Tab id="entitlements">Plan & quota</Tab>
+                <Tab id="lifecycle">Lifecycle</Tab>
+              </TabList>
 
-                <Tabs.Root
-                  key={`${store.id}:${initialTab}`}
-                  defaultValue={initialTab}
-                  className="flex flex-col gap-5"
+              <TabPanel id="health" className="flex flex-col gap-6">
+                <section
+                  aria-labelledby="store-details-overview-heading"
+                  className="flex flex-col gap-3"
                 >
-                  <Tabs.List
-                    aria-label="Store administration sections"
-                    className="border-b border-fill-quaternary"
+                  <h2
+                    id="store-details-overview-heading"
+                    className="text-headline-medium text-text-primary"
                   >
-                    <Tabs.Trigger value="health" className="h-9">
-                      Health
-                    </Tabs.Trigger>
-                    <Tabs.Trigger value="entitlements" className="h-9">
-                      Plan & quota
-                    </Tabs.Trigger>
-                    <Tabs.Trigger value="lifecycle" className="h-9">
-                      Lifecycle
-                    </Tabs.Trigger>
-                  </Tabs.List>
+                    Store profile
+                  </h2>
 
-                  <Tabs.Content
-                    value="health"
-                    className="mt-0 flex flex-col gap-6"
-                  >
-                    <section
-                      aria-labelledby="store-details-overview-heading"
-                      className="flex flex-col gap-3"
+                  <StorefrontCoverEditor
+                    coverImageUrl={store.coverImageUrl}
+                    logoUrl={store.logoUrl}
+                    storeName={store.name}
+                    canEdit={canSuspend}
+                    busy={updatingCover}
+                    compact
+                    onUploadCroppedFile={async (file) => {
+                      const prepared = await prepareValidatedImageUpload(file)
+                      if (!prepared) return false
+                      return uploadStoreCover(store.id, prepared)
+                    }}
+                    onRemoveCover={() => removeStoreCover(store.id)}
+                  />
+
+                  <dl className="divide-y divide-separator-border text-body-regular">
+                    <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        Storefront link
+                      </dt>
+                      <dd className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-mono text-body-2-regular text-text-primary">
+                          {storefrontUrl}
+                        </span>
+                        <IconButton
+                          icon={copiedSlug ? RiCheckLine : RiFileCopyLine}
+                          type="button"
+                          aria-label={`Copy storefront link for ${store.name}`}
+                          onClick={() => void handleCopyStorefront()}
+                          className="shrink-0 text-text-tertiary hover:text-text-primary"
+                        />
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        Location
+                      </dt>
+                      <dd className="truncate text-end text-text-primary">
+                        {store.location || "—"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        Team members
+                      </dt>
+                      <dd className="text-text-primary tabular-nums">
+                        {store.staffCount}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        Created
+                      </dt>
+                      <dd className="text-text-primary tabular-nums">
+                        {formatShortDate(store.createdAt)}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+
+                <section
+                  aria-labelledby="store-details-health-heading"
+                  className="flex flex-col gap-3 border-t border-border-button-default pt-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2
+                      id="store-details-health-heading"
+                      className="text-headline-medium text-text-primary"
                     >
-                      <h2
-                        id="store-details-overview-heading"
-                        className="text-body-regular-medium text-text-primary"
-                      >
-                        Store profile
-                      </h2>
-
-                      <StorefrontCoverEditor
-                        coverImageUrl={store.coverImageUrl}
-                        logoUrl={store.logoUrl}
-                        storeName={store.name}
-                        canEdit={canSuspend}
-                        busy={updatingCover}
-                        compact
-                        onUploadCroppedFile={async (file) => {
-                          const prepared = await prepareValidatedImageUpload(file)
-                          if (!prepared) return false
-                          return uploadStoreCover(store.id, prepared)
-                        }}
-                        onRemoveCover={() => removeStoreCover(store.id)}
-                      />
-
-                      <dl className="divide-y divide-border-gray text-body-small-regular">
-                        <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            Storefront link
-                          </dt>
-                          <dd className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-mono text-body-mini-regular text-text-primary">
-                              {storefrontUrl}
-                            </span>
-                            <Button
-                              type="button"
-                              mode="ghost"
-                              size="icon-sm"
-                              aria-label={`Copy storefront link for ${store.name}`}
-                              onClick={() => void handleCopyStorefront()}
-                              className="shrink-0 text-text-tertiary hover:text-text-primary"
-                            >
-                              <HugeiconsIcon
-                                icon={copiedSlug ? Tick02Icon : Copy01Icon}
-                                strokeWidth={1.85}
-                                aria-hidden="true"
-                                className={cn(
-                                  "size-3.5",
-                                  copiedSlug && "text-green-emphasis"
-                                )}
-                              />
-                            </Button>
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 py-2.5">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            Location
-                          </dt>
-                          <dd className="truncate text-end text-text-primary">
-                            {store.location || "—"}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 py-2.5">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            Team members
-                          </dt>
-                          <dd className="text-text-primary tabular-nums">
-                            {store.staffCount}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            Created
-                          </dt>
-                          <dd className="text-text-primary tabular-nums">
-                            {formatShortDate(store.createdAt)}
-                          </dd>
-                        </div>
-                      </dl>
-                    </section>
-
-                    <section
-                      aria-labelledby="store-details-health-heading"
-                      className="flex flex-col gap-3 border-t border-border-gray pt-5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2
-                          id="store-details-health-heading"
-                          className="text-body-regular-medium text-text-primary"
+                      Bot & payment health
+                    </h2>
+                    {canSuspend && store.botConnected ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <LoadingButton
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiImageLine}
+                          isLoading={syncingLogo}
+                          type="button"
+                          onClick={() => void syncStoreLogo(store.id)}
                         >
-                          Bot & payment health
-                        </h2>
-                        {canSuspend && store.botConnected ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              type="button"
-                              mode="secondary"
-                              size="small"
-                              loading={{ isLoading: syncingLogo }}
-                              iconStart={
-                                <HugeiconsIcon
-                                  icon={Image01Icon}
-                                  strokeWidth={1.85}
-                                  aria-hidden="true"
-                                />
-                              }
-                              onClick={() => void syncStoreLogo(store.id)}
-                            >
-                              Sync logo
-                            </Button>
-                            {store.status !== "suspended" ? (
-                              <Button
-                                type="button"
-                                mode="secondary"
-                                size="small"
-                                loading={{ isLoading: resyncingWebhook }}
-                                iconStart={
-                                  <HugeiconsIcon
-                                    icon={RepeatIcon}
-                                    strokeWidth={1.85}
-                                    aria-hidden="true"
-                                  />
-                                }
-                                onClick={() => void resyncWebhook(store.id)}
-                              >
-                                Resync webhook
-                              </Button>
-                            ) : null}
-                          </div>
+                          Sync logo
+                        </LoadingButton>
+                        {store.status !== "suspended" ? (
+                          <LoadingButton
+                            variant="secondary"
+                            size="small"
+                            leadingIcon={RiRefreshLine}
+                            isLoading={resyncingWebhook}
+                            type="button"
+                            onClick={() => void resyncWebhook(store.id)}
+                          >
+                            Resync webhook
+                          </LoadingButton>
                         ) : null}
                       </div>
+                    ) : null}
+                  </div>
 
-                      <dl className="divide-y divide-border-gray text-body-small-regular">
-                        <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            Telegram bot
-                          </dt>
-                          <dd
-                            className={cn(
-                              "truncate text-end",
-                              store.botConnected
-                                ? "font-mono text-body-mini-regular text-text-primary"
-                                : "text-text-tertiary"
-                            )}
+                  <dl className="divide-y divide-separator-border text-body-regular">
+                    <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        Telegram bot
+                      </dt>
+                      <dd
+                        className={cx(
+                          "truncate text-end",
+                          store.botConnected
+                            ? "font-mono text-body-2-regular text-text-primary"
+                            : "text-text-tertiary"
+                        )}
+                      >
+                        {store.botConnected
+                          ? store.botUsername
+                          : "Not connected"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        Webhook status
+                      </dt>
+                      <dd>
+                        {webhookBadge ? (
+                          <Chip
+                            variant="caption"
+                            color={chipColor(webhookBadge.type)}
                           >
-                            {store.botConnected
-                              ? store.botUsername
-                              : "Not connected"}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 py-2.5">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            Webhook status
-                          </dt>
-                          <dd>
-                            {webhookBadge ? (
-                              <Badge
-                                title={webhookBadge.label}
-                                type={webhookBadge.type}
-                                size="micro"
-                              />
-                            ) : null}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 py-2.5">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            Masked Bakong ID
-                          </dt>
-                          <dd className="truncate text-end font-mono text-body-mini-regular text-text-primary">
-                            {store.maskedBakongId || "—"}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
-                          <dt className="shrink-0 text-body-mini-regular text-text-tertiary">
-                            KYC verification
-                          </dt>
-                          <dd>
-                            {kycBadge ? (
-                              <Badge
-                                title={kycBadge.label}
-                                type={kycBadge.type}
-                                size="micro"
-                              />
-                            ) : null}
-                          </dd>
-                        </div>
-                      </dl>
+                            {webhookBadge.label}
+                          </Chip>
+                        ) : null}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        Masked Bakong ID
+                      </dt>
+                      <dd className="truncate text-end font-mono text-body-2-regular text-text-primary">
+                        {store.maskedBakongId || "—"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+                      <dt className="shrink-0 text-body-2-regular text-text-tertiary">
+                        KYC verification
+                      </dt>
+                      <dd>
+                        {kycBadge ? (
+                          <Chip
+                            variant="caption"
+                            color={chipColor(kycBadge.type)}
+                          >
+                            {kycBadge.label}
+                          </Chip>
+                        ) : null}
+                      </dd>
+                    </div>
+                  </dl>
 
-                      {store.recentWebhooks.length > 0 ? (
-                        <div className="flex flex-col gap-2 border-t border-border-gray pt-4">
-                          <h3 className="text-body-mini-medium text-text-secondary">
-                            Recent webhook deliveries
-                          </h3>
-                          <div className="divide-y divide-border-gray">
-                            {store.recentWebhooks.map((wh) => (
-                              <div
-                                key={wh.id}
-                                className="flex items-center justify-between gap-2 py-2 text-body-mini-regular first:pt-0 last:pb-0"
+                  {store.recentWebhooks.length > 0 ? (
+                    <div className="flex flex-col gap-2 border-t border-border-button-default pt-4">
+                      <h3 className="text-body-2-medium text-text-secondary">
+                        Recent webhook deliveries
+                      </h3>
+                      <div className="divide-y divide-separator-border">
+                        {store.recentWebhooks.map((wh) => (
+                          <div
+                            key={wh.id}
+                            className="flex items-center justify-between gap-2 py-2 text-body-2-regular first:pt-0 last:pb-0"
+                          >
+                            <span className="min-w-0 truncate font-mono text-text-secondary">
+                              {wh.event}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                              <Chip
+                                variant="caption"
+                                color={wh.statusCode < 300 ? "lime" : "rose"}
                               >
-                                <span className="min-w-0 truncate font-mono text-text-secondary">
-                                  {wh.event}
-                                </span>
-                                <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                                  <Badge
-                                    title={String(wh.statusCode)}
-                                    type={wh.statusCode < 300 ? "green" : "red"}
-                                    size="micro"
-                                  />
-                                  <span className="text-text-tertiary">
-                                    {wh.latencyMs}ms · {wh.timestamp}
-                                  </span>
-                                </div>
-                              </div>
-                            ))}
+                                {String(wh.statusCode)}
+                              </Chip>
+                              <span className="text-text-tertiary">
+                                {wh.latencyMs}ms · {wh.timestamp}
+                              </span>
+                            </div>
                           </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+              </TabPanel>
+
+              <TabPanel id="entitlements" className="mt-0 flex flex-col gap-6">
+                {canWriteEntitlements ? (
+                  <StorePlanTabForm
+                    key={`${store.id}:${store.plan}:${store.maxProducts}:${store.khqrTier}:${store.walletEnabled}:${store.subscription?.status ?? ""}:${store.subscription?.updatedAt ?? ""}`}
+                    store={store}
+                    plans={plans}
+                    savingPlan={savingPlan}
+                    onActivatePlan={activateStorePlan}
+                  />
+                ) : (
+                  <p className="text-body-regular text-text-secondary">
+                    Switch to Platform admin or Super admin to manage store
+                    plans and entitlements.
+                  </p>
+                )}
+
+                <StoreExpiryAlertsSection
+                  key={store.id}
+                  store={store}
+                  canWriteEntitlements={canWriteEntitlements}
+                  alerts={alertsQuery.data ?? []}
+                  loading={alertsQuery.isLoading}
+                  fetching={alertsQuery.isFetching}
+                  error={
+                    alertsQuery.error instanceof Error
+                      ? alertsQuery.error.message
+                      : alertsQuery.error
+                        ? "Could not load alert history."
+                        : null
+                  }
+                  sending={sendingReminder}
+                  onRetry={() => alertsQuery.refetch()}
+                  onSendReminder={handleSendReminder}
+                />
+              </TabPanel>
+
+              <TabPanel id="lifecycle">
+                {canImpersonate || canSuspend || canManageUsers ? (
+                  <section
+                    aria-labelledby="store-details-lifecycle-heading"
+                    className="flex flex-col gap-3"
+                  >
+                    <h2
+                      id="store-details-lifecycle-heading"
+                      className="text-headline-medium text-text-primary"
+                    >
+                      Support & lifecycle
+                    </h2>
+                    <div className="divide-y divide-separator-border">
+                      {canImpersonate ? (
+                        <div className="flex flex-col gap-3 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-body-medium text-text-primary">
+                              Read-only support session
+                            </span>
+                            <span className="max-w-prose text-body-2-regular text-text-secondary">
+                              Inspect this store for 15 minutes with all
+                              mutations locked.
+                            </span>
+                          </div>
+                          <Button
+                            variant="secondary"
+                            size="small"
+                            leadingIcon={RiEyeLine}
+                            type="button"
+                            disabled={impersonating}
+                            onClick={() => onOpenImpersonate(store)}
+                            className="shrink-0 self-start sm:self-center"
+                          >
+                            View store
+                          </Button>
                         </div>
                       ) : null}
-                    </section>
-                  </Tabs.Content>
 
-                  <Tabs.Content
-                    value="entitlements"
-                    className="mt-0 flex flex-col gap-6"
-                  >
-                    {canWriteEntitlements ? (
-                      <StorePlanTabForm
-                        key={`${store.id}:${store.plan}:${store.maxProducts}:${store.khqrTier}:${store.walletEnabled}:${store.subscription?.status ?? ""}:${store.subscription?.updatedAt ?? ""}`}
-                        store={store}
-                        plans={plans}
-                        savingPlan={savingPlan}
-                        onActivatePlan={activateStorePlan}
-                      />
-                    ) : (
-                      <p className="text-body-small-regular text-text-secondary">
-                        Switch to Platform admin or Super admin to manage store
-                        plans and entitlements.
-                      </p>
-                    )}
-
-                    <StoreExpiryAlertsSection
-                      key={store.id}
-                      store={store}
-                      canWriteEntitlements={canWriteEntitlements}
-                      alerts={alertsQuery.data ?? []}
-                      loading={alertsQuery.isLoading}
-                      fetching={alertsQuery.isFetching}
-                      error={
-                        alertsQuery.error instanceof Error
-                          ? alertsQuery.error.message
-                          : alertsQuery.error
-                            ? "Could not load alert history."
-                            : null
-                      }
-                      sending={sendingReminder}
-                      onRetry={() => alertsQuery.refetch()}
-                      onSendReminder={handleSendReminder}
-                    />
-                  </Tabs.Content>
-
-                  <Tabs.Content value="lifecycle" className="mt-0">
-                    {canImpersonate || canSuspend || canManageUsers ? (
-                      <section
-                        aria-labelledby="store-details-lifecycle-heading"
-                        className="flex flex-col gap-3"
-                      >
-                        <h2
-                          id="store-details-lifecycle-heading"
-                          className="text-body-regular-medium text-text-primary"
-                        >
-                          Support & lifecycle
-                        </h2>
-                        <div className="divide-y divide-border-gray">
-                          {canImpersonate ? (
-                            <div className="flex flex-col gap-3 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
-                              <div className="flex min-w-0 flex-col gap-0.5">
-                                <span className="text-body-small-medium text-text-primary">
-                                  Read-only support session
-                                </span>
-                                <span className="max-w-prose text-body-mini-regular text-text-secondary">
-                                  Inspect this store for 15 minutes with all
-                                  mutations locked.
-                                </span>
-                              </div>
-                              <Button
-                                type="button"
-                                mode="secondary"
-                                size="small"
-                                disabled={impersonating}
-                                iconStart={
-                                  <HugeiconsIcon
-                                    icon={EyeIcon}
-                                    strokeWidth={1.85}
-                                    aria-hidden="true"
-                                  />
-                                }
-                                onClick={() => onOpenImpersonate(store)}
-                                className="shrink-0 self-start sm:self-center"
-                              >
-                                View store
-                              </Button>
-                            </div>
-                          ) : null}
-
-                          {canManageUsers && store.ownerEmail ? (
-                            <div className="flex flex-col gap-3 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
-                              <div className="flex min-w-0 flex-col gap-0.5">
-                                <span className="text-body-small-medium text-text-primary">
-                                  Owner approval record
-                                </span>
-                                <span className="max-w-prose truncate text-body-mini-regular text-text-secondary">
-                                  {store.ownerEmail}
-                                </span>
-                              </div>
-                              <Button
-                                mode="secondary"
-                                size="small"
-                                href={`/admin/approvals?q=${encodeURIComponent(store.ownerEmail)}`}
-                                iconEnd={
-                                  <HugeiconsIcon
-                                    icon={ArrowUpRightIcon}
-                                    strokeWidth={1.85}
-                                    aria-hidden="true"
-                                  />
-                                }
-                                className="shrink-0 self-start sm:self-center"
-                              >
-                                Review owner
-                              </Button>
-                            </div>
-                          ) : null}
-
-                          {canSuspend ? (
-                            <div className="flex flex-col gap-3 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-                              <div className="flex min-w-0 flex-col gap-0.5">
-                                <span className="text-body-small-medium text-text-primary">
-                                  {store.status === "suspended"
-                                    ? "Restore store access"
-                                    : "Suspend store"}
-                                </span>
-                                <span className="max-w-prose text-body-mini-regular text-text-secondary">
-                                  {store.status === "suspended"
-                                    ? "Re-enable checkout and optionally resync the Telegram bot webhook."
-                                    : "Deletes the Telegram webhook, blocks checkout, and writes an audit log."}
-                                </span>
-                              </div>
-                              {store.status === "suspended" ? (
-                                <Button
-                                  type="button"
-                                  mode="secondary"
-                                  size="small"
-                                  iconStart={
-                                    <HugeiconsIcon
-                                      icon={RepeatIcon}
-                                      strokeWidth={1.85}
-                                      aria-hidden="true"
-                                    />
-                                  }
-                                  loading={{ isLoading: reactivating }}
-                                  onClick={() => onOpenReactivate(store)}
-                                  className="shrink-0 self-start sm:self-center"
-                                >
-                                  Reactivate
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  mode="ghost"
-                                  size="small"
-                                  disabled={suspending}
-                                  onClick={() => onOpenSuspend(store)}
-                                  className="shrink-0 self-start text-red-emphasis hover:bg-red-muted-fill sm:self-center"
-                                >
-                                  Suspend store
-                                </Button>
-                              )}
-                            </div>
-                          ) : null}
+                      {canManageUsers && store.ownerEmail ? (
+                        <div className="flex flex-col gap-3 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-body-medium text-text-primary">
+                              Owner approval record
+                            </span>
+                            <span className="max-w-prose truncate text-body-2-regular text-text-secondary">
+                              {store.ownerEmail}
+                            </span>
+                          </div>
+                          <ButtonNextLink
+                            variant="secondary"
+                            size="small"
+                            trailingIcon={RiArrowRightUpLine}
+                            href={`/admin/approvals?q=${encodeURIComponent(store.ownerEmail)}`}
+                            className="shrink-0 self-start sm:self-center"
+                          >
+                            Review owner
+                          </ButtonNextLink>
                         </div>
-                      </section>
-                    ) : (
-                      <p className="text-body-small-regular text-text-secondary">
-                        Switch to Platform admin or Super admin to impersonate or
-                        suspend stores.
-                      </p>
-                    )}
-                  </Tabs.Content>
-                </Tabs.Root>
-              </div>
-            </ScrollArea>
-          </>
-        ) : null}
-      </SheetContent>
-    </Sheet>
+                      ) : null}
+
+                      {canSuspend ? (
+                        <div className="flex flex-col gap-3 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-body-medium text-text-primary">
+                              {store.status === "suspended"
+                                ? "Restore store access"
+                                : "Suspend store"}
+                            </span>
+                            <span className="max-w-prose text-body-2-regular text-text-secondary">
+                              {store.status === "suspended"
+                                ? "Re-enable checkout and optionally resync the Telegram bot webhook."
+                                : "Deletes the Telegram webhook, blocks checkout, and writes an audit log."}
+                            </span>
+                          </div>
+                          {store.status === "suspended" ? (
+                            <LoadingButton
+                              variant="secondary"
+                              size="small"
+                              leadingIcon={RiRefreshLine}
+                              isLoading={reactivating}
+                              type="button"
+                              onClick={() => onOpenReactivate(store)}
+                              className="shrink-0 self-start sm:self-center"
+                            >
+                              Reactivate
+                            </LoadingButton>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              type="button"
+                              disabled={suspending}
+                              onClick={() => onOpenSuspend(store)}
+                              className="shrink-0 self-start text-text-error-primary hover:bg-status-rose-background sm:self-center"
+                            >
+                              Suspend store
+                            </Button>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  </section>
+                ) : (
+                  <p className="text-body-regular text-text-secondary">
+                    Switch to Platform admin or Super admin to impersonate or
+                    suspend stores.
+                  </p>
+                )}
+              </TabPanel>
+            </Tabs>
+          </DrawerBody>
+        </>
+      ) : null}
+    </Drawer>
   )
 }
 
@@ -1543,8 +1471,7 @@ function AdminStoresContent() {
   } = useAdmin()
   const plansQuery = useAdminSubscriptionPlans({
     enabled:
-      Boolean(principalId) &&
-      hasPlatformPermission(adminRole, "billing:read"),
+      Boolean(principalId) && hasPlatformPermission(adminRole, "billing:read"),
     principalId,
     impersonationSessionId: impersonation?.id,
   })
@@ -1785,27 +1712,27 @@ function AdminStoresContent() {
     <div className="flex flex-1 flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-2.5">
-          <h1 className="text-title-mini-medium text-text-primary">
+          <h1 className="text-title-1-medium text-text-primary">
             Store directory
           </h1>
           {!storesStatus.loading ? (
-            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+            <span className="text-body-2-regular text-text-tertiary tabular-nums">
               {isFiltered
                 ? `${filteredStores.length} of ${stores.length}`
                 : `${stores.length}`}
             </span>
           ) : null}
         </div>
-        <Button
-          type="button"
-          mode="ghost"
+        <LoadingButton
+          variant="secondary"
           size="small"
-          iconStart="refresh"
-          loading={{ isLoading: storesStatus.refreshing }}
+          leadingIcon={RiRefreshLine}
+          isLoading={storesStatus.refreshing}
+          type="button"
           onClick={() => void storesStatus.retry()}
         >
           Refresh
-        </Button>
+        </LoadingButton>
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -1813,71 +1740,74 @@ function AdminStoresContent() {
           <div className="w-full sm:max-w-sm">
             <SearchField
               value={query}
-              onValueChange={setQuery}
+              onChange={setQuery}
               placeholder="Search store, slug, @bot, or owner email"
               aria-label="Search stores"
             />
           </div>
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              mode="secondary"
-              buttonWithChevron
-              aria-label={`${activePlanLabel} — filter by plan`}
-              className="w-full min-w-32 justify-between sm:w-auto"
-            >
-              <span className="truncate">{activePlanLabel}</span>
-            </Dropdown.Trigger>
-            <Dropdown.Content align="start" className="w-44">
-              <Dropdown.RadioGroup
-                value={planFilter}
-                onValueChange={(next) => setPlanFilter(next as PlanFilter)}
+          <Select
+            aria-label={`${activePlanLabel} — filter by plan`}
+            className="w-full min-w-32 justify-between sm:w-auto"
+            selectedKey={planFilter}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setPlanFilter(next as PlanFilter)
+            }}
+          >
+            {PLAN_FILTER_OPTIONS.map((option) => (
+              <SelectItem
+                id={option.value}
+                key={option.value}
+                textValue={option.label}
               >
-                {PLAN_FILTER_OPTIONS.map((option) => (
-                  <Dropdown.RadioItem key={option.value} value={option.value}>
-                    {option.label}
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+                {option.label}
+              </SelectItem>
+            ))}
+          </Select>
         </div>
-        <SegmentedToggleGroup.Root
-          value={statusFilter}
-          onValueChange={(next) => setStatusFilter(next as StatusFilter)}
+        <SegmentedControl
           aria-label="Filter stores by status"
+          selectedKeys={[statusFilter]}
+          onSelectionChange={(keys) => {
+            const [next] = keys
+            if (next != null)
+              ((next) => setStatusFilter(next as StatusFilter))(String(next))
+          }}
         >
-          <SegmentedToggleGroup.Item value="all">
+          <SegmentedControlItem id="all">
             <span>All</span>
-            <span className="ms-1 min-w-[2ch] text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="ms-1 min-w-[2ch] text-caption-1-regular text-text-tertiary tabular-nums">
               {statusCounts.all}
             </span>
-          </SegmentedToggleGroup.Item>
-          <SegmentedToggleGroup.Item value="active">
+          </SegmentedControlItem>
+          <SegmentedControlItem id="active">
             <span>Active</span>
-            <span className="ms-1 min-w-[2ch] text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="ms-1 min-w-[2ch] text-caption-1-regular text-text-tertiary tabular-nums">
               {statusCounts.active}
             </span>
-          </SegmentedToggleGroup.Item>
-          <SegmentedToggleGroup.Item value="draft">
+          </SegmentedControlItem>
+          <SegmentedControlItem id="draft">
             <span>Draft</span>
-            <span className="ms-1 min-w-[2ch] text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="ms-1 min-w-[2ch] text-caption-1-regular text-text-tertiary tabular-nums">
               {statusCounts.draft}
             </span>
-          </SegmentedToggleGroup.Item>
-          <SegmentedToggleGroup.Item value="suspended">
+          </SegmentedControlItem>
+          <SegmentedControlItem id="suspended">
             <span>Suspended</span>
-            <span className="ms-1 min-w-[2ch] text-body-micro-regular text-text-tertiary tabular-nums">
+            <span className="ms-1 min-w-[2ch] text-caption-1-regular text-text-tertiary tabular-nums">
               {statusCounts.suspended}
             </span>
-          </SegmentedToggleGroup.Item>
-        </SegmentedToggleGroup.Root>
+          </SegmentedControlItem>
+        </SegmentedControl>
       </div>
 
       {storesStatus.loading ? (
         <>
-          <SkeletonGroup
-            label="Loading stores"
-            className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary sm:hidden"
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading stores"
+            className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full sm:hidden"
           >
             {Array.from({ length: 6 }).map((_, index) => (
               <div
@@ -1885,81 +1815,101 @@ function AdminStoresContent() {
                 className="flex items-center justify-between gap-4 px-4 py-3"
               >
                 <div className="flex items-center gap-3">
-                  <Skeleton width="32px" height="32px" className="rounded-md" />
-                  <Skeleton width="140px" height="16px" />
+                  <Skeleton
+                    className="rounded-md"
+                    style={{ width: "32px", height: "32px" }}
+                  />
+                  <Skeleton style={{ width: "140px", height: "16px" }} />
                 </div>
-                <Skeleton width="72px" height="20px" className="rounded-full" />
+                <Skeleton
+                  className="rounded-full"
+                  style={{ width: "72px", height: "20px" }}
+                />
               </div>
             ))}
-          </SkeletonGroup>
-          <div className="hidden overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:block">
-            <SkeletonGroup label="Loading stores table">
-              <div className="flex items-center gap-4 border-b border-border-gray bg-bg-secondary px-4 py-3">
-                <Skeleton width="72px" height="14px" />
-                <Skeleton width="64px" height="14px" className="ms-auto" />
-                <Skeleton width="64px" height="14px" />
+          </div>
+          <div className="hidden overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:block">
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label="Loading stores table"
+            >
+              <div className="flex items-center gap-4 border-b border-border-button-default bg-background-secondary-default px-4 py-3">
+                <Skeleton style={{ width: "72px", height: "14px" }} />
+                <Skeleton
+                  className="ms-auto"
+                  style={{ width: "64px", height: "14px" }}
+                />
+                <Skeleton style={{ width: "64px", height: "14px" }} />
               </div>
-              <div className="divide-y divide-border-gray">
+              <div className="divide-y divide-separator-border">
                 {Array.from({ length: 6 }).map((_, index) => (
                   <div
                     key={index}
                     className="grid grid-cols-12 items-center gap-4 px-4 py-3.5"
                   >
                     <div className="col-span-4 flex items-center gap-3">
-                      <Skeleton width="32px" height="32px" className="rounded-md" />
-                      <Skeleton width="132px" height="14px" />
+                      <Skeleton
+                        className="rounded-md"
+                        style={{ width: "32px", height: "32px" }}
+                      />
+                      <Skeleton style={{ width: "132px", height: "14px" }} />
                     </div>
                     <div className="col-span-3 flex flex-col gap-1.5">
-                      <Skeleton width="112px" height="14px" />
-                      <Skeleton width="144px" height="12px" />
+                      <Skeleton style={{ width: "112px", height: "14px" }} />
+                      <Skeleton style={{ width: "144px", height: "12px" }} />
                     </div>
                     <div className="col-span-2 flex flex-col gap-1.5">
-                      <Skeleton width="88px" height="14px" />
-                      <Skeleton width="68px" height="18px" className="rounded-full" />
+                      <Skeleton style={{ width: "88px", height: "14px" }} />
+                      <Skeleton
+                        className="rounded-full"
+                        style={{ width: "68px", height: "18px" }}
+                      />
                     </div>
                     <div className="col-span-2 flex justify-end">
-                      <Skeleton width="64px" height="16px" />
+                      <Skeleton style={{ width: "64px", height: "16px" }} />
                     </div>
                     <div className="col-span-1 flex justify-end">
-                      <Skeleton width="60px" height="20px" className="rounded-full" />
+                      <Skeleton
+                        className="rounded-full"
+                        style={{ width: "60px", height: "20px" }}
+                      />
                     </div>
                   </div>
                 ))}
               </div>
-            </SkeletonGroup>
+            </div>
           </div>
         </>
       ) : storesStatus.error && stores.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
-          <span className="text-body-small-regular text-red-emphasis">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-status-rose-background px-4 py-3">
+          <span className="text-body-regular text-text-error-primary">
             {storesStatus.error}
           </span>
-          <Button
-            type="button"
-            mode="secondary"
-            secondarySurface="page"
+          <LoadingButton
+            variant="secondary"
             size="small"
-            iconStart="refresh"
-            loading={{ isLoading: storesStatus.refreshing }}
+            leadingIcon={RiRefreshLine}
+            isLoading={storesStatus.refreshing}
+            type="button"
             onClick={() => void storesStatus.retry()}
           >
             Retry
-          </Button>
+          </LoadingButton>
         </div>
       ) : filteredStores.length === 0 ? (
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
             size="section"
-            icon={isFiltered ? "no-results" : "no-files"}
             title={isFiltered ? "No matching stores" : "No stores yet"}
             description={
               isFiltered
                 ? "Try another store name, @bot_username, plan, or status filter."
                 : "New merchant stores will appear here once created."
             }
-            action={
+            actions={
               isFiltered ? (
-                <Button mode="secondary" size="small" onClick={clearFilters}>
+                <Button variant="secondary" size="small" onClick={clearFilters}>
                   Clear filters
                 </Button>
               ) : undefined
@@ -1968,7 +1918,7 @@ function AdminStoresContent() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+          <div className="flex flex-col divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:hidden">
             {filteredStores.map((store) => {
               const statusBadge = STATUS_BADGE[store.status]
               const webhookBadge = getWebhookBadge(store)
@@ -1990,11 +1940,11 @@ function AdminStoresContent() {
                 <div
                   key={store.id}
                   data-selected={isSelected || undefined}
-                  className={cn(
+                  className={cx(
                     "group/row relative flex w-full flex-col gap-2.5 px-4 py-3 text-start transition-none",
                     isSelected
-                      ? "bg-brand-tint-hover"
-                      : "hover:bg-brand-tint-subtle"
+                      ? "bg-background-tertiary-default"
+                      : "hover:bg-background-secondary-default"
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -2007,7 +1957,7 @@ function AdminStoresContent() {
                       <button
                         type="button"
                         onClick={() => openDrawer(store.id, "health")}
-                        className="block min-w-0 max-w-full cursor-pointer truncate rounded-sm text-start text-body-small-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0"
+                        className="block max-w-full min-w-0 cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                       >
                         {store.name}
                       </button>
@@ -2015,15 +1965,16 @@ function AdminStoresContent() {
                     <div className="flex shrink-0 items-center gap-1.5">
                       {rowBusy ? (
                         <Spinner
+                          size="sm"
                           aria-label={`Updating ${store.name}`}
-                          className="size-3.5 text-text-tertiary"
                         />
                       ) : null}
-                      <Badge
-                        title={statusBadge.label}
-                        type={statusBadge.type}
-                        size="small"
-                      />
+                      <Chip
+                        variant="caption"
+                        color={chipColor(statusBadge.type)}
+                      >
+                        {statusBadge.label}
+                      </Chip>
                       <StoreRowActionsMenu
                         store={store}
                         canWriteEntitlements={canWriteEntitlements}
@@ -2033,38 +1984,40 @@ function AdminStoresContent() {
                         rowBusy={rowBusy}
                         onOpenDrawer={openDrawer}
                         onImpersonate={openImpersonateDialog}
-                        onResyncWebhook={(storeId) => void resyncWebhook(storeId)}
+                        onResyncWebhook={(storeId) =>
+                          void resyncWebhook(storeId)
+                        }
                         onSyncLogo={(storeId) => void syncStoreLogo(storeId)}
                         onSuspend={openSuspendDialog}
                         onReactivate={openReactivateDialog}
                       />
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-mini-regular text-text-secondary">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <Badge
-                        title={planBadge.label}
-                        type={planBadge.type}
-                        size="micro"
-                      />
+                      <Chip variant="caption" color={chipColor(planBadge.type)}>
+                        {planBadge.label}
+                      </Chip>
                       {subStatusBadge ? (
-                        <Badge
-                          title={subStatusBadge.label}
-                          type={subStatusBadge.type}
-                          size="micro"
-                        />
+                        <Chip
+                          variant="caption"
+                          color={chipColor(subStatusBadge.type)}
+                        >
+                          {subStatusBadge.label}
+                        </Chip>
                       ) : null}
-                      <Badge
-                        title={webhookBadge.label}
-                        type={webhookBadge.type}
-                        size="micro"
-                      />
+                      <Chip
+                        variant="caption"
+                        color={chipColor(webhookBadge.type)}
+                      >
+                        {webhookBadge.label}
+                      </Chip>
                     </div>
                     <div className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
-                      <span className="text-body-small-medium text-text-primary">
+                      <span className="text-body-medium text-text-primary">
                         {formatMoney(store.gmv24hMinorUsd, "USD")}
                       </span>
-                      <span className="text-body-micro-regular text-text-tertiary">
+                      <span className="text-caption-1-regular text-text-tertiary">
                         {store.orders24h}{" "}
                         {store.orders24h === 1 ? "order" : "orders"}
                       </span>
@@ -2074,56 +2027,55 @@ function AdminStoresContent() {
               )
             })}
             {storesStatus.hasMore ? (
-              <div className="flex items-center justify-between gap-3 bg-bg-secondary px-4 py-2.5">
-                <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+              <div className="flex items-center justify-between gap-3 bg-background-secondary-default px-4 py-2.5">
+                <span className="text-body-2-regular text-text-tertiary tabular-nums">
                   Showing {filteredStores.length} of {stores.length}
                 </span>
-                <Button
-                  type="button"
-                  mode="secondary"
+                <LoadingButton
+                  variant="secondary"
                   size="small"
-                  iconStart="refresh"
-                  loading={{ isLoading: storesStatus.loadingMore }}
+                  leadingIcon={RiRefreshLine}
+                  isLoading={storesStatus.loadingMore}
+                  type="button"
                   onClick={() => void storesStatus.loadMore()}
                 >
                   Load more
-                </Button>
+                </LoadingButton>
               </div>
             ) : null}
           </div>
 
-          <div className="hidden overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:block">
+          <div className="hidden overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:block">
             <div
               tabIndex={0}
               role="region"
               aria-label="Stores table"
-              className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
             >
-              <table className="w-full min-w-184 table-fixed border-collapse text-start">
-                <thead>
-                  <tr className="border-b border-border-gray bg-bg-secondary text-body-mini-medium text-text-secondary">
-                    <th className="w-56 px-4 py-2.5 font-medium">Store</th>
-                    <th className="hidden w-48 px-4 py-2.5 font-medium md:table-cell">
-                      Owner
-                    </th>
-                    <th className="w-44 px-4 py-2.5 font-medium">
-                      Bot & webhook
-                    </th>
-                    <th className="hidden w-40 px-4 py-2.5 font-medium lg:table-cell">
-                      Plan & quota
-                    </th>
-                    <th className="w-32 px-4 py-2.5 text-end font-medium">
-                      24h activity
-                    </th>
-                    <th className="w-28 px-4 py-2.5 text-end font-medium">
-                      Status
-                    </th>
-                    <th className="w-12 px-2 py-2.5 text-end font-medium">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-gray">
+              <Table
+                aria-label="Stores table"
+                className="w-full min-w-160 table-fixed"
+              >
+                <TableHeader>
+                  <TableColumn isRowHeader className="w-56">
+                    Store
+                  </TableColumn>
+                  <TableColumn className="hidden w-48 2xl:table-cell">
+                    Owner
+                  </TableColumn>
+                  <TableColumn className="w-44">Bot & webhook</TableColumn>
+                  <TableColumn className="hidden w-36 lg:table-cell">
+                    Plan & quota
+                  </TableColumn>
+                  <TableColumn className="w-28 text-end">
+                    24h activity
+                  </TableColumn>
+                  <TableColumn className="w-28 text-end">Status</TableColumn>
+                  <TableColumn className="w-12 text-end">
+                    <span className="sr-only">Actions</span>
+                  </TableColumn>
+                </TableHeader>
+                <TableBody>
                   {filteredStores.map((store) => {
                     const statusBadge = STATUS_BADGE[store.status]
                     const webhookBadge = getWebhookBadge(store)
@@ -2146,18 +2098,15 @@ function AdminStoresContent() {
                       isActionPending(`store:logo:${store.id}`) ||
                       isActionPending(`store:impersonate:${store.id}`)
                     return (
-                      <tr
+                      <TableRow
                         key={store.id}
+                        id={store.id}
+                        onAction={() => openDrawer(store.id, "health")}
                         aria-selected={isSelected}
                         data-selected={isSelected || undefined}
-                        className={cn(
-                          "group/row relative transition-none",
-                          isSelected
-                            ? "bg-brand-tint-hover"
-                            : "hover:bg-brand-tint-subtle"
-                        )}
+                        className="cursor-pointer hover:bg-background-secondary-default"
                       >
-                        <td className="px-4 py-3">
+                        <TableCell>
                           <div className="flex min-w-0 items-center gap-3">
                             <StoreLogo
                               src={store.logoUrl}
@@ -2167,27 +2116,27 @@ function AdminStoresContent() {
                             <button
                               type="button"
                               onClick={() => openDrawer(store.id, "health")}
-                              className="block min-w-0 max-w-full cursor-pointer truncate rounded-sm text-start text-body-small-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0"
+                              className="block max-w-full min-w-0 cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                             >
                               {store.name}
                             </button>
                           </div>
-                        </td>
-                        <td className="hidden px-4 py-3 md:table-cell">
+                        </TableCell>
+                        <TableCell className="hidden 2xl:table-cell">
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="block truncate text-body-small-regular text-text-primary">
+                            <span className="block truncate text-body-regular text-text-primary">
                               {store.ownerName}
                             </span>
-                            <span className="block truncate text-body-mini-regular text-text-tertiary">
+                            <span className="block truncate text-body-2-regular text-text-tertiary">
                               {store.ownerEmail}
                             </span>
                           </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex min-w-0 flex-col gap-1">
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex min-w-0 flex-col items-start gap-1">
                             <span
-                              className={cn(
-                                "block truncate text-body-mini-regular",
+                              className={cx(
+                                "block max-w-full truncate text-body-2-regular",
                                 store.botConnected
                                   ? "font-mono text-text-primary"
                                   : "text-text-tertiary"
@@ -2197,28 +2146,30 @@ function AdminStoresContent() {
                                 ? store.botUsername
                                 : "No bot connected"}
                             </span>
-                            <Badge
-                              title={webhookBadge.label}
-                              type={webhookBadge.type}
-                              size="micro"
-                            />
+                            <Chip
+                              variant="caption"
+                              color={chipColor(webhookBadge.type)}
+                            >
+                              {webhookBadge.label}
+                            </Chip>
                           </div>
-                        </td>
-                        <td className="hidden px-4 py-3 lg:table-cell">
+                        </TableCell>
+                        <TableCell className="hidden lg:table-cell">
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-2">
-                              <Badge
-                                title={planBadge.label}
-                                type={planBadge.type}
-                                size="micro"
-                              />
+                              <Chip
+                                variant="caption"
+                                color={chipColor(planBadge.type)}
+                              >
+                                {planBadge.label}
+                              </Chip>
                               <span
-                                className={cn(
-                                  "text-body-mini-regular tabular-nums",
+                                className={cx(
+                                  "text-body-2-regular tabular-nums",
                                   quotaRatio >= 1
-                                    ? "text-red-emphasis"
+                                    ? "text-text-error-primary"
                                     : quotaRatio >= 0.85
-                                      ? "text-amber-emphasis"
+                                      ? "text-status-yellow-text"
                                       : "text-text-secondary"
                                 )}
                               >
@@ -2228,14 +2179,15 @@ function AdminStoresContent() {
                             {store.subscription && store.plan !== "free" ? (
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {subStatusBadge ? (
-                                  <Badge
-                                    title={subStatusBadge.label}
-                                    type={subStatusBadge.type}
-                                    size="micro"
-                                  />
+                                  <Chip
+                                    variant="caption"
+                                    color={chipColor(subStatusBadge.type)}
+                                  >
+                                    {subStatusBadge.label}
+                                  </Chip>
                                 ) : null}
                                 {store.subscription.status !== "past_due" ? (
-                                  <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                                  <span className="text-caption-1-regular text-text-tertiary tabular-nums">
                                     {store.subscription.status === "expired"
                                       ? "Expired"
                                       : !store.subscription.currentPeriodEnd
@@ -2252,34 +2204,35 @@ function AdminStoresContent() {
                               </div>
                             ) : null}
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-end">
+                        </TableCell>
+                        <TableCell className="text-end">
                           <div className="flex flex-col items-end gap-0.5 tabular-nums">
-                            <span className="text-body-small-medium text-text-primary">
+                            <span className="text-body-medium text-text-primary">
                               {formatMoney(store.gmv24hMinorUsd, "USD")}
                             </span>
-                            <span className="text-body-micro-regular text-text-tertiary">
+                            <span className="text-caption-1-regular text-text-tertiary">
                               {store.orders24h}{" "}
                               {store.orders24h === 1 ? "order" : "orders"}
                             </span>
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-end">
+                        </TableCell>
+                        <TableCell className="text-end">
                           <div className="inline-flex items-center justify-end gap-2">
                             {rowBusy ? (
                               <Spinner
+                                size="sm"
                                 aria-label={`Updating ${store.name}`}
-                                className="size-3.5 text-text-tertiary"
                               />
                             ) : null}
-                            <Badge
-                              title={statusBadge.label}
-                              type={statusBadge.type}
-                              size="small"
-                            />
+                            <Chip
+                              variant="caption"
+                              color={chipColor(statusBadge.type)}
+                            >
+                              {statusBadge.label}
+                            </Chip>
                           </div>
-                        </td>
-                        <td className="px-2 py-3 text-end">
+                        </TableCell>
+                        <TableCell className="text-end">
                           <StoreRowActionsMenu
                             store={store}
                             canWriteEntitlements={canWriteEntitlements}
@@ -2298,50 +2251,49 @@ function AdminStoresContent() {
                             onSuspend={openSuspendDialog}
                             onReactivate={openReactivateDialog}
                           />
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     )
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-gray bg-bg-secondary px-4 py-2.5">
-              <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-button-default bg-background-secondary-default px-4 py-2.5">
+              <span className="text-body-2-regular text-text-tertiary tabular-nums">
                 Showing {filteredStores.length} of {stores.length}{" "}
                 {stores.length === 1 ? "store" : "stores"}
               </span>
               {storesStatus.hasMore ? (
-                <Button
-                  type="button"
-                  mode="secondary"
+                <LoadingButton
+                  variant="secondary"
                   size="small"
-                  iconStart="refresh"
-                  loading={{ isLoading: storesStatus.loadingMore }}
+                  leadingIcon={RiRefreshLine}
+                  isLoading={storesStatus.loadingMore}
+                  type="button"
                   onClick={() => void storesStatus.loadMore()}
                 >
                   Load more stores
-                </Button>
+                </LoadingButton>
               ) : null}
             </div>
           </div>
 
           {storesStatus.error ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-2.5">
-              <span className="text-body-mini-regular text-red-emphasis">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-rose-background px-3.5 py-2.5">
+              <span className="text-body-2-regular text-text-error-primary">
                 {storesStatus.error}
               </span>
-              <Button
+              <LoadingButton
+                variant="secondary"
+                size="xs"
+                leadingIcon={RiRefreshLine}
+                isLoading={storesStatus.refreshing}
                 type="button"
-                mode="secondary"
-                secondarySurface="page"
-                size="micro"
-                iconStart="refresh"
-                loading={{ isLoading: storesStatus.refreshing }}
                 onClick={() => void storesStatus.retry()}
               >
                 Retry
-              </Button>
+              </LoadingButton>
             </div>
           ) : null}
         </div>
@@ -2358,32 +2310,30 @@ function AdminStoresContent() {
         onOpenSuspend={openSuspendDialog}
       />
 
-      <ConfirmDialog
-        open={reactivateDialogOpen}
+      <ConfirmModal
+        isOpen={reactivateDialogOpen}
         onOpenChange={(open) => {
           if (!reactivating && !reactivatingChain) {
             setReactivateDialogOpen(open)
           }
         }}
-        overlayZIndex="drawer"
         title={`Reactivate ${reactivateTarget?.name ?? "store"}`}
         description="Restores merchant access and shopper checkout for this store."
-        confirmText="Reactivate store"
+        confirmLabel="Reactivate store"
         isLoading={reactivating || reactivatingChain}
         onConfirm={() => void handleConfirmReactivate()}
       >
         <Checkbox
-          disablePadding
-          checked={alsoResyncBot}
-          disabled={reactivating || reactivatingChain}
-          onCheckedChange={(checked) => setAlsoResyncBot(checked === true)}
+          isSelected={alsoResyncBot}
+          isDisabled={reactivating || reactivatingChain}
+          onChange={(checked) => setAlsoResyncBot(checked === true)}
         >
           Also resync Telegram webhook and bot logo
         </Checkbox>
-      </ConfirmDialog>
+      </ConfirmModal>
 
-      <Dialog
-        open={suspendDialogOpen}
+      <Modal
+        isOpen={suspendDialogOpen}
         onOpenChange={(open) => {
           if (!suspending) {
             if (!open) setSuspendError(null)
@@ -2391,69 +2341,58 @@ function AdminStoresContent() {
           }
         }}
       >
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle>Suspend {suspendTarget?.name}</DialogTitle>
-              <DialogCloseButton />
-            </div>
-            <DialogDescription>
-              Suspending removes the store&apos;s Telegram webhook, blocks
-              shopper checkout, and writes an immutable audit log.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form
-              id="suspend-store-form"
-              noValidate
-              onSubmit={(event) => void handleConfirmSuspend(event)}
-              className="flex flex-col gap-3"
-            >
-              <Textarea
-                ref={suspendInputRef}
-                label="Suspension reason"
-                placeholder="Describe policy violation or ticket reference (for example #TKT-918)"
-                value={suspendReason}
-                error={Boolean(suspendError)}
-                errorMessage={suspendError ?? undefined}
-                onChange={(event) => {
-                  setSuspendReason(event.target.value)
-                  if (suspendError) setSuspendError(null)
-                }}
-                required
-              />
-            </form>
-          </DialogBody>
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="secondary"
-              disabled={suspending}
-              onClick={() => setSuspendDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="suspend-store-form"
-              mode="destructive"
-              iconStart="warning"
-              loading={{ isLoading: suspending }}
-            >
-              Suspend store
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <ModalHeader
+          title={<>Suspend {suspendTarget?.name}</>}
+          description="Suspending removes the store's Telegram webhook, blocks shopper checkout, and writes an immutable audit log."
+        />
+        <ModalBody>
+          <form
+            id="suspend-store-form"
+            noValidate
+            onSubmit={(event) => void handleConfirmSuspend(event)}
+            className="flex flex-col gap-3"
+          >
+            <Textarea
+              ref={suspendInputRef}
+              label="Suspension reason"
+              placeholder="Describe policy violation or ticket reference (for example #TKT-918)"
+              value={suspendReason}
+              hint={suspendError ?? undefined}
+              isRequired
+              onChange={(value) => {
+                setSuspendReason(value)
+                if (suspendError) setSuspendError(null)
+              }}
+              isInvalid={Boolean(suspendError)}
+              validationBehavior="aria"
+            />
+          </form>
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            disabled={suspending}
+            onClick={() => setSuspendDialogOpen(false)}
+          >
+            Cancel
+          </Button>
+          <LoadingButton
+            variant="danger"
+            size="small"
+            leadingIcon={RiAlertLine}
+            isLoading={suspending}
+            type="submit"
+            form="suspend-store-form"
+          >
+            Suspend store
+          </LoadingButton>
+        </ModalFooter>
+      </Modal>
 
-      <Dialog
-        open={impersonateDialogOpen}
+      <Modal
+        isOpen={impersonateDialogOpen}
         onOpenChange={(open) => {
           if (!impersonating) {
             if (!open) setImpersonateError(null)
@@ -2461,69 +2400,61 @@ function AdminStoresContent() {
           }
         }}
       >
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle>Start read-only support session</DialogTitle>
-              <DialogCloseButton />
-            </div>
-            <DialogDescription>
+        <ModalHeader
+          title="Start read-only support session"
+          description={
+            <>
               Mints a 15-minute read-only X-Impersonation-Session for{" "}
               {impersonateTarget?.name}. Bot tokens remain hidden and all
               mutations stay disabled.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form
-              id="impersonate-store-form"
-              noValidate
-              onSubmit={(event) => void handleStartImpersonation(event)}
-              className="flex flex-col gap-3"
-            >
-              <Input
-                ref={impersonateInputRef}
-                label="Support ticket or reason"
-                placeholder="Ticket #TKT-924 — investigate KHQR slip status"
-                value={impersonateReason}
-                error={Boolean(impersonateError)}
-                errorMessage={impersonateError ?? undefined}
-                reserveFeedbackSpace
-                onChange={(event) => {
-                  setImpersonateReason(event.target.value)
-                  if (impersonateError) setImpersonateError(null)
-                }}
-                autoFocus
-                required
-              />
-            </form>
-          </DialogBody>
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="secondary"
-              disabled={impersonating}
-              onClick={() => setImpersonateDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="impersonate-store-form"
-              mode="primary"
-              iconStart="eye"
-              loading={{ isLoading: impersonating }}
-            >
-              Open read-only view
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </>
+          }
+        />
+        <ModalBody>
+          <form
+            id="impersonate-store-form"
+            noValidate
+            onSubmit={(event) => void handleStartImpersonation(event)}
+            className="flex flex-col gap-3"
+          >
+            <Input
+              ref={impersonateInputRef}
+              label="Support ticket or reason"
+              placeholder="Ticket #TKT-924 — investigate KHQR slip status"
+              value={impersonateReason}
+              errorMessage={impersonateError ?? undefined}
+              autoFocus
+              isRequired
+              onChange={(value) => {
+                setImpersonateReason(value)
+                if (impersonateError) setImpersonateError(null)
+              }}
+              isInvalid={Boolean(impersonateError)}
+              validationBehavior="aria"
+            />
+          </form>
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            disabled={impersonating}
+            onClick={() => setImpersonateDialogOpen(false)}
+          >
+            Cancel
+          </Button>
+          <LoadingButton
+            size="small"
+            leadingIcon={RiEyeLine}
+            isLoading={impersonating}
+            type="submit"
+            form="impersonate-store-form"
+          >
+            Open read-only view
+          </LoadingButton>
+        </ModalFooter>
+      </Modal>
     </div>
   )
 }
@@ -2532,13 +2463,18 @@ export default function AdminStoresPage() {
   return (
     <React.Suspense
       fallback={
-        <SkeletonGroup
-          label="Loading store directory"
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading store directory"
           className="flex flex-1 flex-col gap-6"
         >
-          <Skeleton width="160px" height="24px" />
-          <Skeleton width="100%" height="240px" className="rounded-xl" />
-        </SkeletonGroup>
+          <Skeleton style={{ width: "160px", height: "24px" }} />
+          <Skeleton
+            className="rounded-xl"
+            style={{ width: "100%", height: "240px" }}
+          />
+        </div>
       }
     >
       <AdminStoresContent />

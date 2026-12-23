@@ -1,13 +1,11 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   RiArchiveLine,
   RiBankCardLine,
   RiBankLine,
-  RiCloseLine,
   RiDashboardLine,
   RiFileList3Line,
   RiGroupLine,
@@ -15,23 +13,22 @@ import {
   RiMegaphoneLine,
   RiPriceTag3Line,
   RiRobot2Line,
-  RiSideBarFill,
   RiStore2Line,
   RiUserLine,
   type RemixiconComponentType,
 } from "@remixicon/react"
 
-import { Counter } from "@workspace/ui/components/base/badges/counter"
-import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
-import { Drawer } from "@workspace/ui/components/base/drawer/drawer"
-import { cx } from "@workspace/ui/utils/cx"
 import { useAppFrame } from "@/components/app-frame"
+import {
+  SidebarNav,
+  SidebarPanel,
+  SidebarTop,
+} from "@/components/app-frame-nav"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { StoreSetupCard } from "@/components/dashboard/store-setup-card"
 import { NavUser } from "@/components/nav-user"
 import { PageSearchTrigger } from "@/components/search/page-search"
 import { StoreSwitcher } from "@/components/store-switcher"
-import { useShortcutLabel } from "@/components/ui/shortcut"
 import {
   hasStorePermission,
   NAV_LABELS,
@@ -81,76 +78,26 @@ function matchRouteHref(
   )
 }
 
-/** The dashboard's navigation: a floating panel that folds to an icon rail, and a drawer on phones. */
+/** The dashboard's navigation. */
 export function AppSidebar() {
-  const pathname = usePathname()
   const { locale } = useHangBong()
-  const { collapsed, drawerOpen, setDrawerOpen } = useAppFrame()
-
-  React.useEffect(() => {
-    setDrawerOpen(false)
-  }, [pathname, setDrawerOpen])
-
   return (
-    <>
-      <div className="sticky top-0 hidden h-dvh shrink-0 py-3 ps-3 md:block">
-        <aside
-          className={cx(
-            "flex h-full flex-col overflow-hidden rounded-3xl border border-border-button-white bg-background-secondary-default shadow-sidebar transition-[width] duration-300 ease-in-out motion-reduce:transition-none",
-            collapsed ? "w-15" : "w-65"
-          )}
-        >
-          <SidebarContents />
-        </aside>
-      </div>
-      <Drawer
-        isOpen={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        placement="start"
-        size="sm"
-        aria-label={locale === "km" ? "ម៉ឺនុយ" : "Navigation"}
-        className="gap-0 bg-background-secondary-default py-0"
-      >
-        <SidebarContents mobile />
-      </Drawer>
-    </>
+    <SidebarPanel aria-label={locale === "km" ? "ម៉ឺនុយ" : "Navigation"}>
+      {(layout) => <SidebarContents {...layout} />}
+    </SidebarPanel>
   )
 }
 
-/** Text beside an icon. It fades and folds away as the sidebar becomes a rail. */
-function Foldable({
+function SidebarContents({
+  mobile,
   folded,
-  className,
-  children,
 }: {
+  mobile: boolean
   folded: boolean
-  className?: string
-  children: React.ReactNode
 }) {
-  return (
-    <span
-      className={cx(
-        "flex min-w-0 items-center overflow-hidden transition-[max-width,opacity,filter] duration-300 ease-in-out motion-reduce:transition-none",
-        folded ? "max-w-0 opacity-0 blur-[3px]" : "max-w-full opacity-100",
-        className
-      )}
-    >
-      {children}
-    </span>
-  )
-}
-
-function SidebarContents({ mobile = false }: { mobile?: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { collapsed, setCollapsed, setDrawerOpen } = useAppFrame()
-  const folded = !mobile && collapsed
-  const toggleShortcut = useShortcutLabel("B")
-
-  const [pendingNav, setPendingNav] = React.useState<{
-    from: string
-    to: string
-  } | null>(null)
+  const { setDrawerOpen } = useAppFrame()
   const {
     ownerProfile,
     stores,
@@ -163,12 +110,6 @@ function SidebarContents({ mobile = false }: { mobile?: boolean }) {
     staff,
     catalogScope,
   } = useHangBong()
-
-  React.useEffect(() => {
-    if (!pendingNav) return
-    const timer = window.setTimeout(() => setPendingNav(null), 1500)
-    return () => window.clearTimeout(timer)
-  }, [pendingNav])
 
   const labels = NAV_LABELS[locale]
 
@@ -295,12 +236,6 @@ function SidebarContents({ mobile = false }: { mobile?: boolean }) {
     : "/settings/profile"
   const canInvite = hasStorePermission(role, "team:invite_below_manager")
 
-  const matchedRouteHref = matchRouteHref(pathname, visibleItems)
-  const activeHref =
-    pendingNav && pendingNav.from === pathname
-      ? pendingNav.to
-      : matchedRouteHref
-
   const handlePrefetch = React.useCallback(
     (href: string) => {
       router.prefetch(href)
@@ -328,104 +263,10 @@ function SidebarContents({ mobile = false }: { mobile?: boolean }) {
 
   const isKm = locale === "km"
 
-  const renderNavLink = (item: NavItemConfig) => {
-    const isActive = item.href === activeHref
-    const label = labels[item.key]
-    const hasBadge = Boolean(item.badgeCount && item.badgeCount > 0)
-    const Icon = item.icon
-    return (
-      <Link
-        key={item.href}
-        href={item.href}
-        aria-current={isActive ? "page" : undefined}
-        title={folded ? label : undefined}
-        onMouseEnter={() => {
-          if (!isActive) handlePrefetch(item.href)
-        }}
-        onFocus={() => {
-          if (!isActive) handlePrefetch(item.href)
-        }}
-        onClick={(event) => {
-          if (
-            !isActive &&
-            event.button === 0 &&
-            !event.metaKey &&
-            !event.ctrlKey &&
-            !event.shiftKey &&
-            !event.altKey
-          ) {
-            setPendingNav({ from: pathname, to: item.href })
-          }
-          if (mobile) setDrawerOpen(false)
-        }}
-        className={cx(
-          "relative flex h-9 items-center justify-between overflow-hidden rounded-2lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
-          isActive
-            ? "bg-linear-to-b from-accent-500 to-accent-600 text-white shadow-nav-selected focus-visible:ring-white"
-            : "text-text-secondary hover:bg-background-secondary-hover"
-        )}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <Icon
-            aria-hidden="true"
-            className={cx(
-              "size-5 shrink-0",
-              isActive ? "text-white" : "text-foreground-icon-secondary"
-            )}
-          />
-          <Foldable folded={folded}>
-            <span
-              className={cx(
-                "truncate text-body-medium",
-                isKm && "leading-relaxed"
-              )}
-            >
-              {label}
-            </span>
-          </Foldable>
-        </span>
-        {hasBadge ? (
-          <>
-            <Foldable folded={folded} className="shrink-0">
-              <Counter
-                color={isActive ? "primary" : "neutral"}
-                className="min-w-5 tabular-nums"
-              >
-                {item.badgeCount}
-              </Counter>
-            </Foldable>
-            {folded ? (
-              <span
-                aria-hidden="true"
-                className={cx(
-                  "absolute end-1 top-1 size-2 rounded-full",
-                  isActive ? "bg-white" : "bg-accent-500"
-                )}
-              />
-            ) : null}
-          </>
-        ) : null}
-      </Link>
-    )
-  }
-
-  const collapseLabel = collapsed
-    ? isKm
-      ? "បង្ហាញរបារចំហៀង"
-      : "Show sidebar"
-    : isKm
-      ? "លាក់របារចំហៀង"
-      : "Hide sidebar"
-
   return (
     <>
       <div className="flex shrink-0 flex-col gap-3 px-2.75 pt-2.75">
-        <div
-          className={cx(
-            "flex gap-1",
-            folded ? "flex-col-reverse items-center gap-2" : "items-center"
-          )}
-        >
+        <SidebarTop mobile={mobile} folded={folded} isKm={isKm}>
           <StoreSwitcher
             stores={storeOptions}
             value={activeStore.id}
@@ -456,63 +297,32 @@ function SidebarContents({ mobile = false }: { mobile?: boolean }) {
             }
             createStoreHref="/onboarding?mode=new-store"
           />
-          {mobile ? (
-            <IconButton
-              icon={RiCloseLine}
-              aria-label={isKm ? "បិទម៉ឺនុយ" : "Close navigation"}
-              onClick={() => setDrawerOpen(false)}
-            />
-          ) : (
-            <IconButton
-              icon={RiSideBarFill}
-              aria-label={collapseLabel}
-              aria-expanded={!collapsed}
-              title={`${collapseLabel} (${toggleShortcut})`}
-              onClick={() => setCollapsed((current) => !current)}
-              className="text-foreground-icon-tertiary aria-expanded:bg-transparent aria-expanded:hover:bg-background-tertiary-default"
-            />
-          )}
-        </div>
+        </SidebarTop>
         <PageSearchTrigger
           variant={folded ? "rail" : "sidebar"}
           onOpen={mobile ? () => setDrawerOpen(false) : undefined}
         />
       </div>
 
-      <nav
+      <SidebarNav
         aria-label={isKm ? "ម៉ឺនុយផ្ទាំងគ្រប់គ្រង" : "Dashboard"}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto overscroll-contain px-2.75 py-3 [scrollbar-width:none]"
-      >
-        {SECTION_ORDER.map((sectionId) => {
-          const sectionItems = visibleItems.filter(
-            (item) => item.section === sectionId
-          )
-          if (sectionItems.length === 0) return null
-          const title = SECTION_TITLES[sectionId][isKm ? "km" : "en"]
-
-          return (
-            <div
-              key={sectionId}
-              role="group"
-              aria-label={title}
-              className="flex flex-col gap-1"
-            >
-              {folded ? null : (
-                <span
-                  aria-hidden="true"
-                  className={cx(
-                    "truncate px-2 pb-0.5 text-body-2-medium text-text-tertiary",
-                    isKm && "leading-relaxed"
-                  )}
-                >
-                  {title}
-                </span>
-              )}
-              {sectionItems.map(renderNavLink)}
-            </div>
-          )
-        })}
-      </nav>
+        folded={folded}
+        isKm={isKm}
+        matchedHref={matchRouteHref(pathname, visibleItems)}
+        onPrefetch={handlePrefetch}
+        groups={SECTION_ORDER.map((sectionId) => ({
+          id: sectionId,
+          title: SECTION_TITLES[sectionId][isKm ? "km" : "en"],
+          items: visibleItems
+            .filter((item) => item.section === sectionId)
+            .map((item) => ({
+              href: item.href,
+              label: labels[item.key],
+              icon: item.icon,
+              badge: item.badgeCount,
+            })),
+        }))}
+      />
 
       <div className="flex shrink-0 flex-col gap-3 px-2.75 pb-2.75">
         {folded ? null : <StoreSetupCard />}
