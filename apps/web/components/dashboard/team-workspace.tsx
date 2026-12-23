@@ -8,6 +8,14 @@ import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-stat
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
 import { cx } from "@workspace/ui/utils/cx"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import {
@@ -17,7 +25,6 @@ import {
   Tabs,
 } from "@workspace/ui/components/base/tabs/tabs"
 import {
-  DashboardListSkeleton,
   DashboardQueryError,
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
@@ -39,6 +46,12 @@ import { ROLE_BADGE_TYPES } from "@/components/dashboard/role-badges"
 import { ButtonNextLink } from "@/components/ui/links"
 import { chipColor } from "@/lib/chip-color"
 import { PersonAvatar } from "@/components/ui/person-avatar"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSkeleton,
+} from "@/components/ui/data-table"
 
 type TeamTab = "members" | "roles"
 
@@ -276,163 +289,170 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
 
           {/* 1. Members tab */}
           <TabPanel id="members" className="flex flex-col gap-4">
-            {membersStatus.loading ? (
-              <DashboardListSkeleton label="Loading team members" rows={4} />
-            ) : membersStatus.error && staff.length === 0 ? (
-              <DashboardQueryError
-                title="Could not load team members"
-                message={membersStatus.error}
-                onRetry={() => void membersStatus.retry()}
-                retrying={membersStatus.refreshing}
-              />
-            ) : staff.length === 0 ? (
-              <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
-                <EmptyState
-                  figure="no-files"
-                  size="section"
-                  title="No team members yet"
-                  description="Invite managers, cashiers, fulfillment staff, or catalog editors to collaborate on this store."
-                  actions={
-                    canInviteBelowManager ? (
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        leadingIcon={RiUserAddLine}
-                        onClick={() => setInviteOpen(true)}
-                      >
-                        Invite staff
-                      </Button>
-                    ) : undefined
-                  }
+            <DataTableCard
+              label="Total results"
+              count={`${staff.length} ${staff.length === 1 ? "member" : "members"}`}
+              countLoading={membersStatus.loading}
+            >
+              {membersStatus.loading ? (
+                <DataTableSkeleton
+                  label="Loading team members"
+                  rows={4}
+                  columns={4}
                 />
-              </div>
-            ) : (
-              <>
-                <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full sm:hidden">
-                  {staff.map((member) => (
-                    <div key={member.id} className="flex flex-col gap-3 p-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <MemberIdentity member={member} compact />
-                        <Chip
-                          variant="caption"
-                          color={chipColor(ROLE_BADGE_TYPES[member.role])}
+              ) : membersStatus.error && staff.length === 0 ? (
+                <DashboardQueryError
+                  title="Could not load team members"
+                  message={membersStatus.error}
+                  onRetry={() => void membersStatus.retry()}
+                  retrying={membersStatus.refreshing}
+                  framed={false}
+                />
+              ) : staff.length === 0 ? (
+                <DataTableMessage>
+                  <EmptyState
+                    figure="no-files"
+                    size="section"
+                    title="No team members yet"
+                    description="Invite managers, cashiers, fulfillment staff, or catalog editors to collaborate on this store."
+                    actions={
+                      canInviteBelowManager ? (
+                        <Button
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiUserAddLine}
+                          onClick={() => setInviteOpen(true)}
                         >
-                          {STORE_ROLE_META[member.role].label}
-                        </Chip>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2">
+                          Invite staff
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </DataTableMessage>
+              ) : (
+                <>
+                  <DataTableList className="sm:hidden">
+                    {staff.map((member) => (
+                      <div
+                        key={member.id}
+                        className="flex flex-col gap-3 px-3 py-3.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <MemberIdentity member={member} compact />
                           <Chip
                             variant="caption"
-                            color={member.telegramLinked ? "lime" : "soft"}
+                            color={chipColor(ROLE_BADGE_TYPES[member.role])}
                           >
-                            {member.telegramLinked ? "Linked" : "Not linked"}
+                            {STORE_ROLE_META[member.role].label}
                           </Chip>
-                          {member.telegramHandle ? (
-                            <span className="truncate text-body-2-regular text-text-tertiary">
-                              {member.telegramHandle}
-                            </span>
-                          ) : null}
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-body-2-regular text-text-secondary">
-                            Alerts
-                          </span>
-                          <Switch
-                            aria-label={`Toggle order alerts for ${member.name}`}
-                            isSelected={member.receiveOrderAlerts}
-                            onChange={() => void toggleStaffAlerts(member.id)}
-                            isDisabled={
-                              !member.telegramLinked ||
-                              isActionPending(`staff:${member.id}`)
-                            }
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
 
-                <div
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Team members table"
-                  className="hidden overflow-x-auto rounded-xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
-                >
-                  <table className="w-full table-fixed border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-border-button-default bg-background-secondary-default/60 text-body-2-medium text-text-secondary">
-                        <th className="w-[38%] px-4 py-2.5 font-medium">
-                          Staff member
-                        </th>
-                        <th className="w-[18%] px-4 py-2.5 font-medium">
-                          Role
-                        </th>
-                        <th className="w-[26%] px-4 py-2.5 font-medium">
-                          Telegram alerts
-                        </th>
-                        <th className="w-[18%] px-4 py-2.5 text-right font-medium">
-                          Order alerts
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-separator-border">
-                      {staff.map((member) => (
-                        <tr
-                          key={member.id}
-                          className="transition-none hover:bg-background-secondary-default"
-                        >
-                          <td className="px-4 py-3">
-                            <MemberIdentity member={member} />
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2">
                             <Chip
                               variant="caption"
-                              color={chipColor(ROLE_BADGE_TYPES[member.role])}
+                              color={member.telegramLinked ? "lime" : "soft"}
                             >
-                              {STORE_ROLE_META[member.role].label}
+                              {member.telegramLinked ? "Linked" : "Not linked"}
                             </Chip>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-col items-start gap-0.5">
+                            {member.telegramHandle ? (
+                              <span className="truncate text-body-2-regular text-text-tertiary">
+                                {member.telegramHandle}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-body-2-regular text-text-secondary">
+                              Alerts
+                            </span>
+                            <Switch
+                              aria-label={`Toggle order alerts for ${member.name}`}
+                              isSelected={member.receiveOrderAlerts}
+                              onChange={() => void toggleStaffAlerts(member.id)}
+                              isDisabled={
+                                !member.telegramLinked ||
+                                isActionPending(`staff:${member.id}`)
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </DataTableList>
+
+                  <div className="hidden sm:block">
+                    <Table
+                      aria-label="Team members"
+                      className="w-full table-fixed"
+                    >
+                      <TableHeader>
+                        <TableColumn isRowHeader className="w-[38%]">
+                          Staff member
+                        </TableColumn>
+                        <TableColumn className="w-[18%]">Role</TableColumn>
+                        <TableColumn className="w-[26%]">
+                          Telegram alerts
+                        </TableColumn>
+                        <TableColumn className="w-[18%] text-end">
+                          Order alerts
+                        </TableColumn>
+                      </TableHeader>
+                      <TableBody>
+                        {staff.map((member) => (
+                          <TableRow key={member.id} id={member.id}>
+                            <TableCell>
+                              <MemberIdentity member={member} />
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
                               <Chip
-                                variant="caption"
-                                color={member.telegramLinked ? "lime" : "soft"}
+                                variant="bold"
+                                color={chipColor(ROLE_BADGE_TYPES[member.role])}
                               >
-                                {member.telegramLinked
-                                  ? "Linked"
-                                  : "Not linked"}
+                                {STORE_ROLE_META[member.role].label}
                               </Chip>
-                              {member.telegramHandle ? (
-                                <span className="truncate text-body-2-regular text-text-tertiary">
-                                  {member.telegramHandle}
-                                </span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="flex justify-end">
-                              <Switch
-                                aria-label={`Toggle order alerts for ${member.name}`}
-                                isSelected={member.receiveOrderAlerts}
-                                onChange={() =>
-                                  void toggleStaffAlerts(member.id)
-                                }
-                                isDisabled={
-                                  !member.telegramLinked ||
-                                  isActionPending(`staff:${member.id}`)
-                                }
-                              />
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-col items-start gap-0.5">
+                                <Chip
+                                  variant="bold"
+                                  color={
+                                    member.telegramLinked ? "lime" : "soft"
+                                  }
+                                >
+                                  {member.telegramLinked
+                                    ? "Linked"
+                                    : "Not linked"}
+                                </Chip>
+                                {member.telegramHandle ? (
+                                  <span className="truncate text-body-2-regular text-text-tertiary">
+                                    {member.telegramHandle}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-end">
+                              <div className="flex justify-end">
+                                <Switch
+                                  aria-label={`Toggle order alerts for ${member.name}`}
+                                  isSelected={member.receiveOrderAlerts}
+                                  onChange={() =>
+                                    void toggleStaffAlerts(member.id)
+                                  }
+                                  isDisabled={
+                                    !member.telegramLinked ||
+                                    isActionPending(`staff:${member.id}`)
+                                  }
+                                />
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
+              )}
+            </DataTableCard>
 
             <PendingInvitations
               invitations={invitations}

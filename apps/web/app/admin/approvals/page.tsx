@@ -16,7 +16,6 @@ import {
   RiAlertLine,
   RiCheckLine,
   RiInformationLine,
-  RiMoreLine,
   RiRefreshLine,
 } from "@remixicon/react"
 
@@ -26,7 +25,6 @@ import {
   DrawerFooter,
   DrawerHeader,
 } from "@workspace/ui/components/base/drawer/drawer"
-import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import {
   Table,
   TableBody,
@@ -43,7 +41,6 @@ import {
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -69,7 +66,14 @@ import {
 import type { AdminUserApiRecord } from "@/lib/api/schemas"
 import { PersonAvatar } from "@/components/ui/person-avatar"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
-import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSkeleton,
+  RowMenuButton,
+} from "@/components/ui/data-table"
 
 type ApprovalFilter = UserApprovalStatus | "all"
 
@@ -131,145 +135,6 @@ function summarizePlanForRow(user: AdminUserApiRecord): {
   }
 }
 
-function ApprovalsTableSkeleton() {
-  return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading merchant approval queue"
-    >
-      <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full sm:hidden">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="flex flex-col gap-2.5 px-4 py-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <Skeleton
-                  className="shrink-0 rounded-full"
-                  style={{ width: "32px", height: "32px" }}
-                />
-                <div className="flex min-w-0 flex-col gap-1">
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5"
-                    style={{ width: "132px" }}
-                  />
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5"
-                    style={{ width: "168px" }}
-                  />
-                </div>
-              </div>
-              <Skeleton
-                className="rounded-full"
-                style={{ width: "64px", height: "22px" }}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <Skeleton
-                shape="text"
-                className="h-3.5"
-                style={{ width: "110px" }}
-              />
-              <Skeleton
-                shape="text"
-                className="h-3.5"
-                style={{ width: "76px" }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="hidden overflow-x-auto rounded-3xl border border-border-button-default bg-background-full sm:block">
-        <Table className="w-full min-w-184 table-fixed">
-          <TableHeader>
-            <TableColumn isRowHeader className="w-64">
-              Merchant
-            </TableColumn>
-            <TableColumn className="hidden w-24 md:table-cell">
-              Country
-            </TableColumn>
-            <TableColumn className="hidden w-48 lg:table-cell">
-              Stores &amp; plan
-            </TableColumn>
-            <TableColumn className="w-36 text-end">Registered</TableColumn>
-            <TableColumn className="w-28 text-end">Status</TableColumn>
-            <TableColumn className="w-12 text-end">
-              <span className="sr-only">Actions</span>
-            </TableColumn>
-          </TableHeader>
-          <TableBody>
-            {Array.from({ length: 5 }).map((_, index) => (
-              <TableRow key={index} id={index}>
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Skeleton
-                      className="shrink-0 rounded-full"
-                      style={{ width: "32px", height: "32px" }}
-                    />
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <Skeleton
-                        shape="text"
-                        className="h-3.5"
-                        style={{ width: "136px" }}
-                      />
-                      <Skeleton
-                        shape="text"
-                        className="h-3.5"
-                        style={{ width: "176px" }}
-                      />
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="hidden md:table-cell">
-                  <Skeleton
-                    shape="text"
-                    className="h-3.5"
-                    style={{ width: "32px" }}
-                  />
-                </TableCell>
-                <TableCell className="hidden lg:table-cell">
-                  <div className="flex flex-col gap-1">
-                    <Skeleton
-                      shape="text"
-                      className="h-3.5"
-                      style={{ width: "84px" }}
-                    />
-                    <Skeleton
-                      shape="text"
-                      className="h-3.5"
-                      style={{ width: "104px" }}
-                    />
-                  </div>
-                </TableCell>
-                <TableCell className="text-end">
-                  <div className="flex justify-end">
-                    <Skeleton
-                      shape="text"
-                      className="h-3.5"
-                      style={{ width: "80px" }}
-                    />
-                  </div>
-                </TableCell>
-                <TableCell className="text-end">
-                  <div className="flex justify-end">
-                    <Skeleton
-                      className="rounded-full"
-                      style={{ width: "68px", height: "22px" }}
-                    />
-                  </div>
-                </TableCell>
-                <TableCell></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
-  )
-}
-
 function MerchantRowActionsMenu({
   user,
   isSelfAccount,
@@ -293,13 +158,11 @@ function MerchantRowActionsMenu({
     <ActionMenu
       aria-label={`Actions for ${user.displayName}`}
       trigger={
-        <IconButton
-          icon={RiMoreLine}
-          type="button"
+        <RowMenuButton
           disabled={rowBusy}
           aria-label={`Actions for ${user.displayName}`}
           onClick={(event) => event.stopPropagation()}
-          className="relative z-10 text-text-secondary hover:text-text-primary"
+          className="relative z-10"
         />
       }
     >
@@ -809,11 +672,6 @@ function AdminApprovalsContent() {
           <h1 className="text-title-1-medium text-text-primary">
             Merchant approvals
           </h1>
-          {!usersQuery.loading ? (
-            <span className="text-body-2-regular text-text-tertiary tabular-nums">
-              {users.length} {users.length === 1 ? "account" : "accounts"}
-            </span>
-          ) : null}
         </div>
         <LoadingButton
           variant="secondary"
@@ -827,15 +685,7 @@ function AdminApprovalsContent() {
         </LoadingButton>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="w-full sm:max-w-sm">
-          <SearchField
-            value={searchInput}
-            onChange={setSearchInput}
-            placeholder="Search name or email"
-            aria-label="Search merchant accounts"
-          />
-        </div>
+      <div className="flex">
         <SegmentedControl
           aria-label="Filter merchants by approval status"
           selectedKeys={[filter]}
@@ -852,268 +702,136 @@ function AdminApprovalsContent() {
         </SegmentedControl>
       </div>
 
-      {usersQuery.loading ? (
-        <ApprovalsTableSkeleton />
-      ) : usersQuery.error && users.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-status-rose-background px-4 py-3">
-          <span className="text-body-regular text-text-error-primary">
-            {usersQuery.error.message}
-          </span>
-          <LoadingButton
-            variant="secondary"
-            size="small"
-            leadingIcon={RiRefreshLine}
-            isLoading={usersQuery.refreshing}
-            type="button"
-            onClick={() => void usersQuery.refresh()}
-          >
-            Retry
-          </LoadingButton>
-        </div>
-      ) : users.length === 0 ? (
-        <EmptyState
-          figure="no-files"
-          size="page"
-          title={
-            filter === "pending"
-              ? "No pending registrations"
-              : "No accounts match this filter"
-          }
-          description="First-time merchants awaiting super admin authorization appear here before creating stores."
-        />
-      ) : (
-        <div
-          aria-busy={usersQuery.isPlaceholderData}
-          className={cx(
-            "flex flex-col gap-3 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-            usersQuery.isPlaceholderData && "opacity-60"
-          )}
-        >
-          <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full sm:hidden">
-            {users.map((user) => {
-              const badge = APPROVAL_BADGE[user.approvalStatus]
-              const planSummary = summarizePlanForRow(user)
-              const isSelected = drawerOpen && drawerUser?.id === user.id
-              const rowBusy =
-                isActionPending(`user:approval:${user.id}`) ||
-                isActionPending(`user:plan:${user.id}`) ||
-                isActionPending(`user:email-super-admin:${user.id}`) ||
-                isActionPending(`user:revoke-sessions:${user.id}`)
-              return (
-                <div
-                  key={user.id}
-                  className={cx(
-                    "relative flex flex-col gap-2.5 px-4 py-3.5 transition-none",
-                    isSelected
-                      ? "bg-background-tertiary-default"
-                      : "hover:bg-background-secondary-default"
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <PersonAvatar
-                        name={user.displayName || user.email || "Merchant"}
-                        alt=""
-                        size="md"
-                      />
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openDrawer(user.id)}
-                            className="block max-w-full cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                          >
-                            {user.displayName}
-                          </button>
-                          {user.platformRole !== "user" ? (
-                            <Chip variant="caption" color="purple">
-                              {PLATFORM_ROLE_META[user.platformRole].label}
-                            </Chip>
-                          ) : null}
-                        </div>
-                        <span className="block truncate text-body-2-regular text-text-tertiary">
-                          {user.email ?? "No email on file"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {rowBusy ? (
-                        <Spinner
-                          size="sm"
-                          aria-label={`Updating ${user.displayName}`}
-                        />
-                      ) : null}
-                      <Chip variant="caption" color={chipColor(badge.type)}>
-                        {badge.label}
-                      </Chip>
-                      <MerchantRowActionsMenu
-                        user={user}
-                        isSelfAccount={user.id === principalId}
-                        rowBusy={rowBusy}
-                        onOpenDrawer={openDrawer}
-                        onQuickApprove={(target) =>
-                          void handleDecision(target, "approved", {
-                            quick: true,
-                          })
-                        }
-                        onEmailSuperAdmin={(userId) =>
-                          void emailSuperAdmin(userId)
-                        }
-                        onRevokeSessions={openRevokeDialog}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="font-mono text-text-tertiary">
-                        {user.signupCountryCode ?? "—"}
-                      </span>
-                      <Chip
-                        variant="caption"
-                        color={chipColor(planSummary.badgeType)}
-                      >
-                        {planSummary.label}
-                      </Chip>
-                      <span className="truncate text-text-secondary tabular-nums">
-                        {planSummary.detail}
-                      </span>
-                    </div>
-                    <span className="shrink-0 text-text-tertiary tabular-nums">
-                      {formatDate(user.createdAt)}
-                    </span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Merchant approvals table"
-            className="hidden overflow-x-auto rounded-3xl border border-border-button-default bg-background-full focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none sm:block"
-          >
-            <Table
-              aria-label="Merchant approvals table"
-              className="w-full min-w-184 table-fixed"
+      <DataTableCard
+        label="Total results"
+        count={`${users.length} ${users.length === 1 ? "account" : "accounts"}${usersQuery.hasMore ? " loaded" : ""}`}
+        countLoading={usersQuery.loading}
+        isBusy={usersQuery.isPlaceholderData}
+        search={
+          <DataTableSearch
+            value={searchInput}
+            onChange={setSearchInput}
+            placeholder="Search name or email"
+            aria-label="Search merchant accounts"
+          />
+        }
+        footer={
+          users.length > 0 && usersQuery.hasMore ? (
+            <div className="flex justify-center">
+              <LoadingButton
+                variant="secondary"
+                size="small"
+                leadingIcon={RiRefreshLine}
+                isLoading={usersQuery.loadingMore}
+                type="button"
+                onClick={() => void usersQuery.loadMore()}
+              >
+                Load more accounts
+              </LoadingButton>
+            </div>
+          ) : undefined
+        }
+      >
+        {usersQuery.loading ? (
+          <DataTableSkeleton
+            label="Loading merchant approval queue"
+            rows={5}
+            columns={5}
+          />
+        ) : usersQuery.error && users.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-status-rose-background px-4 py-3">
+            <span className="text-body-regular text-text-error-primary">
+              {usersQuery.error.message}
+            </span>
+            <LoadingButton
+              variant="secondary"
+              size="small"
+              leadingIcon={RiRefreshLine}
+              isLoading={usersQuery.refreshing}
+              type="button"
+              onClick={() => void usersQuery.refresh()}
             >
-              <TableHeader>
-                <TableColumn isRowHeader className="w-64">
-                  Merchant
-                </TableColumn>
-                <TableColumn className="hidden w-24 md:table-cell">
-                  Country
-                </TableColumn>
-                <TableColumn className="hidden w-48 lg:table-cell">
-                  Stores &amp; plan
-                </TableColumn>
-                <TableColumn className="w-36 text-end">Registered</TableColumn>
-                <TableColumn className="w-28 text-end">Status</TableColumn>
-                <TableColumn className="w-12 text-end">
-                  <span className="sr-only">Actions</span>
-                </TableColumn>
-              </TableHeader>
-              <TableBody>
-                {users.map((user) => {
-                  const badge = APPROVAL_BADGE[user.approvalStatus]
-                  const planSummary = summarizePlanForRow(user)
-                  const isSelected = drawerOpen && drawerUser?.id === user.id
-                  const rowBusy =
-                    isActionPending(`user:approval:${user.id}`) ||
-                    isActionPending(`user:plan:${user.id}`) ||
-                    isActionPending(`user:email-super-admin:${user.id}`) ||
-                    isActionPending(`user:revoke-sessions:${user.id}`)
-
-                  return (
-                    <TableRow
-                      key={user.id}
-                      id={user.id}
-                      onAction={() => openDrawer(user.id)}
-                      data-selected={isSelected || undefined}
-                      className="cursor-pointer hover:bg-background-secondary-default"
-                    >
-                      <TableCell>
-                        <div className="flex min-w-0 items-center gap-3">
-                          <PersonAvatar
-                            name={user.displayName || user.email || "Merchant"}
-                            alt=""
-                            size="md"
-                          />
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openDrawer(user.id)}
-                                className="block max-w-full cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                              >
-                                {user.displayName}
-                              </button>
-                              {user.platformRole !== "user" ? (
-                                <Chip variant="caption" color="purple">
-                                  {PLATFORM_ROLE_META[user.platformRole].label}
-                                </Chip>
-                              ) : null}
-                            </div>
-                            <span className="block truncate text-body-2-regular text-text-tertiary">
-                              {user.email ?? "No email address on file"}
-                            </span>
-                          </div>
-                        </div>
-                      </TableCell>
-
-                      <TableCell className="hidden md:table-cell">
-                        {user.signupCountryCode ?? "—"}
-                      </TableCell>
-
-                      <TableCell className="hidden lg:table-cell">
+              Retry
+            </LoadingButton>
+          </div>
+        ) : users.length === 0 ? (
+          <DataTableMessage>
+            <EmptyState
+              figure="no-files"
+              size="section"
+              title={
+                filter === "pending"
+                  ? "No pending registrations"
+                  : "No accounts match this filter"
+              }
+              description="First-time merchants awaiting super admin authorization appear here before creating stores."
+            />
+          </DataTableMessage>
+        ) : (
+          <div
+            aria-busy={usersQuery.isPlaceholderData}
+            className={cx(
+              "transition-opacity duration-150 ease-out motion-reduce:transition-none",
+              usersQuery.isPlaceholderData && "opacity-60"
+            )}
+          >
+            <DataTableList className="sm:hidden">
+              {users.map((user) => {
+                const badge = APPROVAL_BADGE[user.approvalStatus]
+                const planSummary = summarizePlanForRow(user)
+                const isSelected = drawerOpen && drawerUser?.id === user.id
+                const rowBusy =
+                  isActionPending(`user:approval:${user.id}`) ||
+                  isActionPending(`user:plan:${user.id}`) ||
+                  isActionPending(`user:email-super-admin:${user.id}`) ||
+                  isActionPending(`user:revoke-sessions:${user.id}`)
+                return (
+                  <div
+                    key={user.id}
+                    className={cx(
+                      "relative flex flex-col gap-2.5 px-3 py-3.5 transition-none",
+                      isSelected
+                        ? "bg-background-tertiary-default"
+                        : "hover:bg-background-secondary-default"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <PersonAvatar
+                          name={user.displayName || user.email || "Merchant"}
+                          alt=""
+                          size="md"
+                        />
                         <div className="flex min-w-0 flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
-                            <Chip
-                              variant="caption"
-                              color={chipColor(planSummary.badgeType)}
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openDrawer(user.id)}
+                              className="block max-w-full cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                             >
-                              {planSummary.label}
-                            </Chip>
-                            <span className="truncate text-body-2-regular text-text-secondary tabular-nums">
-                              {planSummary.detail}
-                            </span>
+                              {user.displayName}
+                            </button>
+                            {user.platformRole !== "user" ? (
+                              <Chip variant="caption" color="purple">
+                                {PLATFORM_ROLE_META[user.platformRole].label}
+                              </Chip>
+                            ) : null}
                           </div>
-                          {user.reviewNote ? (
-                            <span className="block truncate text-caption-1-regular text-text-tertiary">
-                              {user.reviewNote}
-                            </span>
-                          ) : null}
-                        </div>
-                      </TableCell>
-
-                      <TableCell className="text-end">
-                        <div className="flex flex-col items-end gap-0.5">
-                          <span className="text-body-regular text-text-primary tabular-nums">
-                            {formatDate(user.createdAt)}
+                          <span className="block truncate text-body-2-regular text-text-tertiary">
+                            {user.email ?? "No email on file"}
                           </span>
-                          {user.reviewedAt ? (
-                            <span className="text-caption-1-regular text-text-tertiary tabular-nums">
-                              Reviewed {formatDate(user.reviewedAt)}
-                            </span>
-                          ) : null}
                         </div>
-                      </TableCell>
-
-                      <TableCell className="text-end">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          {rowBusy ? (
-                            <Spinner
-                              size="sm"
-                              aria-label={`Updating ${user.displayName}`}
-                            />
-                          ) : null}
-                          <Chip variant="caption" color={chipColor(badge.type)}>
-                            {badge.label}
-                          </Chip>
-                        </div>
-                      </TableCell>
-
-                      <TableCell className="text-end">
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {rowBusy ? (
+                          <Spinner
+                            size="sm"
+                            aria-label={`Updating ${user.displayName}`}
+                          />
+                        ) : null}
+                        <Chip variant="caption" color={chipColor(badge.type)}>
+                          {badge.label}
+                        </Chip>
                         <MerchantRowActionsMenu
                           user={user}
                           isSelfAccount={user.id === principalId}
@@ -1129,48 +847,204 @@ function AdminApprovalsContent() {
                           }
                           onRevokeSessions={openRevokeDialog}
                         />
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="font-mono text-text-tertiary">
+                          {user.signupCountryCode ?? "—"}
+                        </span>
+                        <Chip
+                          variant="caption"
+                          color={chipColor(planSummary.badgeType)}
+                        >
+                          {planSummary.label}
+                        </Chip>
+                        <span className="truncate text-text-secondary tabular-nums">
+                          {planSummary.detail}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-text-tertiary tabular-nums">
+                        {formatDate(user.createdAt)}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </DataTableList>
+
+            <div className="hidden sm:block">
+              <Table
+                aria-label="Merchant approvals table"
+                className="w-full min-w-184 table-fixed"
+              >
+                <TableHeader>
+                  <TableColumn isRowHeader className="w-64">
+                    Merchant
+                  </TableColumn>
+                  <TableColumn className="hidden w-24 md:table-cell">
+                    Country
+                  </TableColumn>
+                  <TableColumn className="hidden w-48 lg:table-cell">
+                    Stores &amp; plan
+                  </TableColumn>
+                  <TableColumn className="w-36 text-end">
+                    Registered
+                  </TableColumn>
+                  <TableColumn className="w-28 text-end">Status</TableColumn>
+                  <TableColumn className="w-14 text-end">
+                    <span className="sr-only">Actions</span>
+                  </TableColumn>
+                </TableHeader>
+                <TableBody>
+                  {users.map((user) => {
+                    const badge = APPROVAL_BADGE[user.approvalStatus]
+                    const planSummary = summarizePlanForRow(user)
+                    const isSelected = drawerOpen && drawerUser?.id === user.id
+                    const rowBusy =
+                      isActionPending(`user:approval:${user.id}`) ||
+                      isActionPending(`user:plan:${user.id}`) ||
+                      isActionPending(`user:email-super-admin:${user.id}`) ||
+                      isActionPending(`user:revoke-sessions:${user.id}`)
+
+                    return (
+                      <TableRow
+                        key={user.id}
+                        id={user.id}
+                        onAction={() => openDrawer(user.id)}
+                        data-selected={isSelected || undefined}
+                        className="cursor-pointer hover:bg-background-secondary-default data-selected:bg-background-secondary-default"
+                      >
+                        <TableCell>
+                          <div className="flex min-w-0 items-center gap-3">
+                            <PersonAvatar
+                              name={
+                                user.displayName || user.email || "Merchant"
+                              }
+                              alt=""
+                              size="md"
+                            />
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openDrawer(user.id)}
+                                  className="block max-w-full cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                                >
+                                  {user.displayName}
+                                </button>
+                                {user.platformRole !== "user" ? (
+                                  <Chip variant="bold" color="purple">
+                                    {
+                                      PLATFORM_ROLE_META[user.platformRole]
+                                        .label
+                                    }
+                                  </Chip>
+                                ) : null}
+                              </div>
+                              <span className="block truncate text-body-2-regular text-text-tertiary">
+                                {user.email ?? "No email address on file"}
+                              </span>
+                            </div>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="hidden md:table-cell">
+                          {user.signupCountryCode ?? "—"}
+                        </TableCell>
+
+                        <TableCell className="hidden lg:table-cell">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <div className="flex items-center gap-2">
+                              <Chip
+                                variant="bold"
+                                color={chipColor(planSummary.badgeType)}
+                              >
+                                {planSummary.label}
+                              </Chip>
+                              <span className="truncate text-body-2-regular text-text-secondary tabular-nums">
+                                {planSummary.detail}
+                              </span>
+                            </div>
+                            {user.reviewNote ? (
+                              <span className="block truncate text-caption-1-regular text-text-tertiary">
+                                {user.reviewNote}
+                              </span>
+                            ) : null}
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="text-end">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span className="text-body-regular text-text-primary tabular-nums">
+                              {formatDate(user.createdAt)}
+                            </span>
+                            {user.reviewedAt ? (
+                              <span className="text-caption-1-regular text-text-tertiary tabular-nums">
+                                Reviewed {formatDate(user.reviewedAt)}
+                              </span>
+                            ) : null}
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="text-end">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {rowBusy ? (
+                              <Spinner
+                                size="sm"
+                                aria-label={`Updating ${user.displayName}`}
+                              />
+                            ) : null}
+                            <Chip variant="bold" color={chipColor(badge.type)}>
+                              {badge.label}
+                            </Chip>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="text-end">
+                          <MerchantRowActionsMenu
+                            user={user}
+                            isSelfAccount={user.id === principalId}
+                            rowBusy={rowBusy}
+                            onOpenDrawer={openDrawer}
+                            onQuickApprove={(target) =>
+                              void handleDecision(target, "approved", {
+                                quick: true,
+                              })
+                            }
+                            onEmailSuperAdmin={(userId) =>
+                              void emailSuperAdmin(userId)
+                            }
+                            onRevokeSessions={openRevokeDialog}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           </div>
+        )}
+      </DataTableCard>
 
-          {usersQuery.error ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-rose-background px-3.5 py-2.5">
-              <span className="text-body-2-regular text-text-error-primary">
-                {usersQuery.error.message}
-              </span>
-              <LoadingButton
-                variant="secondary"
-                size="xs"
-                leadingIcon={RiRefreshLine}
-                isLoading={usersQuery.refreshing}
-                type="button"
-                onClick={() => void usersQuery.refresh()}
-              >
-                Retry
-              </LoadingButton>
-            </div>
-          ) : null}
-
-          {usersQuery.hasMore ? (
-            <div className="flex justify-center">
-              <LoadingButton
-                variant="secondary"
-                size="small"
-                leadingIcon={RiRefreshLine}
-                isLoading={usersQuery.loadingMore}
-                type="button"
-                onClick={() => void usersQuery.loadMore()}
-              >
-                Load more accounts
-              </LoadingButton>
-            </div>
-          ) : null}
+      {usersQuery.error && users.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-rose-background px-3.5 py-2.5">
+          <span className="text-body-2-regular text-text-error-primary">
+            {usersQuery.error.message}
+          </span>
+          <LoadingButton
+            variant="secondary"
+            size="xs"
+            leadingIcon={RiRefreshLine}
+            isLoading={usersQuery.refreshing}
+            type="button"
+            onClick={() => void usersQuery.refresh()}
+          >
+            Retry
+          </LoadingButton>
         </div>
-      )}
+      ) : null}
 
       <Drawer
         size="lg"
@@ -1535,7 +1409,17 @@ function AdminApprovalsContent() {
 
 export default function AdminApprovalsPage() {
   return (
-    <React.Suspense fallback={<ApprovalsTableSkeleton />}>
+    <React.Suspense
+      fallback={
+        <DataTableCard countLoading label="Total results">
+          <DataTableSkeleton
+            label="Loading merchant approval queue"
+            rows={5}
+            columns={5}
+          />
+        </DataTableCard>
+      }
+    >
       <AdminApprovalsContent />
     </React.Suspense>
   )

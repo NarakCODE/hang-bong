@@ -25,7 +25,6 @@ import {
   RiFileCopyLine,
   RiImageLine,
   RiInformationLine,
-  RiMoreLine,
   RiRefreshLine,
 } from "@remixicon/react"
 
@@ -53,7 +52,6 @@ import {
   TabPanel,
   Tabs,
 } from "@workspace/ui/components/base/tabs/tabs"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -102,6 +100,14 @@ import { queryKeys } from "@/lib/query/keys"
 import { createAdminScope } from "@/lib/query/scope"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
 import { ButtonNextLink } from "@/components/ui/links"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSkeleton,
+  RowMenuButton,
+} from "@/components/ui/data-table"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type StatusFilter = "all" | AdminStoreStatus
@@ -754,13 +760,11 @@ function StoreRowActionsMenu({
     <ActionMenu
       aria-label={`Support and lifecycle actions for ${store.name}`}
       trigger={
-        <IconButton
-          icon={RiMoreLine}
-          type="button"
+        <RowMenuButton
           disabled={rowBusy}
           aria-label={`Support and lifecycle actions for ${store.name}`}
           onClick={(event) => event.stopPropagation()}
-          className="relative z-10 text-text-tertiary group-hover/row:text-text-primary hover:text-text-primary focus-visible:text-text-primary"
+          className="relative z-10"
         />
       }
     >
@@ -1715,13 +1719,6 @@ function AdminStoresContent() {
           <h1 className="text-title-1-medium text-text-primary">
             Store directory
           </h1>
-          {!storesStatus.loading ? (
-            <span className="text-body-2-regular text-text-tertiary tabular-nums">
-              {isFiltered
-                ? `${filteredStores.length} of ${stores.length}`
-                : `${stores.length}`}
-            </span>
-          ) : null}
         </div>
         <LoadingButton
           variant="secondary"
@@ -1735,36 +1732,7 @@ function AdminStoresContent() {
         </LoadingButton>
       </div>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="w-full sm:max-w-sm">
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              placeholder="Search store, slug, @bot, or owner email"
-              aria-label="Search stores"
-            />
-          </div>
-          <Select
-            aria-label={`${activePlanLabel} — filter by plan`}
-            className="w-full min-w-32 justify-between sm:w-auto"
-            selectedKey={planFilter}
-            onSelectionChange={(key) => {
-              const next = String(key)
-              setPlanFilter(next as PlanFilter)
-            }}
-          >
-            {PLAN_FILTER_OPTIONS.map((option) => (
-              <SelectItem
-                id={option.value}
-                key={option.value}
-                textValue={option.label}
-              >
-                {option.label}
-              </SelectItem>
-            ))}
-          </Select>
-        </div>
+      <div className="flex">
         <SegmentedControl
           aria-label="Filter stores by status"
           selectedKeys={[statusFilter]}
@@ -1801,257 +1769,213 @@ function AdminStoresContent() {
         </SegmentedControl>
       </div>
 
-      {storesStatus.loading ? (
-        <>
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Loading stores"
-            className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full sm:hidden"
+      <DataTableCard
+        label="Total results"
+        count={`${isFiltered ? `${filteredStores.length} of ` : ""}${stores.length} ${stores.length === 1 ? "store" : "stores"}${storesStatus.hasMore ? " loaded" : ""}`}
+        countLoading={storesStatus.loading}
+        filters={
+          <Select
+            aria-label={`${activePlanLabel} — filter by plan`}
+            className="min-w-32 justify-between"
+            selectedKey={planFilter}
+            onSelectionChange={(key) => {
+              const next = String(key)
+              setPlanFilter(next as PlanFilter)
+            }}
           >
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div
-                key={index}
-                className="flex items-center justify-between gap-4 px-4 py-3"
+            {PLAN_FILTER_OPTIONS.map((option) => (
+              <SelectItem
+                id={option.value}
+                key={option.value}
+                textValue={option.label}
               >
-                <div className="flex items-center gap-3">
-                  <Skeleton
-                    className="rounded-md"
-                    style={{ width: "32px", height: "32px" }}
-                  />
-                  <Skeleton style={{ width: "140px", height: "16px" }} />
-                </div>
-                <Skeleton
-                  className="rounded-full"
-                  style={{ width: "72px", height: "20px" }}
-                />
-              </div>
+                {option.label}
+              </SelectItem>
             ))}
-          </div>
-          <div className="hidden overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:block">
-            <div
-              role="status"
-              aria-busy="true"
-              aria-label="Loading stores table"
-            >
-              <div className="flex items-center gap-4 border-b border-border-button-default bg-background-secondary-default px-4 py-3">
-                <Skeleton style={{ width: "72px", height: "14px" }} />
-                <Skeleton
-                  className="ms-auto"
-                  style={{ width: "64px", height: "14px" }}
-                />
-                <Skeleton style={{ width: "64px", height: "14px" }} />
-              </div>
-              <div className="divide-y divide-separator-border">
-                {Array.from({ length: 6 }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="grid grid-cols-12 items-center gap-4 px-4 py-3.5"
-                  >
-                    <div className="col-span-4 flex items-center gap-3">
-                      <Skeleton
-                        className="rounded-md"
-                        style={{ width: "32px", height: "32px" }}
-                      />
-                      <Skeleton style={{ width: "132px", height: "14px" }} />
-                    </div>
-                    <div className="col-span-3 flex flex-col gap-1.5">
-                      <Skeleton style={{ width: "112px", height: "14px" }} />
-                      <Skeleton style={{ width: "144px", height: "12px" }} />
-                    </div>
-                    <div className="col-span-2 flex flex-col gap-1.5">
-                      <Skeleton style={{ width: "88px", height: "14px" }} />
-                      <Skeleton
-                        className="rounded-full"
-                        style={{ width: "68px", height: "18px" }}
-                      />
-                    </div>
-                    <div className="col-span-2 flex justify-end">
-                      <Skeleton style={{ width: "64px", height: "16px" }} />
-                    </div>
-                    <div className="col-span-1 flex justify-end">
-                      <Skeleton
-                        className="rounded-full"
-                        style={{ width: "60px", height: "20px" }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </>
-      ) : storesStatus.error && stores.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-status-rose-background px-4 py-3">
-          <span className="text-body-regular text-text-error-primary">
-            {storesStatus.error}
-          </span>
-          <LoadingButton
-            variant="secondary"
-            size="small"
-            leadingIcon={RiRefreshLine}
-            isLoading={storesStatus.refreshing}
-            type="button"
-            onClick={() => void storesStatus.retry()}
-          >
-            Retry
-          </LoadingButton>
-        </div>
-      ) : filteredStores.length === 0 ? (
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
-          <EmptyState
-            size="section"
-            title={isFiltered ? "No matching stores" : "No stores yet"}
-            description={
-              isFiltered
-                ? "Try another store name, @bot_username, plan, or status filter."
-                : "New merchant stores will appear here once created."
-            }
-            actions={
-              isFiltered ? (
-                <Button variant="secondary" size="small" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : undefined
-            }
+          </Select>
+        }
+        search={
+          <DataTableSearch
+            value={query}
+            onChange={setQuery}
+            placeholder="Search stores"
+            aria-label="Search store, slug, @bot, or owner email"
           />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:hidden">
-            {filteredStores.map((store) => {
-              const statusBadge = STATUS_BADGE[store.status]
-              const webhookBadge = getWebhookBadge(store)
-              const planBadge = PLAN_BADGE[store.plan]
-              const subStatusBadge = getSubscriptionStatusBadge(
-                store.subscription
-              )
-              const isSelected = store.id === selectedStoreId
-              const rowBusy =
-                isActionPending(`store:suspend:${store.id}`) ||
-                isActionPending(`store:reactivate:${store.id}`) ||
-                isActionPending(`store:plan:${store.id}`) ||
-                isActionPending(`store:entitlement:${store.id}`) ||
-                isActionPending(`store:reminder:${store.id}`) ||
-                isActionPending(`store:webhook:${store.id}`) ||
-                isActionPending(`store:logo:${store.id}`) ||
-                isActionPending(`store:impersonate:${store.id}`)
-              return (
-                <div
-                  key={store.id}
-                  data-selected={isSelected || undefined}
-                  className={cx(
-                    "group/row relative flex w-full flex-col gap-2.5 px-4 py-3 text-start transition-none",
-                    isSelected
-                      ? "bg-background-tertiary-default"
-                      : "hover:bg-background-secondary-default"
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <StoreLogo
-                        src={store.logoUrl}
-                        name={store.name}
-                        size="md"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => openDrawer(store.id, "health")}
-                        className="block max-w-full min-w-0 cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                      >
-                        {store.name}
-                      </button>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {rowBusy ? (
-                        <Spinner
-                          size="sm"
-                          aria-label={`Updating ${store.name}`}
+        }
+        footer={
+          storesStatus.hasMore && !storesStatus.loading ? (
+            <div className="flex justify-center">
+              <LoadingButton
+                variant="secondary"
+                size="small"
+                leadingIcon={RiRefreshLine}
+                isLoading={storesStatus.loadingMore}
+                type="button"
+                onClick={() => void storesStatus.loadMore()}
+              >
+                Load more stores
+              </LoadingButton>
+            </div>
+          ) : undefined
+        }
+      >
+        {storesStatus.loading ? (
+          <DataTableSkeleton label="Loading stores" columns={6} />
+        ) : storesStatus.error && stores.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-status-rose-background px-4 py-3">
+            <span className="text-body-regular text-text-error-primary">
+              {storesStatus.error}
+            </span>
+            <LoadingButton
+              variant="secondary"
+              size="small"
+              leadingIcon={RiRefreshLine}
+              isLoading={storesStatus.refreshing}
+              type="button"
+              onClick={() => void storesStatus.retry()}
+            >
+              Retry
+            </LoadingButton>
+          </div>
+        ) : filteredStores.length === 0 ? (
+          <DataTableMessage>
+            <EmptyState
+              size="section"
+              title={isFiltered ? "No matching stores" : "No stores yet"}
+              description={
+                isFiltered
+                  ? "Try another store name, @bot_username, plan, or status filter."
+                  : "New merchant stores will appear here once created."
+              }
+              actions={
+                isFiltered ? (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          </DataTableMessage>
+        ) : (
+          <>
+            <DataTableList className="sm:hidden">
+              {filteredStores.map((store) => {
+                const statusBadge = STATUS_BADGE[store.status]
+                const webhookBadge = getWebhookBadge(store)
+                const planBadge = PLAN_BADGE[store.plan]
+                const subStatusBadge = getSubscriptionStatusBadge(
+                  store.subscription
+                )
+                const isSelected = store.id === selectedStoreId
+                const rowBusy =
+                  isActionPending(`store:suspend:${store.id}`) ||
+                  isActionPending(`store:reactivate:${store.id}`) ||
+                  isActionPending(`store:plan:${store.id}`) ||
+                  isActionPending(`store:entitlement:${store.id}`) ||
+                  isActionPending(`store:reminder:${store.id}`) ||
+                  isActionPending(`store:webhook:${store.id}`) ||
+                  isActionPending(`store:logo:${store.id}`) ||
+                  isActionPending(`store:impersonate:${store.id}`)
+                return (
+                  <div
+                    key={store.id}
+                    data-selected={isSelected || undefined}
+                    className={cx(
+                      "group/row relative flex w-full flex-col gap-2.5 px-3 py-3 text-start transition-none",
+                      isSelected
+                        ? "bg-background-tertiary-default"
+                        : "hover:bg-background-secondary-default"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <StoreLogo
+                          src={store.logoUrl}
+                          name={store.name}
+                          size="md"
                         />
-                      ) : null}
-                      <Chip
-                        variant="caption"
-                        color={chipColor(statusBadge.type)}
-                      >
-                        {statusBadge.label}
-                      </Chip>
-                      <StoreRowActionsMenu
-                        store={store}
-                        canWriteEntitlements={canWriteEntitlements}
-                        canImpersonate={canImpersonate}
-                        canSuspend={canSuspend}
-                        canManageUsers={canManageUsers}
-                        rowBusy={rowBusy}
-                        onOpenDrawer={openDrawer}
-                        onImpersonate={openImpersonateDialog}
-                        onResyncWebhook={(storeId) =>
-                          void resyncWebhook(storeId)
-                        }
-                        onSyncLogo={(storeId) => void syncStoreLogo(storeId)}
-                        onSuspend={openSuspendDialog}
-                        onReactivate={openReactivateDialog}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <Chip variant="caption" color={chipColor(planBadge.type)}>
-                        {planBadge.label}
-                      </Chip>
-                      {subStatusBadge ? (
+                        <button
+                          type="button"
+                          onClick={() => openDrawer(store.id, "health")}
+                          className="block max-w-full min-w-0 cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                        >
+                          {store.name}
+                        </button>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {rowBusy ? (
+                          <Spinner
+                            size="sm"
+                            aria-label={`Updating ${store.name}`}
+                          />
+                        ) : null}
                         <Chip
                           variant="caption"
-                          color={chipColor(subStatusBadge.type)}
+                          color={chipColor(statusBadge.type)}
                         >
-                          {subStatusBadge.label}
+                          {statusBadge.label}
                         </Chip>
-                      ) : null}
-                      <Chip
-                        variant="caption"
-                        color={chipColor(webhookBadge.type)}
-                      >
-                        {webhookBadge.label}
-                      </Chip>
+                        <StoreRowActionsMenu
+                          store={store}
+                          canWriteEntitlements={canWriteEntitlements}
+                          canImpersonate={canImpersonate}
+                          canSuspend={canSuspend}
+                          canManageUsers={canManageUsers}
+                          rowBusy={rowBusy}
+                          onOpenDrawer={openDrawer}
+                          onImpersonate={openImpersonateDialog}
+                          onResyncWebhook={(storeId) =>
+                            void resyncWebhook(storeId)
+                          }
+                          onSyncLogo={(storeId) => void syncStoreLogo(storeId)}
+                          onSuspend={openSuspendDialog}
+                          onReactivate={openReactivateDialog}
+                        />
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
-                      <span className="text-body-medium text-text-primary">
-                        {formatMoney(store.gmv24hMinorUsd, "USD")}
-                      </span>
-                      <span className="text-caption-1-regular text-text-tertiary">
-                        {store.orders24h}{" "}
-                        {store.orders24h === 1 ? "order" : "orders"}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-body-2-regular text-text-secondary">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <Chip
+                          variant="caption"
+                          color={chipColor(planBadge.type)}
+                        >
+                          {planBadge.label}
+                        </Chip>
+                        {subStatusBadge ? (
+                          <Chip
+                            variant="caption"
+                            color={chipColor(subStatusBadge.type)}
+                          >
+                            {subStatusBadge.label}
+                          </Chip>
+                        ) : null}
+                        <Chip
+                          variant="caption"
+                          color={chipColor(webhookBadge.type)}
+                        >
+                          {webhookBadge.label}
+                        </Chip>
+                      </div>
+                      <div className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+                        <span className="text-body-medium text-text-primary">
+                          {formatMoney(store.gmv24hMinorUsd, "USD")}
+                        </span>
+                        <span className="text-caption-1-regular text-text-tertiary">
+                          {store.orders24h}{" "}
+                          {store.orders24h === 1 ? "order" : "orders"}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )
-            })}
-            {storesStatus.hasMore ? (
-              <div className="flex items-center justify-between gap-3 bg-background-secondary-default px-4 py-2.5">
-                <span className="text-body-2-regular text-text-tertiary tabular-nums">
-                  Showing {filteredStores.length} of {stores.length}
-                </span>
-                <LoadingButton
-                  variant="secondary"
-                  size="small"
-                  leadingIcon={RiRefreshLine}
-                  isLoading={storesStatus.loadingMore}
-                  type="button"
-                  onClick={() => void storesStatus.loadMore()}
-                >
-                  Load more
-                </LoadingButton>
-              </div>
-            ) : null}
-          </div>
+                )
+              })}
+            </DataTableList>
 
-          <div className="hidden overflow-hidden rounded-3xl border border-border-button-default bg-background-full sm:block">
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Stores table"
-              className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
-            >
+            <div className="hidden sm:block">
               <Table
                 aria-label="Stores table"
                 className="w-full min-w-160 table-fixed"
@@ -2071,7 +1995,7 @@ function AdminStoresContent() {
                     24h activity
                   </TableColumn>
                   <TableColumn className="w-28 text-end">Status</TableColumn>
-                  <TableColumn className="w-12 text-end">
+                  <TableColumn className="w-14 text-end">
                     <span className="sr-only">Actions</span>
                   </TableColumn>
                 </TableHeader>
@@ -2104,7 +2028,7 @@ function AdminStoresContent() {
                         onAction={() => openDrawer(store.id, "health")}
                         aria-selected={isSelected}
                         data-selected={isSelected || undefined}
-                        className="cursor-pointer hover:bg-background-secondary-default"
+                        className="cursor-pointer hover:bg-background-secondary-default data-selected:bg-background-secondary-default"
                       >
                         <TableCell>
                           <div className="flex min-w-0 items-center gap-3">
@@ -2147,7 +2071,7 @@ function AdminStoresContent() {
                                 : "No bot connected"}
                             </span>
                             <Chip
-                              variant="caption"
+                              variant="bold"
                               color={chipColor(webhookBadge.type)}
                             >
                               {webhookBadge.label}
@@ -2158,7 +2082,7 @@ function AdminStoresContent() {
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-2">
                               <Chip
-                                variant="caption"
+                                variant="bold"
                                 color={chipColor(planBadge.type)}
                               >
                                 {planBadge.label}
@@ -2180,7 +2104,7 @@ function AdminStoresContent() {
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {subStatusBadge ? (
                                   <Chip
-                                    variant="caption"
+                                    variant="bold"
                                     color={chipColor(subStatusBadge.type)}
                                   >
                                     {subStatusBadge.label}
@@ -2225,7 +2149,7 @@ function AdminStoresContent() {
                               />
                             ) : null}
                             <Chip
-                              variant="caption"
+                              variant="bold"
                               color={chipColor(statusBadge.type)}
                             >
                               {statusBadge.label}
@@ -2258,46 +2182,27 @@ function AdminStoresContent() {
                 </TableBody>
               </Table>
             </div>
+          </>
+        )}
+      </DataTableCard>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-button-default bg-background-secondary-default px-4 py-2.5">
-              <span className="text-body-2-regular text-text-tertiary tabular-nums">
-                Showing {filteredStores.length} of {stores.length}{" "}
-                {stores.length === 1 ? "store" : "stores"}
-              </span>
-              {storesStatus.hasMore ? (
-                <LoadingButton
-                  variant="secondary"
-                  size="small"
-                  leadingIcon={RiRefreshLine}
-                  isLoading={storesStatus.loadingMore}
-                  type="button"
-                  onClick={() => void storesStatus.loadMore()}
-                >
-                  Load more stores
-                </LoadingButton>
-              ) : null}
-            </div>
-          </div>
-
-          {storesStatus.error ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-rose-background px-3.5 py-2.5">
-              <span className="text-body-2-regular text-text-error-primary">
-                {storesStatus.error}
-              </span>
-              <LoadingButton
-                variant="secondary"
-                size="xs"
-                leadingIcon={RiRefreshLine}
-                isLoading={storesStatus.refreshing}
-                type="button"
-                onClick={() => void storesStatus.retry()}
-              >
-                Retry
-              </LoadingButton>
-            </div>
-          ) : null}
+      {storesStatus.error && stores.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-rose-background px-3.5 py-2.5">
+          <span className="text-body-2-regular text-text-error-primary">
+            {storesStatus.error}
+          </span>
+          <LoadingButton
+            variant="secondary"
+            size="xs"
+            leadingIcon={RiRefreshLine}
+            isLoading={storesStatus.refreshing}
+            type="button"
+            onClick={() => void storesStatus.retry()}
+          >
+            Retry
+          </LoadingButton>
         </div>
-      )}
+      ) : null}
 
       <StoreLifecycleDrawer
         open={Boolean(selectedStoreId && drawerStore)}

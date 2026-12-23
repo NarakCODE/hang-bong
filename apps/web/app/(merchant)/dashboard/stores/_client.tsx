@@ -12,16 +12,13 @@ import {
   RiExternalLinkLine,
   RiEyeLine,
   RiFileCopyLine,
-  RiMoreLine,
   RiPencilLine,
   RiRefreshLine,
   RiTelegram2Line,
 } from "@remixicon/react"
 
-import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { Hint } from "@workspace/ui/components/base/tooltip/hint"
 import { Tab, TabList, Tabs } from "@workspace/ui/components/base/tabs/tabs"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
@@ -52,12 +49,9 @@ import {
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
-  ResourceIndexEmptyFrame,
   ResourceIndexHeader,
   ResourceIndexKpiStrip,
   ResourceIndexPage,
-  ResourceIndexTableFrame,
-  ResourceIndexToolbar,
   ResourceIndexViewBar,
   type ResourceIndexKpiItemProps,
 } from "@/components/dashboard/resource-index-layout"
@@ -78,6 +72,14 @@ import {
   type StoreStatusFilter,
 } from "@/lib/stores-management"
 import { ButtonNextLink } from "@/components/ui/links"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSkeleton,
+  RowMenuButton,
+} from "@/components/ui/data-table"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 const PLAN_LABELS: Record<StoreMembership["plan"], string> = {
@@ -85,39 +87,6 @@ const PLAN_LABELS: Record<StoreMembership["plan"], string> = {
   starter: "Starter",
   growth: "Growth",
   pro: "Pro",
-}
-
-function StoresTableSkeleton() {
-  return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading stores"
-      className="overflow-hidden rounded-3xl border border-border-button-default bg-background-full"
-    >
-      <div className="divide-y divide-separator-border">
-        {[0, 1, 2, 3].map((row) => (
-          <div
-            key={row}
-            className="flex items-center justify-between gap-4 px-4 py-3.5"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <Skeleton
-                className="shrink-0 rounded-full"
-                style={{ width: "32px", height: "32px" }}
-              />
-              <div className="flex flex-col gap-1.5">
-                <Skeleton style={{ width: "160px", height: "14px" }} />
-                <Skeleton style={{ width: "110px", height: "12px" }} />
-              </div>
-            </div>
-            <Skeleton style={{ width: "96px", height: "22px" }} />
-            <Skeleton style={{ width: "76px", height: "18px" }} />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
 }
 
 export default function StoresPageClient() {
@@ -404,24 +373,28 @@ export default function StoresPageClient() {
             }
           />
 
-          <ResourceIndexToolbar
-            search={
-              <SearchField
-                value={search}
-                placeholder={
-                  isKm
-                    ? "ស្វែងរកឈ្មោះហាង slug ទីតាំង ឬ @bot"
-                    : "Search store name, slug, location, or @bot"
-                }
-                clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear store search"}
-                onChange={(value) => setSearch(value)}
-              />
+          {myStoresQuery.error && displayedStores.length > 0 ? (
+            <DashboardInlineError
+              message={myStoresQuery.error.message}
+              onRetry={() => void handleRefresh()}
+              retrying={myStoresQuery.refreshing}
+            />
+          ) : null}
+
+          <DataTableCard
+            label={isKm ? "លទ្ធផលសរុប" : "Total results"}
+            count={
+              isKm
+                ? hasActiveFilters
+                  ? `${filteredStores.length} ក្នុងចំណោម ${displayedStores.length} ហាង`
+                  : `${displayedStores.length} ហាង`
+                : `${hasActiveFilters ? `${filteredStores.length} of ` : ""}${displayedStores.length} ${displayedStores.length === 1 ? "store" : "stores"}`
             }
+            countLoading={showSkeleton}
             filters={
               <>
                 {distinctRoles.length > 1 ? (
                   <Select
-                    size="sm"
                     renderValue={
                       roleFilter === "all"
                         ? isKm
@@ -466,366 +439,354 @@ export default function StoresPageClient() {
                 ) : null}
               </>
             }
-          />
-
-          {myStoresQuery.error && displayedStores.length > 0 ? (
-            <DashboardInlineError
-              message={myStoresQuery.error.message}
-              onRetry={() => void handleRefresh()}
-              retrying={myStoresQuery.refreshing}
-            />
-          ) : null}
-
-          {showSkeleton ? (
-            <StoresTableSkeleton />
-          ) : myStoresQuery.error && displayedStores.length === 0 ? (
-            <DashboardQueryError
-              title={isKm ? "មិនអាចផ្ទុកហាងបានទេ" : "Could not load stores"}
-              message={myStoresQuery.error.message}
-              onRetry={() => void handleRefresh()}
-              retrying={myStoresQuery.refreshing}
-            />
-          ) : filteredStores.length === 0 ? (
-            <ResourceIndexEmptyFrame>
-              <EmptyState
-                size="section"
-                title={
-                  hasActiveFilters
-                    ? isKm
-                      ? "គ្មានហាងត្រូវនឹងការស្វែងរក"
-                      : "No matching stores"
-                    : isKm
-                      ? "មិនទាន់មានហាងនៅឡើយទេ"
-                      : "No stores yet"
+            search={
+              <DataTableSearch
+                value={search}
+                placeholder={isKm ? "ស្វែងរកហាង" : "Search stores"}
+                aria-label={
+                  isKm
+                    ? "ស្វែងរកឈ្មោះហាង slug ទីតាំង ឬ @bot"
+                    : "Search store name, slug, location, or @bot"
                 }
-                description={
-                  hasActiveFilters
-                    ? isKm
-                      ? "សូមកែប្រែពាក្យស្វែងរក ឬតម្រងស្ថានភាពហាង។"
-                      : "Try adjusting your search query, status tab, or role filter."
-                    : isKm
-                      ? "បង្កើតហាងដំបូងរបស់អ្នកដើម្បីចាប់ផ្តើមលក់លើ Telegram។"
-                      : "Create your first store workspace to start selling on Telegram."
-                }
-                actions={
-                  hasActiveFilters ? (
-                    <Button size="small" onClick={resetFilters}>
-                      {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
-                    </Button>
-                  ) : !isImpersonating ? (
-                    <ButtonNextLink
-                      size="small"
-                      href="/onboarding?mode=new-store"
-                    >
-                      {isKm ? "បន្ថែមហាងថ្មី" : "New store"}
-                    </ButtonNextLink>
-                  ) : undefined
-                }
+                clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear store search"}
+                onChange={(value) => setSearch(value)}
               />
-            </ResourceIndexEmptyFrame>
-          ) : (
-            <div className="overflow-hidden rounded-3xl border border-border-button-default bg-background-full">
-              {/* Mobile stacked list */}
-              <div className="divide-y divide-separator-border md:hidden">
-                {filteredStores.map((store) => {
-                  const isActive = store.id === activeStore.id
-                  const paymentReady = isStorePaymentConfigured(store)
-                  const preset = getBusinessPreset(store.businessType)
-                  const logoSrc =
-                    toSafeMediaUrl(store.logoUrl) || getStoreLogoUrl(store.slug)
-                  const canManage = canEditStoreBasics(
-                    store.role,
-                    isImpersonating
-                  )
+            }
+          >
+            {showSkeleton ? (
+              <DataTableSkeleton label="Loading stores" rows={4} columns={5} />
+            ) : myStoresQuery.error && displayedStores.length === 0 ? (
+              <DashboardQueryError
+                title={isKm ? "មិនអាចផ្ទុកហាងបានទេ" : "Could not load stores"}
+                message={myStoresQuery.error.message}
+                onRetry={() => void handleRefresh()}
+                retrying={myStoresQuery.refreshing}
+                framed={false}
+              />
+            ) : filteredStores.length === 0 ? (
+              <DataTableMessage>
+                <EmptyState
+                  size="section"
+                  title={
+                    hasActiveFilters
+                      ? isKm
+                        ? "គ្មានហាងត្រូវនឹងការស្វែងរក"
+                        : "No matching stores"
+                      : isKm
+                        ? "មិនទាន់មានហាងនៅឡើយទេ"
+                        : "No stores yet"
+                  }
+                  description={
+                    hasActiveFilters
+                      ? isKm
+                        ? "សូមកែប្រែពាក្យស្វែងរក ឬតម្រងស្ថានភាពហាង។"
+                        : "Try adjusting your search query, status tab, or role filter."
+                      : isKm
+                        ? "បង្កើតហាងដំបូងរបស់អ្នកដើម្បីចាប់ផ្តើមលក់លើ Telegram។"
+                        : "Create your first store workspace to start selling on Telegram."
+                  }
+                  actions={
+                    hasActiveFilters ? (
+                      <Button size="small" onClick={resetFilters}>
+                        {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
+                      </Button>
+                    ) : !isImpersonating ? (
+                      <ButtonNextLink
+                        size="small"
+                        href="/onboarding?mode=new-store"
+                      >
+                        {isKm ? "បន្ថែមហាងថ្មី" : "New store"}
+                      </ButtonNextLink>
+                    ) : undefined
+                  }
+                />
+              </DataTableMessage>
+            ) : (
+              <>
+                {/* Mobile stacked list */}
+                <DataTableList className="md:hidden">
+                  {filteredStores.map((store) => {
+                    const isActive = store.id === activeStore.id
+                    const paymentReady = isStorePaymentConfigured(store)
+                    const preset = getBusinessPreset(store.businessType)
+                    const logoSrc =
+                      toSafeMediaUrl(store.logoUrl) ||
+                      getStoreLogoUrl(store.slug)
+                    const canManage = canEditStoreBasics(
+                      store.role,
+                      isImpersonating
+                    )
 
-                  return (
-                    <div
-                      key={store.id}
-                      className={cx(
-                        "flex flex-col gap-2.5 p-4",
-                        isActive && "bg-status-blue-background/25"
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <Link
-                          href={`/dashboard/stores/${store.id}`}
-                          className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                        >
-                          <StoreLogo
-                            src={logoSrc}
-                            name={store.name}
-                            size="md"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate text-body-medium text-text-primary">
-                                {store.name}
-                              </span>
-                              {isActive ? (
-                                <Chip variant="caption" color="blue">
-                                  {isKm ? "កំពុងប្រើ" : "Active"}
-                                </Chip>
-                              ) : null}
+                    return (
+                      <div
+                        key={store.id}
+                        className={cx(
+                          "flex flex-col gap-2.5 px-3 py-4",
+                          isActive && "bg-status-blue-background/25"
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <Link
+                            href={`/dashboard/stores/${store.id}`}
+                            className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                          >
+                            <StoreLogo
+                              src={logoSrc}
+                              name={store.name}
+                              size="md"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate text-body-medium text-text-primary">
+                                  {store.name}
+                                </span>
+                                {isActive ? (
+                                  <Chip variant="caption" color="blue">
+                                    {isKm ? "កំពុងប្រើ" : "Active"}
+                                  </Chip>
+                                ) : null}
+                              </div>
+                              <p className="truncate font-mono text-body-2-regular text-text-tertiary">
+                                /s/{store.slug}
+                                {store.location ? ` · ${store.location}` : ""}
+                              </p>
                             </div>
-                            <p className="truncate font-mono text-body-2-regular text-text-tertiary">
-                              /s/{store.slug}
-                              {store.location ? ` · ${store.location}` : ""}
-                            </p>
-                          </div>
-                        </Link>
+                          </Link>
 
-                        <div className="flex shrink-0 items-center gap-1">
-                          {!isActive ? (
-                            <Button
-                              variant="secondary"
-                              size="small"
-                              type="button"
-                              onClick={() => handleSwitchStore(store)}
-                            >
-                              {isKm ? "ប្តូរ" : "Switch"}
-                            </Button>
-                          ) : null}
-                          <StoreRowActionMenu
-                            store={store}
-                            canManage={canManage}
-                            isKm={isKm}
-                            onEdit={() =>
-                              router.push(`/dashboard/stores/${store.id}`)
-                            }
-                            onCopyLink={() => handleCopyStorefrontLink(store)}
-                            onOpenStorefront={() => handleOpenStorefront(store)}
-                            onQuickNavigate={(href) =>
-                              handleQuickNavigate(store.id, href)
-                            }
-                            onDelete={() => {
-                              setDeleteConfirmText("")
-                              setDeleteTarget(store)
-                            }}
-                          />
+                          <div className="flex shrink-0 items-center gap-1">
+                            {!isActive ? (
+                              <Button
+                                variant="secondary"
+                                size="small"
+                                type="button"
+                                onClick={() => handleSwitchStore(store)}
+                              >
+                                {isKm ? "ប្តូរ" : "Switch"}
+                              </Button>
+                            ) : null}
+                            <StoreRowActionMenu
+                              store={store}
+                              canManage={canManage}
+                              isKm={isKm}
+                              onEdit={() =>
+                                router.push(`/dashboard/stores/${store.id}`)
+                              }
+                              onCopyLink={() => handleCopyStorefrontLink(store)}
+                              onOpenStorefront={() =>
+                                handleOpenStorefront(store)
+                              }
+                              onQuickNavigate={(href) =>
+                                handleQuickNavigate(store.id, href)
+                              }
+                              onDelete={() => {
+                                setDeleteConfirmText("")
+                                setDeleteTarget(store)
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-body-2-regular text-text-secondary">
+                          <Chip
+                            variant="caption"
+                            color={store.botConnected ? "lime" : "yellow"}
+                          >
+                            {store.botConnected
+                              ? store.botUsername ||
+                                (isKm ? "Bot រួចរាល់" : "Bot connected")
+                              : isKm
+                                ? "គ្មាន Bot"
+                                : "No bot"}
+                          </Chip>
+                          <Chip
+                            variant="caption"
+                            color={paymentReady ? "lime" : "soft"}
+                          >
+                            {paymentReady
+                              ? isKm
+                                ? "QR រួចរាល់"
+                                : "QR ready"
+                              : isKm
+                                ? "ខ្វះ QR"
+                                : "QR pending"}
+                          </Chip>
+                          <span>
+                            {preset.label} · {PLAN_LABELS[store.plan]} ·{" "}
+                            {store.currency}
+                          </span>
                         </div>
                       </div>
+                    )
+                  })}
+                </DataTableList>
 
-                      <div className="flex flex-wrap items-center gap-1.5 text-body-2-regular text-text-secondary">
-                        <Chip
-                          variant="caption"
-                          color={store.botConnected ? "lime" : "yellow"}
-                        >
-                          {store.botConnected
-                            ? store.botUsername ||
-                              (isKm ? "Bot រួចរាល់" : "Bot connected")
-                            : isKm
-                              ? "គ្មាន Bot"
-                              : "No bot"}
-                        </Chip>
-                        <Chip
-                          variant="caption"
-                          color={paymentReady ? "lime" : "soft"}
-                        >
-                          {paymentReady
-                            ? isKm
-                              ? "QR រួចរាល់"
-                              : "QR ready"
-                            : isKm
-                              ? "ខ្វះ QR"
-                              : "QR pending"}
-                        </Chip>
-                        <span>
-                          {preset.label} · {PLAN_LABELS[store.plan]} ·{" "}
-                          {store.currency}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-
-              {/* Desktop table */}
-              <ResourceIndexTableFrame
-                ariaLabel={isKm ? "តារាងហាងទាំងអស់" : "Stores table"}
-                className="hidden md:block"
-              >
-                <Table
-                  aria-label={isKm ? "តារាងហាងទាំងអស់" : "Stores table"}
-                  className="w-full min-w-192 table-fixed"
-                >
-                  <TableHeader>
-                    <TableColumn isRowHeader className="w-[34%]">
-                      {isKm ? "ហាង" : "Store"}
-                    </TableColumn>
-                    <TableColumn className="w-[24%]">
-                      {isKm ? "Bot និងការទូទាត់" : "Bot & payment"}
-                    </TableColumn>
-                    <TableColumn className="w-[16%]">
-                      {isKm ? "គម្រោង និងរូបិយប័ណ្ណ" : "Plan & currency"}
-                    </TableColumn>
-                    <TableColumn className="w-[11%]">
-                      {isKm ? "តួនាទី" : "Role"}
-                    </TableColumn>
-                    <TableColumn className="w-[15%] text-end">
-                      {isKm ? "សកម្មភាព" : "Actions"}
-                    </TableColumn>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredStores.map((store) => {
-                      const isActive = store.id === activeStore.id
-                      const paymentReady = isStorePaymentConfigured(store)
-                      const preset = getBusinessPreset(store.businessType)
-                      const logoSrc =
-                        toSafeMediaUrl(store.logoUrl) ||
-                        getStoreLogoUrl(store.slug)
-                      const canManage = canEditStoreBasics(
-                        store.role,
-                        isImpersonating
-                      )
-
-                      return (
-                        <TableRow
-                          key={store.id}
-                          id={store.id}
-                          onAction={() =>
-                            router.push(`/dashboard/stores/${store.id}`)
-                          }
-                          className="cursor-pointer hover:bg-background-secondary-default"
-                        >
-                          <TableCell>
-                            <Link
-                              href={`/dashboard/stores/${store.id}`}
-                              onClick={(event) => event.stopPropagation()}
-                              className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                            >
-                              <StoreLogo
-                                src={logoSrc}
-                                name={store.name}
-                                size="md"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="truncate text-body-medium text-text-primary">
-                                    {store.name}
-                                  </span>
-                                  {isActive ? (
-                                    <Chip variant="caption" color="blue">
-                                      {isKm ? "កំពុងប្រើ" : "Active"}
-                                    </Chip>
-                                  ) : store.status === "draft" ? (
-                                    <Chip variant="caption" color="soft">
-                                      {isKm ? "ព្រាង" : "Draft"}
-                                    </Chip>
-                                  ) : null}
-                                </div>
-                                <div className="flex min-w-0 items-center gap-1.5 text-body-2-regular text-text-tertiary">
-                                  <span className="truncate font-mono">
-                                    /s/{store.slug}
-                                  </span>
-                                  <span>·</span>
-                                  <span className="truncate">
-                                    {store.location || preset.label}
-                                  </span>
-                                </div>
-                              </div>
-                            </Link>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Chip
-                                variant="caption"
-                                color={store.botConnected ? "lime" : "yellow"}
-                              >
-                                {store.botConnected
-                                  ? store.botUsername ||
-                                    (isKm ? "Bot រួចរាល់" : "Bot connected")
-                                  : isKm
-                                    ? "គ្មាន Bot"
-                                    : "No bot"}
-                              </Chip>
-                              <Chip
-                                variant="caption"
-                                color={paymentReady ? "lime" : "soft"}
-                              >
-                                {paymentReady
-                                  ? isKm
-                                    ? "QR រួចរាល់"
-                                    : "QR ready"
-                                  : isKm
-                                    ? "ខ្វះ QR"
-                                    : "QR pending"}
-                              </Chip>
-                            </div>
-                          </TableCell>
-                          <TableCell className="tabular-nums">
-                            <span className="text-text-primary">
-                              {PLAN_LABELS[store.plan]}
-                            </span>{" "}
-                            · {store.currency}
-                          </TableCell>
-                          <TableCell>
-                            {STORE_ROLE_META[store.role].label}
-                          </TableCell>
-                          <TableCell className="text-end whitespace-nowrap">
-                            <div className="inline-flex items-center justify-end gap-1.5">
-                              {isActive ? (
-                                <span className="px-2 text-body-2-medium text-accent-600">
-                                  {isKm ? "កំពុងប្រើ" : "Current"}
-                                </span>
-                              ) : (
-                                <Button
-                                  variant="secondary"
-                                  size="small"
-                                  type="button"
-                                  onClick={() => handleSwitchStore(store)}
-                                >
-                                  {isKm ? "ប្តូរ" : "Switch"}
-                                </Button>
-                              )}
-                              <StoreRowActionMenu
-                                store={store}
-                                canManage={canManage}
-                                isKm={isKm}
-                                onEdit={() =>
-                                  router.push(`/dashboard/stores/${store.id}`)
-                                }
-                                onCopyLink={() =>
-                                  handleCopyStorefrontLink(store)
-                                }
-                                onOpenStorefront={() =>
-                                  handleOpenStorefront(store)
-                                }
-                                onQuickNavigate={(href) =>
-                                  handleQuickNavigate(store.id, href)
-                                }
-                                onDelete={() => {
-                                  setDeleteConfirmText("")
-                                  setDeleteTarget(store)
-                                }}
-                              />
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </ResourceIndexTableFrame>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-button-default bg-background-secondary-default/40 px-4 py-2.5 text-body-2-regular text-text-secondary tabular-nums">
-                <span>
-                  {isKm
-                    ? `បង្ហាញ ${filteredStores.length} ក្នុងចំណោម ${displayedStores.length} ហាង`
-                    : `Showing ${filteredStores.length} of ${displayedStores.length} ${displayedStores.length === 1 ? "store" : "stores"}`}
-                </span>
-                {hasActiveFilters ? (
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    type="button"
-                    onClick={resetFilters}
+                {/* Desktop table */}
+                <div className="hidden md:block">
+                  <Table
+                    aria-label={isKm ? "តារាងហាងទាំងអស់" : "Stores table"}
+                    className="w-full min-w-192 table-fixed"
                   >
-                    {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          )}
+                    <TableHeader>
+                      <TableColumn isRowHeader className="w-[34%]">
+                        {isKm ? "ហាង" : "Store"}
+                      </TableColumn>
+                      <TableColumn className="w-[24%]">
+                        {isKm ? "Bot និងការទូទាត់" : "Bot & payment"}
+                      </TableColumn>
+                      <TableColumn className="w-[16%]">
+                        {isKm ? "គម្រោង និងរូបិយប័ណ្ណ" : "Plan & currency"}
+                      </TableColumn>
+                      <TableColumn className="w-[11%]">
+                        {isKm ? "តួនាទី" : "Role"}
+                      </TableColumn>
+                      <TableColumn className="w-[15%] text-end">
+                        {isKm ? "សកម្មភាព" : "Actions"}
+                      </TableColumn>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredStores.map((store) => {
+                        const isActive = store.id === activeStore.id
+                        const paymentReady = isStorePaymentConfigured(store)
+                        const preset = getBusinessPreset(store.businessType)
+                        const logoSrc =
+                          toSafeMediaUrl(store.logoUrl) ||
+                          getStoreLogoUrl(store.slug)
+                        const canManage = canEditStoreBasics(
+                          store.role,
+                          isImpersonating
+                        )
+
+                        return (
+                          <TableRow
+                            key={store.id}
+                            id={store.id}
+                            onAction={() =>
+                              router.push(`/dashboard/stores/${store.id}`)
+                            }
+                            className="cursor-pointer hover:bg-background-secondary-default"
+                          >
+                            <TableCell>
+                              <Link
+                                href={`/dashboard/stores/${store.id}`}
+                                onClick={(event) => event.stopPropagation()}
+                                className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                              >
+                                <StoreLogo
+                                  src={logoSrc}
+                                  name={store.name}
+                                  size="md"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="truncate text-body-medium text-text-primary">
+                                      {store.name}
+                                    </span>
+                                    {isActive ? (
+                                      <Chip variant="caption" color="blue">
+                                        {isKm ? "កំពុងប្រើ" : "Active"}
+                                      </Chip>
+                                    ) : store.status === "draft" ? (
+                                      <Chip variant="caption" color="soft">
+                                        {isKm ? "ព្រាង" : "Draft"}
+                                      </Chip>
+                                    ) : null}
+                                  </div>
+                                  <div className="flex min-w-0 items-center gap-1.5 text-body-2-regular text-text-tertiary">
+                                    <span className="truncate font-mono">
+                                      /s/{store.slug}
+                                    </span>
+                                    <span>·</span>
+                                    <span className="truncate">
+                                      {store.location || preset.label}
+                                    </span>
+                                  </div>
+                                </div>
+                              </Link>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Chip
+                                  variant="bold"
+                                  color={store.botConnected ? "lime" : "yellow"}
+                                >
+                                  {store.botConnected
+                                    ? store.botUsername ||
+                                      (isKm ? "Bot រួចរាល់" : "Bot connected")
+                                    : isKm
+                                      ? "គ្មាន Bot"
+                                      : "No bot"}
+                                </Chip>
+                                <Chip
+                                  variant="bold"
+                                  color={paymentReady ? "lime" : "soft"}
+                                >
+                                  {paymentReady
+                                    ? isKm
+                                      ? "QR រួចរាល់"
+                                      : "QR ready"
+                                    : isKm
+                                      ? "ខ្វះ QR"
+                                      : "QR pending"}
+                                </Chip>
+                              </div>
+                            </TableCell>
+                            <TableCell className="tabular-nums">
+                              <span className="text-text-primary">
+                                {PLAN_LABELS[store.plan]}
+                              </span>{" "}
+                              · {store.currency}
+                            </TableCell>
+                            <TableCell>
+                              {STORE_ROLE_META[store.role].label}
+                            </TableCell>
+                            <TableCell className="text-end whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {isActive ? (
+                                  <span className="px-2 text-body-2-medium text-accent-600">
+                                    {isKm ? "កំពុងប្រើ" : "Current"}
+                                  </span>
+                                ) : (
+                                  <Button
+                                    variant="secondary"
+                                    size="small"
+                                    type="button"
+                                    onClick={() => handleSwitchStore(store)}
+                                  >
+                                    {isKm ? "ប្តូរ" : "Switch"}
+                                  </Button>
+                                )}
+                                <StoreRowActionMenu
+                                  store={store}
+                                  canManage={canManage}
+                                  isKm={isKm}
+                                  onEdit={() =>
+                                    router.push(`/dashboard/stores/${store.id}`)
+                                  }
+                                  onCopyLink={() =>
+                                    handleCopyStorefrontLink(store)
+                                  }
+                                  onOpenStorefront={() =>
+                                    handleOpenStorefront(store)
+                                  }
+                                  onQuickNavigate={(href) =>
+                                    handleQuickNavigate(store.id, href)
+                                  }
+                                  onDelete={() => {
+                                    setDeleteConfirmText("")
+                                    setDeleteTarget(store)
+                                  }}
+                                />
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
+          </DataTableCard>
         </section>
       </ResourceIndexPage>
 
@@ -897,13 +858,7 @@ function StoreRowActionMenu({
   return (
     <ActionMenu
       aria-label={`Actions for ${store.name}`}
-      trigger={
-        <IconButton
-          icon={RiMoreLine}
-          type="button"
-          aria-label={`Actions for ${store.name}`}
-        />
-      }
+      trigger={<RowMenuButton aria-label={`Actions for ${store.name}`} />}
     >
       <ActionMenuSection>
         <ActionMenuItem

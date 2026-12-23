@@ -18,7 +18,6 @@ import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-stat
 import { Hint } from "@workspace/ui/components/base/tooltip/hint"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Tab, TabList, Tabs } from "@workspace/ui/components/base/tabs/tabs"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import {
@@ -66,12 +65,9 @@ import {
   printHtmlInHiddenIframe,
 } from "@/lib/order-documents"
 import {
-  ResourceIndexEmptyFrame,
   ResourceIndexHeader,
   ResourceIndexKpiStrip,
   ResourceIndexPage,
-  ResourceIndexTableFrame,
-  ResourceIndexToolbar,
   type ResourceIndexKpiItemProps,
 } from "@/components/dashboard/resource-index-layout"
 import {
@@ -80,6 +76,15 @@ import {
   type OrderRecord,
   type OrderStatus,
 } from "@/lib/hangbong-types"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSelectionBar,
+  DataTableSkeleton,
+  RowMenuButton,
+} from "@/components/ui/data-table"
 import { ButtonNextLink } from "@/components/ui/links"
 import { chipColor } from "@/lib/chip-color"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
@@ -172,77 +177,6 @@ function buildOrderSparkline(orders: readonly OrderRecord[]): number[] {
   }
   const series = Array.from(buckets.values()).reverse()
   return series.length >= 2 ? series : []
-}
-
-function OrdersTableSkeleton() {
-  return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading orders"
-      className="flex flex-col"
-    >
-      <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:hidden">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className="flex flex-col gap-2 px-3.5 py-3">
-            <div className="flex items-center justify-between gap-2">
-              <Skeleton style={{ width: "76px", height: "16px" }} />
-              <Skeleton
-                className="rounded-full"
-                style={{ width: "88px", height: "20px" }}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <Skeleton style={{ width: "128px", height: "16px" }} />
-              <Skeleton style={{ width: "56px", height: "16px" }} />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <Skeleton style={{ width: "152px", height: "14px" }} />
-              <Skeleton style={{ width: "84px", height: "14px" }} />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="hidden overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:block">
-        <div className="h-10 border-b border-border-button-default bg-background-secondary-default/60" />
-        <div className="divide-y divide-separator-border">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="flex items-center gap-4 px-4 py-3.5">
-              <Skeleton
-                className="shrink-0"
-                style={{ width: "88px", height: "16px" }}
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Skeleton style={{ width: "144px", height: "16px" }} />
-                <Skeleton style={{ width: "96px", height: "14px" }} />
-              </div>
-              <Skeleton
-                className="shrink-0 rounded-full"
-                style={{ width: "104px", height: "22px" }}
-              />
-              <div className="hidden w-48 flex-col gap-1 lg:flex">
-                <Skeleton style={{ width: "136px", height: "16px" }} />
-                <Skeleton style={{ width: "88px", height: "14px" }} />
-              </div>
-              <Skeleton
-                className="shrink-0"
-                style={{ width: "64px", height: "16px" }}
-              />
-              <Skeleton
-                className="shrink-0"
-                style={{ width: "96px", height: "14px" }}
-              />
-              <Skeleton
-                className="shrink-0 rounded-md"
-                style={{ width: "28px", height: "28px" }}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
 }
 
 export default function OrdersPage() {
@@ -749,6 +683,19 @@ function OrdersPageContent() {
                   onClick={() => void ordersStatus.retry()}
                 />
               </Hint>
+              {filteredOrders.length > 0 ? (
+                <Hint label="Export CSV" placement="bottom">
+                  <Button
+                    variant="secondary"
+                    iconOnly
+                    size="small"
+                    leadingIcon={RiDownloadLine}
+                    type="button"
+                    aria-label="Export orders as CSV"
+                    onClick={handleExportCsv}
+                  />
+                </Hint>
+              ) : null}
               {canVerifyPayment && nextSlipOrder ? (
                 <ButtonNextLink
                   size="small"
@@ -775,144 +722,28 @@ function OrdersPageContent() {
 
         <section className="flex flex-col gap-3">
           {showQueueChrome ? (
-            <>
-              <Tabs
-                selectedKey={filter}
-                onSelectionChange={(next) => setFilter(next as StatusFilter)}
-              >
-                <TabList aria-label="Filter orders by status">
-                  {statusOptions.map((option) => (
-                    <Tab key={option.id} id={option.id}>
-                      <span>{option.label}</span>
-                      {option.id === "awaiting_verification" &&
-                      option.count > 0 ? (
-                        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-status-yellow-background px-1.5 py-0.5 text-caption-1-medium text-status-yellow-text tabular-nums">
-                          {option.count}
-                        </span>
-                      ) : (
-                        <span className="min-w-[2ch] text-center text-body-2-regular text-text-tertiary tabular-nums">
-                          {option.count}
-                        </span>
-                      )}
-                    </Tab>
-                  ))}
-                </TabList>
-              </Tabs>
-
-              <ResourceIndexToolbar
-                search={
-                  <SearchField
-                    value={search}
-                    placeholder="Search order #, customer, @handle, phone"
-                    clearLabel="Clear order search"
-                    onChange={(value) => setSearch(value)}
-                  />
-                }
-                filters={
-                  <>
-                    {!isFulfillmentOnly ? (
-                      <Select
-                        size="sm"
-                        renderValue={
-                          paymentFilter === "all"
-                            ? "Payment"
-                            : PAYMENT_METHOD_LABELS[paymentFilter]
-                        }
-                        aria-label="Filter orders by payment method"
-                        selectedKey={paymentFilter}
-                        onSelectionChange={(key) => {
-                          const value = String(key)
-                          setPaymentFilter(value as PaymentMethodFilter)
-                        }}
-                      >
-                        <SelectItem id="all">All methods</SelectItem>
-                        {(
-                          Object.keys(
-                            PAYMENT_METHOD_LABELS
-                          ) as OrderRecord["paymentMethod"][]
-                        ).map((method) => (
-                          <SelectItem
-                            id={method}
-                            key={method}
-                            textValue={PAYMENT_METHOD_LABELS[method]}
-                          >
-                            {PAYMENT_METHOD_LABELS[method]}
-                          </SelectItem>
-                        ))}
-                      </Select>
-                    ) : null}
-
-                    <Select
-                      size="sm"
-                      renderValue={
-                        fulfillmentFilter === "all"
-                          ? "Fulfillment"
-                          : fulfillmentFilter === "pickup"
-                            ? "Pickup"
-                            : "Delivery"
-                      }
-                      aria-label="Filter orders by fulfillment mode"
-                      selectedKey={fulfillmentFilter}
-                      onSelectionChange={(key) => {
-                        const value = String(key)
-                        setFulfillmentFilter(value as FulfillmentModeFilter)
-                      }}
-                    >
-                      <SelectItem id="all">All modes</SelectItem>
-                      <SelectItem id="delivery">Delivery</SelectItem>
-                      <SelectItem id="pickup">Pickup</SelectItem>
-                    </Select>
-
-                    <Select
-                      size="sm"
-                      renderValue={
-                        printFilter === "all"
-                          ? "Print status"
-                          : printFilter === "unprinted"
-                            ? "Unprinted"
-                            : "Printed"
-                      }
-                      aria-label="Filter orders by print status"
-                      selectedKey={printFilter}
-                      onSelectionChange={(key) => {
-                        const value = String(key)
-                        setPrintFilter(value as PrintStatusFilter)
-                      }}
-                    >
-                      <SelectItem id="all">All orders</SelectItem>
-                      <SelectItem id="unprinted">Unprinted</SelectItem>
-                      <SelectItem id="printed">Printed</SelectItem>
-                    </Select>
-
-                    {hasActiveFilters ? (
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        type="button"
-                        onClick={resetFilters}
-                      >
-                        Clear
-                      </Button>
-                    ) : null}
-                  </>
-                }
-                trailing={
-                  filteredOrders.length > 0 ? (
-                    <Hint label="Export CSV" placement="bottom">
-                      <Button
-                        variant="secondary"
-                        iconOnly
-                        size="small"
-                        leadingIcon={RiDownloadLine}
-                        type="button"
-                        aria-label="Export orders as CSV"
-                        onClick={handleExportCsv}
-                      />
-                    </Hint>
-                  ) : undefined
-                }
-              />
-            </>
+            <Tabs
+              selectedKey={filter}
+              onSelectionChange={(next) => setFilter(next as StatusFilter)}
+            >
+              <TabList aria-label="Filter orders by status">
+                {statusOptions.map((option) => (
+                  <Tab key={option.id} id={option.id}>
+                    <span>{option.label}</span>
+                    {option.id === "awaiting_verification" &&
+                    option.count > 0 ? (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-status-yellow-background px-1.5 py-0.5 text-caption-1-medium text-status-yellow-text tabular-nums">
+                        {option.count}
+                      </span>
+                    ) : (
+                      <span className="min-w-[2ch] text-center text-body-2-regular text-text-tertiary tabular-nums">
+                        {option.count}
+                      </span>
+                    )}
+                  </Tab>
+                ))}
+              </TabList>
+            </Tabs>
           ) : null}
 
           {ordersStatus.error && orders.length > 0 ? (
@@ -923,62 +754,184 @@ function OrdersPageContent() {
             />
           ) : null}
 
-          {ordersStatus.loading ? (
-            <OrdersTableSkeleton />
-          ) : ordersStatus.error && orders.length === 0 ? (
-            <DashboardQueryError
-              title="Could not load orders"
-              message={ordersStatus.error}
-              onRetry={() => void ordersStatus.retry()}
-              retrying={ordersStatus.refreshing}
-            />
-          ) : filteredOrders.length === 0 ? (
-            <ResourceIndexEmptyFrame>
-              <EmptyState
-                size="section"
-                figure={hasActiveFilters ? "no-results" : "no-files"}
-                title={
-                  hasActiveFilters ? "No matching orders" : "No orders yet"
-                }
-                description={
-                  hasActiveFilters
-                    ? "Try adjusting your status tab, facet filters, or search query."
-                    : "Orders from your Telegram bot and Mini App will appear here as shoppers check out."
-                }
-                actions={
-                  hasActiveFilters ? (
-                    <Button size="small" onClick={resetFilters}>
-                      Reset filters
+          <DataTableCard
+            label={showQueueChrome ? "Total results" : undefined}
+            count={
+              showQueueChrome
+                ? hasActiveFilters
+                  ? `${filteredOrders.length} of ${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}`
+                  : `${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}${ordersStatus.hasMore ? " loaded" : ""}`
+                : undefined
+            }
+            countLoading={ordersStatus.loading}
+            search={
+              showQueueChrome ? (
+                <DataTableSearch
+                  value={search}
+                  placeholder="Search orders"
+                  aria-label="Search order number, customer, @handle or phone"
+                  clearLabel="Clear order search"
+                  onChange={(value) => setSearch(value)}
+                />
+              ) : undefined
+            }
+            filters={
+              showQueueChrome ? (
+                <>
+                  {!isFulfillmentOnly ? (
+                    <Select
+                      renderValue={
+                        paymentFilter === "all"
+                          ? "Payment"
+                          : PAYMENT_METHOD_LABELS[paymentFilter]
+                      }
+                      aria-label="Filter orders by payment method"
+                      selectedKey={paymentFilter}
+                      onSelectionChange={(key) => {
+                        const value = String(key)
+                        setPaymentFilter(value as PaymentMethodFilter)
+                      }}
+                    >
+                      <SelectItem id="all">All methods</SelectItem>
+                      {(
+                        Object.keys(
+                          PAYMENT_METHOD_LABELS
+                        ) as OrderRecord["paymentMethod"][]
+                      ).map((method) => (
+                        <SelectItem
+                          id={method}
+                          key={method}
+                          textValue={PAYMENT_METHOD_LABELS[method]}
+                        >
+                          {PAYMENT_METHOD_LABELS[method]}
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  ) : null}
+
+                  <Select
+                    renderValue={
+                      fulfillmentFilter === "all"
+                        ? "Fulfillment"
+                        : fulfillmentFilter === "pickup"
+                          ? "Pickup"
+                          : "Delivery"
+                    }
+                    aria-label="Filter orders by fulfillment mode"
+                    selectedKey={fulfillmentFilter}
+                    onSelectionChange={(key) => {
+                      const value = String(key)
+                      setFulfillmentFilter(value as FulfillmentModeFilter)
+                    }}
+                  >
+                    <SelectItem id="all">All modes</SelectItem>
+                    <SelectItem id="delivery">Delivery</SelectItem>
+                    <SelectItem id="pickup">Pickup</SelectItem>
+                  </Select>
+
+                  <Select
+                    renderValue={
+                      printFilter === "all"
+                        ? "Print status"
+                        : printFilter === "unprinted"
+                          ? "Unprinted"
+                          : "Printed"
+                    }
+                    aria-label="Filter orders by print status"
+                    selectedKey={printFilter}
+                    onSelectionChange={(key) => {
+                      const value = String(key)
+                      setPrintFilter(value as PrintStatusFilter)
+                    }}
+                  >
+                    <SelectItem id="all">All orders</SelectItem>
+                    <SelectItem id="unprinted">Unprinted</SelectItem>
+                    <SelectItem id="printed">Printed</SelectItem>
+                  </Select>
+
+                  {hasActiveFilters ? (
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      type="button"
+                      onClick={resetFilters}
+                    >
+                      Clear
                     </Button>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <ButtonNextLink size="small" href="/dashboard/products">
-                        Manage catalog
-                      </ButtonNextLink>
-                      <LoadingButton
-                        variant="secondary"
-                        size="small"
-                        isLoading={ordersStatus.refreshing}
-                        type="button"
-                        onClick={() => void ordersStatus.retry()}
-                      >
-                        Refresh
-                      </LoadingButton>
-                    </div>
-                  )
-                }
+                  ) : null}
+                </>
+              ) : undefined
+            }
+            footer={
+              ordersStatus.hasMore && !ordersStatus.loading ? (
+                <div className="flex justify-center">
+                  <LoadingButton
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiRefreshLine}
+                    isLoading={ordersStatus.loadingMore}
+                    type="button"
+                    onClick={() => void ordersStatus.loadMore()}
+                  >
+                    Load more
+                  </LoadingButton>
+                </div>
+              ) : undefined
+            }
+          >
+            {ordersStatus.loading ? (
+              <DataTableSkeleton label="Loading orders" columns={6} />
+            ) : ordersStatus.error && orders.length === 0 ? (
+              <DashboardQueryError
+                title="Could not load orders"
+                message={ordersStatus.error}
+                onRetry={() => void ordersStatus.retry()}
+                retrying={ordersStatus.refreshing}
+                framed={false}
               />
-            </ResourceIndexEmptyFrame>
-          ) : (
-            <>
-              {selectedVisibleOrders.length > 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-button-default bg-background-secondary-default px-3.5 py-2.5">
-                  <span className="text-body-medium text-text-primary tabular-nums">
-                    {selectedVisibleOrders.length}{" "}
-                    {selectedVisibleOrders.length === 1 ? "order" : "orders"}{" "}
-                    selected
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
+            ) : filteredOrders.length === 0 ? (
+              <DataTableMessage>
+                <EmptyState
+                  size="section"
+                  figure={hasActiveFilters ? "no-results" : "no-files"}
+                  title={
+                    hasActiveFilters ? "No matching orders" : "No orders yet"
+                  }
+                  description={
+                    hasActiveFilters
+                      ? "Try adjusting your status tab, facet filters, or search query."
+                      : "Orders from your Telegram bot and Mini App will appear here as shoppers check out."
+                  }
+                  actions={
+                    hasActiveFilters ? (
+                      <Button size="small" onClick={resetFilters}>
+                        Reset filters
+                      </Button>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <ButtonNextLink size="small" href="/dashboard/products">
+                          Manage catalog
+                        </ButtonNextLink>
+                        <LoadingButton
+                          variant="secondary"
+                          size="small"
+                          isLoading={ordersStatus.refreshing}
+                          type="button"
+                          onClick={() => void ordersStatus.retry()}
+                        >
+                          Refresh
+                        </LoadingButton>
+                      </div>
+                    )
+                  }
+                />
+              </DataTableMessage>
+            ) : (
+              <>
+                {selectedVisibleOrders.length > 0 ? (
+                  <DataTableSelectionBar
+                    label={`${selectedVisibleOrders.length} ${selectedVisibleOrders.length === 1 ? "order" : "orders"} selected`}
+                  >
                     <ActionMenu
                       aria-label="Label paper size"
                       trigger={
@@ -1038,205 +991,44 @@ function OrdersPageContent() {
                     >
                       Clear
                     </Button>
-                  </div>
-                </div>
-              ) : null}
+                  </DataTableSelectionBar>
+                ) : null}
 
-              <div className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full md:hidden">
-                {filteredOrders.map((order) => {
-                  const statusMeta = STATUS_BADGE_MAP[order.status]
-                  const itemCount = order.items.reduce(
-                    (sum, item) => sum + item.quantity,
-                    0
-                  )
-                  const orderHref = `/dashboard/orders/${encodeURIComponent(order.id)}`
-                  const isChecked = selectedIds.has(order.id)
-                  const fulfillmentLabel =
-                    order.fulfillmentMode === "pickup" ? "Pickup" : "Delivery"
+                <DataTableList className="md:hidden">
+                  {filteredOrders.map((order) => {
+                    const statusMeta = STATUS_BADGE_MAP[order.status]
+                    const itemCount = order.items.reduce(
+                      (sum, item) => sum + item.quantity,
+                      0
+                    )
+                    const orderHref = `/dashboard/orders/${encodeURIComponent(order.id)}`
+                    const isChecked = selectedIds.has(order.id)
+                    const fulfillmentLabel =
+                      order.fulfillmentMode === "pickup" ? "Pickup" : "Delivery"
 
-                  return (
-                    <div
-                      key={order.id}
-                      className="flex items-start gap-2.5 px-3.5 py-3 transition-none hover:bg-background-secondary-default"
-                    >
-                      {canFulfillOrders ? (
-                        <div className="pt-0.5">
-                          <Checkbox
-                            isSelected={isChecked}
-                            aria-label={`Select order #${order.orderNumber}`}
-                            onChange={() => toggleOrderSelection(order.id)}
-                          />
-                        </div>
-                      ) : null}
-                      <Link
-                        href={orderHref}
-                        onClick={() => notifyNavigationStart(orderHref)}
-                        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                    return (
+                      <div
+                        key={order.id}
+                        className="flex items-start gap-2.5 px-3 py-3 transition-none hover:bg-background-secondary-default"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate font-mono text-body-medium text-text-primary tabular-nums">
-                            #{order.orderNumber}
-                          </span>
-                          <Chip
-                            variant="caption"
-                            color={chipColor(statusMeta.type)}
-                            className="shrink-0"
-                          >
-                            {statusMeta.label}
-                          </Chip>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0 truncate text-body-medium text-text-primary">
-                            {order.customerName}
-                          </span>
-                          <span
-                            className={cx(
-                              "shrink-0 text-body-medium whitespace-nowrap tabular-nums",
-                              isFulfillmentOnly
-                                ? "text-text-tertiary"
-                                : "text-text-primary"
-                            )}
-                          >
-                            {formatMoney(order.totalMinor, currency)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-body-2-regular text-text-tertiary">
-                          <span className="min-w-0 truncate">
-                            {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
-                            {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
-                            {fulfillmentLabel}
-                            {(order.parcelLabelPrintCount ?? 0) > 0
-                              ? ` · Printed ×${order.parcelLabelPrintCount}`
-                              : ""}
-                          </span>
-                          <span className="shrink-0 whitespace-nowrap tabular-nums">
-                            {order.createdAt}
-                          </span>
-                        </div>
-                      </Link>
-                    </div>
-                  )
-                })}
-              </div>
-
-              <ResourceIndexTableFrame
-                ariaLabel="Orders table"
-                className="hidden rounded-3xl border border-border-button-default bg-background-full md:block"
-              >
-                <Table
-                  aria-label="Orders table"
-                  className="w-full min-w-184 table-fixed 2xl:min-w-256"
-                >
-                  <TableHeader>
-                    {canFulfillOrders ? (
-                      <TableColumn className="w-10">
-                        <Checkbox
-                          isSelected={allVisibleSelected}
-                          isIndeterminate={someVisibleSelected}
-                          aria-label="Select all visible orders"
-                          onChange={toggleSelectAllVisible}
-                          slot={null}
-                        />
-                      </TableColumn>
-                    ) : null}
-                    <TableColumn isRowHeader className="w-28">
-                      Order
-                    </TableColumn>
-                    <TableColumn className="w-auto">Customer</TableColumn>
-                    <TableColumn className="w-44">Status</TableColumn>
-                    <TableColumn className="hidden w-56 2xl:table-cell">
-                      Details
-                    </TableColumn>
-                    <TableColumn className="w-28 text-end">Total</TableColumn>
-                    <TableColumn className="w-36 text-end">Created</TableColumn>
-                    <TableColumn className="w-12 text-end">
-                      <span className="sr-only">Actions</span>
-                    </TableColumn>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredOrders.map((order) => {
-                      const statusMeta = STATUS_BADGE_MAP[order.status]
-                      const itemCount = order.items.reduce(
-                        (sum, item) => sum + item.quantity,
-                        0
-                      )
-                      const secondaryContact = getSecondaryContact(order)
-                      const fulfillmentLabel =
-                        order.fulfillmentMode === "pickup"
-                          ? "Pickup"
-                          : "Delivery"
-                      const orderHref = `/dashboard/orders/${encodeURIComponent(order.id)}`
-                      const rowPending = isActionPending(`order:${order.id}`)
-                      const nextFulfillment =
-                        order.status === "paid"
-                          ? {
-                              status: "preparing" as const,
-                              label: "Start preparing",
-                            }
-                          : order.status === "preparing"
-                            ? {
-                                status: "shipped" as const,
-                                label: "Mark shipped",
-                              }
-                            : order.status === "shipped"
-                              ? {
-                                  status: "completed" as const,
-                                  label: "Mark completed",
-                                }
-                              : null
-
-                      return (
-                        <TableRow
-                          key={order.id}
-                          id={order.id}
-                          onAction={() => openOrder(order.id)}
-                          className="cursor-pointer hover:bg-background-secondary-default"
+                        {canFulfillOrders ? (
+                          <div className="pt-0.5">
+                            <Checkbox
+                              isSelected={isChecked}
+                              aria-label={`Select order #${order.orderNumber}`}
+                              onChange={() => toggleOrderSelection(order.id)}
+                            />
+                          </div>
+                        ) : null}
+                        <Link
+                          href={orderHref}
+                          onClick={() => notifyNavigationStart(orderHref)}
+                          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                         >
-                          {canFulfillOrders ? (
-                            <TableCell className="whitespace-nowrap">
-                              <Checkbox
-                                isSelected={selectedIds.has(order.id)}
-                                aria-label={`Select order #${order.orderNumber}`}
-                                onChange={() => toggleOrderSelection(order.id)}
-                                slot={null}
-                              />
-                            </TableCell>
-                          ) : null}
-                          <TableCell className="whitespace-nowrap">
-                            <Link
-                              href={orderHref}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                notifyNavigationStart(orderHref)
-                              }}
-                              className="block max-w-full cursor-pointer truncate rounded-sm text-start font-mono text-body-medium text-text-primary tabular-nums focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                            >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 truncate text-body-medium text-text-primary tabular-nums">
                               #{order.orderNumber}
-                            </Link>
-                            {(order.parcelLabelPrintCount ?? 0) > 0 ? (
-                              <span className="block text-caption-1-regular text-text-tertiary tabular-nums">
-                                Printed ×{order.parcelLabelPrintCount}
-                              </span>
-                            ) : order.status === "paid" ||
-                              order.status === "preparing" ? (
-                              <span className="block text-caption-1-regular text-status-yellow-text">
-                                Unprinted
-                              </span>
-                            ) : null}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex min-w-0 flex-col gap-0.5">
-                              <span className="truncate text-body-medium text-text-primary">
-                                {order.customerName}
-                              </span>
-                              {secondaryContact ? (
-                                <span className="truncate text-body-2-regular text-text-tertiary">
-                                  {secondaryContact}
-                                </span>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">
+                            </span>
                             <Chip
                               variant="caption"
                               color={chipColor(statusMeta.type)}
@@ -1244,25 +1036,14 @@ function OrdersPageContent() {
                             >
                               {statusMeta.label}
                             </Chip>
-                          </TableCell>
-                          <TableCell className="hidden 2xl:table-cell">
-                            <div className="flex min-w-0 flex-col gap-0.5">
-                              <span className="truncate text-body-regular text-text-secondary">
-                                {itemCount} {itemCount === 1 ? "item" : "items"}
-                                {order.items[0]?.name
-                                  ? ` · ${order.items[0].name}`
-                                  : ""}
-                              </span>
-                              <span className="truncate text-body-2-regular text-text-tertiary">
-                                {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
-                                {fulfillmentLabel}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-end whitespace-nowrap">
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="min-w-0 truncate text-body-medium text-text-primary">
+                              {order.customerName}
+                            </span>
                             <span
                               className={cx(
-                                "text-body-medium tabular-nums",
+                                "shrink-0 text-body-medium whitespace-nowrap tabular-nums",
                                 isFulfillmentOnly
                                   ? "text-text-tertiary"
                                   : "text-text-primary"
@@ -1270,150 +1051,306 @@ function OrdersPageContent() {
                             >
                               {formatMoney(order.totalMinor, currency)}
                             </span>
-                          </TableCell>
-                          <TableCell className="text-end whitespace-nowrap">
-                            <span className="text-body-2-regular text-text-tertiary tabular-nums">
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-body-2-regular text-text-tertiary">
+                            <span className="min-w-0 truncate">
+                              {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
+                              {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
+                              {fulfillmentLabel}
+                              {(order.parcelLabelPrintCount ?? 0) > 0
+                                ? ` · Printed ×${order.parcelLabelPrintCount}`
+                                : ""}
+                            </span>
+                            <span className="shrink-0 whitespace-nowrap tabular-nums">
                               {order.createdAt}
                             </span>
-                          </TableCell>
-                          <TableCell className="text-end whitespace-nowrap">
-                            <div className="inline-flex">
-                              <ActionMenu
-                                aria-label={`Actions for order #${order.orderNumber}`}
-                                trigger={
-                                  <IconButton
-                                    icon={RiMoreLine}
-                                    isLoading={rowPending}
-                                    type="button"
-                                    aria-label={`Actions for order #${order.orderNumber}`}
-                                  />
-                                }
-                              >
-                                <ActionMenuSection>
-                                  <ActionMenuItem
-                                    onAction={() => openOrder(order.id)}
-                                  >
-                                    View details
-                                  </ActionMenuItem>
-                                  {canVerifyPayment &&
-                                  order.status === "awaiting_verification" ? (
-                                    <>
-                                      <ActionMenuItem
-                                        onAction={() =>
-                                          void approveOrderPayment(order.id)
-                                        }
-                                      >
-                                        Approve payment
-                                      </ActionMenuItem>
-                                      <ActionMenuItem
-                                        variant="danger"
-                                        onAction={() =>
-                                          openRejectDialog(order.id)
-                                        }
-                                      >
-                                        Reject payment slip
-                                      </ActionMenuItem>
-                                    </>
-                                  ) : null}
-                                  {canFulfillOrders && nextFulfillment ? (
-                                    <ActionMenuItem
-                                      onAction={() =>
-                                        void advanceOrderStatus(
-                                          order.id,
-                                          nextFulfillment.status
-                                        )
-                                      }
-                                      textValue={nextFulfillment.label}
-                                    >
-                                      {nextFulfillment.label}
-                                    </ActionMenuItem>
-                                  ) : null}
-                                </ActionMenuSection>
-                                <ActionMenuSeparator />
-                                <ActionMenuSection>
-                                  <ActionMenuItem
-                                    onAction={() =>
-                                      setQuickPrintTarget({
-                                        order,
-                                        template: "receipt_80mm",
-                                      })
-                                    }
-                                  >
-                                    Print receipt
-                                  </ActionMenuItem>
-                                  <ActionMenuItem
-                                    onAction={() =>
-                                      setQuickPrintTarget({
-                                        order,
-                                        template: "parcel_100x150",
-                                      })
-                                    }
-                                  >
-                                    Print parcel sticker
-                                  </ActionMenuItem>
-                                  <ActionMenuItem
-                                    onAction={() =>
-                                      setQuickPrintTarget({
-                                        order,
-                                        template: "invoice_80mm",
-                                      })
-                                    }
-                                  >
-                                    Print invoice
-                                  </ActionMenuItem>
-                                </ActionMenuSection>
-                                <ActionMenuSeparator />
-                                <ActionMenuSection>
-                                  <ActionMenuItem
-                                    onAction={() =>
-                                      handleCopyOrderNumber(order.orderNumber)
-                                    }
-                                  >
-                                    Copy order number
-                                  </ActionMenuItem>
-                                  {order.trackingToken ? (
-                                    <ActionMenuItem
-                                      onAction={() =>
-                                        handleCopyTrackingLink(
-                                          order.trackingToken!
-                                        )
-                                      }
-                                    >
-                                      Copy tracking link
-                                    </ActionMenuItem>
-                                  ) : null}
-                                </ActionMenuSection>
-                              </ActionMenu>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </ResourceIndexTableFrame>
+                          </div>
+                        </Link>
+                      </div>
+                    )
+                  })}
+                </DataTableList>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-body-2-regular text-text-tertiary tabular-nums">
-                <span>
-                  {hasActiveFilters
-                    ? `Showing ${filteredOrders.length} of ${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}`
-                    : `${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}${ordersStatus.hasMore ? " loaded" : ""}`}
-                </span>
-                {ordersStatus.hasMore ? (
-                  <LoadingButton
-                    variant="secondary"
-                    size="small"
-                    leadingIcon={RiRefreshLine}
-                    isLoading={ordersStatus.loadingMore}
-                    type="button"
-                    onClick={() => void ordersStatus.loadMore()}
+                <div className="hidden md:block">
+                  <Table
+                    aria-label="Orders table"
+                    className="w-full min-w-216 table-fixed 2xl:min-w-256"
                   >
-                    Load more
-                  </LoadingButton>
-                ) : null}
-              </div>
-            </>
-          )}
+                    <TableHeader>
+                      {canFulfillOrders ? (
+                        <TableColumn className="w-10">
+                          <Checkbox
+                            isSelected={allVisibleSelected}
+                            isIndeterminate={someVisibleSelected}
+                            aria-label="Select all visible orders"
+                            onChange={toggleSelectAllVisible}
+                            slot={null}
+                          />
+                        </TableColumn>
+                      ) : null}
+                      <TableColumn isRowHeader className="w-36">
+                        Order
+                      </TableColumn>
+                      <TableColumn className="w-auto">Customer</TableColumn>
+                      <TableColumn className="w-44">Status</TableColumn>
+                      <TableColumn className="hidden w-56 2xl:table-cell">
+                        Details
+                      </TableColumn>
+                      <TableColumn className="w-28 text-end">Total</TableColumn>
+                      <TableColumn className="w-40 text-end">
+                        Created
+                      </TableColumn>
+                      <TableColumn className="w-14 text-end">
+                        <span className="sr-only">Actions</span>
+                      </TableColumn>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredOrders.map((order) => {
+                        const statusMeta = STATUS_BADGE_MAP[order.status]
+                        const itemCount = order.items.reduce(
+                          (sum, item) => sum + item.quantity,
+                          0
+                        )
+                        const secondaryContact = getSecondaryContact(order)
+                        const fulfillmentLabel =
+                          order.fulfillmentMode === "pickup"
+                            ? "Pickup"
+                            : "Delivery"
+                        const orderHref = `/dashboard/orders/${encodeURIComponent(order.id)}`
+                        const rowPending = isActionPending(`order:${order.id}`)
+                        const nextFulfillment =
+                          order.status === "paid"
+                            ? {
+                                status: "preparing" as const,
+                                label: "Start preparing",
+                              }
+                            : order.status === "preparing"
+                              ? {
+                                  status: "shipped" as const,
+                                  label: "Mark shipped",
+                                }
+                              : order.status === "shipped"
+                                ? {
+                                    status: "completed" as const,
+                                    label: "Mark completed",
+                                  }
+                                : null
+
+                        return (
+                          <TableRow
+                            key={order.id}
+                            id={order.id}
+                            onAction={() => openOrder(order.id)}
+                            data-selected={
+                              selectedIds.has(order.id) || undefined
+                            }
+                            className={cx(
+                              "cursor-pointer hover:bg-background-secondary-default",
+                              selectedIds.has(order.id) &&
+                                "bg-background-secondary-default"
+                            )}
+                          >
+                            {canFulfillOrders ? (
+                              <TableCell className="whitespace-nowrap">
+                                <Checkbox
+                                  isSelected={selectedIds.has(order.id)}
+                                  aria-label={`Select order #${order.orderNumber}`}
+                                  onChange={() =>
+                                    toggleOrderSelection(order.id)
+                                  }
+                                  slot={null}
+                                />
+                              </TableCell>
+                            ) : null}
+                            <TableCell className="whitespace-nowrap">
+                              <Link
+                                href={orderHref}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  notifyNavigationStart(orderHref)
+                                }}
+                                className="block max-w-full cursor-pointer truncate rounded-sm text-start text-body-medium text-text-primary tabular-nums focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                              >
+                                #{order.orderNumber}
+                              </Link>
+                              {(order.parcelLabelPrintCount ?? 0) > 0 ? (
+                                <span className="block text-caption-1-regular text-text-tertiary tabular-nums">
+                                  Printed ×{order.parcelLabelPrintCount}
+                                </span>
+                              ) : order.status === "paid" ||
+                                order.status === "preparing" ? (
+                                <span className="block text-caption-1-regular text-status-yellow-text">
+                                  Unprinted
+                                </span>
+                              ) : null}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex min-w-0 flex-col gap-0.5">
+                                <span className="truncate text-body-medium text-text-primary">
+                                  {order.customerName}
+                                </span>
+                                {secondaryContact ? (
+                                  <span className="truncate text-body-2-regular text-text-tertiary">
+                                    {secondaryContact}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              <Chip
+                                variant="bold"
+                                color={chipColor(statusMeta.type)}
+                              >
+                                {statusMeta.label}
+                              </Chip>
+                            </TableCell>
+                            <TableCell className="hidden 2xl:table-cell">
+                              <div className="flex min-w-0 flex-col gap-0.5">
+                                <span className="truncate text-body-regular text-text-secondary">
+                                  {itemCount}{" "}
+                                  {itemCount === 1 ? "item" : "items"}
+                                  {order.items[0]?.name
+                                    ? ` · ${order.items[0].name}`
+                                    : ""}
+                                </span>
+                                <span className="truncate text-body-2-regular text-text-tertiary">
+                                  {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
+                                  {fulfillmentLabel}
+                                </span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-end whitespace-nowrap">
+                              <Chip
+                                variant="subtle"
+                                color="gray"
+                                className={cx(
+                                  "tabular-nums",
+                                  isFulfillmentOnly && "text-text-tertiary"
+                                )}
+                              >
+                                {formatMoney(order.totalMinor, currency)}
+                              </Chip>
+                            </TableCell>
+                            <TableCell className="text-end whitespace-nowrap tabular-nums">
+                              {order.createdAt}
+                            </TableCell>
+                            <TableCell className="text-end whitespace-nowrap">
+                              <div className="inline-flex">
+                                <ActionMenu
+                                  aria-label={`Actions for order #${order.orderNumber}`}
+                                  trigger={
+                                    <RowMenuButton
+                                      isLoading={rowPending}
+                                      aria-label={`Actions for order #${order.orderNumber}`}
+                                    />
+                                  }
+                                >
+                                  <ActionMenuSection>
+                                    <ActionMenuItem
+                                      onAction={() => openOrder(order.id)}
+                                    >
+                                      View details
+                                    </ActionMenuItem>
+                                    {canVerifyPayment &&
+                                    order.status === "awaiting_verification" ? (
+                                      <>
+                                        <ActionMenuItem
+                                          onAction={() =>
+                                            void approveOrderPayment(order.id)
+                                          }
+                                        >
+                                          Approve payment
+                                        </ActionMenuItem>
+                                        <ActionMenuItem
+                                          variant="danger"
+                                          onAction={() =>
+                                            openRejectDialog(order.id)
+                                          }
+                                        >
+                                          Reject payment slip
+                                        </ActionMenuItem>
+                                      </>
+                                    ) : null}
+                                    {canFulfillOrders && nextFulfillment ? (
+                                      <ActionMenuItem
+                                        onAction={() =>
+                                          void advanceOrderStatus(
+                                            order.id,
+                                            nextFulfillment.status
+                                          )
+                                        }
+                                        textValue={nextFulfillment.label}
+                                      >
+                                        {nextFulfillment.label}
+                                      </ActionMenuItem>
+                                    ) : null}
+                                  </ActionMenuSection>
+                                  <ActionMenuSeparator />
+                                  <ActionMenuSection>
+                                    <ActionMenuItem
+                                      onAction={() =>
+                                        setQuickPrintTarget({
+                                          order,
+                                          template: "receipt_80mm",
+                                        })
+                                      }
+                                    >
+                                      Print receipt
+                                    </ActionMenuItem>
+                                    <ActionMenuItem
+                                      onAction={() =>
+                                        setQuickPrintTarget({
+                                          order,
+                                          template: "parcel_100x150",
+                                        })
+                                      }
+                                    >
+                                      Print parcel sticker
+                                    </ActionMenuItem>
+                                    <ActionMenuItem
+                                      onAction={() =>
+                                        setQuickPrintTarget({
+                                          order,
+                                          template: "invoice_80mm",
+                                        })
+                                      }
+                                    >
+                                      Print invoice
+                                    </ActionMenuItem>
+                                  </ActionMenuSection>
+                                  <ActionMenuSeparator />
+                                  <ActionMenuSection>
+                                    <ActionMenuItem
+                                      onAction={() =>
+                                        handleCopyOrderNumber(order.orderNumber)
+                                      }
+                                    >
+                                      Copy order number
+                                    </ActionMenuItem>
+                                    {order.trackingToken ? (
+                                      <ActionMenuItem
+                                        onAction={() =>
+                                          handleCopyTrackingLink(
+                                            order.trackingToken!
+                                          )
+                                        }
+                                      >
+                                        Copy tracking link
+                                      </ActionMenuItem>
+                                    ) : null}
+                                  </ActionMenuSection>
+                                </ActionMenu>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
+          </DataTableCard>
         </section>
       </ResourceIndexPage>
 

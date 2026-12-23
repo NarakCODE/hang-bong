@@ -8,7 +8,6 @@ import {
   RiDeleteBinLine,
   RiEyeLine,
   RiLinkM,
-  RiMoreLine,
   RiPencilLine,
   RiSendPlane2Line,
 } from "@remixicon/react"
@@ -21,7 +20,7 @@ import {
 } from "@workspace/ui/components/base/dropdown/action-menu"
 import { toast } from "@/lib/toast"
 import type { ProductRecord, ProductVariant } from "@/lib/hangbong-types"
-import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { RowMenuButton } from "@/components/ui/data-table"
 
 const MENU_ICON_CLASS =
   "size-4 shrink-0 text-text-secondary group-data-[highlighted]/item:text-text-primary"
@@ -94,10 +93,8 @@ export function ProductRowActions({
     <ActionMenu
       aria-label={`Actions for ${product.name}`}
       trigger={
-        <IconButton
-          icon={RiMoreLine}
+        <RowMenuButton
           isLoading={isRowPending}
-          type="button"
           aria-label={`Actions for ${product.name}`}
         />
       }

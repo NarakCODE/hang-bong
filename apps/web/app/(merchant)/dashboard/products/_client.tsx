@@ -21,7 +21,6 @@ import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-stat
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import {
   Table,
   TableBody,
@@ -61,6 +60,12 @@ import {
   type ProductVariant,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import {
+  DataTableCard,
+  DataTableMessage,
+  DataTableSearch,
+  DataTableSkeleton,
+} from "@/components/ui/data-table"
 import { ListPagination } from "@/components/ui/list-pagination"
 import { ButtonNextLink } from "@/components/ui/links"
 
@@ -471,9 +476,50 @@ export default function ProductsPage() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="w-full sm:max-w-sm">
-            <SearchField
+        {productsQuery.error && productPage !== undefined ? (
+          <DashboardInlineError
+            message={productsQuery.error.message}
+            onRetry={() => void productsQuery.refresh()}
+            retrying={productsQuery.refreshing || productsQuery.loading}
+          />
+        ) : null}
+
+        <DataTableCard
+          label="Total results"
+          count={
+            matchingTotal !== undefined
+              ? `${matchingTotal} ${matchingTotal === 1 ? "product" : "products"}`
+              : `${products.length} on this page`
+          }
+          countLoading={productsQuery.loading && productPage === undefined}
+          isBusy={switchingPage}
+          filters={
+            <Select
+              aria-label="Filter products by status"
+              className="min-w-36 justify-between tabular-nums"
+              selectedKey={statusFilter}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                const parsed = PRODUCT_STATUS_FILTERS.find(
+                  (option) => option === next
+                )
+                if (parsed) setStatusFilter(parsed)
+              }}
+            >
+              {PRODUCT_STATUS_FILTERS.map((option) => (
+                <SelectItem id={option} key={option}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{STATUS_FILTER_LABELS[option]}</span>
+                    <span className="min-w-[2ch] text-body-2-regular text-text-tertiary tabular-nums">
+                      {counts ? counts[option] : "–"}
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </Select>
+          }
+          search={
+            <DataTableSearch
               value={search}
               maxLength={SEARCH_MAX_LENGTH}
               placeholder="Search product or SKU"
@@ -484,385 +530,379 @@ export default function ProductsPage() {
                 if (next.trim() === "") setQ("")
               }}
             />
-          </div>
-          <Select
-            aria-label="Filter products by status"
-            className="w-full min-w-36 justify-between tabular-nums sm:w-auto"
-            selectedKey={statusFilter}
-            onSelectionChange={(key) => {
-              const next = String(key)
-              const parsed = PRODUCT_STATUS_FILTERS.find(
-                (option) => option === next
+          }
+          footer={
+            products.length > 0 ? (
+              matchingTotal !== undefined ? (
+                <ListPagination
+                  page={displayPage}
+                  limit={displayLimit}
+                  totalItems={matchingTotal}
+                  onPageChange={goToPage}
+                  isLoading={switchingPage}
+                  aria-label="Products pagination"
+                  className="flex-wrap"
+                  leftContent={pageSizeSelector}
+                />
+              ) : (
+                <ListPagination
+                  page={displayPage}
+                  hasNextPage={Boolean(pageMeta?.hasMore)}
+                  onPageChange={goToPage}
+                  isLoading={switchingPage}
+                  aria-label="Products pagination"
+                  className="flex-wrap"
+                  leftContent={pageSizeSelector}
+                />
               )
-              if (parsed) setStatusFilter(parsed)
-            }}
-          >
-            {PRODUCT_STATUS_FILTERS.map((option) => (
-              <SelectItem id={option} key={option}>
-                <span className="inline-flex items-center gap-1.5">
-                  <span>{STATUS_FILTER_LABELS[option]}</span>
-                  <span className="min-w-[2ch] text-body-2-regular text-text-tertiary tabular-nums">
-                    {counts ? counts[option] : "–"}
-                  </span>
-                </span>
-              </SelectItem>
-            ))}
-          </Select>
-        </div>
-
-        {productsQuery.error && productPage !== undefined ? (
-          <DashboardInlineError
-            message={productsQuery.error.message}
-            onRetry={() => void productsQuery.refresh()}
-            retrying={productsQuery.refreshing || productsQuery.loading}
-          />
-        ) : null}
-
-        {productsQuery.loading && productPage === undefined ? (
-          <DashboardListSkeleton label="Loading products" rows={6} />
-        ) : productsQuery.error && productPage === undefined ? (
-          <DashboardQueryError
-            title="Could not load products"
-            message={productsQuery.error.message}
-            onRetry={() => void productsQuery.refresh()}
-            retrying={productsQuery.refreshing || productsQuery.loading}
-          />
-        ) : products.length === 0 ? (
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
-            {isFiltered ? (
-              <EmptyState
-                figure="no-results"
-                size="section"
-                title="No matching products"
-                description="Try another search term or status filter."
-                actions={
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    onClick={clearFilters}
-                  >
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                figure="no-files"
-                size="section"
-                title="No products yet"
-                description="Add your first product to populate your Telegram Mini App."
-                actions={
-                  canEditCatalog ? (
-                    <ButtonNextLink size="small" href="/dashboard/products/new">
-                      Add product
-                    </ButtonNextLink>
-                  ) : undefined
-                }
-              />
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Compact mobile inventory list (< sm) */}
-            <div
-              key={`cards:${paginationKey}:${currentPage}`}
-              aria-busy={switchingPage}
-              className={cx(
-                "divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full transition-opacity duration-150 ease-out motion-reduce:transition-none sm:hidden",
-                switchingPage && "opacity-60"
-              )}
-            >
-              {pagedRows.map(({ product, variant }) => {
-                const available = Math.max(0, variant.onHand - variant.reserved)
-                const isOut = available === 0
-                const isLow = !isOut && available <= variant.lowStockThreshold
-                return (
-                  <div key={variant.id} className="flex flex-col gap-2.5 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <ProductThumbnail
-                          imageUrl={product.imageUrl}
-                          name={product.name}
-                        />
-                        <Link
-                          href={`/dashboard/products/${product.id}`}
-                          className="flex min-w-0 flex-col gap-0.5 text-left focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
-                        >
-                          <span
-                            className={cx(
-                              "truncate text-body-medium text-text-primary hover:text-accent-600",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {locale === "km" ? product.nameKm : product.name}
-                          </span>
-                          <span className="truncate text-body-2-regular text-text-tertiary">
-                            {variant.title} · {variant.sku}
-                          </span>
-                        </Link>
-                      </div>
-                      <span className="shrink-0 text-body-medium whitespace-nowrap text-text-primary tabular-nums">
-                        {formatMoney(variant.priceMinor, currency)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Chip
-                          variant="caption"
-                          color={product.active ? "lime" : "soft"}
-                        >
-                          {product.active ? "Published" : "Draft"}
-                        </Chip>
-                        <span
-                          className={cx(
-                            "text-body-2-medium tabular-nums",
-                            isOut
-                              ? "text-text-error-primary"
-                              : isLow
-                                ? "text-status-yellow-text"
-                                : "text-text-secondary"
-                          )}
-                        >
-                          {isOut
-                            ? "Out of stock"
-                            : isLow
-                              ? `${available} left`
-                              : `${available} in stock`}
-                        </span>
-                        <span className="text-body-2-regular text-text-tertiary tabular-nums">
-                          · {variant.onHand} on hand · {variant.reserved} res
-                        </span>
-                      </div>
-                      <ProductRowActions
-                        product={product}
-                        variant={variant}
-                        botUsername={activeStore.botUsername}
-                        botConnected={activeStore.botConnected}
-                        telegramChannelId={activeStore.telegramChannelId}
-                        canEditCatalog={canEditCatalog}
-                        canAdjustStock={canAdjustStock}
-                        isTogglingPublish={isActionPending(
-                          `product:${product.id}`
-                        )}
-                        onEdit={(id) =>
-                          router.push(`/dashboard/products/${id}`)
-                        }
-                        onAdjustStock={openAdjustDialog}
-                        onTogglePublish={handleTogglePublish}
-                        onPostToChannel={postProductToChannel}
-                        onDelete={openDeleteDialog}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            {/* Desktop table (>= sm) */}
-            <div
-              key={`table:${paginationKey}:${currentPage}`}
-              aria-busy={switchingPage}
-              tabIndex={0}
-              role="region"
-              aria-label="Products table"
-              className={cx(
-                "hidden overflow-x-auto rounded-3xl border border-border-button-default bg-background-full transition-opacity duration-150 ease-out focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none sm:block",
-                switchingPage && "opacity-60"
-              )}
-            >
-              <Table aria-label="Products table" className="w-full table-fixed">
-                <TableHeader>
-                  <TableColumn
-                    isRowHeader
-                    className={cx(
-                      "",
-                      canAdjustStock || canEditCatalog ? "w-[28%]" : "w-[31%]"
-                    )}
-                  >
-                    Product & variant
-                  </TableColumn>
-                  <TableColumn
-                    className={cx(
-                      "",
-                      canAdjustStock || canEditCatalog ? "w-[11%]" : "w-[12%]"
-                    )}
-                  >
-                    Status
-                  </TableColumn>
-                  <TableColumn
-                    className={cx(
-                      "hidden md:table-cell",
-                      canAdjustStock || canEditCatalog ? "w-[12%]" : "w-[14%]"
-                    )}
-                  >
-                    SKU
-                  </TableColumn>
-                  <TableColumn
-                    className={cx(
-                      "text-end",
-                      canAdjustStock || canEditCatalog ? "w-[10%]" : "w-[11%]"
-                    )}
-                  >
-                    Price
-                  </TableColumn>
-                  <TableColumn
-                    className={cx(
-                      "",
-                      canAdjustStock || canEditCatalog ? "w-[18%]" : "w-[20%]"
-                    )}
-                  >
-                    Available stock
-                  </TableColumn>
-                  <TableColumn className="w-[12%] text-end">
-                    Stock amount
-                  </TableColumn>
-                  {canAdjustStock || canEditCatalog ? (
-                    <TableColumn className="w-[9%] text-end">
-                      Actions
-                    </TableColumn>
-                  ) : null}
-                </TableHeader>
-                <TableBody>
-                  {pagedRows.map(({ product, variant }) => {
-                    const available = Math.max(
-                      0,
-                      variant.onHand - variant.reserved
-                    )
-                    const isOut = available === 0
-                    const isLow =
-                      !isOut && available <= variant.lowStockThreshold
-                    return (
-                      <TableRow
-                        key={variant.id}
-                        id={variant.id}
-                        className="cursor-pointer hover:bg-background-secondary-default"
+            ) : undefined
+          }
+        >
+          {productsQuery.loading && productPage === undefined ? (
+            <DataTableSkeleton label="Loading products" columns={6} />
+          ) : productsQuery.error && productPage === undefined ? (
+            <DashboardQueryError
+              title="Could not load products"
+              message={productsQuery.error.message}
+              onRetry={() => void productsQuery.refresh()}
+              retrying={productsQuery.refreshing || productsQuery.loading}
+              framed={false}
+            />
+          ) : products.length === 0 ? (
+            <DataTableMessage>
+              {isFiltered ? (
+                <EmptyState
+                  figure="no-results"
+                  size="section"
+                  title="No matching products"
+                  description="Try another search term or status filter."
+                  actions={
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      onClick={clearFilters}
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  figure="no-files"
+                  size="section"
+                  title="No products yet"
+                  description="Add your first product to populate your Telegram Mini App."
+                  actions={
+                    canEditCatalog ? (
+                      <ButtonNextLink
+                        size="small"
+                        href="/dashboard/products/new"
                       >
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            <ProductThumbnail
-                              imageUrl={product.imageUrl}
-                              name={product.name}
-                            />
-                            <Link
-                              href={`/dashboard/products/${product.id}`}
-                              className="flex flex-col gap-0.5 text-left focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                        Add product
+                      </ButtonNextLink>
+                    ) : undefined
+                  }
+                />
+              )}
+            </DataTableMessage>
+          ) : (
+            <>
+              {/* Compact mobile inventory list (< sm) */}
+              <div
+                key={`cards:${paginationKey}:${currentPage}`}
+                aria-busy={switchingPage}
+                className={cx(
+                  "divide-y divide-separator-border border-t border-separator-border transition-opacity duration-150 ease-out motion-reduce:transition-none sm:hidden",
+                  switchingPage && "opacity-60"
+                )}
+              >
+                {pagedRows.map(({ product, variant }) => {
+                  const available = Math.max(
+                    0,
+                    variant.onHand - variant.reserved
+                  )
+                  const isOut = available === 0
+                  const isLow = !isOut && available <= variant.lowStockThreshold
+                  return (
+                    <div
+                      key={variant.id}
+                      className="flex flex-col gap-2.5 px-3 py-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <ProductThumbnail
+                            imageUrl={product.imageUrl}
+                            name={product.name}
+                          />
+                          <Link
+                            href={`/dashboard/products/${product.id}`}
+                            className="flex min-w-0 flex-col gap-0.5 text-left focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                          >
+                            <span
+                              className={cx(
+                                "truncate text-body-medium text-text-primary hover:text-accent-600",
+                                locale === "km" && "leading-relaxed"
+                              )}
                             >
-                              <span
-                                className={cx(
-                                  "text-body-medium text-text-primary hover:text-accent-600",
-                                  locale === "km" && "leading-relaxed"
-                                )}
-                              >
-                                {locale === "km"
-                                  ? product.nameKm
-                                  : product.name}
-                              </span>
-                              <span className="text-body-2-regular text-text-tertiary">
-                                {variant.title}
-                              </span>
-                            </Link>
-                          </div>
-                        </TableCell>
-                        <TableCell>
+                              {locale === "km" ? product.nameKm : product.name}
+                            </span>
+                            <span className="truncate text-body-2-regular text-text-tertiary">
+                              {variant.title} · {variant.sku}
+                            </span>
+                          </Link>
+                        </div>
+                        <span className="shrink-0 text-body-medium whitespace-nowrap text-text-primary tabular-nums">
+                          {formatMoney(variant.priceMinor, currency)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Chip
                             variant="caption"
                             color={product.active ? "lime" : "soft"}
                           >
                             {product.active ? "Published" : "Draft"}
                           </Chip>
-                        </TableCell>
-                        <TableCell className="hidden whitespace-nowrap md:table-cell">
-                          {variant.sku}
-                        </TableCell>
-                        <TableCell className="text-end whitespace-nowrap tabular-nums">
-                          {formatMoney(variant.priceMinor, currency)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-col gap-0.5">
-                            <span
-                              className={cx(
-                                "text-body-medium",
-                                isOut
-                                  ? "text-text-error-primary"
-                                  : isLow
-                                    ? "text-status-yellow-text"
-                                    : "text-text-primary"
-                              )}
-                            >
-                              {isOut
-                                ? "Out of stock"
+                          <span
+                            className={cx(
+                              "text-body-2-medium tabular-nums",
+                              isOut
+                                ? "text-text-error-primary"
                                 : isLow
-                                  ? "Low stock"
-                                  : "In stock"}
-                            </span>
-                            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
-                              {variant.onHand} on hand · {variant.reserved}{" "}
-                              reserved
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell
-                          className={cx(
-                            "text-end whitespace-nowrap tabular-nums",
-                            isOut ? "" : isLow ? "text-status-yellow-text" : ""
+                                  ? "text-status-yellow-text"
+                                  : "text-text-secondary"
+                            )}
+                          >
+                            {isOut
+                              ? "Out of stock"
+                              : isLow
+                                ? `${available} left`
+                                : `${available} in stock`}
+                          </span>
+                          <span className="text-body-2-regular text-text-tertiary tabular-nums">
+                            · {variant.onHand} on hand · {variant.reserved} res
+                          </span>
+                        </div>
+                        <ProductRowActions
+                          product={product}
+                          variant={variant}
+                          botUsername={activeStore.botUsername}
+                          botConnected={activeStore.botConnected}
+                          telegramChannelId={activeStore.telegramChannelId}
+                          canEditCatalog={canEditCatalog}
+                          canAdjustStock={canAdjustStock}
+                          isTogglingPublish={isActionPending(
+                            `product:${product.id}`
                           )}
-                        >
-                          {available}
-                        </TableCell>
-                        {canAdjustStock || canEditCatalog ? (
-                          <TableCell className="text-end whitespace-nowrap">
-                            <ProductRowActions
-                              product={product}
-                              variant={variant}
-                              botUsername={activeStore.botUsername}
-                              botConnected={activeStore.botConnected}
-                              telegramChannelId={activeStore.telegramChannelId}
-                              canEditCatalog={canEditCatalog}
-                              canAdjustStock={canAdjustStock}
-                              isTogglingPublish={isActionPending(
-                                `product:${product.id}`
-                              )}
-                              onEdit={(id) =>
-                                router.push(`/dashboard/products/${id}`)
-                              }
-                              onAdjustStock={openAdjustDialog}
-                              onTogglePublish={handleTogglePublish}
-                              onPostToChannel={postProductToChannel}
-                              onDelete={openDeleteDialog}
-                            />
-                          </TableCell>
-                        ) : null}
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                          onEdit={(id) =>
+                            router.push(`/dashboard/products/${id}`)
+                          }
+                          onAdjustStock={openAdjustDialog}
+                          onTogglePublish={handleTogglePublish}
+                          onPostToChannel={postProductToChannel}
+                          onDelete={openDeleteDialog}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
 
-            {matchingTotal !== undefined ? (
-              <ListPagination
-                page={displayPage}
-                limit={displayLimit}
-                totalItems={matchingTotal}
-                onPageChange={goToPage}
-                isLoading={switchingPage}
-                aria-label="Products pagination"
-                className="flex-wrap"
-                leftContent={pageSizeSelector}
-              />
-            ) : (
-              <ListPagination
-                page={displayPage}
-                hasNextPage={Boolean(pageMeta?.hasMore)}
-                onPageChange={goToPage}
-                isLoading={switchingPage}
-                aria-label="Products pagination"
-                className="flex-wrap"
-                leftContent={pageSizeSelector}
-              />
-            )}
-          </>
-        )}
+              {/* Desktop table (>= sm) */}
+              <div
+                key={`table:${paginationKey}:${currentPage}`}
+                aria-busy={switchingPage}
+                className={cx(
+                  "hidden transition-opacity duration-150 ease-out motion-reduce:transition-none sm:block",
+                  switchingPage && "opacity-60"
+                )}
+              >
+                <Table
+                  aria-label="Products table"
+                  className="w-full table-fixed"
+                >
+                  <TableHeader>
+                    <TableColumn
+                      isRowHeader
+                      className={cx(
+                        "",
+                        canAdjustStock || canEditCatalog ? "w-[28%]" : "w-[31%]"
+                      )}
+                    >
+                      Product & variant
+                    </TableColumn>
+                    <TableColumn
+                      className={cx(
+                        "",
+                        canAdjustStock || canEditCatalog ? "w-[11%]" : "w-[12%]"
+                      )}
+                    >
+                      Status
+                    </TableColumn>
+                    <TableColumn
+                      className={cx(
+                        "hidden md:table-cell",
+                        canAdjustStock || canEditCatalog ? "w-[12%]" : "w-[14%]"
+                      )}
+                    >
+                      SKU
+                    </TableColumn>
+                    <TableColumn
+                      className={cx(
+                        "text-end",
+                        canAdjustStock || canEditCatalog ? "w-[10%]" : "w-[11%]"
+                      )}
+                    >
+                      Price
+                    </TableColumn>
+                    <TableColumn
+                      className={cx(
+                        "",
+                        canAdjustStock || canEditCatalog ? "w-[18%]" : "w-[20%]"
+                      )}
+                    >
+                      Available stock
+                    </TableColumn>
+                    <TableColumn className="w-[12%] text-end">
+                      Stock amount
+                    </TableColumn>
+                    {canAdjustStock || canEditCatalog ? (
+                      <TableColumn className="w-[9%] text-end">
+                        Actions
+                      </TableColumn>
+                    ) : null}
+                  </TableHeader>
+                  <TableBody>
+                    {pagedRows.map(({ product, variant }) => {
+                      const available = Math.max(
+                        0,
+                        variant.onHand - variant.reserved
+                      )
+                      const isOut = available === 0
+                      const isLow =
+                        !isOut && available <= variant.lowStockThreshold
+                      return (
+                        <TableRow
+                          key={variant.id}
+                          id={variant.id}
+                          className="cursor-pointer hover:bg-background-secondary-default"
+                        >
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <ProductThumbnail
+                                imageUrl={product.imageUrl}
+                                name={product.name}
+                              />
+                              <Link
+                                href={`/dashboard/products/${product.id}`}
+                                className="flex flex-col gap-0.5 text-left focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+                              >
+                                <span
+                                  className={cx(
+                                    "text-body-medium text-text-primary hover:text-accent-600",
+                                    locale === "km" && "leading-relaxed"
+                                  )}
+                                >
+                                  {locale === "km"
+                                    ? product.nameKm
+                                    : product.name}
+                                </span>
+                                <span className="text-body-2-regular text-text-tertiary">
+                                  {variant.title}
+                                </span>
+                              </Link>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Chip
+                              variant="bold"
+                              color={product.active ? "lime" : "soft"}
+                            >
+                              {product.active ? "Published" : "Draft"}
+                            </Chip>
+                          </TableCell>
+                          <TableCell className="hidden whitespace-nowrap md:table-cell">
+                            {variant.sku}
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap">
+                            <Chip
+                              variant="subtle"
+                              color="gray"
+                              className="tabular-nums"
+                            >
+                              {formatMoney(variant.priceMinor, currency)}
+                            </Chip>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-col gap-0.5">
+                              <span
+                                className={cx(
+                                  "text-body-medium",
+                                  isOut
+                                    ? "text-text-error-primary"
+                                    : isLow
+                                      ? "text-status-yellow-text"
+                                      : "text-text-primary"
+                                )}
+                              >
+                                {isOut
+                                  ? "Out of stock"
+                                  : isLow
+                                    ? "Low stock"
+                                    : "In stock"}
+                              </span>
+                              <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
+                                {variant.onHand} on hand · {variant.reserved}{" "}
+                                reserved
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell
+                            className={cx(
+                              "text-end whitespace-nowrap tabular-nums",
+                              isOut
+                                ? ""
+                                : isLow
+                                  ? "text-status-yellow-text"
+                                  : ""
+                            )}
+                          >
+                            {available}
+                          </TableCell>
+                          {canAdjustStock || canEditCatalog ? (
+                            <TableCell className="text-end whitespace-nowrap">
+                              <ProductRowActions
+                                product={product}
+                                variant={variant}
+                                botUsername={activeStore.botUsername}
+                                botConnected={activeStore.botConnected}
+                                telegramChannelId={
+                                  activeStore.telegramChannelId
+                                }
+                                canEditCatalog={canEditCatalog}
+                                canAdjustStock={canAdjustStock}
+                                isTogglingPublish={isActionPending(
+                                  `product:${product.id}`
+                                )}
+                                onEdit={(id) =>
+                                  router.push(`/dashboard/products/${id}`)
+                                }
+                                onAdjustStock={openAdjustDialog}
+                                onTogglePublish={handleTogglePublish}
+                                onPostToChannel={postProductToChannel}
+                                onDelete={openDeleteDialog}
+                              />
+                            </TableCell>
+                          ) : null}
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+        </DataTableCard>
       </div>
 
       <Drawer size="lg" isOpen={historyOpen} onOpenChange={setHistoryOpen}>
