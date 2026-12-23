@@ -28,7 +28,7 @@ import {
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
 import { Switch } from "@workspace/ui/components/ui/switch"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
 import { SettingsDeliveryZonesSection } from "@/components/dashboard/settings-delivery-zones-section"
@@ -244,12 +244,12 @@ export function SettingsDeliverySection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       await invalidateDelivery()
       if (successHeading) {
-        toast.success({ heading: successHeading })
+        toast.success(successHeading)
       }
     } finally {
       savingDefaultsRef.current = false
@@ -261,7 +261,7 @@ export function SettingsDeliverySection({
     if (!settings || readOnly) return
     const parsed = parseMinorInput(fallbackFeeInput, currency)
     if (parsed === null || !Number.isFinite(parsed) || parsed < 0) {
-      toast.warning({ heading: "Enter a valid non-negative fallback fee" })
+      toast.warning("Enter a valid non-negative fallback fee")
       setFallbackFeeInput(
         formatMinorInput(settings.fallbackFlatFeeMinor, currency)
       )
@@ -347,7 +347,7 @@ export function SettingsDeliverySection({
     if (readOnly || savingProviderRef.current) return
     const trimmedName = providerName.trim()
     if (!trimmedName) {
-      toast.warning({ heading: "Provider name is required" })
+      toast.warning("Provider name is required")
       return
     }
     const trimmedTemplate = providerTrackingTemplate.trim()
@@ -356,9 +356,7 @@ export function SettingsDeliverySection({
       !trimmedTemplate.startsWith("https://") &&
       !trimmedTemplate.startsWith("http://")
     ) {
-      toast.warning({
-        heading: "Tracking URL template must start with http:// or https://",
-      })
+      toast.warning("Tracking URL template must start with http:// or https://")
       return
     }
 
@@ -379,19 +377,17 @@ export function SettingsDeliverySection({
       for (const [idx, row] of starterRates.entries()) {
         const rateName = row.name.trim()
         if (!rateName) {
-          toast.warning({ heading: `Rate #${idx + 1} needs a name` })
+          toast.warning(`Rate #${idx + 1} needs a name`)
           return
         }
         const feeMinor = parseMinorInput(row.feeInput, row.currency)
         if (feeMinor === null || !Number.isFinite(feeMinor) || feeMinor < 0) {
-          toast.warning({ heading: `Enter a valid fee for "${rateName}"` })
+          toast.warning(`Enter a valid fee for "${rateName}"`)
           return
         }
         const thresholdMinor = parseMinorInput(row.thresholdInput, row.currency)
         if (thresholdMinor !== null && !Number.isFinite(thresholdMinor)) {
-          toast.warning({
-            heading: `Enter a valid free-shipping threshold for "${rateName}"`,
-          })
+          toast.warning(`Enter a valid free-shipping threshold for "${rateName}"`)
           return
         }
         parsedRates.push({
@@ -446,16 +442,14 @@ export function SettingsDeliverySection({
             )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setProviderDialogOpen(false)
       await invalidateDelivery()
-      toast.success({
-        heading: editingProvider
+      toast.success(editingProvider
           ? "Delivery provider updated"
-          : "Delivery provider added",
-      })
+          : "Delivery provider added")
     } finally {
       savingProviderRef.current = false
       setSavingProvider(false)
@@ -524,19 +518,17 @@ export function SettingsDeliverySection({
     if (!rateProvider || readOnly || savingRateRef.current) return
     const trimmedName = rateName.trim()
     if (!trimmedName) {
-      toast.warning({ heading: "Rate name is required" })
+      toast.warning("Rate name is required")
       return
     }
     const feeMinor = parseMinorInput(rateFeeInput, rateCurrency)
     if (feeMinor === null || !Number.isFinite(feeMinor) || feeMinor < 0) {
-      toast.warning({ heading: "Enter a valid non-negative delivery fee" })
+      toast.warning("Enter a valid non-negative delivery fee")
       return
     }
     const thresholdMinor = parseMinorInput(rateThresholdInput, rateCurrency)
     if (thresholdMinor !== null && !Number.isFinite(thresholdMinor)) {
-      toast.warning({
-        heading: "Free shipping threshold must be a non-negative amount",
-      })
+      toast.warning("Free shipping threshold must be a non-negative amount")
       return
     }
 
@@ -571,14 +563,12 @@ export function SettingsDeliverySection({
             )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setRateDialogOpen(false)
       await invalidateDelivery()
-      toast.success({
-        heading: editingRate ? "Delivery rate updated" : "Delivery rate added",
-      })
+      toast.success(editingRate ? "Delivery rate updated" : "Delivery rate added")
     } finally {
       savingRateRef.current = false
       setSavingRate(false)
@@ -610,7 +600,7 @@ export function SettingsDeliverySection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       await invalidateDelivery()
@@ -635,7 +625,7 @@ export function SettingsDeliverySection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       await invalidateDelivery()
@@ -657,11 +647,11 @@ export function SettingsDeliverySection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       await invalidateDelivery()
-      toast.success({ heading: `Default rate set to ${rate.name}` })
+      toast.success(`Default rate set to ${rate.name}`)
     } finally {
       setBusyId(null)
     }
@@ -680,12 +670,12 @@ export function SettingsDeliverySection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setArchiveProviderTarget(null)
       await invalidateDelivery()
-      toast.success({ heading: "Delivery provider archived" })
+      toast.success("Delivery provider archived")
     } finally {
       archivingRef.current = false
       setArchiving(false)
@@ -705,12 +695,12 @@ export function SettingsDeliverySection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setArchiveRateTarget(null)
       await invalidateDelivery()
-      toast.success({ heading: "Delivery rate archived" })
+      toast.success("Delivery rate archived")
     } finally {
       archivingRef.current = false
       setArchiving(false)

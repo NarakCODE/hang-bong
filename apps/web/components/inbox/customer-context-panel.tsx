@@ -17,7 +17,7 @@ import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { CustomerLabelsField } from "@/components/dashboard/customer-labels"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
@@ -109,8 +109,7 @@ function CustomerNotesField({
       setDraft((current) => (current === draft ? null : current))
       return
     }
-    toast.error({
-      heading: isKm ? "មិនអាចរក្សាទុកចំណាំបានទេ" : "Could not save note",
+    toast.error(isKm ? "មិនអាចរក្សាទុកចំណាំបានទេ" : "Could not save note", {
       description: result.message,
     })
   }
@@ -204,11 +203,9 @@ export function CustomerContextBody({
     if (!phone) return
     try {
       await navigator.clipboard.writeText(phone)
-      toast.success({ heading: isKm ? "បានចម្លងលេខ" : "Phone number copied" })
+      toast.success(isKm ? "បានចម្លងលេខ" : "Phone number copied")
     } catch {
-      toast.warning({
-        heading: isKm ? "មិនអាចចម្លងបានទេ" : "Could not copy",
-      })
+      toast.warning(isKm ? "មិនអាចចម្លងបានទេ" : "Could not copy")
     }
   }
 

@@ -15,7 +15,7 @@ import {
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useEntryKit } from "@/hooks"
 import type { InboxEntryKitData } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
@@ -70,7 +70,7 @@ export function EntryKitDialog({
       void navigator.clipboard.writeText(value)
     }
     setCopiedId(id)
-    toast.success({ heading: `Copied ${label}` })
+    toast.success(`Copied ${label}`)
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current)
     }

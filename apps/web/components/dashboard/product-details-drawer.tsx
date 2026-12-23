@@ -21,7 +21,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog"
@@ -172,12 +172,9 @@ function ProductDetailsDrawerInner({
       })
       if (uploaded.length > 0) {
         setImages((prev) => [...prev, ...uploaded].slice(0, 10))
-        toast.success({
-          heading:
-            uploaded.length === 1
+        toast.success(uploaded.length === 1
               ? "Image uploaded"
-              : `Uploaded ${uploaded.length} images`,
-        })
+              : `Uploaded ${uploaded.length} images`)
       }
     } finally {
       uploadingRef.current = false
@@ -194,9 +191,7 @@ function ProductDetailsDrawerInner({
     if (files.length === 1 && 10 - images.length > 0) {
       const candidate = files[0]!
       if (!inferImageMimeType(candidate)) {
-        toast.warning({
-          heading: `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-        })
+        toast.warning(`Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
         return
       }
       setCropImageFile(candidate)
@@ -225,15 +220,14 @@ function ProductDetailsDrawerInner({
       liveCode: draft.liveCode.trim().toUpperCase() || null,
     }))
     if (cleanedVariants.length === 0) {
-      toast.warning({ heading: "Add at least one variant" })
+      toast.warning("Add at least one variant")
       return
     }
     const invalidSku = cleanedVariants.find(
       (variant) => !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(variant.sku)
     )
     if (invalidSku) {
-      toast.warning({
-        heading: "Invalid SKU format",
+      toast.warning("Invalid SKU format", {
         description:
           "Use letters, numbers, dots, underscores, or hyphens starting with a letter or number.",
       })
@@ -543,7 +537,7 @@ function ProductDetailsDrawerInner({
                         product.id
                       )
                       void navigator.clipboard.writeText(url).then(() => {
-                        toast.success({ heading: "Product link copied" })
+                        toast.success("Product link copied")
                       })
                     }}
                   >

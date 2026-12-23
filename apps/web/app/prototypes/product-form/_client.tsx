@@ -10,7 +10,7 @@ import {
   type StoreMediaListResponse,
 } from "@hangbong/contracts"
 import { useQueryClient } from "@tanstack/react-query"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   HangBongContext,
   type HangBongContextValue,
@@ -291,28 +291,25 @@ function ProductFormPrototypeInner() {
             },
           }
         })
-        toast.success({ heading: "Mock stock updated" })
+        toast.success("Mock stock updated")
         return true
       },
       addProduct: async (input) => {
-        toast.info({
-          heading: `Mock create (${input.variants.length} variants)`,
+        toast.info(`Mock create (${input.variants.length} variants)`, {
           description: `name=${input.name.length}ch · imageLabel=${input.imageLabel.length}ch`,
         })
         return false
       },
       updateProduct: async (_id, patch) => {
-        toast.info({
-          heading: `Mock update (${patch.variants?.length ?? 0} variants)`,
-        })
+        toast.info(`Mock update (${patch.variants?.length ?? 0} variants)`)
         return false
       },
       deleteProduct: async () => {
-        toast.info({ heading: "Mock delete intercepted" })
+        toast.info("Mock delete intercepted")
         return false
       },
       postProductToChannel: async () => {
-        toast.success({ heading: "Mock posted to channel" })
+        toast.success("Mock posted to channel")
         return true
       },
       toggleCategory: async () => true,

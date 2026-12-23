@@ -47,7 +47,7 @@ import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import {
   formatSubscriptionSummary,
@@ -956,13 +956,13 @@ function StoreLifecycleDrawer({
     try {
       await navigator.clipboard.writeText(storefrontUrl)
       setCopiedSlug(true)
-      toast.success({ heading: "Storefront link copied" })
+      toast.success("Storefront link copied")
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current)
       }
       copyTimerRef.current = window.setTimeout(() => setCopiedSlug(false), 1800)
     } catch {
-      toast.error({ heading: "Could not copy storefront link" })
+      toast.error("Could not copy storefront link")
     }
   }
 
@@ -974,22 +974,17 @@ function StoreLifecycleDrawer({
       })
       const feedback = formatReminderToast(result)
       if (feedback.kind === "success") {
-        toast.success({
-          heading: feedback.heading,
+        toast.success(feedback.heading, {
           description: feedback.description,
         })
       } else {
-        toast.warning({
-          heading: feedback.heading,
+        toast.warning(feedback.heading, {
           description: feedback.description,
         })
       }
       await alertsQuery.refetch()
     } catch (error) {
-      toast.warning({
-        heading:
-          error instanceof Error ? error.message : "Could not send reminder",
-      })
+      toast.warning(error instanceof Error ? error.message : "Could not send reminder")
     }
   }
 

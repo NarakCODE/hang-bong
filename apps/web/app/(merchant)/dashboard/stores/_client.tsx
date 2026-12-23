@@ -28,7 +28,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
@@ -200,9 +200,7 @@ export default function StoresPageClient() {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(url)
     }
-    toast.success({
-      heading: isKm ? "បានចម្លងតំណហាង" : `Copied ${url}`,
-    })
+    toast.success(isKm ? "បានចម្លងតំណហាង" : `Copied ${url}`)
   }
 
   const handleOpenStorefront = (store: StoreMembership) => {
@@ -217,8 +215,7 @@ export default function StoresPageClient() {
     const target = deleteTarget
     const res = await deleteStoreMutation.mutate({ storeId: target.id })
     if (!res.ok) {
-      toast.error({
-        heading: isKm ? "មិនអាចលុបហាងបានទេ" : "Could not delete store",
+      toast.error(isKm ? "មិនអាចលុបហាងបានទេ" : "Could not delete store", {
         description: res.message,
       })
       return
@@ -243,11 +240,9 @@ export default function StoresPageClient() {
     }
     setDeleteTarget(null)
     setDeleteConfirmText("")
-    toast.success({
-      heading: isKm
+    toast.success(isKm
         ? `បានលុបហាង ${target.name}`
-        : `Deleted ${target.name}`,
-    })
+        : `Deleted ${target.name}`)
     if (remainingCount === 0) {
       router.push("/onboarding")
     }

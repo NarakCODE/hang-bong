@@ -39,7 +39,7 @@ import {
 import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   BOTFATHER_DEEPLINK,
   BotFatherDeeplinkPanel,
@@ -346,7 +346,7 @@ export function OnboardingWizard({
       })
       if (!created.ok) {
         setErrors((prev) => ({ ...prev, form: created.message }))
-        toast.warning({ heading: created.message })
+        toast.warning(created.message)
         return null
       }
       setCreatedStoreId(created.data.id)
@@ -379,7 +379,7 @@ export function OnboardingWizard({
           setBindToken(null)
           if (res.email) setAccountEmail(res.email)
           setErrors({})
-          toast.success({ heading: "Email verified" })
+          toast.success("Email verified")
         } finally {
           setSubmitting(false)
         }
@@ -402,7 +402,7 @@ export function OnboardingWizard({
         setBindCode("")
         setBindCooldown(res.resendCooldownSeconds)
         setErrors({})
-        toast.success({ heading: "Verification code sent" })
+        toast.success("Verification code sent")
       } finally {
         setSubmitting(false)
       }
@@ -425,13 +425,13 @@ export function OnboardingWizard({
       const res = await setupInitialPasswordAction({ password })
       if (!res.ok) {
         setErrors({ form: res.message })
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setPasswordRequired(false)
       setErrors({})
       setActiveStep("store")
-      toast.success({ heading: "Password saved" })
+      toast.success("Password saved")
     } finally {
       setSubmitting(false)
     }
@@ -471,7 +471,7 @@ export function OnboardingWizard({
           },
         })
         if (!res.ok) {
-          toast.warning({ heading: res.message })
+          toast.warning(res.message)
           return
         }
       } finally {
@@ -498,8 +498,7 @@ export function OnboardingWizard({
       })
       if (!res.ok) {
         setErrors((prev) => ({ ...prev, botToken: res.message }))
-        toast.error({
-          heading: "Could not connect Telegram bot",
+        toast.error("Could not connect Telegram bot", {
           description: res.message,
         })
         return false
@@ -508,7 +507,7 @@ export function OnboardingWizard({
       setBotUsername(resolved)
       setBotConnected(true)
       clearError("botToken")
-      toast.success({ heading: `Connected ${resolved || "Telegram bot"}` })
+      toast.success(`Connected ${resolved || "Telegram bot"}`)
       return true
     } finally {
       setBotVerifying(false)
@@ -829,7 +828,7 @@ export function OnboardingWizard({
                             })
                             if (res.ok) {
                               setBindCooldown(res.resendCooldownSeconds)
-                              toast.success({ heading: "New code sent" })
+                              toast.success("New code sent")
                             }
                           }}
                         >

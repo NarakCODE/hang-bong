@@ -7,7 +7,7 @@ import {
   type StorePrintConfig,
 } from "@hangbong/contracts"
 
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { PrintingCanvasStudio } from "@/components/dashboard/printing-canvas-studio"
@@ -94,23 +94,21 @@ export default function PrintingSettingsPage() {
     if (!canEdit || updatePrint.pending) return
     const res = await updatePrint.mutate(normalizedDraft)
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return
     }
     setConfig(normalizedDraft)
     setSavedSnapshot(JSON.stringify(normalizedDraft))
-    toast.success({ heading: "Print settings saved" })
+    toast.success("Print settings saved")
   }, [canEdit, normalizedDraft, updatePrint])
 
   const handleDeviceAutoPrintToggle = React.useCallback(
     (checked: boolean) => {
       setDeviceAutoPrintOverride({ storeId: activeStore.id, enabled: checked })
       setDeviceAutoPrintEnabled(activeStore.id, checked)
-      toast.success({
-        heading: checked
+      toast.success(checked
           ? "Auto-print enabled on this device"
-          : "Auto-print paused on this device",
-      })
+          : "Auto-print paused on this device")
     },
     [activeStore.id]
   )
@@ -126,7 +124,7 @@ export default function PrintingSettingsPage() {
           normalizedDraft
         )
         await printHtmlInHiddenIframe(html)
-        toast.success({ heading: `Sent ${PAPER_SIZE_LABELS[size]} test page` })
+        toast.success(`Sent ${PAPER_SIZE_LABELS[size]} test page`)
       } finally {
         setTestingPrint(false)
       }

@@ -30,7 +30,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   OrderPrintDialog,
@@ -388,7 +388,7 @@ export function OrderDetailView({
       void navigator.clipboard.writeText(order.orderNumber)
     }
     setCopiedRef(true)
-    toast.success({ heading: `Copied ${order.orderNumber}` })
+    toast.success(`Copied ${order.orderNumber}`)
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current)
     }
@@ -405,7 +405,7 @@ export function OrderDetailView({
       void navigator.clipboard.writeText(url)
     }
     setCopiedTracking(true)
-    toast.success({ heading: "Copied order tracking link" })
+    toast.success("Copied order tracking link")
     if (trackingCopyTimerRef.current !== null) {
       window.clearTimeout(trackingCopyTimerRef.current)
     }
@@ -452,15 +452,13 @@ export function OrderDetailView({
     const raw = refundAmountInput.trim()
     const num = Number(raw)
     if (!Number.isFinite(num) || num <= 0) {
-      toast.warning({ heading: "Enter a valid refund amount" })
+      toast.warning("Enter a valid refund amount")
       return
     }
     const amountMinor =
       activeStore.currency === "KHR" ? Math.round(num) : Math.round(num * 100)
     if (amountMinor <= 0 || amountMinor > progress.refundableMinor) {
-      toast.warning({
-        heading: "Refund amount exceeds refundable balance",
-      })
+      toast.warning("Refund amount exceeds refundable balance")
       return
     }
     await runAction("refund", () =>

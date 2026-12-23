@@ -22,7 +22,7 @@ import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-gr
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   formatMoney,
@@ -215,7 +215,7 @@ export function ImportCatalogCsvDialog({
       "hangbong-catalog-template.csv",
       currency === "KHR" ? SAMPLE_CSV_KHR : SAMPLE_CSV_USD
     )
-    toast.success({ heading: "CSV template downloaded" })
+    toast.success("CSV template downloaded")
   }
 
   const handleFileSelected = async (
@@ -291,8 +291,7 @@ export function ImportCatalogCsvDialog({
         }
       }
 
-      toast.success({
-        heading: `Imported ${validRows.length} CSV ${validRows.length === 1 ? "row" : "rows"}`,
+      toast.success(`Imported ${validRows.length} CSV ${validRows.length === 1 ? "row" : "rows"}`, {
         description: `${createdCount} created · ${updatedCount} updated`,
       })
       setCsvText("")
@@ -624,9 +623,7 @@ export function ExportCatalogCsvDialog({
     if (selectedRows.length === 0) return
     const csv = serializeCatalogToCsv(selectedRows, currency)
     downloadCsvFile(fileName, csv)
-    toast.success({
-      heading: `Exported ${selectedRows.length} ${selectedRows.length === 1 ? "variant" : "variants"} to CSV`,
-    })
+    toast.success(`Exported ${selectedRows.length} ${selectedRows.length === 1 ? "variant" : "variants"} to CSV`)
     onOpenChange(false)
   }
 
@@ -635,7 +632,7 @@ export function ExportCatalogCsvDialog({
       "hangbong-catalog-template.csv",
       currency === "KHR" ? SAMPLE_CSV_KHR : SAMPLE_CSV_USD
     )
-    toast.success({ heading: "CSV template downloaded" })
+    toast.success("CSV template downloaded")
   }
 
   return (
@@ -991,8 +988,7 @@ export function BatchEditDialog({
       const modeLabel =
         BATCH_ACTION_OPTIONS.find((item) => item.id === actionMode)?.label ??
         actionMode
-      toast.success({
-        heading: `Updated ${selectedRows.length} variants`,
+      toast.success(`Updated ${selectedRows.length} variants`, {
         description: modeLabel,
       })
       setSelectedIds([])

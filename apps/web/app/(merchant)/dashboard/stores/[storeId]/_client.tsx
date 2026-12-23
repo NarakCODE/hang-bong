@@ -14,7 +14,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
@@ -256,8 +256,7 @@ function StoreDetailsEditor({
         if (res.message.toLowerCase().includes("slug")) {
           setSlugError(res.message)
         } else {
-          toast.error({
-            heading: isKm ? "មិនអាចរក្សាទុកបានទេ" : "Could not save store",
+          toast.error(isKm ? "មិនអាចរក្សាទុកបានទេ" : "Could not save store", {
             description: res.message,
           })
         }
@@ -396,8 +395,7 @@ function StoreDetailsEditor({
         })
       )
       if (!res.ok) {
-        toast.error({
-          heading: isKm ? "មិនអាចរក្សាទុករូបភាពបានទេ" : "Could not save cover",
+        toast.error(isKm ? "មិនអាចរក្សាទុករូបភាពបានទេ" : "Could not save cover", {
           description: res.message,
         })
         return false
@@ -429,9 +427,7 @@ function StoreDetailsEditor({
     } else {
       setActiveStoreId(store.id)
     }
-    toast.success({
-      heading: isKm ? `បានប្តូរទៅ ${store.name}` : `Switched to ${store.name}`,
-    })
+    toast.success(isKm ? `បានប្តូរទៅ ${store.name}` : `Switched to ${store.name}`)
     router.refresh()
   }
 
@@ -440,9 +436,7 @@ function StoreDetailsEditor({
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(url)
     }
-    toast.success({
-      heading: isKm ? "បានចម្លងតំណហាង" : `Copied ${url}`,
-    })
+    toast.success(isKm ? "បានចម្លងតំណហាង" : `Copied ${url}`)
   }
 
   const handleConfirmDelete = async () => {
@@ -450,8 +444,7 @@ function StoreDetailsEditor({
     if (deleteConfirmText.trim() !== store.name) return
     const res = await deleteStoreMutation.mutate({ storeId: store.id })
     if (!res.ok) {
-      toast.error({
-        heading: isKm ? "មិនអាចលុបហាងបានទេ" : "Could not delete store",
+      toast.error(isKm ? "មិនអាចលុបហាងបានទេ" : "Could not delete store", {
         description: res.message,
       })
       return
@@ -471,9 +464,7 @@ function StoreDetailsEditor({
       })
     }
     setDeleteOpen(false)
-    toast.success({
-      heading: isKm ? `បានលុបហាង ${store.name}` : `Deleted ${store.name}`,
-    })
+    toast.success(isKm ? `បានលុបហាង ${store.name}` : `Deleted ${store.name}`)
     router.push(totalStores <= 1 ? "/onboarding" : "/dashboard/stores")
     router.refresh()
   }

@@ -30,7 +30,7 @@ import {
   type ResizableLayout,
 } from "@workspace/ui/components/ui/resizable"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
@@ -650,9 +650,8 @@ function InboxWorkspace() {
         )
       }
       if (outcome.paymentVerified) {
-        toast.success({
+        toast.success("Payment verified", {
           id: `payment-verified:${outcome.paymentVerified.id}`,
-          heading: "Payment verified",
           description: `${outcome.paymentVerified.title} (${formatMinor(
             outcome.paymentVerified.amountMinor,
             outcome.paymentVerified.currency
@@ -660,9 +659,8 @@ function InboxWorkspace() {
         })
       }
       if (outcome.paymentNeedsReview) {
-        toast.warning({
+        toast.warning("Payment needs review", {
           id: `payment-review:${outcome.paymentNeedsReview.id}`,
-          heading: "Payment needs review",
           description: outcome.paymentNeedsReview.title,
         })
       }
@@ -754,7 +752,7 @@ function InboxWorkspace() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setPendingAttachment({
@@ -855,7 +853,7 @@ function InboxWorkspace() {
       if (attachmentSnapshot) {
         setPendingAttachment((prev) => prev ?? attachmentSnapshot)
       }
-      toast.warning({ heading: outcome.failure.message })
+      toast.warning(outcome.failure.message)
       return false
     }
 
@@ -874,7 +872,7 @@ function InboxWorkspace() {
         draftInboxAiReply(storeId, targetConvId, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return false
       }
       if (selectedConvIdRef.current !== targetConvId) {
@@ -882,12 +880,9 @@ function InboxWorkspace() {
       }
       setDraftText(res.data.draftText)
       if (res.data.needsHuman) {
-        toast.info({
-          heading:
-            locale === "km"
+        toast.info(locale === "km"
               ? "AI ណែនាំឱ្យបុគ្គលិកពិនិត្យបន្ថែម"
-              : "AI flagged this reply for human review",
-        })
+              : "AI flagged this reply for human review")
       }
       return true
     } finally {
@@ -914,7 +909,7 @@ function InboxWorkspace() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       syncConversationMessageInCache({
@@ -975,7 +970,7 @@ function InboxWorkspace() {
           conversation: null,
         })
       }
-      toast.warning({ heading: outcome.failure.message })
+      toast.warning(outcome.failure.message)
     }
   }
 
@@ -1001,14 +996,14 @@ function InboxWorkspace() {
         },
       })
       if (outcome.status === "rejected") {
-        toast.warning({ heading: outcome.failure.message })
+        toast.warning(outcome.failure.message)
         return
       }
       if (outcome.status === "queued") {
-        toast.info({ heading: `Queued status update (${status})` })
+        toast.info(`Queued status update (${status})`)
         return
       }
-      toast.success({ heading: `Marked conversation as ${status}` })
+      toast.success(`Marked conversation as ${status}`)
     } finally {
       setUpdatingStatus(false)
     }
@@ -1036,30 +1031,26 @@ function InboxWorkspace() {
         },
       })
       if (outcome.status === "rejected") {
-        toast.warning({ heading: outcome.failure.message })
+        toast.warning(outcome.failure.message)
         return
       }
       if (outcome.status === "queued") {
-        toast.info({
-          heading: archived
+        toast.info(archived
             ? locale === "km"
               ? "បានដាក់ក្នុងជួររក្សាទុក"
               : "Queued archive update"
             : locale === "km"
               ? "បានដាក់ក្នុងជួរស្តារការសន្ទនា"
-              : "Queued unarchive update",
-        })
+              : "Queued unarchive update")
         return
       }
-      toast.success({
-        heading: archived
+      toast.success(archived
           ? locale === "km"
             ? "បានរក្សាទុកការសន្ទនា"
             : "Conversation archived"
           : locale === "km"
             ? "បានស្តារការសន្ទនាទៅប្រអប់សារ"
-            : "Conversation moved back to inbox",
-      })
+            : "Conversation moved back to inbox")
       if (archived && statusFilter !== "archived" && !isDesktopMd) {
         setMobileView("list")
       }
@@ -1090,18 +1081,16 @@ function InboxWorkspace() {
         },
       })
       if (outcome.status === "rejected") {
-        toast.warning({ heading: outcome.failure.message })
+        toast.warning(outcome.failure.message)
         return
       }
       if (outcome.status === "queued") {
-        toast.info({ heading: "Bot handover change queued offline" })
+        toast.info("Bot handover change queued offline")
         return
       }
-      toast.success({
-        heading: pause
+      toast.success(pause
           ? "Bot paused for human handover"
-          : "Bot auto-replies resumed",
-      })
+          : "Bot auto-replies resumed")
     } finally {
       setTogglingHandover(false)
     }
@@ -1115,7 +1104,7 @@ function InboxWorkspace() {
         cancelOrderDraft(storeId, draftId, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       updateOrderDraftInCache({
@@ -1123,7 +1112,7 @@ function InboxWorkspace() {
         scope: merchantScope,
         draft: res.data,
       })
-      toast.success({ heading: "Order draft cancelled" })
+      toast.success("Order draft cancelled")
     } finally {
       setCancellingDraftId(null)
     }
@@ -1141,7 +1130,7 @@ function InboxWorkspace() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       const updated = res.data.paymentRequest
@@ -1151,11 +1140,11 @@ function InboxWorkspace() {
         paymentRequest: updated,
       })
       if (updated.status === "verified") {
-        toast.success({ heading: "Bakong payment verified" })
+        toast.success("Bakong payment verified")
       } else if (updated.status === "review_required") {
-        toast.warning({ heading: "Payment flagged for manual review" })
+        toast.warning("Payment flagged for manual review")
       } else {
-        toast.info({ heading: "Payment is still pending" })
+        toast.info("Payment is still pending")
       }
     } finally {
       setCheckingPaymentRequestId(null)
@@ -1597,7 +1586,7 @@ function InboxWorkspace() {
                                 activeStore.currency
                               )
                               if (res.error) {
-                                toast.warning({ heading: res.error })
+                                toast.warning(res.error)
                               }
                               return {
                                 ...prev,
@@ -1656,7 +1645,7 @@ function InboxWorkspace() {
                   void handleUploadAttachment(payload)
                 }
                 onClearPendingAttachment={() => setPendingAttachment(null)}
-                onUploadError={(message) => toast.warning({ heading: message })}
+                onUploadError={(message) => toast.warning(message)}
                 onSend={(bodyOverride, options) =>
                   handleSend(bodyOverride, options)
                 }

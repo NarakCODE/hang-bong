@@ -1,9 +1,7 @@
 "use client"
 
-import { Toaster } from "@workspace/ui/components/ui/toast"
-import { useTheme } from "@/components/theme-provider"
+import { Toaster } from "@workspace/ui/components/base/toast/toast"
 
 export function AppToaster() {
-  const { resolvedTheme } = useTheme()
-  return <Toaster theme={resolvedTheme} />
+  return <Toaster className="boardui" />
 }

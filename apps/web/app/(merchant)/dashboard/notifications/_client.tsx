@@ -14,7 +14,7 @@ import {
   SkeletonGroup,
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
@@ -122,8 +122,7 @@ export default function NotificationsPageClient() {
   }
 
   const showMarkReadError = () =>
-    toast.error({
-      heading: isKm ? "មិនអាចសម្គាល់ថាបានអានទេ" : "Could not mark as read",
+    toast.error(isKm ? "មិនអាចសម្គាល់ថាបានអានទេ" : "Could not mark as read", {
       description: isKm ? "សូមព្យាយាមម្តងទៀត។" : "Please try again.",
     })
 

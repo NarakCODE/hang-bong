@@ -33,7 +33,7 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { SubscriptionPlanMatrix } from "@/components/billing/subscription-plan-matrix"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { LightboxImage } from "@/components/ui/image-lightbox"
@@ -173,14 +173,12 @@ export function BillingWorkspace({
         })
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateBilling()
       setActiveInvoice(res.data)
-      toast.success({
-        heading: `Invoice ${res.data.invoiceNumber} created`,
-      })
+      toast.success(`Invoice ${res.data.invoiceNumber} created`)
     } finally {
       setCreatingPlan(null)
     }
@@ -823,8 +821,7 @@ function BillingInvoiceDialogBody({
         setFormError(res.message)
         return
       }
-      toast.success({
-        heading: "Subscription transfer proof submitted",
+      toast.success("Subscription transfer proof submitted", {
         description:
           "HangBong billing will review your transfer and activate your plan.",
       })

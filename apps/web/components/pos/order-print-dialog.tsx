@@ -34,7 +34,7 @@ import {
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import {
   useMarkOrdersPrinted,
@@ -319,9 +319,7 @@ export function OrderPrintDialog({
           documentType: docType as OrderDocumentType,
         })
       }
-      toast.success({
-        heading: `Sent #${activeOrder.orderNumber} to print`,
-      })
+      toast.success(`Sent #${activeOrder.orderNumber} to print`)
     } finally {
       setPrinting(false)
     }
@@ -340,9 +338,9 @@ export function OrderPrintDialog({
       link.click()
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
-      toast.success({ heading: "Saved PNG image" })
+      toast.success("Saved PNG image")
     } catch {
-      toast.warning({ heading: "Could not export PNG" })
+      toast.warning("Could not export PNG")
     } finally {
       setExportingPng(false)
     }
@@ -363,14 +361,12 @@ export function OrderPrintDialog({
         conversationId: contextQuery.data?.activeConversationId ?? undefined,
       })
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.success({
-        heading: `Sent ${docType} to customer chat`,
-      })
+      toast.success(`Sent ${docType} to customer chat`)
     } catch {
-      toast.warning({ heading: "Could not send document to chat" })
+      toast.warning("Could not send document to chat")
     } finally {
       setSendingChat(false)
     }
@@ -414,7 +410,7 @@ export function OrderPrintDialog({
         : null)
     if (!url || typeof navigator === "undefined" || !navigator.clipboard) return
     void navigator.clipboard.writeText(url).then(() => {
-      toast.success({ heading: "Tracking link copied" })
+      toast.success("Tracking link copied")
     })
   }
 

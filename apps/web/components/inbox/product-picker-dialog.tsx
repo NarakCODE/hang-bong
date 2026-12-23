@@ -23,7 +23,7 @@ import {
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { runServerAction } from "@/hooks"
 import { sendInboxProductCard } from "@/lib/api/chat-commerce"
@@ -170,11 +170,11 @@ function ProductPickerDialogBody({
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       onProductCardSent(res.data)
-      toast.success({ heading: `Sent ${product.name} to chat` })
+      toast.success(`Sent ${product.name} to chat`)
       onClose()
     } finally {
       sendingRef.current = false

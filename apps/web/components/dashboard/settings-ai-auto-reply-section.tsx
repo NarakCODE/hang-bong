@@ -12,7 +12,7 @@ import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import {
   SETTINGS_CONTROL_CLASS,
@@ -190,11 +190,9 @@ export function SettingsAiAutoReplySection({
 
       if (hasError) {
         if (options?.strictToast) {
-          toast.warning({
-            heading: isKm
+          toast.warning(isKm
               ? "សូមពិនិត្យការកំណត់ AI ម្តងទៀត"
-              : "Check the highlighted AI settings fields",
-          })
+              : "Check the highlighted AI settings fields")
         }
         return false
       }
@@ -211,10 +209,7 @@ export function SettingsAiAutoReplySection({
 
       if (!parsed.success) {
         if (options?.strictToast) {
-          toast.warning({
-            heading:
-              parsed.error.issues[0]?.message ?? "Invalid AI auto-reply settings",
-          })
+          toast.warning(parsed.error.issues[0]?.message ?? "Invalid AI auto-reply settings")
         }
         return false
       }

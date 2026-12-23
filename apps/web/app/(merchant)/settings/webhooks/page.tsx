@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import {
   SETTINGS_CONTROL_CLASS,
@@ -147,10 +147,10 @@ export default function WebhooksAndAutomationSettingsPage() {
       },
     })
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return
     }
-    toast.success({ heading: "Automation saved" })
+    toast.success("Automation saved")
   }
 
   const handleCreateWebhook = async (e: React.FormEvent) => {
@@ -163,13 +163,13 @@ export default function WebhooksAndAutomationSettingsPage() {
       enabled: true,
     })
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return
     }
     setRevealedSecret(res.data)
     setHookName("")
     setHookUrl("")
-    toast.success({ heading: "Webhook added" })
+    toast.success("Webhook added")
   }
 
   const toggleHookEvent = (event: StoreWebhookEvent) => {
@@ -659,11 +659,9 @@ export default function WebhooksAndAutomationSettingsPage() {
                         .mutate({ webhookId: hook.id })
                         .then((res) => {
                           if (res.ok) {
-                            toast.success({
-                              heading: "Test event queued. Check the endpoint logs.",
-                            })
+                            toast.success("Test event queued. Check the endpoint logs.")
                           } else {
-                            toast.warning({ heading: res.message })
+                            toast.warning(res.message)
                           }
                         })
                     }

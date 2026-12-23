@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { BotCanvasStudio } from "@/components/dashboard/bot-canvas-studio"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -42,7 +42,7 @@ function TelegramChatShopBuilderInner() {
       void navigator.clipboard.writeText(`https://${botUrl}`)
     }
     setCopiedBotLink(true)
-    toast.success({ heading: `Copied https://${botUrl}` })
+    toast.success(`Copied https://${botUrl}`)
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current)
     }

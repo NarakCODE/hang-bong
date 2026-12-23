@@ -27,7 +27,7 @@ import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { cn } from "@/lib/utils"
 import {
@@ -88,11 +88,11 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
   const saveRules = async (nextRules: KeywordRule[], notice: string) => {
     const res = await updateGrowth.mutate({ keywordRules: nextRules })
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return false
     }
     setRules(res.data.keywordRules)
-    toast.success({ heading: notice })
+    toast.success(notice)
     return true
   }
 
@@ -176,14 +176,13 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
       })
       setTemplateConfirm(null)
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setRules(res.data.keywordRules)
-      toast.success({
-        heading: isKm
+      toast.success(isKm
           ? `បានប្រើគំរូចាប់ផ្តើម ${target.nameKm}`
-          : `Applied ${target.name} starter pack`,
+          : `Applied ${target.name} starter pack`, {
         description: isKm
           ? "សារស្វាគមន៍ និងច្បាប់ឆ្លើយតបតាមពាក្យគន្លឹះកំពុងដំណើរការ។"
           : "Welcome message and keyword auto-replies are active.",

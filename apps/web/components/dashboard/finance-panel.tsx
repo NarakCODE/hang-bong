@@ -14,7 +14,7 @@ import {
   SkeletonGroup,
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   DashboardInlineError,
   DashboardQueryError,
@@ -126,8 +126,7 @@ export function FinanceHeaderControls({
         const payload = (await response.json().catch(() => null)) as {
           error?: string
         } | null
-        toast.error({
-          heading: "Could not export report",
+        toast.error("Could not export report", {
           description: payload?.error ?? "Try again in a moment.",
         })
         return
@@ -144,13 +143,9 @@ export function FinanceHeaderControls({
       anchor.click()
       anchor.remove()
       URL.revokeObjectURL(downloadUrl)
-      toast.success({
-        heading:
-          format === "xlsx" ? "Excel report exported" : "CSV report exported",
-      })
+      toast.success(format === "xlsx" ? "Excel report exported" : "CSV report exported")
     } catch {
-      toast.error({
-        heading: "Could not export report",
+      toast.error("Could not export report", {
         description: "Check your connection and try again.",
       })
     } finally {

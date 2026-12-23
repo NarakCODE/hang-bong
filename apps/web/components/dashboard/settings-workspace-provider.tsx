@@ -7,7 +7,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -698,8 +698,7 @@ function SettingsWorkspaceInner({
     try {
       const result = await runServerAction(() => deleteStore(activeStore.id))
       if (!result.ok) {
-        toast.error({
-          heading: "Could not delete store",
+        toast.error("Could not delete store", {
           description: result.message,
         })
         return
@@ -711,7 +710,7 @@ function SettingsWorkspaceInner({
       access?.removeStore(activeStore.id)
       resetPrivateQueries(getBrowserQueryClient())
       setDeleteOpen(false)
-      toast.success({ heading: `Deleted ${activeStore.name}` })
+      toast.success(`Deleted ${activeStore.name}`)
       router.push(remainingStores.length > 0 ? "/dashboard" : "/onboarding")
       router.refresh()
     } finally {

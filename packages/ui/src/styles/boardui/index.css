@@ -1,8 +1,9 @@
 /* BoardUI design system (https://github.com/BoardUI/boardui, MIT).
- * theme.css and typography.css are upstream files: update them from BoardUI
+ * theme.css, typography.css and components.css are upstream files: update them from BoardUI
  * instead of editing them. HangBong's own additions live in this file. */
 @import "./theme.css";
 @import "./typography.css";
+@import "./components.css";
 
 /* Upstream shadow utilities follow the dark elevation tokens. */
 @utility shadow-2xs {

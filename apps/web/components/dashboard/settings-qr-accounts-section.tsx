@@ -26,7 +26,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { SettingsGroup } from "@/components/dashboard/settings-group"
 import {
@@ -118,13 +118,11 @@ export function SettingsQrAccountsSection({
         )
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateQr()
-      toast.success({
-        heading: `${account.bankName} (${account.currency}) set as default`,
-      })
+      toast.success(`${account.bankName} (${account.currency}) set as default`)
     } finally {
       setBusyId(null)
     }
@@ -146,13 +144,11 @@ export function SettingsQrAccountsSection({
         )
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateQr()
-      toast.success({
-        heading: nextActive ? "Bank QR enabled" : "Bank QR paused",
-      })
+      toast.success(nextActive ? "Bank QR enabled" : "Bank QR paused")
     } finally {
       setBusyId(null)
     }
@@ -170,11 +166,11 @@ export function SettingsQrAccountsSection({
         )
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await invalidateQr()
-      toast.success({ heading: `${archiveTarget.bankName} QR archived` })
+      toast.success(`${archiveTarget.bankName} QR archived`)
       setArchiveTarget(null)
     } finally {
       setArchiving(false)
@@ -507,7 +503,7 @@ function QrAccountEditorForm({
         return
       }
       setQrImageUrl(res.data.url)
-      toast.success({ heading: "QR image uploaded" })
+      toast.success("QR image uploaded")
     } catch {
       setError("Could not read selected image.")
     } finally {
@@ -555,9 +551,7 @@ function QrAccountEditorForm({
         setError(res.message)
         return
       }
-      toast.success({
-        heading: account ? "Bank QR updated" : "Bank QR added",
-      })
+      toast.success(account ? "Bank QR updated" : "Bank QR added")
       await onSaved()
     } finally {
       setSaving(false)

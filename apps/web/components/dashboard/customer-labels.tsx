@@ -10,7 +10,7 @@ import { PlusIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { useUpdateCustomer } from "@/hooks"
 import {
@@ -159,8 +159,7 @@ function useCustomerLabelSelection({
       })
       saved = result.ok
       if (!result.ok) {
-        toast.error({
-          heading: isKm ? "មិនអាចរក្សាទុកស្លាកបានទេ" : "Could not save labels",
+        toast.error(isKm ? "មិនអាចរក្សាទុកស្លាកបានទេ" : "Could not save labels", {
           description: result.message,
         })
       }

@@ -4,7 +4,7 @@ import * as React from "react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { formatMoney, type Currency } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 
@@ -93,7 +93,7 @@ export function KhqrCard({
       void navigator.clipboard.writeText(formattedAmount)
     }
     setCopied(true)
-    toast.success({ heading: `Copied ${formattedAmount}` })
+    toast.success(`Copied ${formattedAmount}`)
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current)
     }
@@ -104,7 +104,7 @@ export function KhqrCard({
   }
 
   const handleSavePreview = () => {
-    toast.success({ heading: "KHQR card saved as PNG" })
+    toast.success("KHQR card saved as PNG")
   }
 
   return (

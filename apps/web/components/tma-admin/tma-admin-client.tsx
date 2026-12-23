@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
 import { useTelegramWebApp } from "@/components/storefront/telegram-webapp"
 import {
@@ -101,10 +101,10 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
         { decision: "approve" }
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.success({ heading: `Approved ${order.orderNumber}` })
+      toast.success(`Approved ${order.orderNumber}`)
       await refreshAll()
     } finally {
       setBusyId(null)
@@ -122,10 +122,10 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
         { decision: "reject", reason: "Slip could not be verified" }
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.info({ heading: `Rejected ${rejectTarget.orderNumber}` })
+      toast.info(`Rejected ${rejectTarget.orderNumber}`)
       setRejectTarget(null)
       await refreshAll()
     } finally {
@@ -144,10 +144,10 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
         {}
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
-      toast.success({ heading: `Marked ${order.orderNumber} completed` })
+      toast.success(`Marked ${order.orderNumber} completed`)
       await refreshAll()
     } finally {
       setBusyId(null)

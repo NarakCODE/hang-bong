@@ -18,7 +18,7 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { runServerAction } from "@/hooks"
 import {
   createQuickReply,
@@ -114,15 +114,12 @@ export function QuickRepliesDialog({
     const cleanBodyKm = bodyKm.trim()
 
     if (!cleanShortcut || !cleanTitle || (!cleanBodyEn && !cleanBodyKm)) {
-      toast.warning({
-        heading: "Shortcut, title, and at least one message body are required",
-      })
+      toast.warning("Shortcut, title, and at least one message body are required")
       return
     }
 
     if (isReservedSlashShortcut(cleanShortcut)) {
-      toast.warning({
-        heading: `/${cleanShortcut} is reserved for a built-in inbox command`,
+      toast.warning(`/${cleanShortcut} is reserved for a built-in inbox command`, {
         description:
           "Choose a different shortcut (reserved: /khqr, /item, /order, /km, /en).",
       })
@@ -147,13 +144,13 @@ export function QuickRepliesDialog({
           )
         )
         if (!res.ok) {
-          toast.warning({ heading: res.message })
+          toast.warning(res.message)
           return
         }
         onQuickRepliesChange(
           quickReplies.map((item) => (item.id === editingId ? res.data : item))
         )
-        toast.success({ heading: `Updated /${res.data.shortcut}` })
+        toast.success(`Updated /${res.data.shortcut}`)
         resetForm()
         return
       }
@@ -171,7 +168,7 @@ export function QuickRepliesDialog({
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       onQuickRepliesChange(
@@ -179,7 +176,7 @@ export function QuickRepliesDialog({
           a.shortcut.localeCompare(b.shortcut)
         )
       )
-      toast.success({ heading: `Added /${res.data.shortcut}` })
+      toast.success(`Added /${res.data.shortcut}`)
       resetForm()
     } finally {
       savingRef.current = false
@@ -197,14 +194,14 @@ export function QuickRepliesDialog({
         deleteQuickReply(storeId, targetId, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       onQuickRepliesChange(
         quickReplies.filter((item) => item.id !== targetId)
       )
       if (editingId === targetId) resetForm()
-      toast.success({ heading: `Deleted /${deleteTarget.shortcut}` })
+      toast.success(`Deleted /${deleteTarget.shortcut}`)
       setDeleteTarget(null)
     } finally {
       deletingRef.current = false

@@ -32,7 +32,7 @@ import {
   SkeletonGroup,
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { cssColorToHex, type HexColor } from "@workspace/ui/lib/color"
 import { LabelDot } from "@/components/dashboard/customer-labels"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
@@ -360,17 +360,14 @@ function NewLabelRow({
     }
     const result = await createLabel.mutate({ name: cleanName, color })
     if (!result.ok) {
-      toast.error({
-        heading: isKm ? "មិនអាចបង្កើតស្លាកបានទេ" : "Could not create label",
+      toast.error(isKm ? "មិនអាចបង្កើតស្លាកបានទេ" : "Could not create label", {
         description: result.message,
       })
       setAttempt((current) => current + 1)
       return
     }
     onClose({ focusButton })
-    toast.success({
-      heading: isKm ? `បានបង្កើតស្លាក “${cleanName}”` : `Created “${cleanName}”`,
-    })
+    toast.success(isKm ? `បានបង្កើតស្លាក “${cleanName}”` : `Created “${cleanName}”`)
   }
 
   return (
@@ -442,8 +439,7 @@ function LabelRow({
     const run = saveQueueRef.current.then(async () => {
       const result = await updateLabel.mutate({ labelId: label.id, patch })
       if (!result.ok) {
-        toast.error({
-          heading: isKm ? "មិនអាចរក្សាទុកស្លាកបានទេ" : "Could not save label",
+        toast.error(isKm ? "មិនអាចរក្សាទុកស្លាកបានទេ" : "Could not save label", {
           description: result.message,
         })
       }
@@ -638,18 +634,15 @@ export default function SettingsLabelsPageClient() {
     if (!deleteTarget || !canEdit) return
     const result = await deleteLabel.mutate({ labelId: deleteTarget.id })
     if (!result.ok) {
-      toast.error({
-        heading: isKm ? "មិនអាចលុបស្លាកបានទេ" : "Could not delete label",
+      toast.error(isKm ? "មិនអាចលុបស្លាកបានទេ" : "Could not delete label", {
         description: result.message,
       })
       return
     }
     setDeleteOpen(false)
-    toast.success({
-      heading: isKm
+    toast.success(isKm
         ? `បានលុបស្លាក “${deleteTarget.name}”`
-        : `Deleted “${deleteTarget.name}”`,
-    })
+        : `Deleted “${deleteTarget.name}”`)
   }
 
   const newLabelButton = (

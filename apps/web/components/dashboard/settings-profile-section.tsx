@@ -7,7 +7,7 @@ import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { useAccess } from "@/components/auth/access-provider"
@@ -126,14 +126,14 @@ export function SettingsProfileSection({
       })
       if (uploaded.user) {
         applyUpdatedUser?.(uploaded.user)
-        toast.success({ heading: "Profile photo updated" })
+        toast.success("Profile photo updated")
       } else if (urls[0]) {
         applyUpdatedUser?.({
           ...user,
           avatarUrl: urls[0],
           avatarSource: "custom",
         })
-        toast.success({ heading: "Profile photo updated" })
+        toast.success("Profile photo updated")
       }
     })
   }
@@ -143,9 +143,7 @@ export function SettingsProfileSection({
     event.target.value = ""
     if (!file || readOnly || busyRef.current) return
     if (!inferImageMimeType(file)) {
-      toast.warning({
-        heading: `Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-      })
+      toast.warning(`Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
       return
     }
     setCropFile(file)
@@ -155,14 +153,13 @@ export function SettingsProfileSection({
     void runAction("google", async () => {
       const result = await updateProfileMutation.mutate({ avatarUrl: null })
       if (!result.ok) {
-        toast.error({
-          heading: "Could not switch to Google photo",
+        toast.error("Could not switch to Google photo", {
           description: result.message,
         })
         return
       }
       applyUpdatedUser?.(result.data)
-      toast.success({ heading: "Using Google profile photo" })
+      toast.success("Using Google profile photo")
     })
   }
 
@@ -170,14 +167,13 @@ export function SettingsProfileSection({
     void runAction("remove", async () => {
       const result = await updateProfileMutation.mutate({ avatarUrl: "" })
       if (!result.ok) {
-        toast.error({
-          heading: "Could not remove profile photo",
+        toast.error("Could not remove profile photo", {
           description: result.message,
         })
         return
       }
       applyUpdatedUser?.(result.data)
-      toast.success({ heading: "Profile photo removed" })
+      toast.success("Profile photo removed")
     })
   }
 
@@ -199,8 +195,7 @@ export function SettingsProfileSection({
     })
     if (!result.ok) {
       lastAttemptedNameRef.current = prevAttempted
-      toast.error({
-        heading: "Could not save profile",
+      toast.error("Could not save profile", {
         description: result.message,
       })
       return

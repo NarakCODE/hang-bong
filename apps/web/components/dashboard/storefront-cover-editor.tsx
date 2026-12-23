@@ -6,7 +6,7 @@ import { ImagePlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
 
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { COVER_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
@@ -71,9 +71,7 @@ export function StorefrontCoverEditor({
   const acceptFile = (file: File | undefined) => {
     if (!file || !canEdit || isWorking) return
     if (!inferImageMimeType(file)) {
-      toast.warning({
-        heading: `Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-      })
+      toast.warning(`Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
       return
     }
     setCropFile(file)

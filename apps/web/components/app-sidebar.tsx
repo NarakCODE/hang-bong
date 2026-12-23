@@ -19,7 +19,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@workspace/ui/components/ui/sidebar"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -370,23 +370,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   canOpenSettings
                     ? undefined
                     : () =>
-                        toast.warning({
-                          heading:
-                            locale === "km"
+                        toast.warning(locale === "km"
                               ? "ការកំណត់ហាងត្រូវការសិទ្ធិជាម្ចាស់ហាង"
-                              : "Store settings require the owner role in HangBong",
-                        })
+                              : "Store settings require the owner role in HangBong")
                 }
                 onInviteClick={
                   canInvite
                     ? undefined
                     : () =>
-                        toast.warning({
-                          heading:
-                            locale === "km"
+                        toast.warning(locale === "km"
                               ? "ការអញ្ជើញបុគ្គលិកត្រូវការសិទ្ធិម្ចាស់ហាង ឬអ្នកគ្រប់គ្រង"
-                              : "Staff invitations require owner or manager role",
-                        })
+                              : "Staff invitations require owner or manager role")
                 }
                 createStoreHref="/onboarding?mode=new-store"
               />

@@ -2,7 +2,7 @@
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 
 import type { CreatedInvitation } from "@/lib/api/schemas"
 
@@ -15,9 +15,9 @@ export function InviteLinkField({
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(invitation.inviteUrl)
-      toast.success({ heading: "Link copied" })
+      toast.success("Link copied")
     } catch {
-      toast.warning({ heading: "Could not copy. Select the link instead." })
+      toast.warning("Could not copy. Select the link instead.")
     }
   }
 

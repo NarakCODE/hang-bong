@@ -16,7 +16,7 @@ import {
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { SettingsGroup } from "@/components/dashboard/settings-group"
 import { runServerAction, useQuickReplies } from "@/hooks"
@@ -111,15 +111,12 @@ export default function SettingsQuickRepliesPage() {
     const cleanBodyKm = bodyKm.trim()
 
     if (!cleanShortcut || !cleanTitle || (!cleanBodyEn && !cleanBodyKm)) {
-      toast.warning({
-        heading: "Shortcut, title, and at least one message body are required",
-      })
+      toast.warning("Shortcut, title, and at least one message body are required")
       return
     }
 
     if (isReservedSlashShortcut(cleanShortcut)) {
-      toast.warning({
-        heading: `/${cleanShortcut} is reserved for a built-in inbox command`,
+      toast.warning(`/${cleanShortcut} is reserved for a built-in inbox command`, {
         description:
           "Choose a different shortcut (reserved: /khqr, /item, /order, /km, /en).",
       })
@@ -144,13 +141,13 @@ export default function SettingsQuickRepliesPage() {
           )
         )
         if (!res.ok) {
-          toast.warning({ heading: res.message })
+          toast.warning(res.message)
           return
         }
         setCachedQuickReplies(
           quickReplies.map((item) => (item.id === editingId ? res.data : item))
         )
-        toast.success({ heading: `Updated /${res.data.shortcut}` })
+        toast.success(`Updated /${res.data.shortcut}`)
         resetForm()
         return
       }
@@ -168,7 +165,7 @@ export default function SettingsQuickRepliesPage() {
         )
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setCachedQuickReplies(
@@ -176,7 +173,7 @@ export default function SettingsQuickRepliesPage() {
           a.shortcut.localeCompare(b.shortcut)
         )
       )
-      toast.success({ heading: `Added /${res.data.shortcut}` })
+      toast.success(`Added /${res.data.shortcut}`)
       resetForm()
     } finally {
       savingRef.current = false
@@ -194,14 +191,14 @@ export default function SettingsQuickRepliesPage() {
         deleteQuickReply(activeStore.id, targetId, impersonation?.id)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setCachedQuickReplies(
         quickReplies.filter((item) => item.id !== targetId)
       )
       if (editingId === targetId) resetForm()
-      toast.success({ heading: `Deleted /${deleteTarget.shortcut}` })
+      toast.success(`Deleted /${deleteTarget.shortcut}`)
       setDeleteTarget(null)
     } finally {
       deletingRef.current = false

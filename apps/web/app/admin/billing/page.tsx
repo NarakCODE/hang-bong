@@ -44,7 +44,7 @@ import {
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
@@ -408,12 +408,9 @@ function VerificationQueueTab({
         setReviewError(res.message)
         return
       }
-      toast.success({
-        heading:
-          decision === "approved"
+      toast.success(decision === "approved"
             ? "Subscription payment approved and plan activated"
-            : "Subscription payment rejected",
-      })
+            : "Subscription payment rejected")
       await onReviewed()
     } finally {
       setSubmitting(null)
@@ -831,13 +828,11 @@ function PlatformQrsTab({
         })
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await onChanged()
-      toast.success({
-        heading: `${account.bankName} (${account.currency}) set as default`,
-      })
+      toast.success(`${account.bankName} (${account.currency}) set as default`)
     } finally {
       setBusyId(null)
     }
@@ -854,13 +849,11 @@ function PlatformQrsTab({
         patchAdminPlatformQrAccount(account.id, { active })
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await onChanged()
-      toast.success({
-        heading: active ? "HangBong QR enabled" : "HangBong QR paused",
-      })
+      toast.success(active ? "HangBong QR enabled" : "HangBong QR paused")
     } finally {
       setBusyId(null)
     }
@@ -874,11 +867,11 @@ function PlatformQrsTab({
         deleteAdminPlatformQrAccount(archiveTarget.id)
       )
       if (!res.ok) {
-        toast.error({ heading: res.message })
+        toast.error(res.message)
         return
       }
       await onChanged()
-      toast.success({ heading: `${archiveTarget.bankName} QR archived` })
+      toast.success(`${archiveTarget.bankName} QR archived`)
       setArchiveTarget(null)
     } finally {
       setArchiving(false)
@@ -1192,7 +1185,7 @@ function PlatformQrEditorForm({
         return
       }
       setQrImageUrl(res.data.url)
-      toast.success({ heading: "HangBong QR image uploaded" })
+      toast.success("HangBong QR image uploaded")
     } catch {
       setError(
         "Could not read the image file. Choose another PNG, JPEG, or WebP image (up to 5 MB) and try again."
@@ -1230,9 +1223,7 @@ function PlatformQrEditorForm({
         setError(res.message)
         return
       }
-      toast.success({
-        heading: account ? "HangBong QR updated" : "HangBong QR created",
-      })
+      toast.success(account ? "HangBong QR updated" : "HangBong QR created")
       await onSaved()
     } finally {
       setSaving(false)
@@ -1838,7 +1829,7 @@ function PlanEditorForm({
         setError(res.message)
         return
       }
-      toast.success({ heading: `${plan.name} plan updated` })
+      toast.success(`${plan.name} plan updated`)
       await onSaved()
     } finally {
       setSaving(false)

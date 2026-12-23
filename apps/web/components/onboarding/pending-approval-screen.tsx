@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { MailIcon } from "lucide-react"
 import type { UserApprovalStatus } from "@hangbong/contracts"
 import { Button } from "@workspace/ui/components/ui/button"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import anomalyAlert from "wobli/icons/anomaly-alert"
 import approvalWorkflow from "wobli/icons/approval-workflow"
 
@@ -63,14 +63,12 @@ export function PendingApprovalScreen({
         requestSuperAdminApprovalEmail()
       )
       if (!result.ok) {
-        toast.error({
-          heading: "Could not send email",
+        toast.error("Could not send email", {
           description: result.message,
         })
         return
       }
-      toast.success({
-        heading: "Email sent",
+      toast.success("Email sent", {
         description: `Sent to ${result.data.recipient}.`,
       })
     } finally {

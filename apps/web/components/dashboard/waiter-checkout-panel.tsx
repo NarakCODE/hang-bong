@@ -16,7 +16,7 @@ import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
@@ -98,11 +98,9 @@ export function WaiterCheckoutPanel({ isKm = false }: { isKm?: boolean }) {
         ? overrides.googleMapsReviewUrl
         : reviewUrl.trim() || null
     if (trimmedUrl && !isValidBotButtonUrl(trimmedUrl)) {
-      toast.warning({
-        heading: isKm
+      toast.warning(isKm
           ? "តំណភ្ជាប់ Google Maps មិនត្រឹមត្រូវ"
-          : "Enter a valid https:// Google Maps review URL",
-      })
+          : "Enter a valid https:// Google Maps review URL")
       return
     }
     const parsedDelay = Math.max(
@@ -133,20 +131,15 @@ export function WaiterCheckoutPanel({ isKm = false }: { isKm?: boolean }) {
   const handleAddUpsell = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!newOfferVariantId) {
-      toast.warning({
-        heading: isKm
+      toast.warning(isKm
           ? "សូមជ្រើសរើសទំនិញបន្ថែម"
-          : "Select an add-on product variant to offer",
-      })
+          : "Select an add-on product variant to offer")
       return
     }
     if (newTriggerType !== "any" && !newTriggerId) {
-      toast.warning({
-        heading:
-          newTriggerType === "category"
+      toast.warning(newTriggerType === "category"
             ? "Select a trigger category"
-            : "Select a trigger product",
-      })
+            : "Select a trigger product")
       return
     }
     const nextRule: UpsellRule = {

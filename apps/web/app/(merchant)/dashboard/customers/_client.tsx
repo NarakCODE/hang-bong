@@ -37,7 +37,7 @@ import {
 } from "@workspace/ui/components/ui/sheet"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   DashboardInlineError,
   DashboardListSkeleton,
@@ -243,17 +243,14 @@ function CustomerDetailSheet({
       impersonationSessionId,
     })
     if (!result.ok) {
-      toast.error({
-        heading: isKm
+      toast.error(isKm
           ? "មិនអាចរក្សាទុកព័ត៌មានអតិថិជនបានទេ"
-          : "Could not save customer",
+          : "Could not save customer", {
         description: result.message,
       })
       return
     }
-    toast.success({
-      heading: isKm ? "បានរក្សាទុកព័ត៌មានអតិថិជន" : "Customer saved",
-    })
+    toast.success(isKm ? "បានរក្សាទុកព័ត៌មានអតិថិជន" : "Customer saved")
   }
 
   const handleArchiveToggle = async (archived: boolean) => {
@@ -265,27 +262,24 @@ function CustomerDetailSheet({
     })
     setArchiveConfirmOpen(false)
     if (!result.ok) {
-      toast.error({
-        heading: archived
+      toast.error(archived
           ? isKm
             ? "មិនអាចដាក់អតិថិជនក្នុងបណ្ណសារបានទេ"
             : "Could not archive customer"
           : isKm
             ? "មិនអាចស្តារអតិថិជនបានទេ"
-            : "Could not restore customer",
+            : "Could not restore customer", {
         description: result.message,
       })
       return
     }
-    toast.success({
-      heading: archived
+    toast.success(archived
         ? isKm
           ? "បានដាក់អតិថិជនក្នុងបណ្ណសារ"
           : "Customer archived"
         : isKm
           ? "បានស្តារអតិថិជនវិញ"
-          : "Customer restored",
-    })
+          : "Customer restored")
   }
 
   const isKm = locale === "km"

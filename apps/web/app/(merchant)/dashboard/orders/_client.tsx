@@ -19,7 +19,7 @@ import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import {
   DashboardInlineError,
@@ -351,8 +351,7 @@ function OrdersPageContent() {
               ? "invoice_80mm"
               : "receipt_80mm"
         setQuickPrintTarget({ order, template })
-        toast.info({
-          heading: `Order #${order.orderNumber} paid`,
+        toast.info(`Order #${order.orderNumber} paid`, {
           description: "Opened print preview automatically.",
         })
         break
@@ -510,9 +509,7 @@ function OrdersPageContent() {
     async (size: ParcelLabelSize) => {
       if (selectedVisibleOrders.length === 0 || batchPrinting) return
       if (selectedVisibleOrders.length > 50) {
-        toast.warning({
-          heading: "Select up to 50 orders per batch",
-        })
+        toast.warning("Select up to 50 orders per batch")
         return
       }
       setBatchPrinting(true)
@@ -542,9 +539,7 @@ function OrdersPageContent() {
           })
         }
         clearSelection()
-        toast.success({
-          heading: `Sent ${orderIds.length} parcel ${orderIds.length === 1 ? "sticker" : "stickers"} to print`,
-        })
+        toast.success(`Sent ${orderIds.length} parcel ${orderIds.length === 1 ? "sticker" : "stickers"} to print`)
       } finally {
         setBatchPrinting(false)
       }
@@ -570,13 +565,11 @@ function OrdersPageContent() {
       documentType: "parcel_label",
     })
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return
     }
     clearSelection()
-    toast.success({
-      heading: `Marked ${res.data.updatedCount} ${res.data.updatedCount === 1 ? "order" : "orders"} as printed`,
-    })
+    toast.success(`Marked ${res.data.updatedCount} ${res.data.updatedCount === 1 ? "order" : "orders"} as printed`)
   }, [canBulkPrint, clearSelection, markOrdersPrinted, selectedVisibleOrders])
 
   const hasActiveFilters =
@@ -610,21 +603,19 @@ function OrdersPageContent() {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    toast.success({
-      heading: `Exported ${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"}`,
-    })
+    toast.success(`Exported ${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"}`)
   }, [currency, filteredOrders])
 
   const handleCopyOrderNumber = React.useCallback((orderNumber: string) => {
     void navigator.clipboard.writeText(`#${orderNumber}`).then(() => {
-      toast.success({ heading: `Copied #${orderNumber}` })
+      toast.success(`Copied #${orderNumber}`)
     })
   }, [])
 
   const handleCopyTrackingLink = React.useCallback((trackingToken: string) => {
     const url = `${window.location.origin}/track/${trackingToken}`
     void navigator.clipboard.writeText(url).then(() => {
-      toast.success({ heading: "Tracking link copied" })
+      toast.success("Tracking link copied")
     })
   }, [])
 

@@ -54,7 +54,7 @@ import {
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
 import {
@@ -517,10 +517,9 @@ export function SettingsChannelsSection({
         startMessengerConnect(storeId, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.error({
-          heading: isKm
+        toast.error(isKm
             ? "មិនអាចចាប់ផ្តើមភ្ជាប់ Messenger បានទេ"
-            : "Could not start Messenger connection",
+            : "Could not start Messenger connection", {
           description: res.message,
         })
         return
@@ -551,11 +550,9 @@ export function SettingsChannelsSection({
       setSelectPageError(null)
       setPagesDismissed(true)
       clearMessengerQueryParams()
-      toast.success({
-        heading: isKm
+      toast.success(isKm
           ? `បានភ្ជាប់ Page ${page.name}`
-          : `Connected ${page.name}`,
-      })
+          : `Connected ${page.name}`)
       await queryClient.invalidateQueries({
         queryKey: queryKeys.channels(merchantScope),
       })
@@ -581,18 +578,15 @@ export function SettingsChannelsSection({
         )
       )
       if (!res.ok) {
-        toast.error({
-          heading: isKm
+        toast.error(isKm
             ? "មិនអាចផ្តាច់ប៉ុស្តិ៍បានទេ"
-            : "Could not disconnect channel",
+            : "Could not disconnect channel", {
           description: res.message,
         })
         return
       }
       setDisconnectTarget(null)
-      toast.warning({
-        heading: isKm ? "បានផ្តាច់ប៉ុស្តិ៍" : "Channel disconnected",
-      })
+      toast.warning(isKm ? "បានផ្តាច់ប៉ុស្តិ៍" : "Channel disconnected")
       await queryClient.invalidateQueries({
         queryKey: queryKeys.channels(merchantScope),
       })

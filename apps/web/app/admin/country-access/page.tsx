@@ -30,7 +30,7 @@ import {
   SkeletonGroup,
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { runServerAction, useAdminCountryAccess } from "@/hooks"
 import {
@@ -136,12 +136,11 @@ function PolicyOverrideForm({
         updateAdminCountryAccess({ mode, allowedCountries })
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       await onUpdated()
-      toast.success({
-        heading: "Country access override saved",
+      toast.success("Country access override saved", {
         description: `Mode set to ${formatModeLabel(result.data.config.mode)}.`,
       })
     } finally {
@@ -155,13 +154,12 @@ function PolicyOverrideForm({
     try {
       const result = await runServerAction(() => resetAdminCountryAccess())
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setResetConfirmOpen(false)
       await onUpdated()
-      toast.success({
-        heading: "Policy reset to env defaults",
+      toast.success("Policy reset to env defaults", {
         description: `Reverted to ${formatModeLabel(result.data.config.mode)}.`,
       })
     } finally {
@@ -391,7 +389,7 @@ export default function AdminCountryAccessPage() {
         })
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setIssuedToken(result.data)
@@ -401,8 +399,7 @@ export default function AdminCountryAccessPage() {
           queryKey: [...queryKeys.adminScope(adminScope), "audit-logs"],
         })
       }
-      toast.success({
-        heading: "Geo verification token issued",
+      toast.success("Geo verification token issued", {
         description: "Copy the token now — it is only shown once.",
       })
     } finally {
@@ -414,9 +411,9 @@ export default function AdminCountryAccessPage() {
     if (!issuedToken?.token) return
     try {
       await navigator.clipboard.writeText(issuedToken.token)
-      toast.success({ heading: "Token copied to clipboard" })
+      toast.success("Token copied to clipboard")
     } catch {
-      toast.warning({ heading: "Could not access clipboard" })
+      toast.warning("Could not access clipboard")
     }
   }
 

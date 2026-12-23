@@ -20,7 +20,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog"
 import { useUploadProductImage } from "@/hooks"
@@ -108,12 +108,9 @@ export function AddProductDialog({
       })
       if (uploaded.length > 0) {
         setNewImages((prev) => [...prev, ...uploaded].slice(0, 10))
-        toast.success({
-          heading:
-            uploaded.length === 1
+        toast.success(uploaded.length === 1
               ? "Product image uploaded"
-              : `Uploaded ${uploaded.length} photos`,
-        })
+              : `Uploaded ${uploaded.length} photos`)
       }
     } finally {
       uploadingRef.current = false
@@ -130,9 +127,7 @@ export function AddProductDialog({
     if (files.length === 1 && 10 - newImages.length > 0) {
       const candidate = files[0]!
       if (!inferImageMimeType(candidate)) {
-        toast.warning({
-          heading: `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-        })
+        toast.warning(`Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
         return
       }
       setCropImageFile(candidate)

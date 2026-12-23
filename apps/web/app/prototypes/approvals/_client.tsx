@@ -13,7 +13,7 @@ import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 
 import { ModeToggle } from "@/components/mode-toggle"
@@ -193,8 +193,7 @@ export default function ApprovalsPrototypeClient() {
 
     const lastSentAt = cooldownRef.current[merchant.id] ?? 0
     if (!simulateError && Date.now() - lastSentAt < COOLDOWN_MS) {
-      toast.error({
-        heading: "Could not send email",
+      toast.error("Could not send email", {
         description:
           "A review email was just sent for this merchant. Please wait a moment before sending again.",
       })
@@ -205,8 +204,7 @@ export default function ApprovalsPrototypeClient() {
     try {
       await new Promise((resolve) => window.setTimeout(resolve, 450))
       if (simulateError) {
-        toast.error({
-          heading: "Could not send email",
+        toast.error("Could not send email", {
           description: "Simulated backend delivery failure (502).",
         })
         return
@@ -225,8 +223,7 @@ export default function ApprovalsPrototypeClient() {
         merchant,
         reviewUrl,
       })
-      toast.success({
-        heading: "Email sent to Super Admin",
+      toast.success("Email sent to Super Admin", {
         description: `Review summary delivered to ${SUPER_ADMIN_EMAIL}.`,
       })
     } finally {
@@ -268,14 +265,11 @@ export default function ApprovalsPrototypeClient() {
       )
     )
     setNoteState({ userId: target.id, note: "", error: null })
-    toast.success({
-      heading:
-        decision === "approved"
+    toast.success(decision === "approved"
           ? `Authorized ${target.displayName}`
           : decision === "rejected"
             ? `Rejected ${target.displayName}`
-            : `Marked ${target.displayName} pending`,
-    })
+            : `Marked ${target.displayName} pending`)
   }
 
   const handleResetDemo = () => {
@@ -285,7 +279,7 @@ export default function ApprovalsPrototypeClient() {
     setSearchInput("")
     setSelectedId(INITIAL_MERCHANTS[0]?.id ?? null)
     setLastEmailPreview(null)
-    toast({ heading: "Demo queue reset" })
+    toast("Demo queue reset")
   }
 
   return (

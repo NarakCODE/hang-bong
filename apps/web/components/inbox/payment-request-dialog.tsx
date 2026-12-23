@@ -23,7 +23,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   buildPublicPayUrl,
   parseMinorAmountInput,
@@ -220,7 +220,7 @@ function PaymentRequestDialogBody({
       void navigator.clipboard.writeText(createdPayUrl)
     }
     setCopied(true)
-    toast.success({ heading: "Payment link copied" })
+    toast.success("Payment link copied")
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -284,11 +284,9 @@ function PaymentRequestDialogBody({
         )
         void navigator.clipboard.writeText(url)
       }
-      toast.success({
-        heading: res.data.message
+      toast.success(res.data.message
           ? "KHQR payment request sent to chat"
-          : "KHQR payment link created — copy link to share",
-      })
+          : "KHQR payment link created — copy link to share")
     } finally {
       submittingRef.current = false
       setSubmitting(false)

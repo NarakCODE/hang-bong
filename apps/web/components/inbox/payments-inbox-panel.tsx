@@ -26,7 +26,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   buildPublicPayUrl,
   formatSeparateCurrencyTotals,
@@ -171,7 +171,7 @@ export function PaymentsInboxPanel({
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(url)
     }
-    toast.success({ heading: "Payment status link copied" })
+    toast.success("Payment status link copied")
   }
 
   const handleCheckBakong = async (req: PaymentRequest) => {
@@ -182,18 +182,16 @@ export function PaymentsInboxPanel({
         checkStorePaymentRequest(storeId, req.id, impersonationSessionId)
       )
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       onPaymentUpdated(res.data.paymentRequest)
       if (res.data.paymentRequest.status === "verified") {
-        toast.success({ heading: "Bakong payment verified" })
+        toast.success("Bakong payment verified")
       } else if (res.data.paymentRequest.status === "review_required") {
-        toast.warning({
-          heading: "Payment flagged for manual review",
-        })
+        toast.warning("Payment flagged for manual review")
       } else {
-        toast.info({ heading: "Payment is still pending" })
+        toast.info("Payment is still pending")
       }
     } finally {
       setCheckingId(null)
@@ -241,11 +239,9 @@ export function PaymentsInboxPanel({
         return
       }
       onPaymentUpdated(res.data.paymentRequest)
-      toast.success({
-        heading: res.data.alreadyVerified
+      toast.success(res.data.alreadyVerified
           ? "Payment was already verified"
-          : "Payment confirmed by staff",
-      })
+          : "Payment confirmed by staff")
       setConfirmTarget(null)
       setAuditNote("")
       setTransactionRef("")
@@ -280,11 +276,9 @@ export function PaymentsInboxPanel({
         return
       }
       onPaymentUpdated(res.data.paymentRequest)
-      toast.success({
-        heading: res.data.alreadyRejected
+      toast.success(res.data.alreadyRejected
           ? "Payment was already rejected"
-          : "Payment proof rejected",
-      })
+          : "Payment proof rejected")
       setRejectTarget(null)
       setRejectReason("")
     } finally {

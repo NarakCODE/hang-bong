@@ -15,7 +15,7 @@ import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import {
   useCheckPublicPayment,
@@ -225,12 +225,9 @@ export function PaymentStatusView({
       setProofRef("")
       setProofBank("")
       setProofOpen(false)
-      toast.success({
-        heading:
-          locale === "km"
+      toast.success(locale === "km"
             ? "បានផ្ញើភស្តុតាងទូទាត់សម្រាប់ការពិនិត្យ"
-            : "Payment proof submitted for review",
-      })
+            : "Payment proof submitted for review")
     } finally {
       setSubmittingProof(false)
     }
@@ -400,21 +397,19 @@ export function PaymentStatusView({
     try {
       const res = await checkPaymentMutation.mutate(payment.publicToken)
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       patchPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
       const nextStatus = res.data.paymentRequest.status
       if (nextStatus === "verified") {
-        toast.success({ heading: "Payment confirmed" })
+        toast.success("Payment confirmed")
       } else if (nextStatus === "review_required") {
-        toast.warning({
-          heading: "Payment is under merchant review",
-        })
+        toast.warning("Payment is under merchant review")
       } else if (nextStatus === "expired") {
-        toast.warning({ heading: "Payment request has expired" })
+        toast.warning("Payment request has expired")
       } else {
-        toast.info({ heading: "Waiting for payment confirmation" })
+        toast.info("Waiting for payment confirmation")
       }
     } finally {
       checkingRef.current = false

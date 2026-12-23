@@ -22,7 +22,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   AUDIENCE_LABELS,
   STATUS_BADGE,
@@ -180,11 +180,9 @@ export function BroadcastFormPage({
     e.target.value = ""
     if (!file) return
     if (file.size > 5_000_000) {
-      toast.warning({
-        heading: isKm
+      toast.warning(isKm
           ? "ជ្រើសរើសរូបភាពទំហំ 5 MB ឬតូចជាងនេះ"
-          : "Choose an image 5 MB or smaller",
-      })
+          : "Choose an image 5 MB or smaller")
       return
     }
     const base64 = await new Promise<string | null>((resolve) => {
@@ -209,13 +207,11 @@ export function BroadcastFormPage({
       contentType: allowedType,
     })
     if (!res.ok) {
-      toast.warning({ heading: res.message })
+      toast.warning(res.message)
       return
     }
     setAttachmentObjectKey(res.data.objectKey)
-    toast.success({
-      heading: isKm ? "បានបញ្ចូលរូបភាព" : "Image uploaded",
-    })
+    toast.success(isKm ? "បានបញ្ចូលរូបភាព" : "Image uploaded")
   }
 
   const focusFirstError = (nextErrors: BroadcastFormErrors) => {
@@ -257,14 +253,12 @@ export function BroadcastFormPage({
       impersonationSessionId,
     })
     if (!res.ok) {
-      toast.error({
-        heading: isKm ? "មិនបានរក្សាទុកការផ្លាស់ប្តូរ" : "Changes not saved",
+      toast.error(isKm ? "មិនបានរក្សាទុកការផ្លាស់ប្តូរ" : "Changes not saved", {
         description: res.message,
       })
       return
     }
-    toast.success({
-      heading: isKm ? "បានរក្សាទុកការផ្លាស់ប្តូរ" : "Changes saved",
+    toast.success(isKm ? "បានរក្សាទុកការផ្លាស់ប្តូរ" : "Changes saved", {
       description: isKm
         ? `កំណត់ផ្ញើ ${formatBroadcastDateTime(res.data.scheduledAt, true)} · ${formatCustomerCount(res.data.totalRecipients, true)}`
         : `Scheduled for ${formatBroadcastDateTime(res.data.scheduledAt)} · ${formatCustomerCount(res.data.totalRecipients)}`,
@@ -337,21 +331,18 @@ export function BroadcastFormPage({
     })
     setConfirmOpen(false)
     if (!res.ok) {
-      toast.error({
-        heading: isKm ? "មិនបានផ្ញើសារជាក្រុម" : "Broadcast not sent",
+      toast.error(isKm ? "មិនបានផ្ញើសារជាក្រុម" : "Broadcast not sent", {
         description: res.message,
       })
       return
     }
-    toast.success({
-      heading:
-        res.data.status === "scheduled"
+    toast.success(res.data.status === "scheduled"
           ? isKm
             ? "បានកំណត់ពេលផ្ញើ"
             : "Broadcast scheduled"
           : isKm
             ? "បានដាក់ក្នុងជួរផ្ញើ"
-            : "Broadcast queued",
+            : "Broadcast queued", {
       description:
         res.data.status === "scheduled"
           ? isKm
@@ -372,15 +363,12 @@ export function BroadcastFormPage({
     })
     setDeleteConfirmOpen(false)
     if (!res.ok) {
-      toast.error({
-        heading: isKm ? "មិនបានលុបសារជាក្រុម" : "Broadcast not deleted",
+      toast.error(isKm ? "មិនបានលុបសារជាក្រុម" : "Broadcast not deleted", {
         description: res.message,
       })
       return
     }
-    toast.success({
-      heading: isKm ? "បានលុបសារជាក្រុម" : "Broadcast deleted",
-    })
+    toast.success(isKm ? "បានលុបសារជាក្រុម" : "Broadcast deleted")
     router.push("/dashboard/broadcasts")
   }
 

@@ -18,7 +18,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Card } from "@workspace/ui/components/ui/card"
 import { Pill } from "@workspace/ui/components/ui/pill-tag"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { StatusPage } from "@/components/feedback/status-page"
 import { StoreSwitcher } from "@/components/store-switcher"
 import { cn } from "@/lib/utils"
@@ -146,31 +146,25 @@ function SuspendedStoreStage({
             locale={scenario.locale}
             onValueChange={handleStoreChange}
             onSettingsClick={() =>
-              toast.info({
-                heading: isSuspended
+              toast.info(isSuspended
                   ? isKm
                     ? "ហាងត្រូវបានផ្អាក។ ទាក់ទងក្រុមគាំទ្រដើម្បីបើកដំណើរការឡើងវិញ។"
                     : "Store suspended. Contact support to restore access."
                   : isKm
                     ? "បានបើកការកំណត់ហាង"
-                    : "Store settings opened",
-              })
+                    : "Store settings opened")
             }
             onInviteClick={() =>
-              toast.info({
-                heading: isSuspended
+              toast.info(isSuspended
                   ? isKm
                     ? "ហាងត្រូវបានផ្អាក។ ទាក់ទងក្រុមគាំទ្រដើម្បីបើកដំណើរការឡើងវិញ។"
                     : "Store suspended. Contact support to restore access."
                   : isKm
                     ? "បានបើកការអញ្ជើញបុគ្គលិក"
-                    : "Staff invite opened",
-              })
+                    : "Staff invite opened")
             }
             onLogout={() => {
-              toast.info({
-                heading: isKm ? "បានចាកចេញ" : "Signed out",
-              })
+              toast.info(isKm ? "បានចាកចេញ" : "Signed out")
             }}
           />
         </div>
@@ -292,11 +286,9 @@ function SuspendedStoreStage({
                 mode="primary"
                 size="regular"
                 onClick={() =>
-                  toast.info({
-                    heading: isKm
+                  toast.info(isKm
                       ? "កំពុងបើកការទាក់ទងក្រុមគាំទ្រ…"
-                      : "Opening support…",
-                  })
+                      : "Opening support…")
                 }
               >
                 {isKm ? "ទាក់ទងក្រុមគាំទ្រ" : "Contact support"}
@@ -348,11 +340,9 @@ function SuspendedStoreStage({
                 mode="primary"
                 size="small"
                 onClick={() =>
-                  toast.success({
-                    heading: isKm
+                  toast.success(isKm
                       ? "ហាងសកម្ម — សកម្មភាពដំណើរការធម្មតា"
-                      : "Active store — actions work normally",
-                  })
+                      : "Active store — actions work normally")
                 }
               >
                 {isKm ? "បង្កើតផលិតផល" : "Add product"}

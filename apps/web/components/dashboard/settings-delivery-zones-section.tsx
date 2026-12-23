@@ -13,7 +13,7 @@ import {
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
 import { Switch } from "@workspace/ui/components/ui/switch"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
 import { ZoneCoverageSelector } from "@/components/location/location-picker"
@@ -122,19 +122,17 @@ export function SettingsDeliveryZonesSection({
     if (savingZoneRef.current || readOnly) return
     const trimmedName = name.trim()
     if (!trimmedName) {
-      toast.warning({ heading: "Delivery zone name is required" })
+      toast.warning("Delivery zone name is required")
       return
     }
     const feeMinor = parseMinorInput(feeInput, currency)
     if (feeMinor === null || !Number.isFinite(feeMinor) || feeMinor < 0) {
-      toast.warning({ heading: "Enter a valid non-negative delivery fee" })
+      toast.warning("Enter a valid non-negative delivery fee")
       return
     }
     const thresholdMinor = parseMinorInput(thresholdInput, currency)
     if (thresholdMinor !== null && !Number.isFinite(thresholdMinor)) {
-      toast.warning({
-        heading: "Free shipping threshold must be a valid non-negative amount",
-      })
+      toast.warning("Free shipping threshold must be a valid non-negative amount")
       return
     }
 
@@ -174,14 +172,12 @@ export function SettingsDeliveryZonesSection({
             )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setDialogOpen(false)
       await invalidateDelivery()
-      toast.success({
-        heading: editingZone ? "Delivery zone updated" : "Delivery zone added",
-      })
+      toast.success(editingZone ? "Delivery zone updated" : "Delivery zone added")
     } finally {
       savingZoneRef.current = false
       setSavingZone(false)
@@ -201,7 +197,7 @@ export function SettingsDeliveryZonesSection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       await invalidateDelivery()
@@ -223,12 +219,12 @@ export function SettingsDeliveryZonesSection({
         )
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setDeleteTarget(null)
       await invalidateDelivery()
-      toast.success({ heading: "Delivery zone removed" })
+      toast.success("Delivery zone removed")
     } finally {
       deletingZoneRef.current = false
       setDeletingZone(false)

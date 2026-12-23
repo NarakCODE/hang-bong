@@ -21,7 +21,7 @@ import {
   SkeletonGroup,
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import {
   runServerAction,
@@ -194,14 +194,13 @@ export default function AdminSystemPage() {
         requeueAdminDeadLetterOutbox(payload)
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       setSelectedIds(new Set())
       setBatchConfirmOpen(false)
       await invalidateAfterRequeue()
-      toast.success({
-        heading: `Requeued ${result.data.count} ${result.data.count === 1 ? "event" : "events"}`,
+      toast.success(`Requeued ${result.data.count} ${result.data.count === 1 ? "event" : "events"}`, {
         description: "Worker outbox dispatcher will retry delivery shortly.",
       })
     } finally {

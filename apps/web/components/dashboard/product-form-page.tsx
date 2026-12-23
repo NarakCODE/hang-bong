@@ -25,7 +25,7 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   AdjustStockDialog,
   type StockAdjustTarget,
@@ -536,7 +536,7 @@ export function ProductFormPage({
     )
     setVariantFilter("")
     setRestoredDraft(null)
-    toast.info({ heading: "Draft discarded" })
+    toast.info("Draft discarded")
   }, [activeStore.currency, cancelPendingDraftWrite, draftKey, isCreate, product])
 
   // Rehydrate saved draft from localStorage on mount (after SSR hydration).
@@ -806,12 +806,9 @@ export function ProductFormPage({
         skipNextPersistRef.current = true
         setImages(nextImages)
         persistDraftNow({ images: nextImages })
-        toast.success({
-          heading:
-            uploaded.length === 1
+        toast.success(uploaded.length === 1
               ? "Product photo uploaded"
-              : `Uploaded ${uploaded.length} photos`,
-        })
+              : `Uploaded ${uploaded.length} photos`)
       }
     } finally {
       uploadingRef.current = false
@@ -833,12 +830,9 @@ export function ProductFormPage({
       skipNextPersistRef.current = true
       setImages(nextImages)
       persistDraftNow({ images: nextImages })
-      toast.success({
-        heading:
-          addedCount === 1
+      toast.success(addedCount === 1
             ? "Added 1 photo from library"
-            : `Added ${addedCount} photos from library`,
-      })
+            : `Added ${addedCount} photos from library`)
     },
     [persistDraftNow]
   )
@@ -848,9 +842,7 @@ export function ProductFormPage({
     if (files.length === 1 && 10 - images.length > 0) {
       const candidate = files[0]!
       if (!inferImageMimeType(candidate)) {
-        toast.warning({
-          heading: `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
-        })
+        toast.warning(`Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
         return
       }
       setCropImageFile(candidate)
@@ -961,9 +953,7 @@ export function ProductFormPage({
 
   const handleAddVariant = () => {
     if (variantDrafts.length >= MAX_VARIANTS) {
-      toast.warning({
-        heading: `Maximum ${MAX_VARIANTS} variants per product`,
-      })
+      toast.warning(`Maximum ${MAX_VARIANTS} variants per product`)
       return
     }
     const nextIndex = variantDrafts.length + 1
@@ -1034,13 +1024,11 @@ export function ProductFormPage({
     })
 
     if (cleanedVariants.length === 0) {
-      toast.warning({ heading: "Add at least one variant" })
+      toast.warning("Add at least one variant")
       return
     }
     if (cleanedVariants.length > MAX_VARIANTS) {
-      toast.warning({
-        heading: `Maximum ${MAX_VARIANTS} variants per product`,
-      })
+      toast.warning(`Maximum ${MAX_VARIANTS} variants per product`)
       return
     }
 
@@ -1051,15 +1039,11 @@ export function ProductFormPage({
       trimmedName.length > MAX_PRODUCT_NAME ||
       trimmedNameKm.length > MAX_PRODUCT_NAME
     ) {
-      toast.warning({
-        heading: `Product name must be ${MAX_PRODUCT_NAME} characters or fewer`,
-      })
+      toast.warning(`Product name must be ${MAX_PRODUCT_NAME} characters or fewer`)
       return
     }
     if (trimmedDescription.length > MAX_DESCRIPTION) {
-      toast.warning({
-        heading: `Description must be ${MAX_DESCRIPTION.toLocaleString("en-US")} characters or fewer`,
-      })
+      toast.warning(`Description must be ${MAX_DESCRIPTION.toLocaleString("en-US")} characters or fewer`)
       return
     }
 
@@ -1071,8 +1055,7 @@ export function ProductFormPage({
       }
       if (variant.title.length > MAX_VARIANT_TITLE) {
         focusInvalid()
-        toast.warning({
-          heading: `Option title must be ${MAX_VARIANT_TITLE} characters or fewer`,
+        toast.warning(`Option title must be ${MAX_VARIANT_TITLE} characters or fewer`, {
           description: variant.title.slice(0, 60),
         })
         return
@@ -1082,8 +1065,7 @@ export function ProductFormPage({
         !ALPHANUMERIC_CODE_RE.test(variant.sku)
       ) {
         focusInvalid()
-        toast.warning({
-          heading: "Invalid SKU format",
+        toast.warning("Invalid SKU format", {
           description: `Use up to ${MAX_SKU} letters, numbers, dots, underscores, or hyphens starting with a letter or number.`,
         })
         return
@@ -1091,8 +1073,7 @@ export function ProductFormPage({
       const normalizedSku = variant.sku.toLowerCase()
       if (seenSkus.has(normalizedSku)) {
         focusInvalid()
-        toast.warning({
-          heading: "Duplicate SKU in variants",
+        toast.warning("Duplicate SKU in variants", {
           description: `SKU “${variant.sku}” is used by more than one variant.`,
         })
         return
@@ -1100,8 +1081,7 @@ export function ProductFormPage({
       seenSkus.add(normalizedSku)
       if (variant.priceMinor > MAX_PRICE_MINOR) {
         focusInvalid()
-        toast.warning({
-          heading: "Price exceeds maximum allowed",
+        toast.warning("Price exceeds maximum allowed", {
           description: `Maximum price is ${formatStoreMinor(MAX_PRICE_MINOR, activeStore.currency)}.`,
         })
         return
@@ -1111,16 +1091,12 @@ export function ProductFormPage({
         variant.lowStockThreshold > MAX_STOCK_QTY
       ) {
         focusInvalid()
-        toast.warning({
-          heading: `Stock and alert thresholds must be ${MAX_STOCK_QTY.toLocaleString("en-US")} or fewer`,
-        })
+        toast.warning(`Stock and alert thresholds must be ${MAX_STOCK_QTY.toLocaleString("en-US")} or fewer`)
         return
       }
       if (variant.barcode && variant.barcode.length > MAX_BARCODE) {
         focusInvalid()
-        toast.warning({
-          heading: `Barcode must be ${MAX_BARCODE} characters or fewer`,
-        })
+        toast.warning(`Barcode must be ${MAX_BARCODE} characters or fewer`)
         return
       }
       if (
@@ -1129,8 +1105,7 @@ export function ProductFormPage({
           !ALPHANUMERIC_CODE_RE.test(variant.liveCode))
       ) {
         focusInvalid()
-        toast.warning({
-          heading: "Invalid live sale code",
+        toast.warning("Invalid live sale code", {
           description: `Use up to ${MAX_LIVE_CODE} letters, numbers, dots, underscores, or hyphens starting with a letter or number.`,
         })
         return
@@ -2332,14 +2307,10 @@ export function ProductFormPage({
                             void navigator.clipboard
                               .writeText(url)
                               .then(() => {
-                                toast.success({
-                                  heading: "Product link copied",
-                                })
+                                toast.success("Product link copied")
                               })
                               .catch(() => {
-                                toast.warning({
-                                  heading: "Could not copy link",
-                                })
+                                toast.warning("Could not copy link")
                               })
                           }}
                         >

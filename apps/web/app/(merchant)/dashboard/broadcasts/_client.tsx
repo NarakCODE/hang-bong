@@ -20,7 +20,7 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/ui/sheet"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   AUDIENCE_LABELS,
   RECIPIENT_BADGE,
@@ -100,15 +100,12 @@ function BroadcastDetailSheet({
     })
     setDeleteConfirmOpen(false)
     if (!res.ok) {
-      toast.error({
-        heading: isKm ? "មិនបានលុបសារជាក្រុម" : "Broadcast not deleted",
+      toast.error(isKm ? "មិនបានលុបសារជាក្រុម" : "Broadcast not deleted", {
         description: res.message,
       })
       return
     }
-    toast.success({
-      heading: isKm ? "បានលុបសារជាក្រុម" : "Broadcast deleted",
-    })
+    toast.success(isKm ? "បានលុបសារជាក្រុម" : "Broadcast deleted")
     onDeleted(broadcast.id)
   }
 

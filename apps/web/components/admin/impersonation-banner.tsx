@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@workspace/ui/components/ui/button"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
 import { runServerAction } from "@/hooks"
 import {
@@ -67,7 +67,7 @@ export function ImpersonationBanner() {
         })
       )
       if (!result.ok) {
-        toast.warning({ heading: result.message })
+        toast.warning(result.message)
         return
       }
       const parsedExpiry = Date.parse(result.data.expiresAt)
@@ -79,8 +79,7 @@ export function ImpersonationBanner() {
           : parsedExpiry,
       })
       setNowMs(Date.now())
-      toast.success({
-        heading: "Support session renewed",
+      toast.success("Support session renewed", {
         description: `Viewing ${impersonation.storeName} for another 15 minutes.`,
       })
     } finally {
@@ -98,7 +97,7 @@ export function ImpersonationBanner() {
         revokeStoreImpersonation(impersonation.id)
       ).catch(() => null)
       clearImpersonationSession()
-      toast({ heading: "Exited read-only support mode" })
+      toast("Exited read-only support mode")
       router.push("/admin/stores")
     } finally {
       exitingRef.current = false

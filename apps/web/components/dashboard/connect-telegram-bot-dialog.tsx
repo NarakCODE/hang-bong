@@ -7,7 +7,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { generateQrMatrix } from "@/lib/qr-svg"
 import { cn } from "@/lib/utils"
@@ -57,9 +57,7 @@ export function BotFatherDeeplinkPanel({
 
   const handleCopyLink = () => {
     if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
-      toast.error({
-        heading: isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link",
-      })
+      toast.error(isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link")
       return
     }
     void navigator.clipboard.writeText(BOTFATHER_DEEPLINK).then(
@@ -72,14 +70,10 @@ export function BotFatherDeeplinkPanel({
           setCopied(false)
           copyTimerRef.current = null
         }, 2000)
-        toast.success({
-          heading: isKm ? "បានចម្លងតំណ @BotFather" : "BotFather link copied",
-        })
+        toast.success(isKm ? "បានចម្លងតំណ @BotFather" : "BotFather link copied")
       },
       () => {
-        toast.error({
-          heading: isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link",
-        })
+        toast.error(isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link")
       }
     )
   }
@@ -467,10 +461,9 @@ function ConnectTelegramBotDialogInner({
       if (!result.ok) {
         setBotError(result.message)
         setStatusAnnouncement("")
-        toast.error({
-          heading: resolvedIsKm
+        toast.error(resolvedIsKm
             ? "មិនអាចភ្ជាប់បូត Telegram បានទេ"
-            : "Could not connect Telegram bot",
+            : "Could not connect Telegram bot", {
           description: result.message,
         })
         focusTokenInput()
@@ -486,14 +479,13 @@ function ConnectTelegramBotDialogInner({
       const handle = result.botUsername
         ? `@${result.botUsername.replace(/^@/, "")}`
         : null
-      toast.success({
-        heading: handle
+      toast.success(handle
           ? resolvedIsKm
             ? `បានភ្ជាប់ ${handle}`
             : `Connected ${handle}`
           : resolvedIsKm
             ? "បានភ្ជាប់បូត Telegram"
-            : "Telegram bot connected",
+            : "Telegram bot connected", {
         description: resolvedIsKm
           ? "Webhook និងប៊ូតុងម៉ឺនុយ Mini App ត្រូវបានកំណត់រួចរាល់។"
           : "Webhook registered and Mini App menu button configured.",

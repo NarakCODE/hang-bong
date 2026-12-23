@@ -26,7 +26,7 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "@workspace/ui/components/ui/input-otp"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useConfirmMfa, useSetupMfa } from "@/hooks/use-mfa"
 
 function formatSecretForDisplay(secret: string): string {
@@ -148,7 +148,7 @@ export function SettingsMfaDialog({
     onEnabled()
     reset()
     onOpenChange(false)
-    toast.success({ heading: "Two-factor authentication is on" })
+    toast.success("Two-factor authentication is on")
   }
 
   const copySecret = () => {
@@ -157,11 +157,11 @@ export function SettingsMfaDialog({
       () => {
         setCopiedSecret(true)
         setStatusAnnouncement("Authenticator key copied.")
-        toast.success({ heading: "Authenticator key copied" })
+        toast.success("Authenticator key copied")
       },
       () => {
         setStatusAnnouncement("Could not copy the authenticator key.")
-        toast.error({ heading: "Could not copy the authenticator key" })
+        toast.error("Could not copy the authenticator key")
       }
     )
   }

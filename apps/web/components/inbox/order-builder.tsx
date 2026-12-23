@@ -29,7 +29,7 @@ import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   containsKhmer,
@@ -346,7 +346,7 @@ export function OrderBuilder({
     ) {
       onRefreshDeliverySettings?.()
     }
-    toast.warning({ heading: result.message })
+    toast.warning(result.message)
   }
 
   const saveDraft = async (): Promise<OrderDraft | null> => {
@@ -393,15 +393,13 @@ export function OrderBuilder({
     run("save", async () => {
       const isUpdate = draft !== null
       if (!(await saveDraft())) return
-      toast.success({
-        heading: isUpdate
+      toast.success(isUpdate
           ? isKm
             ? "បានកែប្រែព្រាងការបញ្ជាទិញ"
             : "Order draft updated"
           : isKm
             ? "បានរក្សាទុកព្រាងការបញ្ជាទិញ"
-            : "Order draft saved",
-      })
+            : "Order draft saved")
     })
 
   const handleSendSummary = () =>
@@ -427,9 +425,7 @@ export function OrderBuilder({
         })
       )
       if (sent) {
-        toast.success({
-          heading: isKm ? "បានផ្ញើសង្ខេបទៅការជជែក" : "Order summary sent to chat",
-        })
+        toast.success(isKm ? "បានផ្ញើសង្ខេបទៅការជជែក" : "Order summary sent to chat")
       }
     })
 
@@ -447,10 +443,9 @@ export function OrderBuilder({
       )
     )
     if (!res.ok) {
-      toast.warning({
-        heading: isKm
+      toast.warning(isKm
           ? "បានបង្កើតការបញ្ជាទិញ ប៉ុន្តែមិនអាចផ្ញើ KHQR"
-          : "Order created, but KHQR link failed",
+          : "Order created, but KHQR link failed", {
         description: res.message,
       })
       return undefined
@@ -502,15 +497,13 @@ export function OrderBuilder({
           : undefined
       onDraftConfirmed({ ...res.data, paymentRequestResult })
       onSelectDraft(null)
-      toast.success({
-        heading: paymentRequestResult
+      toast.success(paymentRequestResult
           ? isKm
             ? "បានបង្កើតការបញ្ជាទិញ និងផ្ញើ KHQR"
             : "Order confirmed and KHQR sent"
           : isKm
             ? "បានបញ្ជាក់ការបញ្ជាទិញ"
-            : "Order created",
-      })
+            : "Order created")
     })
 
   // Leaving the open order
@@ -535,9 +528,7 @@ export function OrderBuilder({
       onDraftCancelled(res.data)
       onSelectDraft(null)
       setCancelTarget(null)
-      toast.success({
-        heading: isKm ? "បានបោះបង់ព្រាង" : "Order draft cancelled",
-      })
+      toast.success(isKm ? "បានបោះបង់ព្រាង" : "Order draft cancelled")
     })
 
   const busy = pending !== null

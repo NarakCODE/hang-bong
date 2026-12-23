@@ -4,7 +4,7 @@ import * as React from "react"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Switch } from "@workspace/ui/components/ui/switch"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 
 import { PendingApprovalScreen } from "@/components/onboarding/pending-approval-screen"
 import type { OAuthProviderName } from "@/lib/models/session"
@@ -31,8 +31,7 @@ export default function PendingApprovalPrototypeClient() {
   const handleSimulatedEmail = React.useCallback(async () => {
     const now = Date.now()
     if (!simulateError && now - lastSentAtRef.current < COOLDOWN_MS) {
-      toast.error({
-        heading: "Could not send email",
+      toast.error("Could not send email", {
         description:
           "A review email was just sent for this merchant. Please wait a moment before sending again.",
       })
@@ -40,15 +39,13 @@ export default function PendingApprovalPrototypeClient() {
     }
     await new Promise((resolve) => window.setTimeout(resolve, 450))
     if (simulateError) {
-      toast.error({
-        heading: "Could not send email",
+      toast.error("Could not send email", {
         description: "Simulated backend delivery failure (502).",
       })
       return false
     }
     lastSentAtRef.current = Date.now()
-    toast.success({
-      heading: "Email sent to Super Admin",
+    toast.success("Email sent to Super Admin", {
       description: `Review summary delivered to ${SUPER_ADMIN_EMAIL}.`,
     })
     return true

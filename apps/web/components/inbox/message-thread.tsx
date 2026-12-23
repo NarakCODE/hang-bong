@@ -103,7 +103,7 @@ import {
 } from "@workspace/ui/components/ui/popover"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import { Tooltip, TooltipProvider } from "@workspace/ui/components/ui/tooltip"
 import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import { LightboxImage } from "@/components/ui/image-lightbox"
@@ -925,7 +925,7 @@ function MessageThreadInner({
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(text)
     }
-    toast.success({ heading })
+    toast.success(heading)
   }
 
   const copyPayLink = (token: string) => {

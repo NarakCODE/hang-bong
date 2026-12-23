@@ -28,7 +28,7 @@ import {
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton } from "@workspace/ui/components/ui/skeleton"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import {
   useDeleteStoreMedia,
   useStoreMedia,
@@ -142,11 +142,9 @@ export function MediaPickerDialog({
         return prev.filter((item) => item !== url)
       }
       if (prev.length >= maxSelect) {
-        toast.warning({
-          heading: isKm
+        toast.warning(isKm
             ? `អាចជ្រើសរើសបានច្រើនបំផុត ${maxSelect} រូបភាព`
-            : `You can add up to ${maxSelect} more ${maxSelect === 1 ? "photo" : "photos"}`,
-        })
+            : `You can add up to ${maxSelect} more ${maxSelect === 1 ? "photo" : "photos"}`)
         return prev
       }
       return [...prev, url]
@@ -178,7 +176,7 @@ export function MediaPickerDialog({
           source: "product",
         })
         if (!res.ok) {
-          toast.warning({ heading: res.message })
+          toast.warning(res.message)
           if (res.code === "STORAGE_QUOTA_EXCEEDED") break
           continue
         }
@@ -195,13 +193,11 @@ export function MediaPickerDialog({
           }
           return next
         })
-        toast.success({
-          heading: isKm
+        toast.success(isKm
             ? `បានផ្ទុកឡើង ${addedUrls.length} រូបភាព`
             : addedUrls.length === 1
               ? "Photo uploaded"
-              : `Uploaded ${addedUrls.length} photos`,
-        })
+              : `Uploaded ${addedUrls.length} photos`)
       }
     } finally {
       uploadingRef.current = false
@@ -225,14 +221,12 @@ export function MediaPickerDialog({
     try {
       const res = await deleteMutation.mutate({ assetId: asset.id })
       if (!res.ok) {
-        toast.warning({ heading: res.message })
+        toast.warning(res.message)
         return
       }
       setSelectedUrls((prev) => prev.filter((url) => url !== asset.url))
       setDeleteTarget(null)
-      toast.success({
-        heading: isKm ? "បានលុបរូបភាព" : "Photo deleted",
-      })
+      toast.success(isKm ? "បានលុបរូបភាព" : "Photo deleted")
     } finally {
       setDeletingId(null)
     }

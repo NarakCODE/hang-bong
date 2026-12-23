@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu"
-import { toast } from "@workspace/ui/components/ui/toast"
+import { toast } from "@/lib/toast"
 import type { ProductRecord, ProductVariant } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Package01Icon, SentIcon } from "@hugeicons/core-free-icons"
@@ -71,7 +71,7 @@ export function ProductRowActions({
     if (!botUsername) return
     const url = buildProductDeepLink(botUsername, product.id)
     void navigator.clipboard.writeText(url).then(() => {
-      toast.success({ heading: "Product link copied" })
+      toast.success("Product link copied")
     })
   }
 
