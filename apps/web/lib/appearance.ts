@@ -28,6 +28,11 @@ export function isBlueOnlyThemePresetRoute(
   )
 }
 
+/** The shop and the staff console follow Telegram's light or dark mode. */
+export function isTelegramAppRoute(pathname?: string | null): boolean {
+  return /^\/(s|tg-admin)\//.test(pathname ?? "")
+}
+
 export function resolveDocumentThemePreset(
   preset: ThemePreset,
   pathname?: string | null

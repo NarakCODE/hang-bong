@@ -103,7 +103,7 @@ function LightboxBackdrop({
     <LightboxPrimitive.Backdrop
       data-slot="lightbox-backdrop"
       className={cx(
-        "fixed inset-0 z-70 bg-background-full/80 opacity-0 backdrop-blur-xl",
+        "fixed inset-0 z-120 bg-background-full/80 opacity-0 backdrop-blur-xl",
         // Pull-snap timing exists only while a cancelled pull springs back.
         "transition-opacity duration-(--lightbox-pull-snap-duration,var(--lightbox-vt-duration,360ms)) ease-(--lightbox-pull-snap-easing,cubic-bezier(0.16,1,0.3,1)) motion-reduce:transition-none",
         "data-open:opacity-[calc(1-var(--lightbox-pull-progress,0)*0.6)] data-open:starting:opacity-0",
@@ -119,6 +119,7 @@ function LightboxContent({
   className,
   onPointerDown,
   onClick,
+  onKeyDown,
   ...props
 }: ComponentProps<typeof LightboxPrimitive.Content>) {
   const dismiss = useContext(LightboxDismissContext)
@@ -133,8 +134,15 @@ function LightboxContent({
       <LightboxBackdrop />
       <LightboxPrimitive.Content
         data-slot="lightbox-content"
+        // Keeps the lightbox usable above an open modal or drawer.
+        data-react-aria-top-layer="true"
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          // Escape closes the lightbox, not also the drawer behind it.
+          if (event.key === "Escape") event.stopPropagation()
+        }}
         className={cx(
-          "group/lightbox fixed inset-0 z-70 flex flex-col overscroll-contain opacity-0 outline-none",
+          "group/lightbox fixed inset-0 z-120 flex flex-col overscroll-contain opacity-0 outline-none",
           "transition-opacity duration-(--lightbox-vt-duration,360ms) ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
           "data-open:opacity-100 data-open:starting:opacity-0",
           // Shared by the slides, header, and footer so they stay aligned.

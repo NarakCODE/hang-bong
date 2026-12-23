@@ -9,22 +9,12 @@ import {
   type StructuredLocationInputDto,
 } from "@hangbong/contracts"
 import { resolveDeliveryZoneForLocation } from "@hangbong/location"
-import {
-  AppRoot,
-  Badge,
-  Button,
-  Cell,
-  List,
-  Placeholder,
-  Section,
-  Snackbar,
-  Tabbar,
-  Text,
-} from "@telegram-apps/telegram-ui"
-import {
-  ReceiptTextIcon
-} from "lucide-react"
 
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { cx } from "@workspace/ui/utils/cx"
 import { ActiveOrderSection } from "@/components/storefront/active-order-section"
 import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
@@ -34,7 +24,14 @@ import {
 } from "@/components/storefront/checkout-modal"
 import { ProductCatalog } from "@/components/storefront/product-catalog"
 import { ProductDetailModal } from "@/components/storefront/product-detail-modal"
+import {
+  ShopDock,
+  ShopTabs,
+  type StorefrontTab,
+} from "@/components/storefront/shop-dock"
+import { ShopRow, ShopSection } from "@/components/storefront/shop-parts"
 import { StorefrontHeader } from "@/components/storefront/storefront-header"
+import { TelegramAppShell } from "@/components/storefront/telegram-app-shell"
 import {
   closeTelegramWebApp,
   triggerHaptic,
@@ -67,17 +64,7 @@ import {
   type CartSummary,
   type CartSummaryItem,
 } from "@/lib/storefront-helpers"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon, Tick02Icon, ShoppingBag01Icon, ShoppingCart01Icon } from "@hugeicons/core-free-icons";
-
-type StorefrontTab = "shop" | "cart" | "order"
-
-interface StorefrontSnackbarState {
-  id: number
-  tone: "success" | "warning"
-  message: string
-}
+import { toast } from "@/lib/toast"
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -99,7 +86,11 @@ function resolveInitialPaymentMethod(
   return "khqr_direct"
 }
 
-export function MiniAppStorefront({ data: initialData }: { data: PublicStorefrontData }) {
+export function MiniAppStorefront({
+  data: initialData,
+}: {
+  data: PublicStorefrontData
+}) {
   const { data, refresh: refreshStorefront } = useStorefrontCatalog(initialData)
   const { store, categories, products } = data
   const ui = store.uiConfig
@@ -244,20 +235,9 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const [orderAction, setOrderAction] = React.useState<
     "check" | "cancel" | "slip" | null
   >(null)
-  const [snackbar, setSnackbar] =
-    React.useState<StorefrontSnackbarState | null>(null)
 
   const submittingRef = React.useRef(false)
   const orderActionRef = React.useRef(false)
-  const snackbarSeqRef = React.useRef(0)
-
-  const showSnackbar = React.useCallback(
-    (tone: "success" | "warning", message: string) => {
-      const id = ++snackbarSeqRef.current
-      setSnackbar({ id, tone, message })
-    },
-    []
-  )
 
   const variantLookup = React.useMemo(
     () => buildVariantLookup(products),
@@ -350,18 +330,16 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const hasCommuneScopedZones = rawZones.some(
     (zone) => (zone.coverage?.communeCodes?.length ?? 0) > 0
   )
-  const selectedZone =
-    selectedRate?.zoneId
-      ? deliveryZoneOptions.find((z) => z.id === selectedRate.zoneId) ?? null
-      : matchedZone &&
-          (deliveryRateOptions.length === 0 || !selectedRate?.zoneId)
-        ? deliveryZoneOptions.find((zone) => zone.id === matchedZone.zone.id) ??
-          null
-        : deliveryRateOptions.length === 0
-          ? deliveryZoneOptions.find((zone) => zone.id === selectedZoneId) ??
-            deliveryZoneOptions[0] ??
-            null
-          : null
+  const selectedZone = selectedRate?.zoneId
+    ? (deliveryZoneOptions.find((z) => z.id === selectedRate.zoneId) ?? null)
+    : matchedZone && (deliveryRateOptions.length === 0 || !selectedRate?.zoneId)
+      ? (deliveryZoneOptions.find((zone) => zone.id === matchedZone.zone.id) ??
+        null)
+      : deliveryRateOptions.length === 0
+        ? (deliveryZoneOptions.find((zone) => zone.id === selectedZoneId) ??
+          deliveryZoneOptions[0] ??
+          null)
+        : null
 
   const pricing = React.useMemo(() => {
     const lines = Object.entries(cart)
@@ -419,8 +397,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
             nameKm: selectedRate.nameKm,
             currency: selectedRate.currency,
             feeMinor: selectedRate.feeMinor,
-            freeShippingThresholdMinor:
-              selectedRate.freeShippingThresholdMinor,
+            freeShippingThresholdMinor: selectedRate.freeShippingThresholdMinor,
             feeCollectionMode: selectedRate.feeCollectionMode,
             version: selectedRate.rateVersion,
             active: true,
@@ -433,8 +410,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
             nameKm: selectedZone.nameKm,
             currency: selectedZone.currency,
             feeMinor: selectedZone.feeMinor,
-            freeShippingThresholdMinor:
-              selectedZone.freeShippingThresholdMinor,
+            freeShippingThresholdMinor: selectedZone.freeShippingThresholdMinor,
             active: true,
           }
         : null,
@@ -528,8 +504,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
 
   const handleCheckoutSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (submittingRef.current || cartSummary.count === 0)
-      return
+    if (submittingRef.current || cartSummary.count === 0) return
     const items = Object.entries(cart)
       .filter(([, qty]) => qty > 0)
       .map(([variantId, qty]) => ({
@@ -604,7 +579,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       if (!result.ok) {
         triggerHaptic("warning")
         void refreshStorefront()
-        showSnackbar("warning", result.message)
+        toast.warning(result.message)
         return
       }
       setActiveOrder(result.data)
@@ -613,7 +588,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       setCheckoutOpen(false)
       setActiveTab("order")
       triggerHaptic("success")
-      showSnackbar("success", `Order ${result.data.orderNumber} created`)
+      toast.success(`Order ${result.data.orderNumber} created`)
     } finally {
       submittingRef.current = false
       setSubmitting(false)
@@ -638,13 +613,12 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       if (!res.ok) {
         triggerHaptic("warning")
         void refreshStorefront()
-        showSnackbar("warning", res.message)
+        toast.warning(res.message)
         return
       }
       triggerHaptic("success")
       if (!closeTelegramWebApp()) {
-        showSnackbar(
-          "success",
+        toast.success(
           "Draft saved. Return to your Telegram chat to complete checkout."
         )
       }
@@ -665,13 +639,12 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       })
       if (!result.ok) {
         triggerHaptic("warning")
-        showSnackbar("warning", result.message)
+        toast.warning(result.message)
         return
       }
       setActiveOrder(result.data)
       triggerHaptic("success")
-      showSnackbar(
-        "success",
+      toast.success(
         `Order status: ${formatOrderStatusLabel(result.data.status)}`
       )
     } finally {
@@ -692,12 +665,12 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       })
       if (!result.ok) {
         triggerHaptic("warning")
-        showSnackbar("warning", result.message)
+        toast.warning(result.message)
         return
       }
       setActiveOrder(null)
       triggerHaptic("warning")
-      showSnackbar("warning", `Order ${result.data.orderNumber} cancelled`)
+      toast.warning(`Order ${result.data.orderNumber} cancelled`)
     } finally {
       orderActionRef.current = false
       setOrderAction(null)
@@ -722,12 +695,12 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       })
       if (!result.ok) {
         triggerHaptic("warning")
-        showSnackbar("warning", result.message)
+        toast.warning(result.message)
         return
       }
       setActiveOrder(result.data)
       triggerHaptic("success")
-      showSnackbar("success", "Transfer slip submitted for store verification")
+      toast.success("Transfer slip submitted for store verification")
     } finally {
       orderActionRef.current = false
       setOrderAction(null)
@@ -735,7 +708,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   }
 
   const detailProduct = detailProductId
-    ? products.find((item) => item.id === detailProductId) ?? null
+    ? (products.find((item) => item.id === detailProductId) ?? null)
     : null
 
   const activeCategoryLabel =
@@ -747,353 +720,203 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     cartSummary.items.length > 0 &&
     (activeTab === "shop" || activeTab === "cart")
 
+  const deliveryQuote = pricing.deliveryQuote
+  const deliveryFeeLabel =
+    deliveryQuote.feeCollectionMode === "pay_to_courier" &&
+    deliveryQuote.courierPayableFeeMinor > 0 ? (
+      `${formatMoney(deliveryQuote.courierPayableFeeMinor, store.currency)} to courier`
+    ) : cartSummary.deliveryFeeMinor === 0 &&
+      (effectiveFulfillmentMode === "pickup" ||
+        selectedRate ||
+        selectedZone) ? (
+      <Chip variant="caption" color="lime">
+        Free
+      </Chip>
+    ) : (
+      formatMoney(cartSummary.deliveryFeeMinor, store.currency)
+    )
+
+  const browseCatalog = (
+    <Button
+      variant="secondary"
+      onClick={() => {
+        triggerHaptic("selection")
+        setActiveTab("shop")
+      }}
+    >
+      Browse catalog
+    </Button>
+  )
+
   return (
-    <AppRoot
-      appearance={tg.colorScheme}
-      platform={tg.platform}
-      data-accent={ui.accentPreset}
-      className={cn(
-        "hangbong-tma",
-        tg.nativeTheme && "hangbong-tma-native",
-        tg.colorScheme === "dark" && "dark"
+    <TelegramAppShell
+      accent={ui.accentPreset}
+      className={cx(
+        showFloatingCartBar
+          ? "pb-[calc(9rem+var(--tma-safe-bottom))]"
+          : "pb-[calc(5rem+var(--tma-safe-bottom))]"
       )}
     >
-      <div
-        data-appearance={tg.colorScheme}
-        className={cn(
-          "hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col",
-          showFloatingCartBar && "hangbong-tma-shell-action"
-        )}
-      >
-        {activeTab === "shop" ? (
-          <div className="flex flex-col">
-            <StorefrontHeader
-              store={store}
-              logoUrl={logoUrl}
-              startBotUrl={startBotUrl}
-              initData={tg.initData}
-              categories={categories}
-              activeCategory={activeCategory}
-              onCategoryChange={setActiveCategory}
-              search={search}
-              onSearchChange={setSearch}
+      {activeTab === "shop" ? (
+        <>
+          <StorefrontHeader
+            store={store}
+            logoUrl={logoUrl}
+            startBotUrl={startBotUrl}
+            initData={tg.initData}
+            categories={categories}
+            activeCategory={activeCategory}
+            onCategoryChange={setActiveCategory}
+            search={search}
+            onSearchChange={setSearch}
+          />
+          <main>
+            <ProductCatalog
+              key={`${activeCategory}:${ui.productLayout}`}
+              products={visibleProducts}
+              currency={store.currency}
+              productLayout={ui.productLayout}
+              cart={cart}
+              activeCategoryLabel={activeCategoryLabel}
+              hasActiveFilters={
+                activeCategory !== "all" || search.trim().length > 0
+              }
+              onResetFilters={() => {
+                setActiveCategory("all")
+                setSearch("")
+              }}
+              onSelectProduct={(productId, variantId) => {
+                setDetailProductId(productId)
+                setDetailVariantId(variantId)
+                setDetailImageIdx(0)
+              }}
+              onUpdateCart={updateCart}
             />
+          </main>
+        </>
+      ) : (
+        <main className="flex flex-1 flex-col gap-5 px-4 pt-4">
+          <header className="flex items-baseline justify-between gap-3">
+            <h1 className="text-title-1-medium text-text-primary">
+              {activeTab === "cart" ? "Your cart" : "Order status"}
+            </h1>
+            <span className="text-body-regular text-text-secondary tabular-nums select-text">
+              {activeTab === "order"
+                ? activeOrder?.orderNumber
+                : cartSummary.count > 0
+                  ? `${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}`
+                  : null}
+            </span>
+          </header>
 
-            <main>
-              <ProductCatalog
-                key={`${activeCategory}:${ui.productLayout}`}
-                products={visibleProducts}
-                currency={store.currency}
-                productLayout={ui.productLayout}
-                cart={cart}
-                activeCategoryLabel={activeCategoryLabel}
-                hasActiveFilters={
-                  activeCategory !== "all" || search.trim().length > 0
-                }
-                onResetFilters={() => {
-                  setActiveCategory("all")
-                  setSearch("")
-                }}
-                onSelectProduct={(productId, variantId) => {
-                  setDetailProductId(productId)
-                  setDetailVariantId(variantId)
-                  setDetailImageIdx(0)
-                }}
-                onUpdateCart={updateCart}
+          {activeTab === "order" ? (
+            activeOrder ? (
+              <ActiveOrderSection
+                activeOrder={activeOrder}
+                orderAction={orderAction}
+                onCheckPayment={() => void handleCheckPayment()}
+                onCancelOrder={() => void handleCancelOrder()}
+                onUploadSlip={handleUploadOrderSlip}
               />
-            </main>
-          </div>
-        ) : null}
-
-        {activeTab !== "shop" ? (
-          <>
-            <header className="flex items-baseline justify-between gap-3 px-4 pt-3 pb-1">
-              <h1 className="text-title-mini-medium text-text-primary">
-                {activeTab === "cart" ? "Your cart" : "Order status"}
-              </h1>
-              {activeTab === "cart" && cartSummary.count > 0 ? (
-                <span className="text-body-mini-medium text-text-secondary tabular-nums">
-                  {cartSummary.count}{" "}
-                  {cartSummary.count === 1 ? "item" : "items"}
-                </span>
-              ) : activeTab === "order" && activeOrder ? (
-                <span className="font-mono text-body-mini-medium text-text-secondary tabular-nums">
-                  {activeOrder.orderNumber}
-                </span>
-              ) : null}
-            </header>
-
-            <List>
-            {activeTab === "cart" ? (
-              <main className="flex flex-col gap-3">
-                {cartSummary.items.length === 0 ? (
-                  <Section>
-                    <Placeholder
-                      header="Your cart is empty"
-                      description="Add items from the catalog to place an order."
-                      action={
-                        <Button
-                          type="button"
-                          mode="bezeled"
-                          size="m"
-                          onClick={() => {
-                            triggerHaptic("selection")
-                            setActiveTab("shop")
-                          }}
-                        >
-                          Browse catalog
-                        </Button>
-                      }
-                    >
-                      <HugeiconsIcon icon={ShoppingCart01Icon} strokeWidth={2} aria-hidden="true" className="size-10" />
-                    </Placeholder>
-                  </Section>
-                ) : (
-                  <>
-                    <CartProductSections
-                      items={cartSummary.items}
-                      products={products}
-                      currency={store.currency}
-                      onUpdateCart={updateCart}
-                      onSwitchVariant={switchCartVariant}
-                    />
-
-                    <Section header="Summary">
-                      <Cell
-                        Component="div"
-                        readOnly
-                        after={
-                          <Text className="tabular-nums">
-                            {formatMoney(cartSummary.subtotalMinor, store.currency)}
-                          </Text>
-                        }
-                      >
-                        Subtotal
-                      </Cell>
-                      <Cell
-                        Component="div"
-                        readOnly
-                        subtitle={
-                          effectiveFulfillmentMode === "pickup"
-                            ? "Store pickup"
-                            : selectedRate
-                              ? `${selectedRate.providerName} — ${selectedRate.name}`
-                              : selectedZone?.name
-                        }
-                        after={
-                          pricing.deliveryQuote.feeCollectionMode ===
-                            "pay_to_courier" &&
-                          pricing.deliveryQuote.courierPayableFeeMinor > 0 ? (
-                            <Text className="tabular-nums">
-                              {formatMoney(
-                                pricing.deliveryQuote.courierPayableFeeMinor,
-                                store.currency
-                              )}{" "}
-                              to courier
-                            </Text>
-                          ) : cartSummary.deliveryFeeMinor === 0 &&
-                            (effectiveFulfillmentMode === "pickup" ||
-                              selectedRate ||
-                              selectedZone) ? (
-                            <Badge
-                              type="number"
-                              mode="secondary"
-                              className="m-0 shrink-0"
-                            >
-                              Free
-                            </Badge>
-                          ) : (
-                            <Text className="tabular-nums">
-                              {formatMoney(
-                                cartSummary.deliveryFeeMinor,
-                                store.currency
-                              )}
-                            </Text>
-                          )
-                        }
-                      >
-                        Delivery fee
-                      </Cell>
-                      <Cell
-                        Component="div"
-                        readOnly
-                        after={
-                          <Text weight="2" className="tabular-nums">
-                            {formatMoney(cartSummary.totalMinor, store.currency)}
-                          </Text>
-                        }
-                      >
-                        Total
-                      </Cell>
-                    </Section>
-                  </>
-                )}
-              </main>
-            ) : null}
-
-            {activeTab === "order" ? (
-              <main>
-                {activeOrder ? (
-                  <ActiveOrderSection
-                    activeOrder={activeOrder}
-                    orderAction={orderAction}
-                    onCheckPayment={() => void handleCheckPayment()}
-                    onCancelOrder={() => void handleCancelOrder()}
-                    onUploadSlip={handleUploadOrderSlip}
-                  />
-                ) : (
-                  <Section>
-                    <Placeholder
-                      header="No active order"
-                      description="Your KHQR payment status and receipt appear here after checkout."
-                      action={
-                        <Button
-                          type="button"
-                          mode="bezeled"
-                          size="m"
-                          onClick={() => {
-                            triggerHaptic("selection")
-                            setActiveTab("shop")
-                          }}
-                        >
-                          Browse catalog
-                        </Button>
-                      }
-                    >
-                      <ReceiptTextIcon aria-hidden="true" className="size-10" />
-                    </Placeholder>
-                  </Section>
-                )}
-              </main>
-            ) : null}
-          </List>
-          </>
-        ) : null}
-
-        <div className="hangbong-tma-bottom-dock">
-          <div className="hangbong-tma-dock-inner">
-            {showFloatingCartBar ? (
-              <div className="hangbong-tma-actionbar">
-                {activeTab === "shop" ? (
-                  <Button
-                    type="button"
-                    mode="filled"
-                    size="l"
-                    stretched
-                    className="tabular-nums"
-                    onClick={() => {
-                      triggerHaptic("light")
-                      setActiveTab("cart")
-                    }}
-                  >
-                    View cart ({cartSummary.count}) ·{" "}
-                    {formatMoney(cartSummary.subtotalMinor, store.currency)}
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    mode="filled"
-                    size="l"
-                    stretched
-                    loading={savingDraft}
-                    disabled={savingDraft}
-                    className="tabular-nums"
-                    onClick={() => {
-                      triggerHaptic("light")
-                      if (useChatWaiterHandoff) {
-                        void handleWaiterDraftHandoff()
-                      } else {
-                        setCheckoutOpen(true)
-                      }
-                    }}
-                  >
-                    {useChatWaiterHandoff
-                      ? `Continue to checkout · ${formatMoney(cartSummary.subtotalMinor, store.currency)}`
-                      : `Checkout · ${formatMoney(cartSummary.totalMinor, store.currency)}`}
-                  </Button>
-                )}
-              </div>
-            ) : null}
-
-            <Tabbar
-              role="navigation"
-              aria-label="Storefront navigation"
-              className="hangbong-tma-tabbar"
-            >
-              <Tabbar.Item
-                text="Shop"
-                selected={activeTab === "shop"}
-                aria-current={activeTab === "shop" ? "page" : undefined}
-                onClick={() => {
-                  triggerHaptic("selection")
-                  setActiveTab("shop")
-                }}
-              >
-                <HugeiconsIcon
-                  icon={ShoppingBag01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                  className="size-6"
+            ) : (
+              <EmptyState
+                size="page"
+                figure="no-files"
+                title="No active order"
+                description="Your KHQR payment status and receipt appear here after checkout."
+                actions={browseCatalog}
+              />
+            )
+          ) : cartSummary.items.length === 0 ? (
+            <EmptyState
+              size="page"
+              figure="no-files"
+              title="Your cart is empty"
+              description="Add items from the catalog to place an order."
+              actions={browseCatalog}
+            />
+          ) : (
+            <>
+              <CartProductSections
+                items={cartSummary.items}
+                products={products}
+                currency={store.currency}
+                onUpdateCart={updateCart}
+                onSwitchVariant={switchCartVariant}
+              />
+              <ShopSection title="Summary">
+                <ShopRow
+                  label="Subtotal"
+                  value={formatMoney(cartSummary.subtotalMinor, store.currency)}
                 />
-              </Tabbar.Item>
-              <Tabbar.Item
-                text="Cart"
-                selected={activeTab === "cart"}
-                aria-current={activeTab === "cart" ? "page" : undefined}
+                <ShopRow
+                  label="Delivery fee"
+                  hint={
+                    effectiveFulfillmentMode === "pickup"
+                      ? "Store pickup"
+                      : selectedRate
+                        ? `${selectedRate.providerName} — ${selectedRate.name}`
+                        : selectedZone?.name
+                  }
+                  value={deliveryFeeLabel}
+                />
+                <ShopRow
+                  strong
+                  label="Total"
+                  value={formatMoney(cartSummary.totalMinor, store.currency)}
+                />
+              </ShopSection>
+            </>
+          )}
+        </main>
+      )}
+
+      <ShopDock>
+        {showFloatingCartBar ? (
+          <div className="px-4 pt-3">
+            {activeTab === "shop" ? (
+              <Button
+                className="h-11 w-full tabular-nums"
                 onClick={() => {
-                  triggerHaptic("selection")
+                  triggerHaptic("light")
                   setActiveTab("cart")
                 }}
               >
-                <div className="relative inline-flex items-center justify-center">
-                  <HugeiconsIcon
-                    icon={ShoppingCart01Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className="size-6"
-                  />
-                  {cartSummary.count > 0 ? (
-                    <Badge
-                      type="number"
-                      mode="primary"
-                      className="absolute start-3.5 -top-1.5 m-0 min-w-5 justify-center tabular-nums"
-                    >
-                      {cartSummary.count}
-                    </Badge>
-                  ) : null}
-                </div>
-              </Tabbar.Item>
-              <Tabbar.Item
-                text="Order"
-                selected={activeTab === "order"}
-                aria-current={activeTab === "order" ? "page" : undefined}
+                {`View cart (${cartSummary.count}) · ${formatMoney(cartSummary.subtotalMinor, store.currency)}`}
+              </Button>
+            ) : (
+              <LoadingButton
+                className="h-11 w-full tabular-nums"
+                isLoading={savingDraft}
                 onClick={() => {
-                  triggerHaptic("selection")
-                  setActiveTab("order")
+                  triggerHaptic("light")
+                  if (useChatWaiterHandoff) {
+                    void handleWaiterDraftHandoff()
+                  } else {
+                    setCheckoutOpen(true)
+                  }
                 }}
               >
-                <div className="relative inline-flex items-center justify-center">
-                  <ReceiptTextIcon aria-hidden="true" className="size-6" />
-                  {activeOrder ? (
-                    <Badge
-                      type="dot"
-                      mode="primary"
-                      className="absolute -end-1.5 -top-0.5 m-0"
-                    />
-                  ) : null}
-                </div>
-              </Tabbar.Item>
-            </Tabbar>
+                {useChatWaiterHandoff
+                  ? `Continue to checkout · ${formatMoney(cartSummary.subtotalMinor, store.currency)}`
+                  : `Checkout · ${formatMoney(cartSummary.totalMinor, store.currency)}`}
+              </LoadingButton>
+            )}
           </div>
-        </div>
-      </div>
+        ) : null}
+        <ShopTabs
+          active={activeTab}
+          cartCount={cartSummary.count}
+          hasOrder={Boolean(activeOrder)}
+          onSelect={setActiveTab}
+        />
+      </ShopDock>
 
       <ProductDetailModal
         product={detailProduct}
         variantId={detailVariantId}
         imageIdx={detailImageIdx}
         currency={store.currency}
-        platform={tg.platform}
         inTelegram={tg.inTelegram}
         cart={cart}
         cartCount={cartSummary.count}
@@ -1130,7 +953,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         onOpenChange={setCheckoutOpen}
         store={store}
         payway={effectivePayway}
-        platform={tg.platform}
         inTelegram={tg.inTelegram}
         initData={tg.initData}
         startBotUrl={startBotUrl}
@@ -1178,30 +1000,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         submitting={submitting}
         onSubmit={(event) => void handleCheckoutSubmit(event)}
       />
-
-      {snackbar ? (
-        <Snackbar
-          key={snackbar.id}
-          duration={3200}
-          className={cn(
-            "hangbong-tma-snackbar",
-            showFloatingCartBar && "hangbong-tma-snackbar-action"
-          )}
-          before={
-            snackbar.tone === "warning" ? (
-              <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="hangbong-tma-tone-warning size-5" />
-            ) : (
-              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="hangbong-tma-tone-success size-5" />
-            )
-          }
-          onClose={() => {
-            const currentId = snackbar.id
-            setSnackbar((prev) => (prev?.id === currentId ? null : prev))
-          }}
-        >
-          {snackbar.message}
-        </Snackbar>
-      ) : null}
-    </AppRoot>
+    </TelegramAppShell>
   )
 }

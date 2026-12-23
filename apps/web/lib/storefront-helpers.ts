@@ -1,6 +1,5 @@
 import type { ProductRecord } from "@/lib/api/schemas"
 
-export type TelegramPlatform = "ios" | "base"
 export type TelegramColorScheme = "light" | "dark"
 export type OrderStatusTone = "green" | "amber" | "red"
 
@@ -35,15 +34,6 @@ export interface CartProductGroup {
   items: CartSummaryItem[]
   totalCount: number
   totalMinor: number
-}
-
-export function resolveTelegramPlatform(
-  rawPlatform?: string | null
-): TelegramPlatform {
-  if (rawPlatform === "ios" || rawPlatform === "macos") {
-    return "ios"
-  }
-  return "base"
 }
 
 export function buildVariantLookup(

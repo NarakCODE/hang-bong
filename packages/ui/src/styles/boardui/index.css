@@ -82,3 +82,63 @@ html.boardui.boardui.boardui {
     font-size: 16px;
   }
 }
+
+/* A shop's accent color, chosen by the merchant. It re-tints BoardUI's accent
+ * steps on <html>, so sheets and menus outside the page follow it. Green,
+ * orange and amber use darker middle steps, so white button text stays
+ * readable. The default (cobalt) is BoardUI's own blue. */
+html:has([data-shop-accent="green"]) {
+  --color-accent-50: var(--color-green-50);
+  --color-accent-100: var(--color-green-100);
+  --color-accent-200: var(--color-green-200);
+  --color-accent-300: var(--color-green-300);
+  --color-accent-400: var(--color-green-500);
+  --color-accent-500: var(--color-green-600);
+  --color-accent-600: var(--color-green-700);
+  --color-accent-700: var(--color-green-800);
+  --color-accent-800: var(--color-green-800);
+  --color-accent-900: var(--color-green-900);
+  --color-accent-950: var(--color-green-950);
+}
+
+html:has([data-shop-accent="orange"]) {
+  --color-accent-50: var(--color-orange-50);
+  --color-accent-100: var(--color-orange-100);
+  --color-accent-200: var(--color-orange-200);
+  --color-accent-300: var(--color-orange-300);
+  --color-accent-400: var(--color-orange-500);
+  --color-accent-500: var(--color-orange-600);
+  --color-accent-600: var(--color-orange-700);
+  --color-accent-700: var(--color-orange-800);
+  --color-accent-800: var(--color-orange-800);
+  --color-accent-900: var(--color-orange-900);
+  --color-accent-950: var(--color-orange-950);
+}
+
+html:has([data-shop-accent="amber"]) {
+  --color-accent-50: var(--color-amber-50);
+  --color-accent-100: var(--color-amber-100);
+  --color-accent-200: var(--color-amber-200);
+  --color-accent-300: var(--color-amber-300);
+  --color-accent-400: var(--color-amber-500);
+  --color-accent-500: var(--color-amber-600);
+  --color-accent-600: var(--color-amber-700);
+  --color-accent-700: var(--color-amber-800);
+  --color-accent-800: var(--color-amber-800);
+  --color-accent-900: var(--color-amber-900);
+  --color-accent-950: var(--color-amber-950);
+}
+
+html:has([data-shop-accent="purple"]) {
+  --color-accent-50: var(--color-purple-50);
+  --color-accent-100: var(--color-purple-100);
+  --color-accent-200: var(--color-purple-200);
+  --color-accent-300: var(--color-purple-300);
+  --color-accent-400: var(--color-purple-400);
+  --color-accent-500: var(--color-purple-500);
+  --color-accent-600: var(--color-purple-600);
+  --color-accent-700: var(--color-purple-700);
+  --color-accent-800: var(--color-purple-800);
+  --color-accent-900: var(--color-purple-900);
+  --color-accent-950: var(--color-purple-950);
+}

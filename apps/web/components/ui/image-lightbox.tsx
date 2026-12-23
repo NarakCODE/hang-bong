@@ -50,7 +50,6 @@ export interface LightboxImageProps {
   gallery?: readonly LightboxMediaItem[]
   initialIndex?: number
   surface?: "neutral" | "light"
-  overDrawer?: boolean
   onError?: () => void
 }
 

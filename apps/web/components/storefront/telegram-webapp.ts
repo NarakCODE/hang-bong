@@ -2,11 +2,7 @@
 
 import * as React from "react"
 
-import {
-  resolveTelegramPlatform,
-  type TelegramColorScheme,
-  type TelegramPlatform,
-} from "@/lib/storefront-helpers"
+import type { TelegramColorScheme } from "@/lib/storefront-helpers"
 
 export interface TelegramWebAppInstance {
   initData?: string
@@ -44,17 +40,13 @@ export type TelegramWebAppWindow = Window & {
 export interface TelegramWebAppSnapshot {
   initData: string
   colorScheme: TelegramColorScheme
-  platform: TelegramPlatform
   inTelegram: boolean
-  nativeTheme: boolean
 }
 
 const SERVER_TELEGRAM_SNAPSHOT: TelegramWebAppSnapshot = {
   initData: "",
   colorScheme: "light",
-  platform: "base",
   inTelegram: false,
-  nativeTheme: false,
 }
 
 let cachedSnapshot: TelegramWebAppSnapshot = SERVER_TELEGRAM_SNAPSHOT
@@ -77,7 +69,10 @@ function readTelegramSnapshot(): TelegramWebAppSnapshot {
   if (typeof window === "undefined") return SERVER_TELEGRAM_SNAPSHOT
   const tg = readTelegramWebApp()
   const initData = tg?.initData ?? ""
-  const inTelegram = Boolean(tg && (initData.length > 0 || Boolean(tg.platform && tg.platform !== "unknown")))
+  const inTelegram = Boolean(
+    tg &&
+    (initData.length > 0 || Boolean(tg.platform && tg.platform !== "unknown"))
+  )
   const prefersDark =
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -88,19 +83,11 @@ function readTelegramSnapshot(): TelegramWebAppSnapshot {
     : prefersDark
       ? "dark"
       : "light"
-  const platform = resolveTelegramPlatform(tg?.platform)
-  const nativeTheme =
-    inTelegram &&
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--tg-theme-bg-color")
-      .trim().length > 0
 
   if (
     cachedSnapshot.initData === initData &&
     cachedSnapshot.colorScheme === colorScheme &&
-    cachedSnapshot.platform === platform &&
-    cachedSnapshot.inTelegram === inTelegram &&
-    cachedSnapshot.nativeTheme === nativeTheme
+    cachedSnapshot.inTelegram === inTelegram
   ) {
     return cachedSnapshot
   }
@@ -108,9 +95,7 @@ function readTelegramSnapshot(): TelegramWebAppSnapshot {
   cachedSnapshot = {
     initData,
     colorScheme,
-    platform,
     inTelegram,
-    nativeTheme,
   }
   return cachedSnapshot
 }
@@ -171,16 +156,21 @@ export function useTelegramWebApp(): TelegramWebAppSnapshot {
     if (!tg) return
     tg.ready?.()
     tg.expand?.()
-    try {
-      tg.setHeaderColor?.("secondary_bg_color")
-      tg.setBackgroundColor?.("secondary_bg_color")
-      tg.setBottomBarColor?.("bottom_bar_bg_color")
-    } catch {
-      // Older Telegram WebApp clients reject theme key names.
-    }
-  }, [snapshot.inTelegram, snapshot.colorScheme])
+  }, [snapshot.inTelegram])
 
   return snapshot
+}
+
+/** Paints Telegram's header, overscroll area and bottom bar in the page color. */
+export function setTelegramChromeColor(hex: string): void {
+  const tg = readTelegramWebApp()
+  try {
+    tg?.setHeaderColor?.(hex)
+    tg?.setBackgroundColor?.(hex)
+    tg?.setBottomBarColor?.(hex)
+  } catch {
+    // Older Telegram clients accept only their own theme keys.
+  }
 }
 
 export function useTelegramBackButton(
@@ -214,12 +204,7 @@ export function useTelegramBackButton(
 }
 
 export type HapticKind =
-  | "selection"
-  | "light"
-  | "medium"
-  | "success"
-  | "warning"
-  | "error"
+  "selection" | "light" | "medium" | "success" | "warning" | "error"
 
 export function triggerHaptic(kind: HapticKind): void {
   const haptic = readTelegramWebApp()?.HapticFeedback

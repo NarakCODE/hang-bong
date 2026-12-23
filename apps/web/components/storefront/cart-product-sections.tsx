@@ -1,12 +1,10 @@
 "use client"
 
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import {
-  Cell,
-  IconButton,
-  Section,
-  Select,
-  Text,
-} from "@telegram-apps/telegram-ui"
+  QuantityStepper,
+  ShopSection,
+} from "@/components/storefront/shop-parts"
 import { triggerHaptic } from "@/components/storefront/telegram-webapp"
 import type { ProductRecord } from "@/lib/api/schemas"
 import { formatMoney, type Currency } from "@/lib/hangbong-types"
@@ -14,8 +12,6 @@ import {
   groupCartItemsByProduct,
   type CartSummaryItem,
 } from "@/lib/storefront-helpers"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { MinusSignIcon, Add01Icon } from "@hugeicons/core-free-icons";
 
 interface CartProductSectionsProps {
   items: readonly CartSummaryItem[]
@@ -34,130 +30,82 @@ export function CartProductSections({
   onUpdateCart,
   onSwitchVariant,
 }: CartProductSectionsProps) {
-  const groups = groupCartItemsByProduct(items, products)
+  return groupCartItemsByProduct(items, products).map((group) => {
+    const selectedVariantIds = new Set(
+      group.items.map((item) => item.variantId)
+    )
+    const hasMultipleVariants = group.variants.length > 1
 
-  return (
-    <>
-      {groups.map((group) => {
-        const selectedVariantIds = new Set(
-          group.items.map((item) => item.variantId)
-        )
-        const hasMultipleVariants = group.variants.length > 1
-
-        return (
-          <Section key={group.productId} header={group.productName}>
-            {group.items.flatMap((item) => {
-              const rows: React.ReactElement[] = []
-
-              if (hasMultipleVariants) {
-                rows.push(
-                  <Select
-                    key={`${item.variantId}-select`}
-                    aria-label={`Variant for ${group.productName}`}
-                    value={item.variantId}
-                    disabled={disabled}
-                    onChange={(event) => {
-                      const nextId = event.target.value
-                      if (nextId && nextId !== item.variantId) {
-                        triggerHaptic("selection")
-                        onSwitchVariant(item.variantId, nextId)
-                      }
-                    }}
-                  >
-                    {group.variants.map((variant) => {
-                      const takenByOtherRow =
-                        variant.id !== item.variantId &&
-                        selectedVariantIds.has(variant.id)
-                      const outOfStock = variant.availableQty <= 0
-                      const suffix = outOfStock
-                        ? " · Sold out"
-                        : takenByOtherRow
-                          ? " · In cart"
-                          : ""
-                      return (
-                        <option
-                          key={variant.id}
-                          value={variant.id}
-                          disabled={outOfStock || takenByOtherRow}
-                        >
-                          {variant.title} ·{" "}
-                          {formatMoney(variant.priceMinor, currency)}
-                          {suffix}
-                        </option>
-                      )
-                    })}
-                  </Select>
-                )
-              }
-
-              rows.push(
-                <Cell
-                  key={`${item.variantId}-row`}
-                  Component="div"
-                  readOnly
-                  multiline
-                  subtitle={
-                    <div className="flex flex-col gap-0.5">
-                      <span className="tabular-nums">
-                        {hasMultipleVariants
-                          ? `${formatMoney(item.priceMinor, currency)} each · ${item.availableQty} left`
-                          : `${item.variantTitle} · ${formatMoney(item.priceMinor, currency)}`}
-                      </span>
-                      {item.note?.trim() ? (
-                        <span className="text-text-secondary">
-                          Note: {item.note.trim()}
-                        </span>
-                      ) : null}
-                    </div>
+    return (
+      <ShopSection key={group.productId} title={group.productName}>
+        {group.items.map((item) => (
+          <div key={item.variantId} className="flex flex-col gap-3 px-4 py-3">
+            {hasMultipleVariants ? (
+              <Select
+                aria-label={`Variant for ${group.productName}`}
+                selectedKey={item.variantId}
+                isDisabled={disabled}
+                className="w-full"
+                triggerClassName="w-full"
+                onSelectionChange={(key) => {
+                  const nextId = String(key)
+                  if (nextId && nextId !== item.variantId) {
+                    triggerHaptic("selection")
+                    onSwitchVariant(item.variantId, nextId)
                   }
-                  after={
-                    <div className="flex items-center gap-1.5">
-                      <IconButton
-                        type="button"
-                        mode="gray"
-                        size="s"
-                        disabled={disabled}
-                        aria-label={`Decrease ${group.productName} ${item.variantTitle}`}
-                        onClick={() => {
-                          triggerHaptic("light")
-                          onUpdateCart(item.variantId, -1, item.availableQty)
-                        }}
-                      >
-                        <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                      </IconButton>
-                      <Text
-                        weight="2"
-                        className="min-w-5 text-center tabular-nums"
-                      >
-                        {item.qty}
-                      </Text>
-                      <IconButton
-                        type="button"
-                        mode="bezeled"
-                        size="s"
-                        disabled={disabled || item.qty >= item.availableQty}
-                        aria-label={`Increase ${group.productName} ${item.variantTitle}`}
-                        onClick={() => {
-                          triggerHaptic("light")
-                          onUpdateCart(item.variantId, 1, item.availableQty)
-                        }}
-                      >
-                        <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                      </IconButton>
-                    </div>
-                  }
-                >
-                  <Text weight="2" className="tabular-nums">
-                    {formatMoney(item.lineTotalMinor, currency)}
-                  </Text>
-                </Cell>
-              )
+                }}
+              >
+                {group.variants.map((variant) => {
+                  const inOtherRow =
+                    variant.id !== item.variantId &&
+                    selectedVariantIds.has(variant.id)
+                  const soldOut = variant.availableQty <= 0
+                  const label = `${variant.title} · ${formatMoney(variant.priceMinor, currency)}${
+                    soldOut ? " · Sold out" : inOtherRow ? " · In cart" : ""
+                  }`
+                  return (
+                    <SelectItem
+                      key={variant.id}
+                      id={variant.id}
+                      textValue={label}
+                      isDisabled={soldOut || inOtherRow}
+                    >
+                      {label}
+                    </SelectItem>
+                  )
+                })}
+              </Select>
+            ) : null}
 
-              return rows
-            })}
-          </Section>
-        )
-      })}
-    </>
-  )
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-body-medium text-text-primary tabular-nums">
+                  {formatMoney(item.lineTotalMinor, currency)}
+                </span>
+                <span className="text-body-2-regular text-text-secondary tabular-nums">
+                  {hasMultipleVariants
+                    ? `${formatMoney(item.priceMinor, currency)} each · ${item.availableQty} left`
+                    : `${item.variantTitle} · ${formatMoney(item.priceMinor, currency)}`}
+                </span>
+                {item.note?.trim() ? (
+                  <span className="text-body-2-regular leading-relaxed wrap-break-word text-text-secondary">
+                    Note: {item.note.trim()}
+                  </span>
+                ) : null}
+              </div>
+              <QuantityStepper
+                name={`${group.productName} ${item.variantTitle}`}
+                qty={item.qty}
+                max={item.availableQty}
+                disabled={disabled}
+                onStep={(delta) =>
+                  onUpdateCart(item.variantId, delta, item.availableQty)
+                }
+              />
+            </div>
+          </div>
+        ))}
+      </ShopSection>
+    )
+  })
 }

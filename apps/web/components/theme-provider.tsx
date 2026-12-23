@@ -13,6 +13,7 @@ import {
   applyGlassEffectsToDocument,
   applyThemePresetToDocument,
   applyThemeToDocument,
+  isTelegramAppRoute,
   parseStoredGlassEffects,
   parseStoredTheme,
   parseStoredThemePreset,
@@ -190,9 +191,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const storedPreset = resolveThemePresetValue(themePreset)
   const effectivePreset = resolveDocumentThemePreset(storedPreset, pathname)
 
+  const followsTelegram = isTelegramAppRoute(pathname)
   React.useEffect(() => {
-    syncThemeToDocument(resolvedTheme)
-  }, [resolvedTheme])
+    if (!followsTelegram) syncThemeToDocument(resolvedTheme)
+  }, [followsTelegram, resolvedTheme])
 
   React.useEffect(() => {
     syncThemePresetToDocument(effectivePreset)
@@ -210,9 +212,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const reconcile = () => {
       const wrongTheme = resolvedTheme === "dark" ? "light" : "dark"
       if (
-        !root.classList.contains(resolvedTheme) ||
-        root.classList.contains(wrongTheme) ||
-        root.style.colorScheme !== resolvedTheme
+        !followsTelegram &&
+        (!root.classList.contains(resolvedTheme) ||
+          root.classList.contains(wrongTheme) ||
+          root.style.colorScheme !== resolvedTheme)
       ) {
         applyThemeToDocument(resolvedTheme, root)
       }
@@ -231,7 +234,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       attributeFilter: ["class", "style", "data-glass", THEME_PRESET_ATTRIBUTE],
     })
     return () => observer.disconnect()
-  }, [resolvedTheme, effectivePreset, glassEffects])
+  }, [followsTelegram, resolvedTheme, effectivePreset, glassEffects])
 
   const setTheme = React.useCallback((nextTheme: string) => {
     const normalized = parseStoredTheme(nextTheme)

@@ -1,7 +1,8 @@
 import { cache } from "react"
 import type { Metadata } from "next"
 
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { TelegramAppShell } from "@/components/storefront/telegram-app-shell"
 import { TmaAdminClient } from "@/components/tma-admin/tma-admin-client"
 import { loadTmaAdminMeta } from "@/lib/api/tma-admin"
 
@@ -30,16 +31,20 @@ export default async function TmaAdminPage({
   const loaded = await getCachedMeta(slug)
   if (!loaded.ok) {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center bg-bg-base p-4">
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+      <TelegramAppShell className="justify-center px-4">
+        <main>
           <EmptyState
-            size="section"
-            icon="warning"
-            title="Store console unavailable"
+            size="page"
+            figure="no-results"
+            title={
+              <span role="heading" aria-level={1}>
+                Store console unavailable
+              </span>
+            }
             description={loaded.message}
           />
-        </div>
-      </main>
+        </main>
+      </TelegramAppShell>
     )
   }
 

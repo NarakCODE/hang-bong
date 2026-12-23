@@ -1,97 +1,47 @@
 "use client"
 
-import { AppRoot, Skeleton, Tabbar } from "@telegram-apps/telegram-ui"
-import { ReceiptTextIcon } from "lucide-react"
-
-import { useTelegramWebApp } from "@/components/storefront/telegram-webapp"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ShoppingBag01Icon, ShoppingCart01Icon } from "@hugeicons/core-free-icons";
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { cx } from "@workspace/ui/utils/cx"
+import { ShopDock, ShopTabs } from "@/components/storefront/shop-dock"
+import { TelegramAppShell } from "@/components/storefront/telegram-app-shell"
 
 export default function StorefrontLoading() {
-  const tg = useTelegramWebApp()
-
   return (
-    <AppRoot
-      appearance={tg.colorScheme}
-      platform={tg.platform}
-      className={cn(
-        "hangbong-tma",
-        tg.nativeTheme && "hangbong-tma-native",
-        tg.colorScheme === "dark" && "dark"
-      )}
-    >
-      <div className="hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col">
-        <div className="flex items-center gap-3 px-4 pt-3 pb-2.5">
-          <Skeleton visible className="size-10 shrink-0 rounded-full" />
+    <TelegramAppShell>
+      <div
+        role="status"
+        aria-label="Loading store"
+        className="flex flex-col gap-3 px-4 pt-3"
+      >
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-10 rounded-lg" />
           <div className="flex flex-col gap-1.5">
-            <Skeleton visible className="h-4 w-36 rounded-md" />
-            <Skeleton visible className="h-3 w-44 rounded-md" />
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-3 w-44" />
           </div>
         </div>
-
-        <div className="hangbong-tma-sticky-bar flex flex-col gap-2 py-2.5">
-          <div className="px-4">
-            <Skeleton visible className="h-10 w-full rounded-xl" />
-          </div>
-          <div className="hangbong-tma-chips hangbong-tma-scroll-rail">
-            <Skeleton visible className="h-8 w-14 rounded-full" />
-            <Skeleton visible className="h-8 w-24 rounded-full" />
-            <Skeleton visible className="h-8 w-20 rounded-full" />
-            <Skeleton visible className="h-8 w-24 rounded-full" />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between px-4 pt-3">
-          <Skeleton visible className="h-3.5 w-20 rounded-md" />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 px-4 pt-2 pb-2">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div
+        <Skeleton className="h-9 w-full rounded-2lg" />
+        <div className="flex gap-2 overflow-hidden">
+          {["w-12", "w-24", "w-20", "w-24"].map((width, index) => (
+            <Skeleton
               key={index}
-              className="flex flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
-            >
-              <Skeleton visible className="aspect-square w-full" />
-              <div className="flex flex-col gap-2 p-2.5">
-                <Skeleton visible className="h-4 w-24 rounded-md" />
-                <Skeleton visible className="h-3.5 w-14 rounded-md" />
-                <Skeleton visible className="h-9 w-full rounded-lg" />
-              </div>
+              className={cx("h-8 shrink-0 rounded-full", width)}
+            />
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3 pt-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="flex flex-col gap-2">
+              <Skeleton className="aspect-square w-full rounded-2xl" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-8 w-full rounded-lg" />
             </div>
           ))}
         </div>
-
-        <div className="hangbong-tma-bottom-dock">
-          <div className="hangbong-tma-dock-inner">
-            <Tabbar
-              role="navigation"
-              aria-label="Storefront navigation"
-              className="hangbong-tma-tabbar"
-            >
-              <Tabbar.Item text="Shop" selected disabled>
-                <HugeiconsIcon
-                  icon={ShoppingBag01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                  className="size-6"
-                />
-              </Tabbar.Item>
-              <Tabbar.Item text="Cart" disabled>
-                <HugeiconsIcon
-                  icon={ShoppingCart01Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                  className="size-6"
-                />
-              </Tabbar.Item>
-              <Tabbar.Item text="Order" disabled>
-                <ReceiptTextIcon aria-hidden="true" className="size-6" />
-              </Tabbar.Item>
-            </Tabbar>
-          </div>
-        </div>
       </div>
-    </AppRoot>
+      <ShopDock>
+        <ShopTabs active="shop" cartCount={0} hasOrder={false} />
+      </ShopDock>
+    </TelegramAppShell>
   )
 }
