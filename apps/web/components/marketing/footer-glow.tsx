@@ -82,10 +82,7 @@ export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
                 aria-label="HangBong home"
                 className="inline-flex w-fit items-center outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
               >
-                <HangBongLogo
-                  variant="cobalt"
-                  className="h-5 w-auto dark:text-text-primary"
-                />
+                <HangBongLogo />
               </Link>
               <p className="max-w-xs text-body-regular text-text-secondary">
                 {copy.tagline}

@@ -11,7 +11,7 @@ import type {
 } from "@hangbong/contracts"
 
 import { cx } from "@workspace/ui/utils/cx"
-import { HangBongMark } from "@/components/brand/hangbong-logo"
+import { HangBongMarkMono } from "@/components/brand/hangbong-logo"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
@@ -199,7 +199,7 @@ function StorePaperLogo({
       />
     )
   }
-  return <HangBongMark className={cx("shrink-0", sizeClass)} />
+  return <HangBongMarkMono className={cx("shrink-0", sizeClass)} />
 }
 
 function zoneRing(active: boolean, clickable: boolean): string {

@@ -17,9 +17,8 @@
     var(--font-wordmark), var(--font-inter), ui-sans-serif, system-ui,
     sans-serif;
   --color-brand-cobalt: #2563ff;
-  --color-brand-mark: #2563ff;
-  --color-brand-mark-ink: #090d16;
-  --color-brand-local: #f59e0b;
+  --color-brand-ink: #0f172a;
+  --color-brand-frost: #f8fafc;
 }
 
 @layer base {

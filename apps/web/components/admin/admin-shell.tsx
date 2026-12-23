@@ -195,7 +195,7 @@ function AdminFrame({ children }: { children: React.ReactNode }) {
                     <HangBongMark className="size-5 shrink-0" />
                     {folded ? null : (
                       <>
-                        <HangBongWordmark className="truncate text-headline-medium leading-6 text-text-primary" />
+                        <HangBongWordmark className="truncate text-base leading-6" />
                         <Chip variant="caption" color="blue">
                           Admin
                         </Chip>
