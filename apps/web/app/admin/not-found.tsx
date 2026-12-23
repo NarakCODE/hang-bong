@@ -1,9 +1,5 @@
-import Link from "next/link"
-import {
-  STATUS_LINK_PRIMARY,
-  STATUS_LINK_SECONDARY,
-  StatusPage,
-} from "@/components/feedback/status-page"
+import { StatusPage } from "@/components/feedback/status-page"
+import { ButtonNextLink } from "@/components/ui/links"
 
 export default function AdminNotFound() {
   return (
@@ -14,14 +10,14 @@ export default function AdminNotFound() {
       title="Admin page not found"
       description="This admin console route does not exist or may have moved."
       primaryAction={
-        <Link href="/admin" className={STATUS_LINK_PRIMARY}>
+        <ButtonNextLink size="small" href="/admin">
           Admin overview
-        </Link>
+        </ButtonNextLink>
       }
       secondaryAction={
-        <Link href="/admin/stores" className={STATUS_LINK_SECONDARY}>
+        <ButtonNextLink variant="secondary" size="small" href="/admin/stores">
           View stores
-        </Link>
+        </ButtonNextLink>
       }
     />
   )

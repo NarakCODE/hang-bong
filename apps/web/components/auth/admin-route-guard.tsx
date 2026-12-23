@@ -1,14 +1,11 @@
 "use client"
 
 import type { ReactNode } from "react"
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 
 import { useAdmin } from "@/components/admin/admin-provider"
-import {
-  STATUS_LINK_SECONDARY,
-  StatusPage,
-} from "@/components/feedback/status-page"
+import { StatusPage } from "@/components/feedback/status-page"
+import { ButtonNextLink } from "@/components/ui/links"
 import { adminRouteAllowed } from "@/lib/models/access"
 
 export function AdminRouteGuard({ children }: { children: ReactNode }) {
@@ -25,13 +22,13 @@ export function AdminRouteGuard({ children }: { children: ReactNode }) {
         description="Your platform role does not include this HangBong admin page."
         secondaryAction={
           pathname === "/admin" ? (
-            <Link href="/" className={STATUS_LINK_SECONDARY}>
+            <ButtonNextLink variant="secondary" size="small" href="/">
               Back to home
-            </Link>
+            </ButtonNextLink>
           ) : (
-            <Link href="/admin" className={STATUS_LINK_SECONDARY}>
+            <ButtonNextLink variant="secondary" size="small" href="/admin">
               Admin overview
-            </Link>
+            </ButtonNextLink>
           )
         }
       />

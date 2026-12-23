@@ -1,18 +1,21 @@
 "use client"
 
 import * as React from "react"
-import { Button } from "@workspace/ui/components/ui/button"
+import {
+  RiArrowDownSLine,
+  RiCheckLine,
+  RiFileCopyLine,
+  RiRefreshLine,
+} from "@remixicon/react"
+
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { cx } from "@workspace/ui/utils/cx"
 import {
   StatusPage,
   type StatusVariant,
 } from "@/components/feedback/status-page"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  ArrowDown01Icon,
-  Copy01Icon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons"
+import { ButtonNextLink } from "@/components/ui/links"
 
 function extractErrorDetails(error: unknown): {
   message: string | null
@@ -68,43 +71,23 @@ function DigestCopyRow({ digest }: { digest: string }) {
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-body-mini-regular text-text-tertiary">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-body-2-regular text-text-tertiary">
         <span>Reference</span>
-        <code className="break-all font-mono text-body-mini-medium tabular-nums text-text-secondary">
+        <code className="font-mono text-body-2-medium break-all text-text-secondary tabular-nums">
           {digest}
         </code>
       </div>
 
       <Button
+        variant="secondary"
+        size="xs"
         type="button"
-        mode="ghost"
-        size="micro"
-        className="shrink-0 self-start"
+        leadingIcon={copied ? RiCheckLine : RiFileCopyLine}
         onClick={() => void handleCopy()}
         aria-label={copied ? "Reference ID copied" : "Copy reference ID"}
+        className="shrink-0 self-start"
       >
-        <span className="relative inline-flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "inline-flex items-center gap-1 transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none",
-              copied ? "opacity-0 blur-xs" : "opacity-100"
-            )}
-          >
-            <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-3" />
-            <span>Copy ID</span>
-          </span>
-          <span
-            aria-hidden="true"
-            className={cn(
-              "absolute inset-0 inline-flex items-center gap-1 text-green-emphasis transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none",
-              copied ? "opacity-100" : "opacity-0 blur-xs"
-            )}
-          >
-            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-3" />
-            <span>Copied</span>
-          </span>
-        </span>
+        {copied ? "Copied" : "Copy ID"}
       </Button>
     </div>
   )
@@ -190,43 +173,38 @@ export function ErrorBoundaryView({
       hideHeaderMeta
       role="alert"
       primaryAction={
-        <Button
+        <LoadingButton
+          size="small"
+          leadingIcon={RiRefreshLine}
+          isLoading={retrying}
           type="button"
-          mode="primary"
-          size="regular"
-          loading={{ isLoading: retrying }}
-          iconStart="refresh"
           onClick={handleRetry}
         >
           Try again
-        </Button>
+        </LoadingButton>
       }
       secondaryAction={
         secondaryAction !== undefined ? (
           secondaryAction
         ) : backHref ? (
-          <Button mode="secondary" size="regular" href={backHref}>
+          <ButtonNextLink variant="secondary" size="small" href={backHref}>
             {backLabel}
-          </Button>
+          </ButtonNextLink>
         ) : undefined
       }
       footer={
         <details className="group">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-body-mini-medium text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-body-2-medium text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
             <span>Technical details</span>
-            <HugeiconsIcon
-              icon={ArrowDown01Icon}
-              strokeWidth={2}
-              className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none"
-            />
+            <RiArrowDownSLine className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none" />
           </summary>
-          <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-border-gray bg-bg-secondary p-3">
-            <div className="flex flex-wrap items-center gap-2 text-body-mini-regular text-text-secondary">
+          <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-border-button-default bg-background-secondary-default p-3">
+            <div className="flex flex-wrap items-center gap-2 text-body-2-regular text-text-secondary">
               <span
                 aria-hidden="true"
-                className={cn(
+                className={cx(
                   "size-1.5 shrink-0 rounded-full",
-                  resolvedTone === "amber" ? "bg-amber-base" : "bg-red-base"
+                  resolvedTone === "amber" ? "bg-yellow-500" : "bg-red-500"
                 )}
               />
               <span className="font-mono tabular-nums">{resolvedCode}</span>

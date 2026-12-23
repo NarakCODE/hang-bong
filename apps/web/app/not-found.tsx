@@ -1,9 +1,5 @@
-import Link from "next/link"
-import {
-  STATUS_LINK_PRIMARY,
-  STATUS_LINK_SECONDARY,
-  StatusPage,
-} from "@/components/feedback/status-page"
+import { StatusPage } from "@/components/feedback/status-page"
+import { ButtonNextLink } from "@/components/ui/links"
 
 export default function NotFound() {
   return (
@@ -13,14 +9,14 @@ export default function NotFound() {
       title="Page not found"
       description="The page you requested does not exist or may have moved to another address."
       primaryAction={
-        <Link href="/" className={STATUS_LINK_PRIMARY}>
+        <ButtonNextLink size="small" href="/">
           Back to home
-        </Link>
+        </ButtonNextLink>
       }
       secondaryAction={
-        <Link href="/dashboard" className={STATUS_LINK_SECONDARY}>
+        <ButtonNextLink variant="secondary" size="small" href="/dashboard">
           Open dashboard
-        </Link>
+        </ButtonNextLink>
       }
     />
   )

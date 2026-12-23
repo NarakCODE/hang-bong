@@ -11,34 +11,32 @@ import {
   type StructuredLocationSnapshotDto,
 } from "@hangbong/contracts"
 import { getDistrictByCode, getProvinceByCode } from "@hangbong/location"
-import { REGEXP_ONLY_DIGITS } from "input-otp"
 import {
-  ArrowLeftIcon,
-  CalendarIcon,
-  DownloadIcon,
-  ExternalLinkIcon,
-  GemIcon,
-  GlobeIcon,
-  LayoutGridIcon,
-  ShirtIcon,
-  SmartphoneIcon,
-  SparklesIcon,
-  StoreIcon,
-  UtensilsIcon,
-} from "lucide-react"
+  RiArrowLeftLine,
+  RiDownloadLine,
+  RiExternalLinkLine,
+  RiCalendarLine,
+  RiLayoutGridLine,
+  RiRestaurantLine,
+  RiSmartphoneLine,
+  RiSparklingLine,
+  RiStore2Line,
+  RiTShirtLine,
+  RiVipDiamondLine,
+  type RemixiconComponentType,
+} from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
-import { Input } from "@workspace/ui/components/ui/input"
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@workspace/ui/components/ui/input-otp"
-import { Tag } from "@workspace/ui/components/ui/pill-tag"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { LinkButton } from "@workspace/ui/components/base/buttons/link-button"
+import { RadioCard } from "@workspace/ui/components/base/radio/radio-card"
+import { RadioGroup } from "@workspace/ui/components/base/radio/radio"
+import { cx } from "@workspace/ui/utils/cx"
+import { AuthCodeField } from "@/components/auth/auth-code-field"
 import { toast } from "@/lib/toast"
 import {
   BOTFATHER_DEEPLINK,
@@ -73,7 +71,8 @@ import {
 } from "@/lib/hangbong-types"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type FlowStepId = Exclude<OnboardingStepId, "password">
 
@@ -83,19 +82,16 @@ const ONBOARDING_STEPS: readonly FlowStepId[] = [
   "bot",
 ]
 
-const BUSINESS_TYPE_ICONS: Record<
-  BusinessChoiceId,
-  React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
-> = {
-  clothing_fashion: ShirtIcon,
-  electronics_gadgets: SmartphoneIcon,
-  accessories_jewelry: GemIcon,
-  food_beverage: UtensilsIcon,
-  beauty_skincare: SparklesIcon,
-  digital_goods: DownloadIcon,
-  services_bookings: CalendarIcon,
-  general_retail: StoreIcon,
-  other: LayoutGridIcon,
+const BUSINESS_TYPE_ICONS: Record<BusinessChoiceId, RemixiconComponentType> = {
+  clothing_fashion: RiTShirtLine,
+  electronics_gadgets: RiSmartphoneLine,
+  accessories_jewelry: RiVipDiamondLine,
+  food_beverage: RiRestaurantLine,
+  beauty_skincare: RiSparklingLine,
+  digital_goods: RiDownloadLine,
+  services_bookings: RiCalendarLine,
+  general_retail: RiStore2Line,
+  other: RiLayoutGridLine,
 }
 
 function setActiveStoreCookie(storeId: string): void {
@@ -622,8 +618,7 @@ export function OnboardingWizard({
     }
   }
 
-  const canSkip =
-    activeStep === "business_type" || activeStep === "bot"
+  const canSkip = activeStep === "business_type" || activeStep === "bot"
 
   const stepLabels: Record<FlowStepId, string> = {
     store: copy.store.stepLabel,
@@ -633,35 +628,35 @@ export function OnboardingWizard({
 
   if (completed) {
     return (
-      <div className="flex min-h-dvh flex-col bg-bg-canvas text-text-primary">
+      <div className="flex min-h-dvh flex-col bg-background-full text-text-primary">
         <main
           aria-label="Store onboarding"
           className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-5 py-8 text-center sm:py-12"
         >
-          <div className="animate-in fade-in slide-in-from-bottom-1 flex w-full flex-col items-center gap-3 duration-200 motion-reduce:animate-none sm:gap-4">
+          <div className="flex w-full animate-in flex-col items-center gap-3 duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none sm:gap-4">
             <OnboardingIllustration
               kind="ready"
               className="size-40 sm:size-48"
             />
             <h1
-              className={cn(
-                "text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
-                isKm && "leading-relaxed"
+              className={cx(
+                "text-display-4-medium text-text-primary sm:text-display-3-medium",
+                isKm && "leading-relaxed sm:leading-relaxed"
               )}
             >
               {copy.ready.title}
             </h1>
             <p
-              className={cn(
-                "max-w-full wrap-anywhere text-body-small-regular text-text-secondary",
+              className={cx(
+                "max-w-full text-body-regular wrap-anywhere text-text-secondary",
                 isKm && "leading-relaxed"
               )}
             >
               {storeName.trim() || copy.store.storeNamePlaceholder} ·{" "}
               {selectedBusinessLabel} · {currency}
             </p>
-            <div className="mt-1 inline-flex items-center gap-2 text-body-small-regular text-text-tertiary">
-              <Spinner className="size-4 shrink-0 text-text-secondary" />
+            <div className="mt-1 inline-flex items-center gap-2 text-body-regular text-text-tertiary">
+              <Spinner size="sm" />
               <span>{copy.ready.redirecting}</span>
             </div>
           </div>
@@ -671,73 +666,59 @@ export function OnboardingWizard({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-bg-canvas text-text-primary">
+    <div className="flex min-h-dvh flex-col bg-background-full text-text-primary">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-5 pt-6 pb-2 sm:px-8 lg:pt-8">
         <div className="flex min-w-0 items-center gap-2">
           {stepIndex > 0 ? (
             <Button
-              type="button"
-              mode="ghost"
+              variant="secondary"
               size="small"
+              leadingIcon={RiArrowLeftLine}
+              type="button"
               disabled={isBusy}
-              className="lg:hidden"
-              iconStart={
-                <ArrowLeftIcon aria-hidden="true" className="size-4" />
-              }
               onClick={goBack}
+              className="lg:hidden"
             >
               {copy.common.back}
             </Button>
           ) : null}
           {initialStores.length > 0 ? (
-            <Button
-              mode="ghost"
+            <ButtonNextLink
+              variant="secondary"
               size="small"
+              leadingIcon={RiArrowLeftLine}
               href="/dashboard"
-              className={cn(stepIndex > 0 && "hidden lg:inline-flex")}
-              iconStart={
-                <ArrowLeftIcon aria-hidden="true" className="size-4" />
-              }
+              className={cx(stepIndex > 0 && "hidden lg:inline-flex")}
             >
               {copy.common.backToDashboard}
-            </Button>
+            </ButtonNextLink>
           ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
           {initialStores.length === 0 ? (
-            <Button
-              type="button"
-              mode="ghost"
+            <LoadingButton
+              variant="secondary"
               size="small"
-              loading={{ isLoading: loggingOut }}
+              isLoading={loggingOut}
+              type="button"
               onClick={() => void handleLogout()}
-              className="text-text-tertiary"
             >
               {copy.common.logout}
-            </Button>
+            </LoadingButton>
           ) : null}
-          <Dropdown.Root>
-            <Dropdown.Trigger asChild>
-              <Button
-                type="button"
-                mode="ghost"
-                size="icon"
-                aria-label="Language"
-              >
-                <GlobeIcon aria-hidden="true" className="size-4" />
-              </Button>
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={160}>
-              <Dropdown.RadioGroup
-                value={locale}
-                onValueChange={(v) => setLocale(v as Locale)}
-              >
-                <Dropdown.RadioItem value="en">English</Dropdown.RadioItem>
-                <Dropdown.RadioItem value="km">ភាសាខ្មែរ</Dropdown.RadioItem>
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
+          <Select
+            aria-label="Language"
+            size="sm"
+            selectedKey={locale}
+            onSelectionChange={(key) => {
+              const v = String(key)
+              setLocale(v as Locale)
+            }}
+          >
+            <SelectItem id="en">English</SelectItem>
+            <SelectItem id="km">ភាសាខ្មែរ</SelectItem>
+          </Select>
         </div>
       </header>
 
@@ -747,7 +728,7 @@ export function OnboardingWizard({
       >
         <div
           key={activeStep}
-          className="animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none"
+          className="animate-in duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none"
         >
           {activeStep === "password" && passwordRequired ? (
             <form
@@ -757,11 +738,13 @@ export function OnboardingWizard({
               }}
               className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
             >
+              {/* The visible button sits outside the form. This lets Enter submit. */}
+              <input type="submit" hidden />
               <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
-                  className={cn(
-                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
-                    isKm && "leading-relaxed"
+                  className={cx(
+                    "max-w-xs min-w-0 flex-1 text-display-4-medium text-text-primary sm:text-display-3-medium lg:flex-none",
+                    isKm && "leading-relaxed sm:leading-relaxed"
                   )}
                 >
                   {copy.password.headingLine1}
@@ -781,45 +764,34 @@ export function OnboardingWizard({
                   !bindToken ? (
                     <Input
                       label={copy.password.emailLabel}
-                      size="large"
                       type="email"
                       placeholder={copy.password.emailPlaceholder}
                       value={accountEmail}
-                      error={Boolean(errors.email)}
                       errorMessage={errors.email}
-                      reserveFeedbackSpace
-                      onChange={(e) => {
-                        setAccountEmail(e.target.value)
+                      onChange={(value) => {
+                        setAccountEmail(value)
                         clearError("email")
                       }}
+                      isInvalid={Boolean(errors.email)}
+                      validationBehavior="aria"
                     />
                   ) : (
                     <div className="flex flex-col gap-4">
-                      <Field>
-                        <FieldLabel>{copy.password.codeLabel}</FieldLabel>
-                        <InputOTP
-                          maxLength={6}
-                          pattern={REGEXP_ONLY_DIGITS}
-                          value={bindCode}
-                          onChange={(val) => {
-                            setBindCode(val)
-                            clearError("bindCode")
-                          }}
-                        >
-                          <InputOTPGroup>
-                            {[0, 1, 2, 3, 4, 5].map((slot) => (
-                              <InputOTPSlot key={slot} index={slot} />
-                            ))}
-                          </InputOTPGroup>
-                        </InputOTP>
-                        {errors.bindCode ? (
-                          <FieldError>{errors.bindCode}</FieldError>
-                        ) : null}
-                      </Field>
+                      <AuthCodeField
+                        label={copy.password.codeLabel}
+                        value={bindCode}
+                        onChange={(value) => {
+                          setBindCode(value)
+                          clearError("bindCode")
+                        }}
+                        errorMessage={errors.bindCode}
+                        align="start"
+                      />
                       <div className="flex items-center gap-3">
                         <Button
+                          variant="secondary"
+                          size="small"
                           type="button"
-                          mode="ghost"
                           disabled={bindCooldown > 0 || submitting}
                           onClick={async () => {
                             if (!bindToken) return
@@ -837,8 +809,9 @@ export function OnboardingWizard({
                             : copy.password.resendCode}
                         </Button>
                         <Button
+                          variant="secondary"
+                          size="small"
                           type="button"
-                          mode="ghost"
                           onClick={() => {
                             setBindToken(null)
                             setBindCode("")
@@ -853,30 +826,28 @@ export function OnboardingWizard({
                   <>
                     <Input
                       label={copy.password.passwordLabel}
-                      size="large"
                       type="password"
                       value={password}
                       hint={copy.password.passwordHint}
-                      error={Boolean(errors.password)}
                       errorMessage={errors.password}
-                      reserveFeedbackSpace
-                      onChange={(e) => {
-                        setPassword(e.target.value)
+                      onChange={(value) => {
+                        setPassword(value)
                         clearError("password")
                       }}
+                      isInvalid={Boolean(errors.password)}
+                      validationBehavior="aria"
                     />
                     <Input
                       label={copy.password.confirmPasswordLabel}
-                      size="large"
                       type="password"
                       value={confirmPassword}
-                      error={Boolean(errors.confirmPassword)}
                       errorMessage={errors.confirmPassword}
-                      reserveFeedbackSpace
-                      onChange={(e) => {
-                        setConfirmPassword(e.target.value)
+                      onChange={(value) => {
+                        setConfirmPassword(value)
                         clearError("confirmPassword")
                       }}
+                      isInvalid={Boolean(errors.confirmPassword)}
+                      validationBehavior="aria"
                     />
                   </>
                 )}
@@ -892,11 +863,13 @@ export function OnboardingWizard({
               }}
               className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
             >
+              {/* The visible button sits outside the form. This lets Enter submit. */}
+              <input type="submit" hidden />
               <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
-                  className={cn(
-                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
-                    isKm && "leading-relaxed"
+                  className={cx(
+                    "max-w-xs min-w-0 flex-1 text-display-4-medium text-text-primary sm:text-display-3-medium lg:flex-none",
+                    isKm && "leading-relaxed sm:leading-relaxed"
                   )}
                 >
                   {copy.store.headingLine1}
@@ -914,48 +887,31 @@ export function OnboardingWizard({
               <div className="flex flex-col gap-5">
                 <Input
                   label={copy.store.storeNameLabel}
-                  size="large"
                   placeholder={copy.store.storeNamePlaceholder}
                   maxLength={80}
                   value={storeName}
                   hint={`${copy.store.slugPrefix}${previewSlug || "my-store"}`}
-                  error={Boolean(errors.storeName)}
                   errorMessage={errors.storeName}
-                  inputClassName={isKm ? "leading-relaxed" : undefined}
-                  reserveFeedbackSpace
-                  onChange={(e) => {
-                    setStoreName(e.target.value)
+                  onChange={(value) => {
+                    setStoreName(value)
                     clearError("storeName")
                   }}
+                  isInvalid={Boolean(errors.storeName)}
+                  validationBehavior="aria"
                 />
 
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-body-small-medium text-text-primary">
-                    {copy.store.currencyLabel}
-                  </span>
-                  <Dropdown.Root>
-                    <Dropdown.Trigger
-                      buttonWithChevron
-                      mode="secondary"
-                      className="w-full justify-between"
-                    >
-                      {currency === "USD" ? "USD ($)" : "KHR (៛)"}
-                    </Dropdown.Trigger>
-                    <Dropdown.Content align="start" size={200}>
-                      <Dropdown.RadioGroup
-                        value={currency}
-                        onValueChange={(v) => setCurrency(v as Currency)}
-                      >
-                        <Dropdown.RadioItem value="USD">
-                          USD ($)
-                        </Dropdown.RadioItem>
-                        <Dropdown.RadioItem value="KHR">
-                          KHR (៛)
-                        </Dropdown.RadioItem>
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Content>
-                  </Dropdown.Root>
-                </div>
+                <Select
+                  label={copy.store.currencyLabel}
+                  className="w-full"
+                  selectedKey={currency}
+                  onSelectionChange={(key) => {
+                    const v = String(key)
+                    setCurrency(v as Currency)
+                  }}
+                >
+                  <SelectItem id="USD">USD ($)</SelectItem>
+                  <SelectItem id="KHR">KHR (៛)</SelectItem>
+                </Select>
 
                 <LocationPicker
                   idPrefix="onboarding-location"
@@ -975,9 +931,9 @@ export function OnboardingWizard({
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16">
               <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
-                  className={cn(
-                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
-                    isKm && "leading-relaxed"
+                  className={cx(
+                    "max-w-xs min-w-0 flex-1 text-display-4-medium text-text-primary sm:text-display-3-medium lg:flex-none",
+                    isKm && "leading-relaxed sm:leading-relaxed"
                   )}
                 >
                   {copy.businessType.headingLine1}
@@ -990,68 +946,39 @@ export function OnboardingWizard({
                 />
               </div>
 
-              <div className="flex flex-col gap-4">
-                <div
-                  role="radiogroup"
-                  aria-label={copy.businessType.selectOne}
-                  className="grid grid-cols-2 gap-2.5"
-                >
-                  {businessOptions.map((opt) => {
-                    const selected = businessChoice === opt.id
-                    const Icon = BUSINESS_TYPE_ICONS[opt.id]
-                    const isOther = opt.id === "other"
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => setBusinessChoice(opt.id)}
-                        className={cn(
-                          "flex min-w-0 w-full cursor-pointer touch-manipulation select-none flex-col items-start gap-2.5 rounded-lg border p-3.5 text-start text-body-small-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
-                          isOther && "col-span-2",
-                          selected
-                            ? "border-fill-secondary bg-control-selected text-text-primary"
-                            : "border-border-gray bg-bg-canvas text-text-primary hover:bg-control-hover"
-                        )}
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
+              <RadioGroup
+                aria-label={copy.businessType.selectOne}
+                value={businessChoice}
+                onChange={(value) =>
+                  setBusinessChoice(value as BusinessChoiceId)
+                }
+                className="grid grid-cols-2 content-start gap-2.5"
+              >
+                {businessOptions.map((opt) => {
+                  const Icon = BUSINESS_TYPE_ICONS[opt.id]
+                  return (
+                    <RadioCard
+                      key={opt.id}
+                      value={opt.id}
+                      className={cx(
+                        "items-start",
+                        opt.id === "other" && "col-span-2"
+                      )}
+                      title={
+                        <span className="flex flex-col gap-2 whitespace-normal">
                           <Icon
-                            aria-hidden={true}
-                            className={cn(
-                              "size-4 shrink-0",
-                              selected
-                                ? "text-text-primary"
-                                : "text-text-secondary"
-                            )}
+                            aria-hidden
+                            className="size-5 text-text-secondary"
                           />
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                              selected
-                                ? "border-fill-secondary bg-fill-secondary"
-                                : "border-border-control bg-bg-canvas"
-                            )}
-                          >
-                            {selected ? (
-                              <span className="size-1.5 rounded-full bg-text-inverse" />
-                            ) : null}
+                          <span className={cx(isKm && "leading-relaxed")}>
+                            {opt.label}
                           </span>
-                        </div>
-                        <span
-                          className={cn(
-                            "line-clamp-2 w-full",
-                            isKm && "leading-relaxed"
-                          )}
-                        >
-                          {opt.label}
                         </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+                      }
+                    />
+                  )
+                })}
+              </RadioGroup>
             </div>
           ) : null}
 
@@ -1059,9 +986,9 @@ export function OnboardingWizard({
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16">
               <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
-                  className={cn(
-                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
-                    isKm && "leading-relaxed"
+                  className={cx(
+                    "max-w-xs min-w-0 flex-1 text-display-4-medium text-text-primary sm:text-display-3-medium lg:flex-none",
+                    isKm && "leading-relaxed sm:leading-relaxed"
                   )}
                 >
                   {copy.bot.headingLine1}
@@ -1079,24 +1006,36 @@ export function OnboardingWizard({
               <div className="flex flex-col gap-5">
                 <Input
                   label={copy.bot.tokenLabel}
-                  size="large"
-                  endLabel={
+                  type="password"
+                  maxLength={256}
+                  placeholder={copy.bot.tokenPlaceholder}
+                  value={botToken}
+                  errorMessage={errors.botToken}
+                  onChange={(value) => {
+                    setBotToken(value)
+                    setBotConnected(false)
+                    setBotUsername("")
+                    clearError("botToken")
+                  }}
+                  hint={
                     botConnected ? (
-                      <Tag
+                      <Chip
+                        variant="caption"
+                        color="lime"
                         title={botUsername || copy.bot.connectedBadge}
-                        className="max-w-44 truncate border border-green-border bg-green-muted-fill text-green-emphasis"
+                        className="max-w-44 truncate"
                       >
                         {botUsername || copy.bot.connectedBadge}
-                      </Tag>
+                      </Chip>
                     ) : (
                       <a
                         href={BOTFATHER_DEEPLINK}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-6 items-center gap-1 rounded-sm px-1 text-body-mini-regular text-text-secondary underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                        className="inline-flex min-h-6 items-center gap-1 rounded-sm px-1 text-body-2-regular text-text-secondary underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
                       >
                         <span>@BotFather</span>
-                        <ExternalLinkIcon
+                        <RiExternalLinkLine
                           aria-hidden="true"
                           className="size-3 shrink-0"
                         />
@@ -1106,77 +1045,67 @@ export function OnboardingWizard({
                       </a>
                     )
                   }
-                  type="password"
-                  maxLength={256}
-                  placeholder={copy.bot.tokenPlaceholder}
-                  value={botToken}
-                  error={Boolean(errors.botToken)}
-                  errorMessage={errors.botToken}
-                  reserveFeedbackSpace
-                  onChange={(e) => {
-                    setBotToken(e.target.value)
-                    setBotConnected(false)
-                    setBotUsername("")
-                    clearError("botToken")
-                  }}
+                  isInvalid={Boolean(errors.botToken)}
+                  validationBehavior="aria"
                 />
 
                 {botToken.trim() && !botConnected ? (
-                  <Button
+                  <LoadingButton
+                    variant="secondary"
+                    isLoading={botVerifying}
                     type="button"
-                    mode="secondary"
-                    size="lg"
-                    className="w-full"
-                    loading={{ isLoading: botVerifying }}
                     onClick={() => void handleConnectBotToken()}
+                    className="w-full"
                   >
                     {copy.bot.connectAction}
-                  </Button>
+                  </LoadingButton>
                 ) : null}
 
-                <div className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4">
+                <div className="flex flex-col gap-3 rounded-2xl bg-background-secondary-default p-4">
                   <BotFatherDeeplinkPanel
                     isKm={isKm}
                     variant="embedded"
                     showCommandHint={false}
                   />
-                  <Separator />
+                  <div
+                    role="separator"
+                    className="h-px w-full shrink-0 bg-separator-border"
+                  />
                   <div className="flex flex-col gap-2">
                     <span
-                      className={cn(
-                        "text-body-small-medium text-text-primary",
+                      className={cx(
+                        "text-body-medium text-text-primary",
                         isKm && "leading-relaxed"
                       )}
                     >
                       {copy.bot.guideTitle}
                     </span>
                     <ol
-                      className={cn(
-                        "list-decimal space-y-1.5 pl-4 text-body-small-regular text-text-secondary",
+                      className={cx(
+                        "list-decimal space-y-1.5 pl-4 text-body-regular text-text-secondary",
                         isKm && "leading-relaxed"
                       )}
                     >
                       <li>
                         {copy.bot.guideOpenPrefix}
-                        <a
+                        <LinkButton
                           href={BOTFATHER_DEEPLINK}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-body-small-medium text-text-primary underline underline-offset-4 hover:text-brand-text"
                         >
                           @BotFather
-                        </a>
+                        </LinkButton>
                         {copy.bot.guideOpenSuffix}
                       </li>
                       <li>
                         {isKm ? (
                           <>
                             ផ្ញើ{" "}
-                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            <code className="rounded-sm bg-background-tertiary-default px-1 py-0.5 text-body-2-medium text-text-primary">
                               /newbot
                             </code>{" "}
                             ឬ{" "}
-                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            <code className="rounded-sm bg-background-tertiary-default px-1 py-0.5 text-body-2-medium text-text-primary">
                               /mybots
                             </code>{" "}
                             រួចជ្រើសរើសបូតរបស់អ្នក។
@@ -1184,11 +1113,11 @@ export function OnboardingWizard({
                         ) : (
                           <>
                             Send{" "}
-                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            <code className="rounded-sm bg-background-tertiary-default px-1 py-0.5 text-body-2-medium text-text-primary">
                               /newbot
                             </code>{" "}
                             (or{" "}
-                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            <code className="rounded-sm bg-background-tertiary-default px-1 py-0.5 text-body-2-medium text-text-primary">
                               /mybots
                             </code>
                             ) and pick your bot.
@@ -1226,19 +1155,19 @@ export function OnboardingWizard({
                 disabled={!clickable || isBusy}
                 aria-label={stepLabels[stepId]}
                 onClick={() => handleStepSelect(stepId)}
-                className={cn(
-                  "flex h-5 touch-manipulation select-none items-center",
+                className={cx(
+                  "flex h-5 touch-manipulation items-center select-none",
                   clickable && !isBusy ? "cursor-pointer" : "cursor-default"
                 )}
               >
                 <span
-                  className={cn(
-                    "h-1 w-12 rounded-full transition-colors duration-150 ease-out sm:w-16 motion-reduce:transition-none",
+                  className={cx(
+                    "h-1 w-12 rounded-full transition-colors duration-150 ease-out motion-reduce:transition-none sm:w-16",
                     isActive
                       ? "bg-text-primary"
                       : isDone
                         ? "bg-text-tertiary"
-                        : "bg-border-gray"
+                        : "bg-separator-border"
                   )}
                 />
               </button>
@@ -1249,62 +1178,56 @@ export function OnboardingWizard({
         <div className="mt-6 hidden lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:gap-16">
           <div className="flex items-center justify-start">
             {stepIndex > 0 ? (
-              <Button
+              <IconButton
+                icon={RiArrowLeftLine}
                 type="button"
-                mode="ghost"
-                size="icon"
                 disabled={isBusy}
                 aria-label={copy.common.back}
                 onClick={goBack}
-              >
-                <ArrowLeftIcon aria-hidden="true" className="size-4" />
-              </Button>
+              />
             ) : null}
           </div>
           <div className="flex items-center justify-end gap-3">
             {canSkip ? (
               <Button
+                variant="secondary"
+                size="small"
                 type="button"
-                mode="ghost"
                 disabled={isBusy}
-                className="text-text-secondary"
                 onClick={handleSkipAction}
               >
                 {copy.common.skip}
               </Button>
             ) : null}
-            <Button
+            <LoadingButton
+              isLoading={isBusy}
               type="button"
-              mode="primary"
-              size="lg"
-              loading={{ isLoading: isBusy }}
               onClick={handlePrimaryAction}
             >
               {primaryLabel}
-            </Button>
+            </LoadingButton>
           </div>
         </div>
       </main>
 
-      <footer className="sticky bottom-0 z-10 bg-bg-canvas px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 lg:hidden">
+      <footer className="sticky bottom-0 z-10 bg-background-full px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 lg:hidden">
         <div className="mx-auto flex w-full max-w-xl flex-col gap-1.5">
-          <Button
+          <LoadingButton
+            isLoading={isBusy}
             type="button"
-            mode="primary"
-            size="lg"
-            className="w-full"
-            loading={{ isLoading: isBusy }}
             onClick={handlePrimaryAction}
+            className="w-full"
           >
             {primaryLabel}
-          </Button>
+          </LoadingButton>
           {canSkip ? (
             <Button
+              variant="secondary"
+              size="small"
               type="button"
-              mode="ghost"
               disabled={isBusy}
-              className="w-full text-text-secondary"
               onClick={handleSkipAction}
+              className="w-full"
             >
               {copy.common.skip}
             </Button>

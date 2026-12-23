@@ -101,7 +101,7 @@ function DivisionCombobox<
           id={labelId}
           htmlFor={id}
           className={cx(
-            "text-body-2-medium text-text-secondary",
+            "text-body-medium text-text-primary",
             isKm && "leading-relaxed"
           )}
         >

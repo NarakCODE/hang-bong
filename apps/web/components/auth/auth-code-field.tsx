@@ -4,11 +4,14 @@ import * as React from "react"
 
 import { hintTextClassName } from "@workspace/ui/components/base/input/hint-text"
 import { InputOtp } from "@workspace/ui/components/base/input-otp/input-otp"
+import { cx } from "@workspace/ui/utils/cx"
 
 const CODE_LENGTH = 6
 
 /** Labelled one-time code. Submits as `code` through a hidden input. */
 export function AuthCodeField({
+  label = "Verification code",
+  align = "center",
   value,
   onChange,
   onComplete,
@@ -17,6 +20,8 @@ export function AuthCodeField({
   boxesRef: externalBoxesRef,
   describedBy,
 }: {
+  label?: string
+  align?: "start" | "center"
   value: string
   onChange: (value: string) => void
   /** Runs after the full code has rendered, so a form can submit right away. */
@@ -57,10 +62,13 @@ export function AuthCodeField({
           .filter(Boolean)
           .join(" ") || undefined
       }
-      className="flex flex-col items-center gap-2"
+      className={cx(
+        "flex flex-col gap-2",
+        align === "center" && "items-center"
+      )}
     >
       <span id={labelId} className="text-body-medium text-text-primary">
-        Verification code
+        {label}
       </span>
       <input type="hidden" name="code" value={value} />
       <InputOtp
@@ -69,13 +77,16 @@ export function AuthCodeField({
         value={value}
         onChange={onChange}
         isInvalid={Boolean(errorMessage)}
-        aria-label="Verification code"
+        aria-label={label}
       />
       {errorMessage ? (
         <p
           id={errorId}
           role="alert"
-          className={hintTextClassName(true, "text-center")}
+          className={hintTextClassName(
+            true,
+            align === "center" ? "text-center" : undefined
+          )}
         >
           {errorMessage}
         </p>
