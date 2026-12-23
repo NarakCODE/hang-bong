@@ -75,6 +75,7 @@ import { WaiterCheckoutPanel } from "@/components/dashboard/waiter-checkout-pane
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 
 const COL1_X = 48
 const COL1_W = 344
@@ -190,8 +191,6 @@ function BotCanvasStudioInner({
   const [statusMessage, setStatusMessage] = React.useState("")
   const idBase = React.useId()
   const canvasHintId = `${idBase}-canvas-hint`
-  const botLangLabelId = `${idBase}-bot-lang-label`
-  const defaultsCatalogLabelId = `${idBase}-defaults-catalog-label`
   const latestDraftRef = React.useRef<BotUiConfig>(botUiConfig)
   const lastSyncedRef = React.useRef(serializedConfig)
   const mountedRef = React.useRef(true)
@@ -1263,29 +1262,25 @@ function BotCanvasStudioInner({
                 onPointerDown={(e) => e.stopPropagation()}
                 className="mt-1 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
-                <div className="flex flex-col gap-2">
-                  <span
-                    id={botLangLabelId}
-                    className="text-body-medium text-text-secondary"
-                  >
-                    {isKm ? "ភាសាឆាតបូត" : "Bot language"}
-                  </span>
-                  <RadioGroup
-                    aria-labelledby={botLangLabelId}
-                    value={config.language}
-                    className="flex-row flex-wrap items-center gap-4"
-                    onChange={(v) =>
-                      applyConfig({
-                        ...config,
-                        language: v as BotUiConfig["language"],
-                      })
-                    }
-                  >
-                    <Radio value="en">English</Radio>
-                    <Radio value="km">ភាសាខ្មែរ</Radio>
-                    <Radio value="both">{isKm ? "ទាំងពីរ" : "Bilingual"}</Radio>
-                  </RadioGroup>
-                </div>
+                <LabeledField label={isKm ? "ភាសាឆាតបូត" : "Bot language"}>
+                  {(labelId) => (
+                    <RadioGroup
+                      aria-labelledby={labelId}
+                      value={config.language}
+                      className="flex-row flex-wrap items-center gap-4"
+                      onChange={(v) =>
+                        applyConfig({
+                          ...config,
+                          language: v as BotUiConfig["language"],
+                        })
+                      }
+                    >
+                      <Radio value="en">English</Radio>
+                      <Radio value="km">ភាសាខ្មែរ</Radio>
+                      <Radio value="both">{isKm ? "ទាំងពីរ" : "Bilingual"}</Radio>
+                    </RadioGroup>
+                  )}
+                </LabeledField>
 
                 {config.language !== "km" ? (
                   <Textarea
@@ -1514,6 +1509,7 @@ function BotCanvasStudioInner({
                           />
                         </div>
                         <IconButton
+                          size="medium"
                           icon={RiDeleteBinLine}
                           type="button"
                           disabled={config.commands.length <= 1}
@@ -1623,32 +1619,28 @@ function BotCanvasStudioInner({
                 onPointerDown={(e) => e.stopPropagation()}
                 className="mt-2 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
-                <div className="flex flex-col gap-2">
-                  <span
-                    id={defaultsCatalogLabelId}
-                    className="text-body-medium text-text-secondary"
-                  >
-                    {isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}
-                  </span>
-                  <RadioGroup
-                    aria-labelledby={defaultsCatalogLabelId}
-                    value={config.catalogView ?? "list"}
-                    className="flex-row flex-wrap items-center gap-4"
-                    onChange={(v) =>
-                      applyConfig({
-                        ...config,
-                        catalogView: v as CatalogViewMode,
-                      })
-                    }
-                  >
-                    <Radio value="image">
-                      {isKm ? "កាតរូបភាព" : "Photo cards"}
-                    </Radio>
-                    <Radio value="list">
-                      {isKm ? "បញ្ជីខ្លី" : "Compact list"}
-                    </Radio>
-                  </RadioGroup>
-                </div>
+                <LabeledField label={isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}>
+                  {(labelId) => (
+                    <RadioGroup
+                      aria-labelledby={labelId}
+                      value={config.catalogView ?? "list"}
+                      className="flex-row flex-wrap items-center gap-4"
+                      onChange={(v) =>
+                        applyConfig({
+                          ...config,
+                          catalogView: v as CatalogViewMode,
+                        })
+                      }
+                    >
+                      <Radio value="image">
+                        {isKm ? "កាតរូបភាព" : "Photo cards"}
+                      </Radio>
+                      <Radio value="list">
+                        {isKm ? "បញ្ជីខ្លី" : "Compact list"}
+                      </Radio>
+                    </RadioGroup>
+                  )}
+                </LabeledField>
 
                 <NumberInput
                   label={isKm ? "ទំនិញក្នុងមួយទំព័រ" : "Items per page"}
@@ -1881,7 +1873,6 @@ function BotCanvasStudioInner({
               ? getMenuItemIssues(item, idx, config.persistentMenu)
               : null
             const actionLabelId = `${idBase}-action-label-${idx}`
-            const catalogLabelId = `${idBase}-catalog-label-${idx}`
 
             return (
               <div
@@ -2050,32 +2041,30 @@ function BotCanvasStudioInner({
                       />
                     ) : item.action === "catalog" ? (
                       <div className="flex flex-col gap-3.5">
-                        <div className="flex flex-col gap-2">
-                          <span
-                            id={catalogLabelId}
-                            className="text-body-medium text-text-secondary"
-                          >
-                            {isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}
-                          </span>
-                          <RadioGroup
-                            aria-labelledby={catalogLabelId}
-                            value={config.catalogView ?? "list"}
-                            className="flex-row flex-wrap items-center gap-4"
-                            onChange={(v) =>
-                              applyConfig({
-                                ...config,
-                                catalogView: v as CatalogViewMode,
-                              })
-                            }
-                          >
-                            <Radio value="image">
-                              {isKm ? "កាតរូបភាព" : "Photo cards"}
-                            </Radio>
-                            <Radio value="list">
-                              {isKm ? "បញ្ជីខ្លី" : "Compact list"}
-                            </Radio>
-                          </RadioGroup>
-                        </div>
+                        <LabeledField
+                          label={isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}
+                        >
+                          {(labelId) => (
+                            <RadioGroup
+                              aria-labelledby={labelId}
+                              value={config.catalogView ?? "list"}
+                              className="flex-row flex-wrap items-center gap-4"
+                              onChange={(v) =>
+                                applyConfig({
+                                  ...config,
+                                  catalogView: v as CatalogViewMode,
+                                })
+                              }
+                            >
+                              <Radio value="image">
+                                {isKm ? "កាតរូបភាព" : "Photo cards"}
+                              </Radio>
+                              <Radio value="list">
+                                {isKm ? "បញ្ជីខ្លី" : "Compact list"}
+                              </Radio>
+                            </RadioGroup>
+                          )}
+                        </LabeledField>
                         <NumberInput
                           label={isKm ? "ទំនិញក្នុងមួយទំព័រ" : "Items per page"}
                           min={1}

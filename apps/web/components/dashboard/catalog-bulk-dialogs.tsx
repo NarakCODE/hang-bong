@@ -35,6 +35,7 @@ import { Input } from "@workspace/ui/components/base/input/input"
 import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import { cx } from "@workspace/ui/utils/cx"
 import { Checkbox } from "@workspace/ui/components/base/checkbox/checkbox"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
@@ -364,19 +365,15 @@ export function ImportCatalogCsvDialog({
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="catalog-csv-paste"
-                  className="text-body-medium text-text-primary select-none"
-                >
-                  CSV rows
-                </label>
+            <LabeledField
+              label="CSV rows"
+              htmlFor="catalog-csv-paste"
+              action={
                 <div className="flex items-center gap-1">
                   {csvText.trim().length > 0 ? (
                     <Button
                       variant="secondary"
-                      size="small"
+                      size="xs"
                       type="button"
                       onClick={() => setCsvText("")}
                     >
@@ -385,7 +382,7 @@ export function ImportCatalogCsvDialog({
                   ) : null}
                   <Button
                     variant="secondary"
-                    size="small"
+                    size="xs"
                     type="button"
                     onClick={() =>
                       setCsvText(
@@ -396,15 +393,19 @@ export function ImportCatalogCsvDialog({
                     Load sample
                   </Button>
                 </div>
-              </div>
-              <Textarea
-                id="catalog-csv-paste"
-                rows={5}
-                value={csvText}
-                placeholder="sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold"
-                onChange={(value) => setCsvText(value)}
-              />
-            </div>
+              }
+            >
+              {(labelId) => (
+                <Textarea
+                  aria-labelledby={labelId}
+                  id="catalog-csv-paste"
+                  rows={5}
+                  value={csvText}
+                  placeholder="sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold"
+                  onChange={(value) => setCsvText(value)}
+                />
+              )}
+            </LabeledField>
           </div>
 
           {/* Live dry-run preview */}
@@ -661,52 +662,53 @@ export function ExportCatalogCsvDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-2">
-              <span className="text-body-medium text-text-primary">
-                Products to include
-              </span>
-              <RadioGroup
-                value={scope}
-                aria-label="Products to include in export"
-                onChange={(next) => setScope(next as ExportCatalogScope)}
-              >
-                <Radio value="all">
-                  <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
-                    <span>All products</span>
-                    <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
-                      {rowsByScope.all.length}{" "}
-                      {rowsByScope.all.length === 1 ? "variant" : "variants"}
-                    </span>
-                  </span>
-                </Radio>
-                <Radio
-                  value="published"
-                  isDisabled={rowsByScope.published.length === 0}
+            <LabeledField label="Products to include">
+              {(labelId) => (
+                <RadioGroup
+                  value={scope}
+                  aria-labelledby={labelId}
+                  onChange={(next) => setScope(next as ExportCatalogScope)}
                 >
-                  <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
-                    <span>Published only</span>
-                    <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
-                      {rowsByScope.published.length}{" "}
-                      {rowsByScope.published.length === 1
-                        ? "variant"
-                        : "variants"}
+                  <Radio value="all">
+                    <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+                      <span>All products</span>
+                      <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
+                        {rowsByScope.all.length}{" "}
+                        {rowsByScope.all.length === 1 ? "variant" : "variants"}
+                      </span>
                     </span>
-                  </span>
-                </Radio>
-                <Radio
-                  value="draft"
-                  isDisabled={rowsByScope.draft.length === 0}
-                >
-                  <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
-                    <span>Drafts only</span>
-                    <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
-                      {rowsByScope.draft.length}{" "}
-                      {rowsByScope.draft.length === 1 ? "variant" : "variants"}
+                  </Radio>
+                  <Radio
+                    value="published"
+                    isDisabled={rowsByScope.published.length === 0}
+                  >
+                    <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+                      <span>Published only</span>
+                      <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
+                        {rowsByScope.published.length}{" "}
+                        {rowsByScope.published.length === 1
+                          ? "variant"
+                          : "variants"}
+                      </span>
                     </span>
-                  </span>
-                </Radio>
-              </RadioGroup>
-            </div>
+                  </Radio>
+                  <Radio
+                    value="draft"
+                    isDisabled={rowsByScope.draft.length === 0}
+                  >
+                    <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+                      <span>Drafts only</span>
+                      <span className="shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
+                        {rowsByScope.draft.length}{" "}
+                        {rowsByScope.draft.length === 1
+                          ? "variant"
+                          : "variants"}
+                      </span>
+                    </span>
+                  </Radio>
+                </RadioGroup>
+              )}
+            </LabeledField>
 
             <dl className="grid grid-cols-1 gap-2 rounded-lg bg-background-secondary-default p-3.5 text-body-2-regular sm:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
@@ -814,7 +816,6 @@ export function BatchEditDialog({
   const [valueInput, setValueInput] = React.useState("10")
   const [note, setNote] = React.useState("")
   const [applying, setApplying] = React.useState(false)
-  const adjustmentTypeId = React.useId()
 
   const allRows = React.useMemo(
     () =>
@@ -987,36 +988,29 @@ export function BatchEditDialog({
           <div className="flex flex-col gap-6">
             {/* Action controls */}
             <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <label
-                    htmlFor={adjustmentTypeId}
-                    className="w-max text-body-medium text-text-primary select-none"
-                  >
-                    Adjustment type
-                  </label>
-                  <Select
-                    className="w-full"
-                    selectedKey={actionMode}
-                    onSelectionChange={(key) => {
-                      const next = String(key)
-                      const matched = BATCH_ACTION_OPTIONS.find(
-                        (item) => item.id === next
-                      )
-                      if (matched) setActionMode(matched.id)
-                    }}
-                  >
-                    {BATCH_ACTION_OPTIONS.map((option) => (
-                      <SelectItem
-                        id={option.id}
-                        key={option.id}
-                        textValue={option.label}
-                      >
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </div>
+              <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-2">
+                <Select
+                  label="Adjustment type"
+                  className="w-full"
+                  selectedKey={actionMode}
+                  onSelectionChange={(key) => {
+                    const next = String(key)
+                    const matched = BATCH_ACTION_OPTIONS.find(
+                      (item) => item.id === next
+                    )
+                    if (matched) setActionMode(matched.id)
+                  }}
+                >
+                  {BATCH_ACTION_OPTIONS.map((option) => (
+                    <SelectItem
+                      id={option.id}
+                      key={option.id}
+                      textValue={option.label}
+                    >
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </Select>
 
                 <NumberInput
                   label={

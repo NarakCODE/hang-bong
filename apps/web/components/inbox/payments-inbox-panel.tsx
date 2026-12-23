@@ -868,7 +868,8 @@ export function PaymentsInboxPanel({
         >
           <ModalBody className="flex flex-col gap-3">
             <Input
-              label="Bank transaction reference (optional)"
+              label="Bank transaction reference"
+              hint="Optional"
               placeholder="ABA-20261206-99812"
               value={transactionRef}
               onChange={(value) => setTransactionRef(value)}

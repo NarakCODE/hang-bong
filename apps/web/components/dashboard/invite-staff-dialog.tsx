@@ -39,7 +39,6 @@ export function InviteStaffDialog({
   const [sent, setSent] = React.useState<CreatedInvitation | null>(null)
   const sendingRef = React.useRef(false)
   const emailInputRef = React.useRef<HTMLInputElement | null>(null)
-  const roleLabelId = React.useId()
   const roleSummaryId = React.useId()
   const selectedRoleMeta = STORE_ROLE_META[role]
 
@@ -109,7 +108,7 @@ export function InviteStaffDialog({
             onSubmit={(event) => void handleSubmit(event)}
             className="flex flex-col gap-2"
           >
-            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
               <Input
                 ref={emailInputRef}
                 label="Email address"
@@ -127,41 +126,34 @@ export function InviteStaffDialog({
                 validationBehavior="aria"
               />
 
-              <div className="flex min-w-0 flex-col gap-2">
-                <span
-                  id={roleLabelId}
-                  className="text-body-medium text-text-primary"
-                >
-                  Role
-                </span>
-                <Select
-                  aria-labelledby={roleLabelId}
-                  aria-describedby={roleSummaryId}
-                  className="w-full min-w-0"
-                  isDisabled={sending}
-                  selectedKey={role}
-                  renderValue={selectedRoleMeta.label}
-                  popoverClassName="w-80 max-w-[calc(100vw-2rem)]"
-                  onSelectionChange={(key) => {
-                    const next = String(key)
-                    setRole(next as StoreRole)
-                  }}
-                >
-                  {roles.map((candidateRole) => {
-                    const meta = STORE_ROLE_META[candidateRole]
-                    return (
-                      <SelectItem id={candidateRole} key={candidateRole}>
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate">{meta.label}</span>
-                          <span className="text-body-2-regular text-text-secondary">
-                            {meta.summary}
-                          </span>
+              <Select
+                label="Role"
+
+                aria-describedby={roleSummaryId}
+                className="w-full min-w-0"
+                isDisabled={sending}
+                selectedKey={role}
+                renderValue={selectedRoleMeta.label}
+                popoverClassName="w-80 max-w-[calc(100vw-2rem)]"
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  setRole(next as StoreRole)
+                }}
+              >
+                {roles.map((candidateRole) => {
+                  const meta = STORE_ROLE_META[candidateRole]
+                  return (
+                    <SelectItem id={candidateRole} key={candidateRole}>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{meta.label}</span>
+                        <span className="text-body-2-regular text-text-secondary">
+                          {meta.summary}
                         </span>
-                      </SelectItem>
-                    )
-                  })}
-                </Select>
-              </div>
+                      </span>
+                    </SelectItem>
+                  )
+                })}
+              </Select>
             </div>
 
             <p

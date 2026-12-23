@@ -376,7 +376,7 @@ export default function SettingsQuickRepliesPage() {
             onSubmit={handleSave}
             className="flex flex-col gap-4"
           >
-            <div className="grid items-start gap-3 sm:grid-cols-2">
+            <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
               <Input
                 label="Shortcut"
                 placeholder="delivery"
@@ -407,7 +407,7 @@ export default function SettingsQuickRepliesPage() {
                 <Textarea
                   fieldClassName="[&_textarea]:leading-relaxed"
                   label={
-                    <span className="text-body-2-medium text-text-secondary">
+                    <span className="text-body-2-medium leading-5 text-text-secondary">
                       English
                     </span>
                   }
@@ -419,7 +419,7 @@ export default function SettingsQuickRepliesPage() {
                 <Textarea
                   fieldClassName="[&_textarea]:leading-relaxed"
                   label={
-                    <span className="text-body-2-medium text-text-secondary">
+                    <span className="text-body-2-medium leading-5 text-text-secondary">
                       Khmer
                     </span>
                   }

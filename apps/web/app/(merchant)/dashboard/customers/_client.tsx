@@ -445,35 +445,25 @@ function CustomerDetailSheet({
               />
 
               <form onSubmit={handleSave} className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label
-                    htmlFor="customer-first-name"
-                    className="flex flex-col gap-1.5 text-body-2-medium text-text-secondary"
-                  >
-                    {isKm ? "នាមខ្លួន" : "First name"}
-                    <Input
-                      id="customer-first-name"
-                      value={firstName}
-                      placeholder={isKm ? "នាមខ្លួន" : "First name"}
-                      maxLength={80}
-                      isDisabled={!canEdit}
-                      onChange={(value) => setFirstName(value)}
-                    />
-                  </label>
-                  <label
-                    htmlFor="customer-last-name"
-                    className="flex flex-col gap-1.5 text-body-2-medium text-text-secondary"
-                  >
-                    {isKm ? "នាមត្រកូល" : "Last name"}
-                    <Input
-                      id="customer-last-name"
-                      value={lastName}
-                      placeholder={isKm ? "នាមត្រកូល" : "Last name"}
-                      maxLength={80}
-                      isDisabled={!canEdit}
-                      onChange={(value) => setLastName(value)}
-                    />
-                  </label>
+                <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
+                  <Input
+                    label={isKm ? "នាមខ្លួន" : "First name"}
+                    id="customer-first-name"
+                    value={firstName}
+                    placeholder={isKm ? "នាមខ្លួន" : "First name"}
+                    maxLength={80}
+                    isDisabled={!canEdit}
+                    onChange={(value) => setFirstName(value)}
+                  />
+                  <Input
+                    label={isKm ? "នាមត្រកូល" : "Last name"}
+                    id="customer-last-name"
+                    value={lastName}
+                    placeholder={isKm ? "នាមត្រកូល" : "Last name"}
+                    maxLength={80}
+                    isDisabled={!canEdit}
+                    onChange={(value) => setLastName(value)}
+                  />
                 </div>
 
                 <p className="text-caption-1-regular text-text-tertiary">
@@ -482,40 +472,30 @@ function CustomerDetailSheet({
                     : "A name you edit stays the same even when the customer opens the Telegram bot with /start again."}
                 </p>
 
-                <label
-                  htmlFor="customer-phone"
-                  className="flex flex-col gap-1.5 text-body-2-medium text-text-secondary"
-                >
-                  {isKm ? "ទូរសព្ទ" : "Phone"}
-                  <Input
-                    id="customer-phone"
-                    value={phone}
-                    placeholder={isKm ? "ឧ. 012 345 678" : "e.g. 012 345 678"}
-                    maxLength={32}
-                    isDisabled={!canEdit}
-                    onChange={(value) => setPhone(value)}
-                  />
-                </label>
+                <Input
+                  label={isKm ? "ទូរសព្ទ" : "Phone"}
+                  id="customer-phone"
+                  value={phone}
+                  placeholder={isKm ? "ឧ. 012 345 678" : "e.g. 012 345 678"}
+                  maxLength={32}
+                  isDisabled={!canEdit}
+                  onChange={(value) => setPhone(value)}
+                />
 
-                <label
-                  htmlFor="customer-notes"
-                  className="flex flex-col gap-1.5 text-body-2-medium text-text-secondary"
-                >
-                  {isKm ? "កំណត់ចំណាំ" : "Notes"}
-                  <Textarea
-                    id="customer-notes"
-                    value={notes}
-                    placeholder={
-                      isKm
-                        ? "ចំណូលចិត្តដឹកជញ្ជូន កំណត់ចំណាំ VIP ទំហំ..."
-                        : "Delivery preferences, VIP notes, sizing..."
-                    }
-                    rows={3}
-                    maxLength={2000}
-                    isDisabled={!canEdit}
-                    onChange={(value) => setNotes(value)}
-                  />
-                </label>
+                <Textarea
+                  label={isKm ? "កំណត់ចំណាំ" : "Notes"}
+                  id="customer-notes"
+                  value={notes}
+                  placeholder={
+                    isKm
+                      ? "ចំណូលចិត្តដឹកជញ្ជូន កំណត់ចំណាំ VIP ទំហំ..."
+                      : "Delivery preferences, VIP notes, sizing..."
+                  }
+                  rows={3}
+                  maxLength={2000}
+                  isDisabled={!canEdit}
+                  onChange={(value) => setNotes(value)}
+                />
 
                 {canEdit ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

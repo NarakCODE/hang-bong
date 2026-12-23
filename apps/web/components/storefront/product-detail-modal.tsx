@@ -325,7 +325,8 @@ export function ProductDetailModal({
 
             {onItemNoteChange ? (
               <Input
-                label="Special request (optional)"
+                label="Special request"
+                hint="Optional"
                 placeholder="e.g. No onions, less ice, gift wrap"
                 maxLength={240}
                 value={itemNote}

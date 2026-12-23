@@ -20,6 +20,7 @@ import {
 import { NumberInput } from "@workspace/ui/components/base/input/number-input"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
 import { Input } from "@workspace/ui/components/base/input/input"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import type { AdminPlanTier, KhqrTier } from "@/lib/admin-types"
 
 export const ADMIN_PLAN_FALLBACKS: Record<
@@ -202,7 +203,6 @@ export function PlanScheduleFields({
   note,
   onNoteChange,
   notePlaceholder = "Optional note (e.g. promo comp or offline receipt ref)",
-  ariaLabelPrefix = "Plan activation",
 }: {
   planCode: AdminPlanTier
   onPlanChange: (next: AdminPlanTier) => void
@@ -223,22 +223,14 @@ export function PlanScheduleFields({
   note?: string
   onNoteChange?: (next: string) => void
   notePlaceholder?: string
-  ariaLabelPrefix?: string
 }) {
   const activeDefaults = resolvePlanDefaults(planCode, plans)
-  const triggerLabel =
-    planCode === "free" ? allowFreeLabel : activeDefaults.label
   const isTrial = planCode !== "free" && subscriptionStatus === "trialing"
   const effectiveDurationMode: AdminPlanDurationMode =
     isTrial && durationMode === "no_expiry" ? "custom_days" : durationMode
   const availableDurationOptions = isTrial
     ? DURATION_OPTIONS.filter((option) => option.id !== "no_expiry")
     : DURATION_OPTIONS
-
-  const durationTriggerLabel =
-    availableDurationOptions
-      .find((item) => item.id === effectiveDurationMode)
-      ?.labelFor(billingCycle) ?? "1 billing cycle"
 
   const parsedDays = Math.max(
     1,
@@ -302,115 +294,114 @@ export function PlanScheduleFields({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex flex-col gap-1.5">
-        <span className="text-body-medium text-text-primary">Plan tier</span>
-        <Select
-          aria-label={`${triggerLabel} — ${ariaLabelPrefix} tier`}
-          className="w-full"
-          selectedKey={planCode}
-          onSelectionChange={(key) => {
-            const next = String(key)
-            onPlanChange(next as AdminPlanTier)
-          }}
-        >
-          {PLAN_ORDER.map((tier) => {
-            const info = resolvePlanDefaults(tier, plans)
-            const tierLabel = tier === "free" ? allowFreeLabel : info.label
-            const priceHint =
-              tier === "free"
-                ? `${info.maxProducts} products`
-                : `${formatMinor(info.monthlyPriceUsdMinor, "USD")}/mo · ${info.maxProducts} products`
-            return (
-              <SelectItem id={tier} key={tier}>
-                <span className="flex flex-1 items-baseline justify-between gap-3">
-                  <span>{tierLabel}</span>
-                  <span className="text-body-2-regular text-text-tertiary tabular-nums">
-                    {priceHint}
-                  </span>
+      <Select
+        label="Plan tier"
+
+        className="w-full"
+        selectedKey={planCode}
+        onSelectionChange={(key) => {
+          const next = String(key)
+          onPlanChange(next as AdminPlanTier)
+        }}
+      >
+        {PLAN_ORDER.map((tier) => {
+          const info = resolvePlanDefaults(tier, plans)
+          const tierLabel = tier === "free" ? allowFreeLabel : info.label
+          const priceHint =
+            tier === "free"
+              ? `${info.maxProducts} products`
+              : `${formatMinor(info.monthlyPriceUsdMinor, "USD")}/mo · ${info.maxProducts} products`
+          return (
+            <SelectItem id={tier} key={tier}>
+              <span className="flex flex-1 items-baseline justify-between gap-3">
+                <span>{tierLabel}</span>
+                <span className="text-body-2-regular text-text-tertiary tabular-nums">
+                  {priceHint}
                 </span>
-              </SelectItem>
-            )
-          })}
-        </Select>
-      </div>
+              </span>
+            </SelectItem>
+          )
+        })}
+      </Select>
 
       {planCode !== "free" ? (
         <>
           {onSubscriptionStatusChange ? (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-medium text-text-primary">
-                Plan mode
-              </span>
-              <SegmentedControl
-                aria-label={`${ariaLabelPrefix} mode`}
-                selectedKeys={[subscriptionStatus]}
-                onSelectionChange={(keys) => {
-                  const [next] = keys
-                  if (next != null) handleSubscriptionStatusChange(String(next))
-                }}
-              >
-                <SegmentedControlItem id="active">Paid</SegmentedControlItem>
-                <SegmentedControlItem id="trialing">
-                  Free trial
-                </SegmentedControlItem>
-              </SegmentedControl>
-              {isTrial ? (
-                <p className="text-body-2-regular text-text-secondary">
-                  Trial plans require an end date and downgrade to Free
-                  automatically when the trial ends.
-                </p>
-              ) : null}
-            </div>
+            <LabeledField label="Plan mode">
+              {(labelId) => (
+                <>
+                  <SegmentedControl
+                    aria-labelledby={labelId}
+                    selectedKeys={[subscriptionStatus]}
+                    onSelectionChange={(keys) => {
+                      const [next] = keys
+                      if (next != null)
+                        handleSubscriptionStatusChange(String(next))
+                    }}
+                  >
+                    <SegmentedControlItem id="active">
+                      Paid
+                    </SegmentedControlItem>
+                    <SegmentedControlItem id="trialing">
+                      Free trial
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+                  {isTrial ? (
+                    <p className="text-body-2-regular text-text-secondary">
+                      Trial plans require an end date and downgrade to Free
+                      automatically when the trial ends.
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </LabeledField>
           ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-medium text-text-primary">
-                Billing cycle
-              </span>
-              <SegmentedControl
-                aria-label={`${ariaLabelPrefix} billing cycle`}
-                selectedKeys={[billingCycle]}
-                onSelectionChange={(keys) => {
-                  const [next] = keys
-                  if (next != null)
-                    ((next) =>
-                      onBillingCycleChange(next as SubscriptionBillingCycle))(
-                      String(next)
-                    )
-                }}
-              >
-                <SegmentedControlItem id="monthly">
-                  Monthly
-                </SegmentedControlItem>
-                <SegmentedControlItem id="yearly">Yearly</SegmentedControlItem>
-              </SegmentedControl>
-            </div>
+          <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2 sm:items-end">
+            <LabeledField label="Billing cycle">
+              {(labelId) => (
+                <SegmentedControl
+                  aria-labelledby={labelId}
+                  selectedKeys={[billingCycle]}
+                  onSelectionChange={(keys) => {
+                    const [next] = keys
+                    if (next != null)
+                      ((next) =>
+                        onBillingCycleChange(next as SubscriptionBillingCycle))(
+                        String(next)
+                      )
+                  }}
+                >
+                  <SegmentedControlItem id="monthly">
+                    Monthly
+                  </SegmentedControlItem>
+                  <SegmentedControlItem id="yearly">
+                    Yearly
+                  </SegmentedControlItem>
+                </SegmentedControl>
+              )}
+            </LabeledField>
 
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-medium text-text-primary">
-                Duration
-              </span>
-              <Select
-                aria-label={`${durationTriggerLabel} — ${ariaLabelPrefix} duration`}
-                className="w-full"
-                selectedKey={effectiveDurationMode}
-                onSelectionChange={(key) => {
-                  const next = String(key)
-                  onDurationModeChange(next as AdminPlanDurationMode)
-                }}
-              >
-                {availableDurationOptions.map((option) => (
-                  <SelectItem
-                    id={option.id}
-                    key={option.id}
-                    textValue={option.labelFor(billingCycle)}
-                  >
-                    {option.labelFor(billingCycle)}
-                  </SelectItem>
-                ))}
-              </Select>
-            </div>
+            <Select
+              label="Duration"
+
+              className="w-full"
+              selectedKey={effectiveDurationMode}
+              onSelectionChange={(key) => {
+                const next = String(key)
+                onDurationModeChange(next as AdminPlanDurationMode)
+              }}
+            >
+              {availableDurationOptions.map((option) => (
+                <SelectItem
+                  id={option.id}
+                  key={option.id}
+                  textValue={option.labelFor(billingCycle)}
+                >
+                  {option.labelFor(billingCycle)}
+                </SelectItem>
+              ))}
+            </Select>
           </div>
 
           {effectiveDurationMode === "custom_days" ? (
@@ -448,7 +439,8 @@ export function PlanScheduleFields({
 
       {onNoteChange ? (
         <Input
-          label="Note (optional)"
+          label="Note"
+          hint="Optional"
           value={note ?? ""}
           placeholder={notePlaceholder}
           onChange={(value) => onNoteChange(value)}

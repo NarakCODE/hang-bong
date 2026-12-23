@@ -317,7 +317,7 @@ export function CategoryCombobox({
         disabled={disabled || creating}
         aria-label={`Category: ${triggerLabel}`}
         className={cx(
-          "flex w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-2lg border border-border-button-default bg-background-primary-default px-2.5 py-2 text-body-medium shadow-xs transition-[background-color,border-color] duration-200 outline-none hover:border-border-button-hover hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none",
+          "flex h-9 w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-2lg border border-border-button-default bg-background-primary-default px-2.5 text-body-medium shadow-xs transition-[background-color,border-color] duration-200 outline-none hover:border-border-button-hover hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none",
           className
         )}
       >
@@ -370,7 +370,7 @@ export function CategoryCombobox({
                 <Input
                   ref={createInputRef}
                   label={
-                    <span className="text-body-2-medium text-text-secondary">
+                    <span className="text-body-2-medium leading-5 text-text-secondary">
                       English
                     </span>
                   }
@@ -388,7 +388,7 @@ export function CategoryCombobox({
                 />
                 <Input
                   label={
-                    <span className="text-body-2-medium text-text-secondary">
+                    <span className="text-body-2-medium leading-5 text-text-secondary">
                       Khmer
                     </span>
                   }

@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/base/table/table"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import { toast } from "@/lib/toast"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { runServerAction, useAdminCountryAccess } from "@/hooks"
@@ -177,22 +178,21 @@ function PolicyOverrideForm({
         </div>
         <div className="pt-4">
           <form onSubmit={handleSave} className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <span className="text-body-medium text-text-primary">
-                Enforcement mode
-              </span>
-              <RadioGroup
-                orientation="horizontal"
-                value={mode}
-                aria-label="Geo-access enforcement mode"
-                className="flex flex-wrap gap-4"
-                onChange={(next) => setMode(next as CountryAccessMode)}
-              >
-                <Radio value="off">Off</Radio>
-                <Radio value="monitor">Monitor</Radio>
-                <Radio value="enforce">Enforce</Radio>
-              </RadioGroup>
-            </div>
+            <LabeledField label="Enforcement mode">
+              {(labelId) => (
+                <RadioGroup
+                  orientation="horizontal"
+                  value={mode}
+                  aria-labelledby={labelId}
+                  className="min-h-9 flex-row flex-wrap items-center gap-x-4"
+                  onChange={(next) => setMode(next as CountryAccessMode)}
+                >
+                  <Radio value="off">Off</Radio>
+                  <Radio value="monitor">Monitor</Radio>
+                  <Radio value="enforce">Enforce</Radio>
+                </RadioGroup>
+              )}
+            </LabeledField>
 
             <div className="flex flex-col gap-3 border-t border-border-button-default pt-4">
               <span className="text-body-medium text-text-primary">
@@ -266,7 +266,6 @@ function PolicyOverrideForm({
                     </div>
                     <Button
                       variant="secondary"
-                      size="small"
                       type="button"
                       onClick={handleAddCode}
                     >
@@ -418,8 +417,6 @@ export default function AdminCountryAccessPage() {
   }
 
   const policy = policyQuery.data ?? null
-  const activeTtlLabel =
-    TTL_OPTIONS.find((item) => item.value === ttlSeconds)?.label ?? "15 min"
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -681,9 +678,10 @@ export default function AdminCountryAccessPage() {
                     onSubmit={handleIssueToken}
                     className="flex flex-col gap-3.5"
                   >
-                    <div className="grid items-start gap-3 sm:grid-cols-2">
+                    <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-2">
                       <Input
-                        label="Country code (optional)"
+                        label="Country code"
+                        hint="Optional"
                         maxLength={2}
                         placeholder="e.g. KH"
                         value={tokenCountryCode}
@@ -697,33 +695,28 @@ export default function AdminCountryAccessPage() {
                         inputClassName="font-mono"
                       />
 
-                      <div className="flex flex-col gap-1.5">
-                        <span className="text-body-medium text-text-primary">
-                          Token lifetime
-                        </span>
-                        <Select
-                          aria-label={`${activeTtlLabel} — token lifetime`}
-                          className="w-full"
-                          selectedKey={ttlSeconds}
-                          onSelectionChange={(key) =>
-                            setTtlSeconds(String(key))
-                          }
-                        >
-                          {TTL_OPTIONS.map((option) => (
-                            <SelectItem
-                              id={option.value}
-                              key={option.value}
-                              textValue={option.label}
-                            >
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </Select>
-                      </div>
+                      <Select
+                        label="Token lifetime"
+
+                        className="w-full"
+                        selectedKey={ttlSeconds}
+                        onSelectionChange={(key) => setTtlSeconds(String(key))}
+                      >
+                        {TTL_OPTIONS.map((option) => (
+                          <SelectItem
+                            id={option.value}
+                            key={option.value}
+                            textValue={option.label}
+                          >
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </Select>
                     </div>
 
                     <Input
-                      label="Note (optional)"
+                      label="Note"
+                      hint="Optional"
                       placeholder="Ticket reference or merchant onboarding verification"
                       value={tokenNote}
                       onChange={(value) => setTokenNote(value)}
