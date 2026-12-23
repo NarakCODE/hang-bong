@@ -2,20 +2,19 @@
 
 import * as React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
-import { SettingsIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import type { NotificationItem } from "@hangbong/contracts"
+import { RiCheckLine, RiSettings3Line } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Hint } from "@workspace/ui/components/base/tooltip/hint"
 import {
-  Skeleton,
-  SkeletonGroup,
-  SkeletonText,
-} from "@workspace/ui/components/ui/skeleton"
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -33,7 +32,7 @@ import {
   type NotificationPeriod,
 } from "@/lib/notifications"
 import { rememberSettingsReturnHref } from "@/lib/settings-navigation"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
 
 type NotificationFilter = "all" | "unread"
 
@@ -49,20 +48,36 @@ const readIds = (items: readonly NotificationItem[]) =>
 
 function NotificationListSkeleton({ label }: { label: string }) {
   return (
-    <SkeletonGroup label={label} className="flex flex-col gap-2">
-      <SkeletonText variant="text-body-mini-medium" width="48px" />
-      <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+      className="flex flex-col gap-2"
+    >
+      <Skeleton shape="text" className="h-3.5" style={{ width: "48px" }} />
+      <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
         {["44%", "58%", "38%", "52%", "46%", "34%"].map((width) => (
           <div key={width} className="flex items-start gap-3 px-4 py-3">
-            <Skeleton width="16px" height="16px" className="shrink-0" />
+            <Skeleton
+              className="shrink-0"
+              style={{ width: "16px", height: "16px" }}
+            />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <SkeletonText variant="text-body-small-medium" width={width} />
-              <SkeletonText variant="text-body-mini-regular" width="70%" />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: width }}
+              />
+              <Skeleton
+                shape="text"
+                className="h-3.5"
+                style={{ width: "70%" }}
+              />
             </div>
           </div>
         ))}
       </div>
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -148,8 +163,8 @@ export default function NotificationsPageClient() {
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 p-4 md:p-6">
       <div className="flex min-h-9 items-center justify-between gap-3">
         <h1
-          className={cn(
-            "min-w-0 text-title-mini-medium text-text-primary",
+          className={cx(
+            "min-w-0 text-title-1-medium text-text-primary",
             isKm && "leading-relaxed"
           )}
         >
@@ -157,51 +172,50 @@ export default function NotificationsPageClient() {
         </h1>
         <div className="flex shrink-0 items-center gap-2">
           {recent.unreadCount > 0 ? (
-            <Button
+            <LoadingButton
+              variant="secondary"
+              size="small"
+              leadingIcon={RiCheckLine}
+              isLoading={markingAll}
               type="button"
-              mode="secondary"
-              iconStart="check"
-              loading={{ isLoading: markingAll }}
               onClick={() => void handleMarkAllRead()}
             >
               {isKm ? "អានទាំងអស់" : "Mark all read"}
-            </Button>
+            </LoadingButton>
           ) : null}
-          <Tooltip content={isKm ? "ការកំណត់ការជូនដំណឹង" : "Notification settings"}>
-            <Button
-              mode="ghost"
-              size="icon-sm"
+          <Hint label={isKm ? "ការកំណត់ការជូនដំណឹង" : "Notification settings"}>
+            <ButtonNextLink
+              variant="secondary"
+              size="small"
+              iconOnly
+              leadingIcon={RiSettings3Line}
               href="/settings/notifications"
               aria-label={isKm ? "ការកំណត់ការជូនដំណឹង" : "Notification settings"}
               onClick={() => rememberSettingsReturnHref(pathname)}
-            >
-              <HugeiconsIcon
-                icon={SettingsIcon}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </Button>
-          </Tooltip>
+            />
+          </Hint>
         </div>
       </div>
 
-      <SegmentedToggleGroup.Root
-        size="regular"
-        value={filter}
-        onValueChange={(next) => setFilter(next as NotificationFilter)}
+      <SegmentedControl
+        className="max-w-full self-start overflow-x-auto"
         aria-label={isKm ? "តម្រងការជូនដំណឹង" : "Filter notifications"}
-        className="w-full border-b border-border-gray pb-2"
+        selectedKeys={[filter]}
+        onSelectionChange={(keys) => {
+          const [next] = keys
+          if (next != null) setFilter(next as NotificationFilter)
+        }}
       >
-        <SegmentedToggleGroup.Item value="all">
+        <SegmentedControlItem id="all">
           {isKm ? "ទាំងអស់" : "All"}
-        </SegmentedToggleGroup.Item>
-        <SegmentedToggleGroup.Item value="unread" className="gap-1.5">
+        </SegmentedControlItem>
+        <SegmentedControlItem id="unread">
           <span>{isKm ? "មិនទាន់អាន" : "Unread"}</span>
-          <span className="min-w-4 text-center text-body-mini-regular text-text-tertiary tabular-nums">
+          <span className="min-w-4 text-center text-body-2-regular text-text-tertiary tabular-nums">
             {recent.unreadCount}
           </span>
-        </SegmentedToggleGroup.Item>
-      </SegmentedToggleGroup.Root>
+        </SegmentedControlItem>
+      </SegmentedControl>
 
       {feed.error && items.length === 0 ? (
         <DashboardQueryError
@@ -215,10 +229,10 @@ export default function NotificationsPageClient() {
       ) : nowMs === null || (feed.loading && items.length === 0) ? (
         <NotificationListSkeleton label={loadingLabel} />
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-prompts"
             size="section"
-            icon="bell"
             title={
               showUnread
                 ? isKm
@@ -248,14 +262,14 @@ export default function NotificationsPageClient() {
               >
                 <h2
                   id={`notifications-${period}`}
-                  className={cn(
-                    "text-body-mini-medium text-text-secondary",
+                  className={cx(
+                    "text-body-2-medium text-text-secondary",
                     isKm && "leading-relaxed"
                   )}
                 >
                   {isKm ? PERIOD_LABELS[period].km : PERIOD_LABELS[period].en}
                 </h2>
-                <ul className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+                <ul className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full">
                   {groupItems.map((item) => (
                     <li key={item.id}>
                       <NotificationRow
@@ -281,17 +295,18 @@ export default function NotificationsPageClient() {
               {feed.loadMoreFailed ? (
                 <p
                   role="alert"
-                  className="text-body-small-regular text-text-secondary"
+                  className="text-body-regular text-text-secondary"
                 >
                   {isKm
                     ? "មិនអាចផ្ទុកការជូនដំណឹងចាស់ៗបានទេ"
                     : "Could not load older notifications"}
                 </p>
               ) : null}
-              <Button
+              <LoadingButton
+                variant="secondary"
+                size="small"
+                isLoading={feed.loadingMore}
                 type="button"
-                mode="secondary"
-                loading={{ isLoading: feed.loadingMore }}
                 onClick={() => void feed.loadMore()}
               >
                 {feed.loadMoreFailed
@@ -301,7 +316,7 @@ export default function NotificationsPageClient() {
                   : isKm
                     ? "បង្ហាញចាស់ៗ"
                     : "Show older"}
-              </Button>
+              </LoadingButton>
             </div>
           ) : null}
         </div>

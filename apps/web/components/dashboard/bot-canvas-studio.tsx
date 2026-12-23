@@ -12,34 +12,36 @@ import {
   type CatalogViewMode,
 } from "@hangbong/contracts"
 import {
-  ArrowDownIcon,
-  ArrowLeftIcon,
-  ArrowUpIcon,
-  CheckIcon,
-  CopyIcon,
-  Maximize2Icon,
-  MinusIcon,
-  PencilIcon,
-  PlugIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  SendIcon,
-  SlidersHorizontalIcon,
-  SmartphoneIcon,
-  SparklesIcon,
-  SquareTerminalIcon,
-  TerminalIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react"
+  RiAddLine,
+  RiAnticlockwiseLine,
+  RiArrowDownLine,
+  RiArrowLeftLine,
+  RiArrowUpLine,
+  RiCheckLine,
+  RiCloseLine,
+  RiDeleteBinLine,
+  RiEqualizerLine,
+  RiFileCopyLine,
+  RiFullscreenLine,
+  RiPencilLine,
+  RiPlugLine,
+  RiSendPlane2Line,
+  RiSmartphoneLine,
+  RiSubtractLine,
+  RiTerminalBoxLine,
+  RiTerminalLine,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Radio, RadioGroup } from "@workspace/ui/components/base/radio/radio"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { SelectSection } from "@workspace/ui/components/base/select/select-section"
+import { cx } from "@workspace/ui/utils/cx"
 import { StoreLogo } from "@/components/brand/store-logo"
 import {
   buildHorizontalBezier,
@@ -72,7 +74,7 @@ import { GrowthRulesPanel } from "@/components/dashboard/growth-rules-panel"
 import { WaiterCheckoutPanel } from "@/components/dashboard/waiter-checkout-panel"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 const COL1_X = 48
 const COL1_W = 344
@@ -179,13 +181,8 @@ function BotCanvasStudioInner({
   }
 }) {
   const router = useRouter()
-  const {
-    activeStore,
-    role,
-    currency,
-    products,
-    updateStoreBotUiConfig,
-  } = useHangBong()
+  const { activeStore, role, currency, products, updateStoreBotUiConfig } =
+    useHangBong()
 
   const canManageBot = hasStorePermission(role, "settings:bot")
   const [config, setConfig] = React.useState<BotUiConfig>(botUiConfig)
@@ -304,7 +301,9 @@ function BotCanvasStudioInner({
   const previewCloseRef = React.useRef<HTMLButtonElement | null>(null)
   const rulesCloseRef = React.useRef<HTMLButtonElement | null>(null)
   const prevRightPanelRef = React.useRef<"preview" | "rules" | null>(null)
-  const nodeButtonRefs = React.useRef<Record<string, HTMLButtonElement | null>>({})
+  const nodeButtonRefs = React.useRef<Record<string, HTMLButtonElement | null>>(
+    {}
+  )
   const lastEditedKeyRef = React.useRef<string | null>(null)
 
   const previewOpen = rightPanel === "preview"
@@ -414,7 +413,9 @@ function BotCanvasStudioInner({
   React.useEffect(() => {
     if (editing?.kind === "trigger" && triggerInlineFocus) {
       const target =
-        triggerInlineFocus === "km" ? welcomeKmRef.current : welcomeEnRef.current
+        triggerInlineFocus === "km"
+          ? welcomeKmRef.current
+          : welcomeEnRef.current
       if (target) {
         target.focus()
         target.setSelectionRange(target.value.length, target.value.length)
@@ -497,7 +498,9 @@ function BotCanvasStudioInner({
         commitZoom(next)
         if (opts?.announce) {
           announce(
-            isKm ? `ពង្រីក ${Math.round(next * 100)}%` : `Zoom ${Math.round(next * 100)}%`,
+            isKm
+              ? `ពង្រីក ${Math.round(next * 100)}%`
+              : `Zoom ${Math.round(next * 100)}%`,
             opts.debounced
           )
         }
@@ -512,7 +515,9 @@ function BotCanvasStudioInner({
       commitPan({ x: ax - wx * next, y: ay - wy * next })
       if (opts?.announce) {
         announce(
-          isKm ? `ពង្រីក ${Math.round(next * 100)}%` : `Zoom ${Math.round(next * 100)}%`,
+          isKm
+            ? `ពង្រីក ${Math.round(next * 100)}%`
+            : `Zoom ${Math.round(next * 100)}%`,
           opts.debounced
         )
       }
@@ -640,20 +645,22 @@ function BotCanvasStudioInner({
           x: panRef.current.x + (midX - prev.midX),
           y: panRef.current.y + (midY - prev.midY),
         })
-        zoomAround(
-          zoomRef.current * (distance / prev.distance),
-          midX,
-          midY,
-          { announce: true, debounced: true }
-        )
+        zoomAround(zoomRef.current * (distance / prev.distance), midX, midY, {
+          announce: true,
+          debounced: true,
+        })
         pinchRef.current = { distance, midX, midY }
         return
       }
     }
     if (panDragRef.current.pointerId === event.pointerId) {
       commitPan({
-        x: panDragRef.current.baseX + (event.clientX - panDragRef.current.startX),
-        y: panDragRef.current.baseY + (event.clientY - panDragRef.current.startY),
+        x:
+          panDragRef.current.baseX +
+          (event.clientX - panDragRef.current.startX),
+        y:
+          panDragRef.current.baseY +
+          (event.clientY - panDragRef.current.startY),
       })
       return
     }
@@ -863,9 +870,7 @@ function BotCanvasStudioInner({
     if (previewTappedIdx !== null) {
       setPreviewTappedIdx(Math.min(previewTappedIdx, next.length - 1))
     }
-    announce(
-      isKm ? `បានលុប ${removedLabel}` : `Removed ${removedLabel}`
-    )
+    announce(isKm ? `បានលុប ${removedLabel}` : `Removed ${removedLabel}`)
   }
 
   const addQuickButton = () => {
@@ -991,9 +996,7 @@ function BotCanvasStudioInner({
   }
 
   const selectedItem =
-    selected.kind === "item"
-      ? config.persistentMenu[selected.index]
-      : undefined
+    selected.kind === "item" ? config.persistentMenu[selected.index] : undefined
 
   const activeItemIdx =
     previewOpen && previewTappedIdx !== null
@@ -1026,9 +1029,15 @@ function BotCanvasStudioInner({
 
   const resolvedPreviewIdx =
     previewTappedIdx !== null
-      ? Math.min(previewTappedIdx, Math.max(0, config.persistentMenu.length - 1))
+      ? Math.min(
+          previewTappedIdx,
+          Math.max(0, config.persistentMenu.length - 1)
+        )
       : selected.kind === "item"
-        ? Math.min(selected.index, Math.max(0, config.persistentMenu.length - 1))
+        ? Math.min(
+            selected.index,
+            Math.max(0, config.persistentMenu.length - 1)
+          )
         : 0
   const previewTappedItem = config.persistentMenu[resolvedPreviewIdx]
 
@@ -1070,7 +1079,7 @@ function BotCanvasStudioInner({
   const storeName = activeStore.name || "Your store"
 
   return (
-    <div className="relative flex size-full min-h-0 overflow-hidden bg-bg-base">
+    <div className="relative flex size-full min-h-0 overflow-hidden bg-background-full">
       <div
         role="status"
         aria-live="polite"
@@ -1097,8 +1106,8 @@ function BotCanvasStudioInner({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={cn(
-          "relative flex min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-bg-secondary select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+        className={cx(
+          "relative flex min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-background-secondary-default select-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset",
           isPanning || draggingIdx !== null ? "cursor-grabbing" : "cursor-grab"
         )}
       >
@@ -1130,13 +1139,13 @@ function BotCanvasStudioInner({
                 KEYBOARD_POS.y + 46
               )}
               fill="none"
-              className={cn(
+              className={cx(
                 "transition-colors duration-150 motion-reduce:transition-none",
                 selected.kind === "trigger" ||
                   selected.kind === "keyboard" ||
                   previewOpen
-                  ? "stroke-blue-base"
-                  : "stroke-border-gray"
+                  ? "stroke-accent-500"
+                  : "stroke-border-button-default"
               )}
               strokeWidth={
                 selected.kind === "trigger" || previewOpen ? 2.25 : 1.75
@@ -1161,9 +1170,11 @@ function BotCanvasStudioInner({
                     target.y + 28
                   )}
                   fill="none"
-                  className={cn(
+                  className={cx(
                     "transition-colors duration-150 motion-reduce:transition-none",
-                    isHighlighted ? "stroke-blue-base" : "stroke-border-gray"
+                    isHighlighted
+                      ? "stroke-accent-500"
+                      : "stroke-border-button-default"
                   )}
                   strokeWidth={isHighlighted ? 2.4 : 1.6}
                 />
@@ -1186,13 +1197,13 @@ function BotCanvasStudioInner({
                 setEditing(null)
               }
             }}
-            className={cn(
-              "group absolute top-0 left-0 cursor-pointer rounded-xl border bg-bg-primary p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+            className={cx(
+              "group absolute top-0 left-0 cursor-pointer rounded-xl border bg-background-full p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
               selected.kind === "trigger"
-                ? "border-blue-base ring-2 ring-blue-base/25"
+                ? "border-accent-500 ring-2 ring-border-focus-ring/25"
                 : triggerHasError
-                  ? "border-red-border"
-                  : "border-border-gray hover:border-text-tertiary"
+                  ? "border-transparent"
+                  : "border-border-button-default hover:border-text-tertiary"
             )}
           >
             <div className="flex items-center justify-between gap-2 pb-2.5">
@@ -1213,17 +1224,19 @@ function BotCanvasStudioInner({
                     setEditing(null)
                   }
                 }}
-                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-green-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-medium text-status-lime-text focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
               >
-                <SendIcon aria-hidden="true" className="size-4 shrink-0" />
+                <RiSendPlane2Line
+                  aria-hidden="true"
+                  className="size-4 shrink-0"
+                />
                 {isKm ? "ចាប់ផ្តើម · /start" : "Trigger · /start"}
               </button>
               <div className="flex items-center gap-1.5">
                 {triggerHasError ? (
-                  <Badge
-                    title={isKm ? "ត្រូវការកែ" : "Needs fix"}
-                    type="red"
-                  />
+                  <Chip variant="caption" color="rose">
+                    {isKm ? "ត្រូវការកែ" : "Needs fix"}
+                  </Chip>
                 ) : null}
                 {canManageBot && !isEditingNode({ kind: "trigger" }) ? (
                   <button
@@ -1236,9 +1249,9 @@ function BotCanvasStudioInner({
                       )
                       openInPlaceEdit({ kind: "trigger" })
                     }}
-                    className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-control-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+                    className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
                   >
-                    <PencilIcon aria-hidden="true" className="size-3.5" />
+                    <RiPencilLine aria-hidden="true" className="size-3.5" />
                   </button>
                 ) : null}
               </div>
@@ -1248,31 +1261,29 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-1 flex origin-top cursor-default flex-col gap-4 border-t border-border-gray pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
+                className="mt-1 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 <div className="flex flex-col gap-2">
                   <span
                     id={botLangLabelId}
-                    className="text-body-small-medium text-text-secondary"
+                    className="text-body-medium text-text-secondary"
                   >
                     {isKm ? "ភាសាឆាតបូត" : "Bot language"}
                   </span>
                   <RadioGroup
                     aria-labelledby={botLangLabelId}
                     value={config.language}
-                    onValueChange={(v) =>
+                    className="flex-row flex-wrap items-center gap-4"
+                    onChange={(v) =>
                       applyConfig({
                         ...config,
                         language: v as BotUiConfig["language"],
                       })
                     }
-                    className="flex flex-wrap items-center gap-4"
                   >
-                    <RadioGroupItem value="en">English</RadioGroupItem>
-                    <RadioGroupItem value="km">ភាសាខ្មែរ</RadioGroupItem>
-                    <RadioGroupItem value="both">
-                      {isKm ? "ទាំងពីរ" : "Bilingual"}
-                    </RadioGroupItem>
+                    <Radio value="en">English</Radio>
+                    <Radio value="km">ភាសាខ្មែរ</Radio>
+                    <Radio value="both">{isKm ? "ទាំងពីរ" : "Bilingual"}</Radio>
                   </RadioGroup>
                 </div>
 
@@ -1290,17 +1301,19 @@ function BotCanvasStudioInner({
                     }
                     maxLength={1000}
                     rows={3}
-                    error={Boolean(welcomeEnError)}
-                    errorMessage={welcomeEnError}
-                    endLabel={
-                      <span className="tabular-nums">
-                        {config.welcomeText.length} / 1000
-                      </span>
-                    }
                     value={config.welcomeText}
-                    onChange={(e) =>
-                      applyConfig({ ...config, welcomeText: e.target.value })
+                    onChange={(value) =>
+                      applyConfig({ ...config, welcomeText: value })
                     }
+                    hint={
+                      welcomeEnError ?? (
+                        <span className="tabular-nums">
+                          {config.welcomeText.length} / 1000
+                        </span>
+                      )
+                    }
+                    isInvalid={Boolean(welcomeEnError)}
+                    validationBehavior="aria"
                   />
                 ) : null}
 
@@ -1318,15 +1331,14 @@ function BotCanvasStudioInner({
                     }
                     maxLength={1000}
                     rows={3}
-                    contentClassName="leading-relaxed"
-                    endLabel={
+                    value={config.welcomeTextKm ?? ""}
+                    onChange={(value) =>
+                      applyConfig({ ...config, welcomeTextKm: value })
+                    }
+                    hint={
                       <span className="tabular-nums">
                         {(config.welcomeTextKm ?? "").length} / 1000
                       </span>
-                    }
-                    value={config.welcomeTextKm ?? ""}
-                    onChange={(e) =>
-                      applyConfig({ ...config, welcomeTextKm: e.target.value })
                     }
                   />
                 ) : null}
@@ -1334,17 +1346,18 @@ function BotCanvasStudioInner({
                 <Input
                   label={isKm ? "អក្សរប៊ូតុង Mini App" : "Mini App menu button"}
                   maxLength={30}
-                  error={Boolean(menuButtonTextError)}
                   errorMessage={menuButtonTextError}
-                  endLabel={
+                  value={config.menuButtonText}
+                  onChange={(value) =>
+                    applyConfig({ ...config, menuButtonText: value })
+                  }
+                  hint={
                     <span className="tabular-nums">
                       {config.menuButtonText.length} / 30
                     </span>
                   }
-                  value={config.menuButtonText}
-                  onChange={(e) =>
-                    applyConfig({ ...config, menuButtonText: e.target.value })
-                  }
+                  isInvalid={Boolean(menuButtonTextError)}
+                  validationBehavior="aria"
                 />
               </div>
             ) : (
@@ -1364,7 +1377,7 @@ function BotCanvasStudioInner({
                           : "Double-click to edit"
                         : undefined
                     }
-                    className="line-clamp-3 cursor-text text-body-small-regular text-text-secondary"
+                    className="line-clamp-3 cursor-text text-body-regular text-text-secondary"
                   >
                     {config.welcomeText || "Enter English welcome message..."}
                   </p>
@@ -1385,10 +1398,10 @@ function BotCanvasStudioInner({
                           : "Double-click to edit"
                         : undefined
                     }
-                    className={cn(
-                      "line-clamp-3 cursor-text text-body-small-regular leading-relaxed text-text-secondary",
+                    className={cx(
+                      "line-clamp-3 cursor-text text-body-regular leading-relaxed text-text-secondary",
                       config.language === "both" &&
-                        "border-t border-border-gray pt-2.5"
+                        "border-t border-border-button-default pt-2.5"
                     )}
                   >
                     {config.welcomeTextKm?.trim() ||
@@ -1400,7 +1413,7 @@ function BotCanvasStudioInner({
 
             <span
               aria-hidden="true"
-              className="absolute top-10 -right-1.5 size-3 rounded-full border-2 border-bg-primary bg-green-base"
+              className="absolute top-10 -right-1.5 size-3 rounded-full border-2 border-background-full bg-green-500"
             />
           </div>
 
@@ -1418,13 +1431,13 @@ function BotCanvasStudioInner({
                 openInPlaceEdit({ kind: "commands" })
               }
             }}
-            className={cn(
-              "absolute top-0 left-0 cursor-pointer rounded-xl border bg-bg-primary p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+            className={cx(
+              "absolute top-0 left-0 cursor-pointer rounded-xl border bg-background-full p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
               selected.kind === "commands"
-                ? "border-blue-base ring-2 ring-blue-base/25"
+                ? "border-accent-500 ring-2 ring-border-focus-ring/25"
                 : commandHasError
-                  ? "border-red-border"
-                  : "border-border-gray hover:border-text-tertiary"
+                  ? "border-transparent"
+                  : "border-border-button-default hover:border-text-tertiary"
             )}
           >
             <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -1444,19 +1457,21 @@ function BotCanvasStudioInner({
                     setEditing(null)
                   }
                 }}
-                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-purple-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-medium text-status-purple-text focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
               >
-                <TerminalIcon aria-hidden="true" className="size-4 shrink-0" />
+                <RiTerminalLine
+                  aria-hidden="true"
+                  className="size-4 shrink-0"
+                />
                 {isKm ? "ពាក្យបញ្ជាជជែក" : "Slash commands"}
               </button>
               <div className="flex items-center gap-2">
                 {commandHasError ? (
-                  <Badge
-                    title={isKm ? "ត្រូវការកែ" : "Needs fix"}
-                    type="red"
-                  />
+                  <Chip variant="caption" color="rose">
+                    {isKm ? "ត្រូវការកែ" : "Needs fix"}
+                  </Chip>
                 ) : null}
-                <span className="font-mono text-body-mini-regular text-text-tertiary tabular-nums">
+                <span className="font-mono text-body-2-regular text-text-tertiary tabular-nums">
                   {config.commands.length} / 20
                 </span>
               </div>
@@ -1466,44 +1481,46 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="flex origin-top cursor-default flex-col gap-3 border-t border-border-gray pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
+                className="flex origin-top cursor-default flex-col gap-3 border-t border-border-button-default pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 {config.commands.map((cmd, idx) => {
                   const issue = getCommandIssues(cmd, idx, config.commands)
                   return (
                     <div
                       key={idx}
-                      className="flex flex-col gap-2 rounded-lg border border-border-gray bg-bg-secondary/40 p-2.5"
+                      className="flex flex-col gap-2 rounded-lg border border-border-button-default bg-background-secondary-default/40 p-2.5"
                     >
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
                           <Input
                             aria-label={`Command ${idx + 1}`}
                             maxLength={32}
-                            prefix="/"
+                            leadingAddon={
+                              <span className="ps-1 text-body-regular text-text-tertiary">
+                                /
+                              </span>
+                            }
                             value={cmd.command}
-                            error={Boolean(issue.commandError)}
                             errorMessage={issue.commandError}
-                            onChange={(e) =>
+                            onChange={(value) =>
                               updateCommand(idx, {
-                                command: e.target.value
+                                command: value
                                   .toLowerCase()
                                   .replace(/[^a-z0-9_]/g, ""),
                               })
                             }
+                            isInvalid={Boolean(issue.commandError)}
+                            validationBehavior="aria"
                           />
                         </div>
-                        <Button
+                        <IconButton
+                          icon={RiDeleteBinLine}
                           type="button"
-                          mode="ghost"
-                          size="icon"
-                          className="text-red-emphasis"
                           disabled={config.commands.length <= 1}
                           aria-label={`Remove /${cmd.command || idx + 1}`}
                           onClick={() => removeCommand(idx)}
-                        >
-                          <Trash2Icon aria-hidden="true" className="size-4" />
-                        </Button>
+                          tone="danger"
+                        />
                       </div>
                       <Input
                         aria-label={`Command ${idx + 1} description`}
@@ -1512,23 +1529,25 @@ function BotCanvasStudioInner({
                           isKm ? "ការពិពណ៌នាពាក្យបញ្ជា" : "Command description"
                         }
                         value={cmd.description}
-                        error={Boolean(issue.descriptionError)}
                         errorMessage={issue.descriptionError}
-                        onChange={(e) =>
-                          updateCommand(idx, { description: e.target.value })
+                        onChange={(value) =>
+                          updateCommand(idx, { description: value })
                         }
+                        isInvalid={Boolean(issue.descriptionError)}
+                        validationBehavior="aria"
                       />
                     </div>
                   )
                 })}
 
                 <Button
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiAddLine}
                   type="button"
-                  mode="dashed"
-                  className="w-full"
                   disabled={config.commands.length >= 20}
-                  iconStart={<PlusIcon aria-hidden="true" className="size-4" />}
                   onClick={addCommand}
+                  className="w-full"
                 >
                   {isKm ? "បន្ថែមពាក្យបញ្ជា" : "Add command"}
                 </Button>
@@ -1538,7 +1557,7 @@ function BotCanvasStudioInner({
                 {config.commands.slice(0, 5).map((cmd, idx) => (
                   <div
                     key={idx}
-                    className="flex items-baseline justify-between gap-2 text-body-small-regular"
+                    className="flex items-baseline justify-between gap-2 text-body-regular"
                   >
                     <span className="shrink-0 font-mono text-text-primary">
                       /{cmd.command || "cmd"}
@@ -1549,7 +1568,7 @@ function BotCanvasStudioInner({
                   </div>
                 ))}
                 {config.commands.length > 5 ? (
-                  <span className="text-body-mini-regular text-text-tertiary">
+                  <span className="text-body-2-regular text-text-tertiary">
                     +{config.commands.length - 5} more commands
                   </span>
                 ) : null}
@@ -1569,11 +1588,11 @@ function BotCanvasStudioInner({
                 openInPlaceEdit({ kind: "defaults" })
               }
             }}
-            className={cn(
-              "absolute top-0 left-0 cursor-pointer rounded-xl border bg-bg-primary p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+            className={cx(
+              "absolute top-0 left-0 cursor-pointer rounded-xl border bg-background-full p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
               selected.kind === "defaults"
-                ? "border-blue-base ring-2 ring-blue-base/25"
-                : "border-border-gray hover:border-text-tertiary"
+                ? "border-accent-500 ring-2 ring-border-focus-ring/25"
+                : "border-border-button-default hover:border-text-tertiary"
             )}
           >
             <button
@@ -1592,12 +1611,9 @@ function BotCanvasStudioInner({
                   setEditing(null)
                 }
               }}
-              className="mb-2 flex cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-cyan-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="mb-2 flex cursor-pointer items-center gap-2 rounded-sm text-start text-body-medium text-status-cyan-text focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
             >
-              <SlidersHorizontalIcon
-                aria-hidden="true"
-                className="size-4 shrink-0"
-              />
+              <RiEqualizerLine aria-hidden="true" className="size-4 shrink-0" />
               {isKm ? "កាតាឡុក និងជំនួយ" : "Catalog & support"}
             </button>
 
@@ -1605,45 +1621,44 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-2 flex origin-top cursor-default flex-col gap-4 border-t border-border-gray pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
+                className="mt-2 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 <div className="flex flex-col gap-2">
                   <span
                     id={defaultsCatalogLabelId}
-                    className="text-body-small-medium text-text-secondary"
+                    className="text-body-medium text-text-secondary"
                   >
                     {isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}
                   </span>
                   <RadioGroup
                     aria-labelledby={defaultsCatalogLabelId}
                     value={config.catalogView ?? "list"}
-                    onValueChange={(v) =>
+                    className="flex-row flex-wrap items-center gap-4"
+                    onChange={(v) =>
                       applyConfig({
                         ...config,
                         catalogView: v as CatalogViewMode,
                       })
                     }
-                    className="flex items-center gap-4"
                   >
-                    <RadioGroupItem value="image">
+                    <Radio value="image">
                       {isKm ? "កាតរូបភាព" : "Photo cards"}
-                    </RadioGroupItem>
-                    <RadioGroupItem value="list">
+                    </Radio>
+                    <Radio value="list">
                       {isKm ? "បញ្ជីខ្លី" : "Compact list"}
-                    </RadioGroupItem>
+                    </Radio>
                   </RadioGroup>
                 </div>
 
-                <Input
+                <NumberInput
                   label={isKm ? "ទំនិញក្នុងមួយទំព័រ" : "Items per page"}
-                  type="number"
                   min={1}
                   max={20}
                   value={String(config.catalogPageSize)}
-                  onChange={(e) => {
+                  onChange={(value) => {
                     const n = Math.min(
                       20,
-                      Math.max(1, Number.parseInt(e.target.value, 10) || 1)
+                      Math.max(1, Number.parseInt(value, 10) || 1)
                     )
                     applyConfig({ ...config, catalogPageSize: n })
                   }}
@@ -1654,18 +1669,18 @@ function BotCanvasStudioInner({
                   maxLength={500}
                   rows={3}
                   value={config.supportText ?? ""}
-                  endLabel={
+                  onChange={(value) =>
+                    applyConfig({ ...config, supportText: value })
+                  }
+                  hint={
                     <span className="tabular-nums">
                       {(config.supportText ?? "").length} / 500
                     </span>
                   }
-                  onChange={(e) =>
-                    applyConfig({ ...config, supportText: e.target.value })
-                  }
                 />
               </div>
             ) : (
-              <div className="flex flex-col gap-1.5 text-body-small-regular text-text-secondary">
+              <div className="flex flex-col gap-1.5 text-body-regular text-text-secondary">
                 <span>
                   {config.catalogPageSize} items ·{" "}
                   {config.catalogView === "image"
@@ -1673,7 +1688,7 @@ function BotCanvasStudioInner({
                     : "Compact list"}
                 </span>
                 <p
-                  className={cn(
+                  className={cx(
                     "line-clamp-2 text-text-tertiary",
                     containsKhmer(config.supportText ?? "") && "leading-relaxed"
                   )}
@@ -1692,18 +1707,18 @@ function BotCanvasStudioInner({
               width: KEYBOARD_POS.w,
             }}
             onClick={() => openInPlaceEdit({ kind: "keyboard" })}
-            className={cn(
-              "absolute top-0 left-0 rounded-xl border bg-bg-primary p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+            className={cx(
+              "absolute top-0 left-0 rounded-xl border bg-background-full p-4 transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
               selected.kind === "keyboard"
-                ? "border-blue-base ring-2 ring-blue-base/25"
+                ? "border-accent-500 ring-2 ring-border-focus-ring/25"
                 : inputPlaceholderError
-                  ? "border-red-border"
-                  : "border-border-gray"
+                  ? "border-transparent"
+                  : "border-border-button-default"
             )}
           >
             <span
               aria-hidden="true"
-              className="absolute top-10 -left-1.5 size-3 rounded-full border-2 border-bg-primary bg-blue-base"
+              className="absolute top-10 -left-1.5 size-3 rounded-full border-2 border-background-full bg-accent-500"
             />
 
             <div className="mb-3 flex h-7 items-center justify-between gap-2">
@@ -1723,15 +1738,15 @@ function BotCanvasStudioInner({
                     setEditing(null)
                   }
                 }}
-                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
               >
-                <SquareTerminalIcon
+                <RiTerminalBoxLine
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-blue-emphasis"
+                  className="size-4 shrink-0 text-accent-600"
                 />
                 {isKm ? "ក្តារចុចប៊ូតុង" : "Reply keyboard"}
               </button>
-              <span className="font-mono text-body-mini-regular text-text-tertiary tabular-nums">
+              <span className="font-mono text-body-2-regular text-text-tertiary tabular-nums">
                 {config.persistentMenu.length} / 8
               </span>
             </div>
@@ -1745,11 +1760,11 @@ function BotCanvasStudioInner({
                 return (
                   <div
                     key={`${item.action}-${idx}`}
-                    className={cn(
+                    className={cx(
                       "group relative flex h-11 w-full items-center justify-between gap-1.5 rounded-lg border ps-3 pe-1.5 transition-colors duration-150 motion-reduce:transition-none",
                       isSelected || isSim
-                        ? "border-blue-border bg-blue-muted-fill text-text-primary"
-                        : "border-border-gray bg-bg-secondary/50 text-text-primary hover:bg-control-hover"
+                        ? "border-transparent bg-status-blue-background text-text-primary"
+                        : "border-border-button-default bg-background-secondary-default/50 text-text-primary hover:bg-background-secondary-default"
                     )}
                   >
                     <button
@@ -1761,16 +1776,16 @@ function BotCanvasStudioInner({
                           setPreviewTappedIdx(idx)
                         }
                       }}
-                      className="flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <ActionIcon
                           action={item.action}
-                          className={cn("size-4 shrink-0", tone.accentClass)}
+                          className={cx("size-4 shrink-0", tone.accentClass)}
                         />
                         <span
-                          className={cn(
-                            "truncate text-body-small-medium",
+                          className={cx(
+                            "truncate text-body-medium",
                             containsKhmer(item.label) && "leading-relaxed"
                           )}
                         >
@@ -1778,7 +1793,7 @@ function BotCanvasStudioInner({
                         </span>
                       </span>
                       {getEffectiveSpan(item, idx) === "full" ? (
-                        <span className="shrink-0 text-body-mini-regular text-text-tertiary">
+                        <span className="shrink-0 text-body-2-regular text-text-tertiary">
                           Full
                         </span>
                       ) : null}
@@ -1793,17 +1808,20 @@ function BotCanvasStudioInner({
                           e.stopPropagation()
                           removeItem(idx)
                         }}
-                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-bg-primary hover:text-red-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-background-full hover:text-text-error-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
                       >
-                        <Trash2Icon aria-hidden="true" className="size-4" />
+                        <RiDeleteBinLine
+                          aria-hidden="true"
+                          className="size-4"
+                        />
                       </button>
                     ) : null}
 
                     <span
                       aria-hidden="true"
-                      className={cn(
-                        "absolute top-1/2 -right-5.5 size-3 -translate-y-1/2 rounded-full border-2 border-bg-primary",
-                        isSelected || isSim ? "bg-blue-base" : tone.dotClass
+                      className={cx(
+                        "absolute top-1/2 -right-5.5 size-3 -translate-y-1/2 rounded-full border-2 border-background-full",
+                        isSelected || isSim ? "bg-accent-500" : tone.dotClass
                       )}
                     />
                   </div>
@@ -1816,36 +1834,34 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-3 flex origin-top cursor-default flex-col gap-3 border-t border-border-gray pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
+                className="mt-3 flex origin-top cursor-default flex-col gap-3 border-t border-border-button-default pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 <Input
-                  label={
-                    isKm
-                      ? "អក្សរណែនាំក្នុងប្រអប់សារ"
-                      : "Chat input placeholder"
-                  }
+                  label={isKm ? "អក្សរណែនាំក្នុងប្រអប់សារ" : "Chat input placeholder"}
                   maxLength={64}
-                  error={Boolean(inputPlaceholderError)}
                   errorMessage={inputPlaceholderError}
                   value={config.inputPlaceholder}
-                  onChange={(e) =>
-                    applyConfig({ ...config, inputPlaceholder: e.target.value })
+                  onChange={(value) =>
+                    applyConfig({ ...config, inputPlaceholder: value })
                   }
+                  isInvalid={Boolean(inputPlaceholderError)}
+                  validationBehavior="aria"
                 />
               </div>
             ) : null}
 
             {canManageBot ? (
               <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiAddLine}
                 type="button"
-                mode="dashed"
-                className="mt-3 w-full"
                 disabled={config.persistentMenu.length >= 8}
-                iconStart={<PlusIcon aria-hidden="true" className="size-4" />}
                 onClick={(e) => {
                   e.stopPropagation()
                   addQuickButton()
                 }}
+                className="mt-3 w-full"
               >
                 {isKm ? "បន្ថែមប៊ូតុង" : "Add menu button"}
               </Button>
@@ -1884,26 +1900,26 @@ function BotCanvasStudioInner({
                     openInPlaceEdit({ kind: "item", index: idx })
                   }
                 }}
-                className={cn(
-                  "absolute top-0 left-0 rounded-xl border bg-bg-primary motion-reduce:transition-none",
+                className={cx(
+                  "absolute top-0 left-0 rounded-xl border bg-background-full motion-reduce:transition-none",
                   draggingIdx === idx
                     ? "transition-[border-color,box-shadow] duration-150"
                     : "transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
                   isEditingThis && "z-10",
                   isSelected || isSim
-                    ? "border-blue-base ring-2 ring-blue-base/25"
-                    : "border-border-gray hover:border-text-tertiary"
+                    ? "border-accent-500 ring-2 ring-border-focus-ring/25"
+                    : "border-border-button-default hover:border-text-tertiary"
                 )}
               >
                 <span
                   aria-hidden="true"
-                  className={cn(
-                    "absolute top-5.5 -left-1.5 size-3 rounded-full border-2 border-bg-primary",
-                    isSelected || isSim ? "bg-blue-base" : tone.dotClass
+                  className={cx(
+                    "absolute top-5.5 -left-1.5 size-3 rounded-full border-2 border-background-full",
+                    isSelected || isSim ? "bg-accent-500" : tone.dotClass
                   )}
                 />
 
-                <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border-gray px-4 py-2.5">
+                <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border-button-default px-4 py-2.5">
                   <div
                     onPointerDown={(e) => startActionNodeDrag(idx, e)}
                     className="flex min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing"
@@ -1922,13 +1938,13 @@ function BotCanvasStudioInner({
                           setEditing(null)
                         }
                       }}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                     >
                       <ActionIcon
                         action={item.action}
-                        className={cn("size-4 shrink-0", tone.accentClass)}
+                        className={cx("size-4 shrink-0", tone.accentClass)}
                       />
-                      <span className="truncate text-body-small-medium text-text-primary">
+                      <span className="truncate text-body-medium text-text-primary">
                         {meta.label}
                       </span>
                     </button>
@@ -1945,70 +1961,53 @@ function BotCanvasStudioInner({
                   <div
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="flex origin-top cursor-default flex-col gap-4 p-4 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
+                    className="flex origin-top cursor-default flex-col gap-4 p-4 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
                   >
                     <Input
                       label={isKm ? "ឈ្មោះប៊ូតុង" : "Button label"}
                       maxLength={32}
                       value={item.label}
-                      error={Boolean(itemIssues?.labelError)}
                       errorMessage={itemIssues?.labelError}
-                      endLabel={
+                      onChange={(value) =>
+                        updateItem(idx, (prev) => ({
+                          ...prev,
+                          label: value,
+                        }))
+                      }
+                      hint={
                         <span className="tabular-nums">
                           {item.label.length} / 32
                         </span>
                       }
-                      onChange={(e) =>
-                        updateItem(idx, (prev) => ({
-                          ...prev,
-                          label: e.target.value,
-                        }))
-                      }
+                      isInvalid={Boolean(itemIssues?.labelError)}
+                      validationBehavior="aria"
                     />
 
-                    <div className="flex flex-col gap-1.5">
-                      <span
-                        id={actionLabelId}
-                        className="text-body-small-medium text-text-secondary"
-                      >
-                        {isKm ? "សកម្មភាព" : "Action"}
-                      </span>
-                      <Dropdown.Root>
-                        <Dropdown.Trigger
-                          aria-labelledby={actionLabelId}
-                          buttonWithChevron
-                          mode="secondary"
-                          className="w-full justify-between"
-                        >
-                          {meta.label}
-                        </Dropdown.Trigger>
-                        <Dropdown.Content align="start" size={280}>
-                          {BOT_MENU_ACTION_GROUPS.map((group, gIdx) => (
-                            <React.Fragment key={group.id}>
-                              {gIdx > 0 ? <Dropdown.Separator /> : null}
-                              <Dropdown.Label>{group.label}</Dropdown.Label>
-                              <Dropdown.RadioGroup
-                                value={item.action}
-                                onValueChange={(v) =>
-                                  updateItem(idx, (prev) =>
-                                    sanitizeMenuItemForAction(
-                                      prev,
-                                      v as BotMenuAction
-                                    )
-                                  )
-                                }
-                              >
-                                {group.actions.map((act) => (
-                                  <Dropdown.RadioItem key={act} value={act}>
-                                    {BOT_MENU_ACTION_META[act].label}
-                                  </Dropdown.RadioItem>
-                                ))}
-                              </Dropdown.RadioGroup>
-                            </React.Fragment>
+                    <Select
+                      label={isKm ? "សកម្មភាព" : "Action"}
+                      className="w-full justify-between"
+                      selectedKey={item.action}
+                      onSelectionChange={(key) => {
+                        const v = String(key)
+                        updateItem(idx, (prev) =>
+                          sanitizeMenuItemForAction(prev, v as BotMenuAction)
+                        )
+                      }}
+                    >
+                      {BOT_MENU_ACTION_GROUPS.map((group) => (
+                        <SelectSection key={group.id} title={group.label}>
+                          {group.actions.map((act) => (
+                            <SelectItem
+                              key={act}
+                              id={act}
+                              textValue={BOT_MENU_ACTION_META[act].label}
+                            >
+                              {BOT_MENU_ACTION_META[act].label}
+                            </SelectItem>
                           ))}
-                        </Dropdown.Content>
-                      </Dropdown.Root>
-                    </div>
+                        </SelectSection>
+                      ))}
+                    </Select>
 
                     {item.action === "reply" ? (
                       <Textarea
@@ -2016,20 +2015,22 @@ function BotCanvasStudioInner({
                         maxLength={500}
                         rows={3}
                         value={item.replyText ?? ""}
-                        error={Boolean(itemIssues?.replyError)}
-                        errorMessage={itemIssues?.replyError}
-                        endLabel={
-                          <span className="tabular-nums">
-                            {(item.replyText ?? "").length} / 500
-                          </span>
-                        }
-                        onChange={(e) =>
+                        placeholder="Type what the bot replies when shoppers tap this button..."
+                        onChange={(value) =>
                           updateItem(idx, (prev) => ({
                             ...prev,
-                            replyText: e.target.value,
+                            replyText: value,
                           }))
                         }
-                        placeholder="Type what the bot replies when shoppers tap this button..."
+                        hint={
+                          itemIssues?.replyError ?? (
+                            <span className="tabular-nums">
+                              {(item.replyText ?? "").length} / 500
+                            </span>
+                          )
+                        }
+                        isInvalid={Boolean(itemIssues?.replyError)}
+                        validationBehavior="aria"
                       />
                     ) : item.action === "url" ? (
                       <Input
@@ -2037,56 +2038,53 @@ function BotCanvasStudioInner({
                         maxLength={500}
                         placeholder="https://example.com"
                         value={item.url ?? ""}
-                        error={Boolean(itemIssues?.urlError)}
                         errorMessage={itemIssues?.urlError}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           updateItem(idx, (prev) => ({
                             ...prev,
-                            url: e.target.value,
+                            url: value,
                           }))
                         }
+                        isInvalid={Boolean(itemIssues?.urlError)}
+                        validationBehavior="aria"
                       />
                     ) : item.action === "catalog" ? (
                       <div className="flex flex-col gap-3.5">
                         <div className="flex flex-col gap-2">
                           <span
                             id={catalogLabelId}
-                            className="text-body-small-medium text-text-secondary"
+                            className="text-body-medium text-text-secondary"
                           >
                             {isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}
                           </span>
                           <RadioGroup
                             aria-labelledby={catalogLabelId}
                             value={config.catalogView ?? "list"}
-                            onValueChange={(v) =>
+                            className="flex-row flex-wrap items-center gap-4"
+                            onChange={(v) =>
                               applyConfig({
                                 ...config,
                                 catalogView: v as CatalogViewMode,
                               })
                             }
-                            className="flex items-center gap-4"
                           >
-                            <RadioGroupItem value="image">
+                            <Radio value="image">
                               {isKm ? "កាតរូបភាព" : "Photo cards"}
-                            </RadioGroupItem>
-                            <RadioGroupItem value="list">
+                            </Radio>
+                            <Radio value="list">
                               {isKm ? "បញ្ជីខ្លី" : "Compact list"}
-                            </RadioGroupItem>
+                            </Radio>
                           </RadioGroup>
                         </div>
-                        <Input
+                        <NumberInput
                           label={isKm ? "ទំនិញក្នុងមួយទំព័រ" : "Items per page"}
-                          type="number"
                           min={1}
                           max={20}
                           value={String(config.catalogPageSize)}
-                          onChange={(e) => {
+                          onChange={(value) => {
                             const n = Math.min(
                               20,
-                              Math.max(
-                                1,
-                                Number.parseInt(e.target.value, 10) || 1
-                              )
+                              Math.max(1, Number.parseInt(value, 10) || 1)
                             )
                             applyConfig({ ...config, catalogPageSize: n })
                           }}
@@ -2098,8 +2096,8 @@ function BotCanvasStudioInner({
                         maxLength={500}
                         rows={3}
                         value={config.supportText ?? ""}
-                        onChange={(e) =>
-                          applyConfig({ ...config, supportText: e.target.value })
+                        onChange={(value) =>
+                          applyConfig({ ...config, supportText: value })
                         }
                       />
                     ) : null}
@@ -2107,27 +2105,27 @@ function BotCanvasStudioInner({
                     <RadioGroup
                       aria-label={isKm ? "ទទឹងប៊ូតុង" : "Button width"}
                       value={getEffectiveSpan(item, idx)}
-                      onValueChange={(v) =>
+                      className="flex-row flex-wrap items-center gap-4"
+                      onChange={(v) =>
                         updateItem(idx, (prev) => ({
                           ...prev,
                           span: v as BotMenuSpan,
                         }))
                       }
-                      className="flex items-center gap-4"
                     >
-                      <RadioGroupItem value="half">
+                      <Radio value="half">
                         {isKm ? "ពាក់កណ្តាលជួរ" : "Half row"}
-                      </RadioGroupItem>
-                      <RadioGroupItem value="full">
+                      </Radio>
+                      <Radio value="full">
                         {isKm ? "ពេញមួយជួរ" : "Full row"}
-                      </RadioGroupItem>
+                      </Radio>
                     </RadioGroup>
                   </div>
                 ) : (
                   <div className="cursor-pointer px-4 py-3">
                     <p
-                      className={cn(
-                        "line-clamp-2 text-body-small-regular text-text-secondary",
+                      className={cx(
+                        "line-clamp-2 text-body-regular text-text-secondary",
                         containsKhmer(describeActionPreview(item, config)) &&
                           "leading-relaxed"
                       )}
@@ -2144,13 +2142,20 @@ function BotCanvasStudioInner({
         {/* Top overlay bar (wraps cleanly on 320px/375px without overlap) */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
           {/* Top-left Back navigation button */}
-          <div data-canvas-ui className="pointer-events-auto flex items-center gap-2">
+          <div
+            data-canvas-ui
+            className="pointer-events-auto flex items-center gap-2"
+          >
             <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiArrowLeftLine}
               type="button"
-              mode="secondary"
-              iconStart={<ArrowLeftIcon aria-hidden="true" className="size-4" />}
               onClick={() => {
-                if (typeof window !== "undefined" && window.history.length > 1) {
+                if (
+                  typeof window !== "undefined" &&
+                  window.history.length > 1
+                ) {
                   router.back()
                 } else {
                   router.push("/dashboard")
@@ -2160,10 +2165,9 @@ function BotCanvasStudioInner({
               {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
             </Button>
             {!canManageBot ? (
-              <Badge
-                title={isKm ? "មើលបានតែប៉ុណ្ណោះ" : "View only"}
-                type="gray"
-              />
+              <Chip variant="caption" color="soft">
+                {isKm ? "មើលបានតែប៉ុណ្ណោះ" : "View only"}
+              </Chip>
             ) : null}
           </div>
 
@@ -2173,20 +2177,20 @@ function BotCanvasStudioInner({
             className="pointer-events-auto flex flex-wrap items-center justify-end gap-2"
           >
             {!isValid ? (
-              <Badge
-                title={
-                  isKm
-                    ? `${issueCount} កំហុស`
-                    : `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`
-                }
-                type="red"
-              />
+              <Chip variant="caption" color="rose">
+                {isKm
+                  ? `${issueCount} កំហុស`
+                  : `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`}
+              </Chip>
             ) : null}
             {onConnectBot ? (
               <Button
+                variant="secondary"
+                size={activeStore.botUsername.trim() ? "medium" : "small"}
+                leadingIcon={
+                  activeStore.botUsername.trim() ? undefined : RiPlugLine
+                }
                 type="button"
-                mode="secondary"
-                size={activeStore.botUsername.trim() ? "icon" : "default"}
                 aria-label={
                   activeStore.botUsername.trim()
                     ? isKm
@@ -2194,15 +2198,10 @@ function BotCanvasStudioInner({
                       : "Telegram bot connection"
                     : undefined
                 }
-                iconStart={
-                  activeStore.botUsername.trim() ? undefined : (
-                    <PlugIcon aria-hidden="true" className="size-4" />
-                  )
-                }
                 onClick={onConnectBot}
               >
                 {activeStore.botUsername.trim() ? (
-                  <PlugIcon aria-hidden="true" className="size-4" />
+                  <RiPlugLine aria-hidden="true" className="size-4" />
                 ) : isKm ? (
                   "ភ្ជាប់បូត"
                 ) : (
@@ -2212,69 +2211,70 @@ function BotCanvasStudioInner({
             ) : null}
             {botLinkAction ? (
               <Button
+                variant="secondary"
+                iconOnly
+                size="small"
+                leadingIcon={
+                  botLinkAction.copied ? RiCheckLine : RiFileCopyLine
+                }
                 type="button"
-                mode="secondary"
-                size="icon"
                 aria-label={isKm ? "ចម្លងតំណបូត" : "Copy bot link"}
                 onClick={botLinkAction.onCopy}
-              >
-                {botLinkAction.copied ? (
-                  <CheckIcon
-                    aria-hidden="true"
-                    className="size-4 text-green-emphasis"
-                  />
-                ) : (
-                  <CopyIcon aria-hidden="true" className="size-4" />
-                )}
-              </Button>
+              />
             ) : null}
             {canManageBot && isDirty ? (
-              <Button type="button" mode="ghost" onClick={handleReset}>
+              <Button
+                variant="secondary"
+                size="small"
+                type="button"
+                onClick={handleReset}
+              >
                 {isKm ? "បោះបង់" : "Reset"}
               </Button>
             ) : null}
             <Button
+              variant="secondary"
+              size="small"
               ref={rulesButtonRef}
               type="button"
-              mode="secondary"
               aria-pressed={rulesOpen}
-              className={cn(
-                rulesOpen &&
-                  "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-              )}
-              iconStart={<SparklesIcon aria-hidden="true" className="size-4" />}
               onClick={() =>
                 setRightPanel((prev) => (prev === "rules" ? null : "rules"))
               }
+              className={cx(
+                rulesOpen &&
+                  "border-transparent bg-status-blue-background text-accent-600"
+              )}
             >
               {isKm ? "ច្បាប់ឆ្លើយតប" : "Rules"}
             </Button>
             <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiSmartphoneLine}
               ref={previewButtonRef}
               type="button"
-              mode="secondary"
               aria-pressed={previewOpen}
-              className={cn(
-                previewOpen &&
-                  "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-              )}
-              iconStart={<SmartphoneIcon aria-hidden="true" className="size-4" />}
               onClick={() =>
                 setRightPanel((prev) => (prev === "preview" ? null : "preview"))
               }
+              className={cx(
+                previewOpen &&
+                  "border-transparent bg-status-blue-background text-accent-600"
+              )}
             >
               {isKm ? "មើលជាមុន" : "Preview"}
             </Button>
             {canManageBot ? (
-              <Button
+              <LoadingButton
+                size="small"
+                isLoading={saving}
                 type="button"
-                mode="primary"
                 disabled={!isDirty}
-                loading={{ isLoading: saving }}
                 onClick={() => void handleSave()}
               >
                 {isKm ? "រក្សាទុក" : "Save bot"}
-              </Button>
+              </LoadingButton>
             ) : null}
           </div>
         </div>
@@ -2284,45 +2284,38 @@ function BotCanvasStudioInner({
           data-canvas-ui
           role="group"
           aria-label={isKm ? "ឧបករណ៍ផ្ទាំងរចនា" : "Canvas controls"}
-          className="absolute bottom-6 left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 origin-bottom items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-gray bg-bg-primary/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97] motion-reduce:transition-none"
+          className="absolute bottom-6 left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] origin-bottom -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97]"
         >
           {canManageBot && selected.kind === "item" && selectedItem ? (
             <>
-              <span className="max-w-36 truncate ps-1.5 text-body-small-medium text-text-primary">
+              <span className="max-w-36 truncate ps-1.5 text-body-medium text-text-primary">
                 {dockTargetTitle}
               </span>
-              <Button
+              <IconButton
+                icon={RiArrowUpLine}
                 type="button"
-                mode="ghost"
-                size="icon"
                 disabled={selected.index === 0}
                 aria-label="Move button up"
                 onClick={() => moveItem(selected.index, -1)}
-              >
-                <ArrowUpIcon aria-hidden="true" className="size-4" />
-              </Button>
-              <Button
+              />
+              <IconButton
+                icon={RiArrowDownLine}
                 type="button"
-                mode="ghost"
-                size="icon"
                 disabled={selected.index >= config.persistentMenu.length - 1}
                 aria-label="Move button down"
                 onClick={() => moveItem(selected.index, 1)}
-              >
-                <ArrowDownIcon aria-hidden="true" className="size-4" />
-              </Button>
+              />
               <span
                 aria-hidden="true"
-                className="mx-1 h-6 w-px shrink-0 bg-border-gray"
+                className="mx-1 h-6 w-px shrink-0 bg-separator-border"
               />
             </>
           ) : null}
 
           <div className="flex items-center gap-1">
-            <Button
+            <IconButton
+              icon={RiSubtractLine}
               type="button"
-              mode="ghost"
-              size="icon"
               aria-label={isKm ? "បង្រួម" : "Zoom out"}
               disabled={zoom <= MIN_ZOOM}
               onClick={() =>
@@ -2333,9 +2326,7 @@ function BotCanvasStudioInner({
                   { announce: true }
                 )
               }
-            >
-              <MinusIcon aria-hidden="true" className="size-4" />
-            </Button>
+            />
             <button
               type="button"
               aria-label={
@@ -2346,14 +2337,13 @@ function BotCanvasStudioInner({
               onClick={() =>
                 zoomAround(1, undefined, undefined, { announce: true })
               }
-              className="min-w-12 cursor-pointer rounded-md px-1.5 py-1.5 text-center font-mono text-body-small-medium text-text-primary tabular-nums hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="min-w-12 cursor-pointer rounded-md px-1.5 py-1.5 text-center font-mono text-body-medium text-text-primary tabular-nums hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
             >
               {Math.round(zoom * 100)}%
             </button>
-            <Button
+            <IconButton
+              icon={RiAddLine}
               type="button"
-              mode="ghost"
-              size="icon"
               aria-label={isKm ? "ពង្រីក" : "Zoom in"}
               disabled={zoom >= MAX_ZOOM}
               onClick={() =>
@@ -2364,25 +2354,17 @@ function BotCanvasStudioInner({
                   { announce: true }
                 )
               }
-            >
-              <PlusIcon aria-hidden="true" className="size-4" />
-            </Button>
-            <Button
+            />
+            <IconButton
+              icon={RiFullscreenLine}
               type="button"
-              mode="ghost"
-              size="icon"
               aria-label={isKm ? "សមល្មមផ្ទាំង" : "Fit workflow"}
               onClick={fitView}
-            >
-              <Maximize2Icon aria-hidden="true" className="size-4" />
-            </Button>
-            <Button
+            />
+            <IconButton
+              icon={RiAnticlockwiseLine}
               type="button"
-              mode="ghost"
-              size="icon"
-              aria-label={
-                isKm ? "កំណត់ទីតាំងដើម" : "Reset node positions"
-              }
+              aria-label={isKm ? "កំណត់ទីតាំងដើម" : "Reset node positions"}
               onClick={() => {
                 setOffsets({})
                 commitZoom(1)
@@ -2393,9 +2375,7 @@ function BotCanvasStudioInner({
                     : "Reset layout and zoom to 100%"
                 )
               }}
-            >
-              <RotateCcwIcon aria-hidden="true" className="size-4" />
-            </Button>
+            />
           </div>
         </div>
       </div>
@@ -2405,53 +2385,43 @@ function BotCanvasStudioInner({
         <aside
           data-canvas-ui
           aria-label="Telegram bot preview"
-          className="flex w-96 max-w-full shrink-0 origin-right flex-col border-s border-border-gray bg-bg-primary transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:opacity-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 motion-safe:starting:translate-x-4 motion-reduce:transition-none"
+          className="flex w-96 max-w-full shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
         >
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-gray px-5 py-3.5">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-button-default px-5 py-3.5">
             <div className="flex min-w-0 items-center gap-3">
-              <StoreLogo
-                name={storeName}
-                src={activeStore.logoUrl}
-                size="md"
-              />
+              <StoreLogo name={storeName} src={activeStore.logoUrl} size="md" />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-body-medium text-text-primary">
                   {storeName}
                 </span>
-                <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                <span className="truncate font-mono text-body-2-regular text-text-tertiary">
                   {botUsername} · bot
                 </span>
               </div>
             </div>
 
-            <Button
+            <IconButton
+              icon={RiCloseLine}
               ref={previewCloseRef}
               type="button"
-              mode="ghost"
-              size="icon"
               aria-label="Close Telegram preview"
               onClick={() => setRightPanel(null)}
-            >
-              <XIcon aria-hidden="true" className="size-4" />
-            </Button>
+            />
           </div>
 
-          <ScrollArea
-            className="min-h-0 flex-1 bg-bg-secondary/50"
-            viewportClassName="overscroll-contain p-4"
-          >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background-secondary-default/50 p-4">
             <div className="flex flex-col gap-3">
-              <div className="self-center rounded-full border border-border-gray bg-bg-primary px-3 py-1 text-body-mini-regular text-text-tertiary">
+              <div className="self-center rounded-full border border-border-button-default bg-background-full px-3 py-1 text-body-2-regular text-text-tertiary">
                 Today
               </div>
 
-              <div className="self-end rounded-xl bg-brand-solid px-3.5 py-2 font-mono text-body-small-medium text-text-white">
+              <div className="self-end rounded-xl bg-accent-500 px-3.5 py-2 font-mono text-body-medium text-white">
                 /start
               </div>
 
-              <div className="flex flex-col gap-2.5 rounded-xl border border-border-gray bg-bg-primary p-4 text-body-small-regular text-text-primary">
+              <div className="flex flex-col gap-2.5 rounded-3xl border border-border-button-default bg-background-full p-4 text-body-regular text-text-primary">
                 <p
-                  className={cn(
+                  className={cx(
                     "whitespace-pre-line",
                     containsKhmer(effectiveWelcome) && "leading-relaxed"
                   )}
@@ -2459,8 +2429,8 @@ function BotCanvasStudioInner({
                   {effectiveWelcome}
                 </p>
                 {config.menuButtonText.trim() ? (
-                  <span className="inline-flex w-fit items-center gap-2 rounded-lg bg-blue-muted-fill px-3 py-1.5 text-body-small-medium text-blue-emphasis">
-                    <SmartphoneIcon aria-hidden="true" className="size-4" />
+                  <span className="inline-flex w-fit items-center gap-2 rounded-lg bg-status-blue-background px-3 py-1.5 text-body-medium text-accent-600">
+                    <RiSmartphoneLine aria-hidden="true" className="size-4" />
                     {config.menuButtonText}
                   </span>
                 ) : null}
@@ -2468,7 +2438,7 @@ function BotCanvasStudioInner({
 
               {previewTappedItem ? (
                 <>
-                  <div className="self-end rounded-xl bg-brand-solid px-3.5 py-2 text-body-small-medium text-text-white">
+                  <div className="self-end rounded-xl bg-accent-500 px-3.5 py-2 text-body-medium text-white">
                     {previewTappedItem.label || "Untitled"}
                   </div>
                   <SimulatedBotReplyBubble
@@ -2481,16 +2451,13 @@ function BotCanvasStudioInner({
                 </>
               ) : null}
             </div>
-          </ScrollArea>
+          </div>
 
           {previewCommandsOpen ? (
-            <ScrollArea
-              className="max-h-48 shrink-0 origin-bottom border-t border-border-gray bg-bg-primary"
-              viewportClassName="overscroll-contain p-3"
-            >
+            <div className="max-h-48 shrink-0 origin-bottom overflow-y-auto overscroll-contain border-t border-border-button-default bg-background-full p-3">
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between px-1 pb-1">
-                  <span className="text-body-mini-medium text-text-secondary">
+                  <span className="text-body-2-medium text-text-secondary">
                     {isKm ? "ពាក្យបញ្ជាជជែក" : "Bot commands"}
                   </span>
                   {canManageBot ? (
@@ -2500,7 +2467,7 @@ function BotCanvasStudioInner({
                         setPreviewCommandsOpen(false)
                         openInPlaceEdit({ kind: "commands" })
                       }}
-                      className="cursor-pointer rounded-sm text-body-mini-medium text-blue-emphasis hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="cursor-pointer rounded-sm text-body-2-medium text-accent-600 hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                     >
                       {isKm ? "កែសម្រួល" : "Edit"}
                     </button>
@@ -2514,7 +2481,7 @@ function BotCanvasStudioInner({
                       setPreviewCommandsOpen(false)
                       openInPlaceEdit({ kind: "commands" })
                     }}
-                    className="flex cursor-pointer items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-body-small-regular hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                    className="flex cursor-pointer items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-body-regular hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
                   >
                     <span className="shrink-0 font-mono text-text-primary">
                       /{cmd.command || "cmd"}
@@ -2525,39 +2492,39 @@ function BotCanvasStudioInner({
                   </button>
                 ))}
               </div>
-            </ScrollArea>
+            </div>
           ) : null}
 
-          <div className="flex shrink-0 flex-col gap-3 border-t border-border-gray bg-bg-primary p-4">
+          <div className="flex shrink-0 flex-col gap-3 border-t border-border-button-default bg-background-full p-4">
             <div className="flex items-center gap-2">
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand-solid px-3 py-2 text-body-mini-medium text-text-white">
-                <SmartphoneIcon aria-hidden="true" className="size-3.5" />
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-500 px-3 py-2 text-body-2-medium text-white">
+                <RiSmartphoneLine aria-hidden="true" className="size-3.5" />
                 {config.menuButtonText.trim() || "Shop"}
               </span>
-              <div className="min-w-0 flex-1 truncate rounded-lg border border-border-gray bg-bg-secondary px-3.5 py-2 text-body-small-regular text-text-tertiary">
+              <div className="min-w-0 flex-1 truncate rounded-lg border border-border-button-default bg-background-secondary-default px-3.5 py-2 text-body-regular text-text-tertiary">
                 {config.inputPlaceholder || "Message"}
               </div>
               <Button
+                variant="secondary"
+                iconOnly
+                size="small"
+                leadingIcon={RiTerminalLine}
                 type="button"
-                mode="secondary"
-                size="icon"
                 aria-label="Toggle Telegram commands preview"
                 aria-pressed={previewCommandsOpen}
-                className={cn(
-                  previewCommandsOpen &&
-                    "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                )}
                 onClick={() => setPreviewCommandsOpen((prev) => !prev)}
-              >
-                <TerminalIcon aria-hidden="true" className="size-4" />
-              </Button>
+                className={cx(
+                  previewCommandsOpen &&
+                    "border-transparent bg-status-blue-background text-accent-600"
+                )}
+              />
             </div>
 
             <div className="flex flex-col gap-2">
               {previewRows.map((row, rIdx) => (
                 <div
                   key={rIdx}
-                  className={cn(
+                  className={cx(
                     "grid gap-2",
                     row.length === 1 ? "grid-cols-1" : "grid-cols-2"
                   )}
@@ -2573,15 +2540,15 @@ function BotCanvasStudioInner({
                           setPreviewTappedIdx(index)
                           setPreviewCommandsOpen(false)
                         }}
-                        className={cn(
-                          "flex h-11 cursor-pointer items-center justify-center rounded-lg border px-3 text-body-small-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+                        className={cx(
+                          "flex h-11 cursor-pointer items-center justify-center rounded-lg border px-3 text-body-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
                           isActive
-                            ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                            : "border-border-gray bg-control-bg text-text-primary hover:bg-control-hover"
+                            ? "border-transparent bg-status-blue-background text-accent-600"
+                            : "border-border-button-default bg-background-full text-text-primary hover:bg-background-secondary-default"
                         )}
                       >
                         <span
-                          className={cn(
+                          className={cx(
                             "truncate",
                             containsKhmer(item.label) && "leading-relaxed"
                           )}
@@ -2603,30 +2570,24 @@ function BotCanvasStudioInner({
         <aside
           data-canvas-ui
           aria-label="Bot automation rules"
-          className="flex w-full max-w-lg shrink-0 origin-right flex-col border-s border-border-gray bg-bg-primary transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:opacity-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 motion-safe:starting:translate-x-4 motion-reduce:transition-none"
+          className="flex w-full max-w-lg shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
         >
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-gray px-5 py-3.5">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-button-default px-5 py-3.5">
             <span className="text-body-medium text-text-primary">
               {isKm ? "ច្បាប់ឆ្លើយតបស្វ័យប្រវត្តិ" : "Automation & keyword rules"}
             </span>
-            <Button
+            <IconButton
+              icon={RiCloseLine}
               ref={rulesCloseRef}
               type="button"
-              mode="ghost"
-              size="icon"
               aria-label="Close rules panel"
               onClick={() => setRightPanel(null)}
-            >
-              <XIcon aria-hidden="true" className="size-4" />
-            </Button>
+            />
           </div>
-          <ScrollArea
-            className="min-h-0 flex-1"
-            viewportClassName="overscroll-contain p-5"
-          >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
             <WaiterCheckoutPanel isKm={isKm} />
             <GrowthRulesPanel isKm={isKm} />
-          </ScrollArea>
+          </div>
         </aside>
       ) : null}
     </div>

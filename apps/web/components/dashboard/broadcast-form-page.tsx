@@ -9,19 +9,21 @@ import type {
   CustomerLabelDto,
 } from "@hangbong/contracts"
 import {
-  ArrowLeftIcon,
-  ExternalLinkIcon,
-  SendIcon,
-  Trash2Icon,
-} from "lucide-react"
+  RiArrowLeftLine,
+  RiDeleteBinLine,
+  RiExternalLinkLine,
+  RiSendPlane2Line,
+  RiSparklingLine,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Tag } from "@workspace/ui/components/ui/pill-tag"
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Radio, RadioGroup } from "@workspace/ui/components/base/radio/radio"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import {
   AUDIENCE_LABELS,
@@ -40,7 +42,8 @@ import {
   useUpdateBroadcast,
   useUploadBroadcastMedia,
 } from "@/hooks"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
+import { chipColor } from "@/lib/chip-color"
 
 export interface BroadcastFormPageProps {
   mode: "create" | "edit"
@@ -79,7 +82,9 @@ export function BroadcastFormPage({
   const deleteBroadcast = useDeleteBroadcast(storeId)
   const uploadMedia = useUploadBroadcastMedia(storeId)
   const isPending =
-    createBroadcast.pending || updateBroadcast.pending || deleteBroadcast.pending
+    createBroadcast.pending ||
+    updateBroadcast.pending ||
+    deleteBroadcast.pending
 
   const [title, setTitle] = React.useState(() => broadcast?.title ?? "")
   const [audienceMode, setAudienceMode] = React.useState<BroadcastAudienceMode>(
@@ -180,9 +185,11 @@ export function BroadcastFormPage({
     e.target.value = ""
     if (!file) return
     if (file.size > 5_000_000) {
-      toast.warning(isKm
+      toast.warning(
+        isKm
           ? "ជ្រើសរើសរូបភាពទំហំ 5 MB ឬតូចជាងនេះ"
-          : "Choose an image 5 MB or smaller")
+          : "Choose an image 5 MB or smaller"
+      )
       return
     }
     const base64 = await new Promise<string | null>((resolve) => {
@@ -336,22 +343,25 @@ export function BroadcastFormPage({
       })
       return
     }
-    toast.success(res.data.status === "scheduled"
-          ? isKm
-            ? "បានកំណត់ពេលផ្ញើ"
-            : "Broadcast scheduled"
-          : isKm
-            ? "បានដាក់ក្នុងជួរផ្ញើ"
-            : "Broadcast queued", {
-      description:
-        res.data.status === "scheduled"
-          ? isKm
-            ? `កំណត់ផ្ញើ ${formatBroadcastDateTime(res.data.scheduledAt, true)} · ${formatCustomerCount(res.data.totalRecipients, true)}`
-            : `Scheduled for ${formatBroadcastDateTime(res.data.scheduledAt)} · ${formatCustomerCount(res.data.totalRecipients)}`
-          : isKm
-            ? `កំពុងផ្ញើទៅ ${formatCustomerCount(res.data.totalRecipients, true)} តាម Telegram`
-            : `Sending to ${formatCustomerCount(res.data.totalRecipients)} on Telegram`,
-    })
+    toast.success(
+      res.data.status === "scheduled"
+        ? isKm
+          ? "បានកំណត់ពេលផ្ញើ"
+          : "Broadcast scheduled"
+        : isKm
+          ? "បានដាក់ក្នុងជួរផ្ញើ"
+          : "Broadcast queued",
+      {
+        description:
+          res.data.status === "scheduled"
+            ? isKm
+              ? `កំណត់ផ្ញើ ${formatBroadcastDateTime(res.data.scheduledAt, true)} · ${formatCustomerCount(res.data.totalRecipients, true)}`
+              : `Scheduled for ${formatBroadcastDateTime(res.data.scheduledAt)} · ${formatCustomerCount(res.data.totalRecipients)}`
+            : isKm
+              ? `កំពុងផ្ញើទៅ ${formatCustomerCount(res.data.totalRecipients, true)} តាម Telegram`
+              : `Sending to ${formatCustomerCount(res.data.totalRecipients)} on Telegram`,
+      }
+    )
     router.push("/dashboard/broadcasts")
   }
 
@@ -411,27 +421,25 @@ export function BroadcastFormPage({
         id={formId}
         noValidate
         onSubmit={handleSubmit}
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 scroll-pt-6 scroll-pb-28 p-4 pb-28 md:p-6 md:pb-24"
+        className="mx-auto flex w-full max-w-6xl flex-1 scroll-pt-6 scroll-pb-28 flex-col gap-6 p-4 pb-28 md:p-6 md:pb-24"
       >
         {/* Page header */}
         <header className="flex flex-col gap-2">
-          <Button
-            type="button"
-            mode="ghost"
+          <ButtonNextLink
+            variant="secondary"
+            size="small"
+            leadingIcon={RiArrowLeftLine}
             href="/dashboard/broadcasts"
             disabled={isPending}
-            iconStart={
-              <ArrowLeftIcon aria-hidden="true" className="size-4 shrink-0" />
-            }
             className="-ms-2 self-start text-text-secondary hover:text-text-primary"
           >
             {isKm ? "សារជាក្រុម" : "Broadcasts"}
-          </Button>
+          </ButtonNextLink>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <h1
-              className={cn(
-                "min-w-0 text-title-mini-medium text-text-primary",
+              className={cx(
+                "min-w-0 text-title-1-medium text-text-primary",
                 isKm && "leading-relaxed"
               )}
             >
@@ -444,20 +452,19 @@ export function BroadcastFormPage({
                   : "New Telegram broadcast"}
             </h1>
             {isEditing ? (
-              <Badge
-                title={
-                  isKm
-                    ? STATUS_BADGE.scheduled.labelKm
-                    : STATUS_BADGE.scheduled.label
-                }
-                type={STATUS_BADGE.scheduled.type}
-                size="small"
-              />
+              <Chip
+                variant="caption"
+                color={chipColor(STATUS_BADGE.scheduled.type)}
+              >
+                {isKm
+                  ? STATUS_BADGE.scheduled.labelKm
+                  : STATUS_BADGE.scheduled.label}
+              </Chip>
             ) : null}
           </div>
           <p
-            className={cn(
-              "max-w-2xl text-body-small-regular text-text-secondary",
+            className={cx(
+              "max-w-2xl text-body-regular text-text-secondary",
               isKm && "leading-relaxed"
             )}
           >
@@ -476,12 +483,12 @@ export function BroadcastFormPage({
           {/* Primary form column */}
           <div className="flex min-w-0 flex-col gap-6">
             {/* Section 1: Name */}
-            <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="flex min-w-0 flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-col gap-1">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   {isKm ? "ឈ្មោះ" : "Details"}
                 </h2>
-                <p className="text-body-micro-regular text-text-tertiary">
+                <p className="text-caption-1-regular text-text-tertiary">
                   {isKm
                     ? "បង្ហាញសម្រាប់ក្រុមការងាររបស់អ្នកប៉ុណ្ណោះ។"
                     : "Only visible to your team."}
@@ -493,30 +500,28 @@ export function BroadcastFormPage({
                 name="title"
                 label={isKm ? "ឈ្មោះសារជាក្រុម" : "Broadcast name"}
                 value={title}
-                onChange={(event) => {
-                  setTitle(event.target.value)
+                placeholder={isKm ? "ប្រូម៉ូសិនចុងសប្តាហ៍" : "Weekend flash restock"}
+                maxLength={80}
+                isRequired
+                errorMessage={fieldErrors.title}
+                onChange={(value) => {
+                  setTitle(value)
                   if (fieldErrors.title) {
                     setFieldErrors((prev) => ({ ...prev, title: undefined }))
                   }
                 }}
-                placeholder={
-                  isKm ? "ប្រូម៉ូសិនចុងសប្តាហ៍" : "Weekend flash restock"
-                }
-                maxLength={80}
-                required
-                error={Boolean(fieldErrors.title)}
-                errorMessage={fieldErrors.title}
-                reserveFeedbackSpace
+                isInvalid={Boolean(fieldErrors.title)}
+                validationBehavior="aria"
               />
             </section>
 
             {/* Section 2: Message & photo */}
-            <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="flex min-w-0 flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-col gap-1">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   {isKm ? "សារ និងរូបភាព" : "Message"}
                 </h2>
-                <p className="text-body-micro-regular text-text-tertiary">
+                <p className="text-caption-1-regular text-text-tertiary">
                   {isKm
                     ? "ប្រើ {{first_name}} ដើម្បីហៅឈ្មោះអតិថិជន។ អតិបរមា 1,000 តួអក្សរជាមួយរូបភាព ឬ 2,000 សម្រាប់អត្ថបទ។"
                     : "Use {{first_name}} to personalize each message. Up to 1,000 characters with a photo, or 2,000 for text only."}
@@ -527,16 +532,16 @@ export function BroadcastFormPage({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor={messageId}
-                    className="text-body-small-medium text-text-primary select-none"
+                    className="text-body-medium text-text-primary select-none"
                   >
                     {isKm ? "ខ្លឹមសារសារ" : "Message text"}
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
                     <Button
+                      variant="secondary"
+                      size="xs"
+                      leadingIcon={RiSparklingLine}
                       type="button"
-                      mode="secondary"
-                      size="micro"
-                      iconStart="sparkles"
                       onClick={() => {
                         setMessageText((prev) =>
                           prev
@@ -553,7 +558,7 @@ export function BroadcastFormPage({
                     >
                       {isKm ? "បញ្ចូល" : "Insert"} {"{{first_name}}"}
                     </Button>
-                    <span className="min-w-16 text-end text-body-micro-regular text-text-tertiary tabular-nums">
+                    <span className="min-w-16 text-end text-caption-1-regular text-text-tertiary tabular-nums">
                       {formatBroadcastNumber(messageText.length, isKm)}/
                       {formatBroadcastNumber(maxMessageChars, isKm)}
                     </span>
@@ -564,15 +569,6 @@ export function BroadcastFormPage({
                   id={messageId}
                   name="messageText"
                   value={messageText}
-                  onChange={(event) => {
-                    setMessageText(event.target.value)
-                    if (fieldErrors.messageText) {
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        messageText: undefined,
-                      }))
-                    }
-                  }}
                   placeholder={
                     isKm
                       ? "សួស្តី {{first_name}} កាហ្វេត្រជាក់ថ្មីមានស្តុកវិញហើយថ្ងៃនេះ។"
@@ -580,9 +576,19 @@ export function BroadcastFormPage({
                   }
                   rows={6}
                   maxLength={maxMessageChars}
-                  required
-                  error={Boolean(fieldErrors.messageText)}
-                  errorMessage={fieldErrors.messageText}
+                  isRequired
+                  onChange={(value) => {
+                    setMessageText(value)
+                    if (fieldErrors.messageText) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        messageText: undefined,
+                      }))
+                    }
+                  }}
+                  isInvalid={Boolean(fieldErrors.messageText)}
+                  validationBehavior="aria"
+                  hint={fieldErrors.messageText}
                 />
               </div>
 
@@ -602,26 +608,16 @@ export function BroadcastFormPage({
                   name="photoUrl"
                   type="url"
                   label={isKm ? "រូបភាព" : "Photo"}
-                  endLabel={
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="micro"
-                      loading={{ isLoading: uploadMedia.pending }}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {attachmentObjectKey
-                        ? isKm
-                          ? "ប្តូររូបភាព"
-                          : "Replace image"
-                        : isKm
-                          ? "បញ្ចូលរូបភាព"
-                          : "Upload image"}
-                    </Button>
-                  }
                   value={photoUrl}
-                  onChange={(event) => {
-                    setPhotoUrl(event.target.value)
+                  placeholder="https://example.com/promo.jpg"
+                  hint={
+                    isKm
+                      ? "ស្រេចចិត្ត។ បញ្ចូលរូបភាព JPEG/PNG/WebP មិនលើស 5 MB ឬដាក់តំណ។ រូបភាពដែលបញ្ចូលត្រូវប្រើមុនតំណ។"
+                      : "Optional. Upload a JPEG, PNG, or WebP up to 5 MB, or paste a link. Uploaded images override the link."
+                  }
+                  errorMessage={fieldErrors.photoUrl}
+                  onChange={(value) => {
+                    setPhotoUrl(value)
                     if (fieldErrors.photoUrl) {
                       setFieldErrors((prev) => ({
                         ...prev,
@@ -629,25 +625,18 @@ export function BroadcastFormPage({
                       }))
                     }
                   }}
-                  placeholder="https://example.com/promo.jpg"
-                  hint={
-                    isKm
-                      ? "ស្រេចចិត្ត។ បញ្ចូលរូបភាព JPEG/PNG/WebP មិនលើស 5 MB ឬដាក់តំណ។ រូបភាពដែលបញ្ចូលត្រូវប្រើមុនតំណ។"
-                      : "Optional. Upload a JPEG, PNG, or WebP up to 5 MB, or paste a link. Uploaded images override the link."
-                  }
-                  error={Boolean(fieldErrors.photoUrl)}
-                  errorMessage={fieldErrors.photoUrl}
-                  reserveFeedbackSpace
+                  isInvalid={Boolean(fieldErrors.photoUrl)}
+                  validationBehavior="aria"
                 />
                 {attachmentObjectKey ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3 py-2">
-                    <span className="min-w-0 flex-1 break-all font-mono text-body-micro-regular text-text-secondary">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background-secondary-default px-3 py-2">
+                    <span className="min-w-0 flex-1 font-mono text-caption-1-regular break-all text-text-secondary">
                       {isKm ? "បានបញ្ចូល៖" : "Uploaded:"} {attachmentObjectKey}
                     </span>
                     <Button
+                      variant="secondary"
+                      size="xs"
                       type="button"
-                      mode="ghost"
-                      size="micro"
                       onClick={() => setAttachmentObjectKey(null)}
                     >
                       {isKm ? "ដកចេញ" : "Remove"}
@@ -658,15 +647,15 @@ export function BroadcastFormPage({
             </section>
 
             {/* Section 3: Audience */}
-            <section className="@container flex min-w-0 flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="@container flex min-w-0 flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-col gap-1">
                 <h2
                   id={audienceHeadingId}
-                  className="text-body-regular-medium text-text-primary"
+                  className="text-headline-medium text-text-primary"
                 >
                   {isKm ? "អ្នកទទួល" : "Audience"}
                 </h2>
-                <p className="text-body-micro-regular text-text-tertiary">
+                <p className="text-caption-1-regular text-text-tertiary">
                   {isKm
                     ? "ជ្រើសរើសអតិថិជន Telegram ដែលត្រូវទទួលសារនេះ (អតិបរមា 5,000 នាក់)។"
                     : "Choose which Telegram customers receive this broadcast (up to 5,000)."}
@@ -676,7 +665,9 @@ export function BroadcastFormPage({
               <RadioGroup
                 ref={audienceGroupRef}
                 value={audienceMode}
-                onValueChange={(next) => {
+                aria-labelledby={audienceHeadingId}
+                className="grid grid-cols-1 gap-3 @md:grid-cols-2"
+                onChange={(next) => {
                   setAudienceMode(next as BroadcastAudienceMode)
                   if (fieldErrors.audience) {
                     setFieldErrors((prev) => ({
@@ -685,58 +676,55 @@ export function BroadcastFormPage({
                     }))
                   }
                 }}
-                aria-labelledby={audienceHeadingId}
-                className="grid grid-cols-1 gap-3 @md:grid-cols-2"
               >
                 {(Object.keys(AUDIENCE_LABELS) as BroadcastAudienceMode[]).map(
                   (modeKey) => {
                     const selected = audienceMode === modeKey
                     const info = AUDIENCE_LABELS[modeKey]
                     return (
-                      <RadioGroupItem
+                      <Radio
                         key={modeKey}
                         value={modeKey}
-                        disablePadding
-                        disableHover
-                        radioClassName="sr-only"
-                        childrenWrapperClassName="flex-col items-start gap-1 w-full min-w-0"
-                        className={cn(
-                          "flex h-auto min-h-20 w-full min-w-0 cursor-pointer flex-col items-start rounded-lg border p-3.5 text-start transition-none",
+                        className={cx(
+                          "w-full min-w-0 items-start! rounded-2xl border p-3.5 text-start",
                           selected
-                            ? "border-fill-secondary bg-control-selected text-text-primary"
-                            : "border-border-gray bg-bg-primary hover:bg-control-hover"
+                            ? "border-accent-500 bg-background-secondary-default"
+                            : "border-border-button-default bg-background-full hover:bg-background-secondary-default"
                         )}
                       >
-                        <span
-                          className={cn(
-                            "text-body-small-medium text-text-primary",
-                            isKm && "leading-relaxed"
-                          )}
-                        >
-                          {isKm ? info.titleKm : info.title}
+                        <span className="flex min-w-0 flex-col gap-1">
+                          {" "}
+                          <span
+                            className={cx(
+                              "text-body-medium text-text-primary",
+                              isKm && "leading-relaxed"
+                            )}
+                          >
+                            {isKm ? info.titleKm : info.title}
+                          </span>
+                          <span
+                            className={cx(
+                              "text-caption-1-regular text-text-tertiary",
+                              isKm && "leading-relaxed"
+                            )}
+                          >
+                            {isKm ? info.descriptionKm : info.description}
+                          </span>
                         </span>
-                        <span
-                          className={cn(
-                            "text-body-micro-regular text-text-tertiary",
-                            isKm && "leading-relaxed"
-                          )}
-                        >
-                          {isKm ? info.descriptionKm : info.description}
-                        </span>
-                      </RadioGroupItem>
+                      </Radio>
                     )
                   }
                 )}
               </RadioGroup>
 
               {labels.length > 0 ? (
-                <div className="flex flex-col gap-4 rounded-lg bg-bg-secondary p-4">
+                <div className="flex flex-col gap-4 rounded-lg bg-background-secondary-default p-4">
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-body-mini-medium text-text-secondary">
+                      <span className="text-body-2-medium text-text-secondary">
                         {isKm ? "រួមបញ្ចូលស្លាក" : "Include labels"}
                       </span>
-                      <span className="text-body-mini-regular text-text-tertiary">
+                      <span className="text-body-2-regular text-text-tertiary">
                         {audienceMode === "labels"
                           ? isKm
                             ? "ចាំបាច់"
@@ -768,18 +756,14 @@ export function BroadcastFormPage({
                                 }))
                               }
                             }}
-                            className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className={cx(
+                              "max-w-full cursor-pointer truncate rounded-full border px-2.5 py-1 text-body-2-medium leading-relaxed transition-colors outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+                              active
+                                ? "border-transparent bg-button-ghost-background text-button-ghost-foreground"
+                                : "border-border-button-default bg-background-full text-text-secondary hover:bg-background-secondary-default hover:text-text-primary"
+                            )}
                           >
-                            <Tag
-                              className={cn(
-                                "min-h-6 px-2.5 py-0.5 text-body-mini-medium transition-none",
-                                active
-                                  ? "border border-transparent bg-fill-primary text-text-inverse hover:bg-fill-primary-hover"
-                                  : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
-                              )}
-                            >
-                              {label.name}
-                            </Tag>
+                            {label.name}
                           </button>
                         )
                       })}
@@ -788,10 +772,10 @@ export function BroadcastFormPage({
 
                   <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-body-mini-medium text-text-secondary">
+                      <span className="text-body-2-medium text-text-secondary">
                         {isKm ? "ដកចេញស្លាក" : "Exclude labels"}
                       </span>
-                      <span className="text-body-mini-regular text-text-tertiary">
+                      <span className="text-body-2-regular text-text-tertiary">
                         {isKm ? "ស្រេចចិត្ត" : "Optional"}
                       </span>
                     </div>
@@ -817,18 +801,14 @@ export function BroadcastFormPage({
                                 }))
                               }
                             }}
-                            className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className={cx(
+                              "max-w-full cursor-pointer truncate rounded-full border px-2.5 py-1 text-body-2-medium leading-relaxed transition-colors outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+                              active
+                                ? "border-transparent bg-button-ghost-background text-button-ghost-foreground"
+                                : "border-border-button-default bg-background-full text-text-secondary hover:bg-background-secondary-default hover:text-text-primary"
+                            )}
                           >
-                            <Tag
-                              className={cn(
-                                "min-h-6 px-2.5 py-0.5 text-body-mini-medium transition-none",
-                                active
-                                  ? "border border-transparent bg-fill-primary text-text-inverse hover:bg-fill-primary-hover"
-                                  : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
-                              )}
-                            >
-                              {label.name}
-                            </Tag>
+                            {label.name}
                           </button>
                         )
                       })}
@@ -838,7 +818,7 @@ export function BroadcastFormPage({
                   <Link
                     href="/settings/labels"
                     target="_blank"
-                    className="self-start rounded-sm text-body-mini-medium text-text-secondary underline-offset-4 transition-colors duration-150 hover:text-text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    className="self-start rounded-sm text-body-2-medium text-text-secondary underline-offset-4 transition-colors duration-150 hover:text-text-primary hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                   >
                     {isKm ? "គ្រប់គ្រងស្លាក" : "Manage labels"}
                     <span className="sr-only">
@@ -851,7 +831,7 @@ export function BroadcastFormPage({
               {fieldErrors.audience ? (
                 <span
                   role="alert"
-                  className="text-body-small-medium text-red-emphasis"
+                  className="text-body-medium text-text-error-primary"
                 >
                   {fieldErrors.audience}
                 </span>
@@ -859,12 +839,12 @@ export function BroadcastFormPage({
             </section>
 
             {/* Section 4: Schedule & button */}
-            <section className="@container flex min-w-0 flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="@container flex min-w-0 flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex flex-col gap-1">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   {isKm ? "កាលវិភាគ និងប៊ូតុង" : "Schedule and button"}
                 </h2>
-                <p className="text-body-micro-regular text-text-tertiary">
+                <p className="text-caption-1-regular text-text-tertiary">
                   {isKm
                     ? "កំណត់ម៉ោងផ្ញើ និងបន្ថែមប៊ូតុងភ្ជាប់ក្រោមសារ។"
                     : "Choose when to send and add an optional link button below the message."}
@@ -878,16 +858,7 @@ export function BroadcastFormPage({
                   name="scheduledAt"
                   type="datetime-local"
                   label={isKm ? "ម៉ោងផ្ញើ" : "Send time"}
-                  endLabel={
-                    isEditing
-                      ? isKm
-                        ? "ចាំបាច់"
-                        : "Required"
-                      : isKm
-                        ? "ស្រេចចិត្ត"
-                        : "Optional"
-                  }
-                  required={isEditing}
+                  isRequired={isEditing}
                   hint={
                     isEditing
                       ? isKm
@@ -898,8 +869,10 @@ export function BroadcastFormPage({
                         : "Leave blank to send right away."
                   }
                   value={scheduledLocal}
-                  onChange={(event) => {
-                    setScheduledLocal(event.target.value)
+                  errorMessage={fieldErrors.scheduledLocal}
+                  className="@md:col-span-2"
+                  onChange={(value) => {
+                    setScheduledLocal(value)
                     if (fieldErrors.scheduledLocal) {
                       setFieldErrors((prev) => ({
                         ...prev,
@@ -907,10 +880,8 @@ export function BroadcastFormPage({
                       }))
                     }
                   }}
-                  error={Boolean(fieldErrors.scheduledLocal)}
-                  errorMessage={fieldErrors.scheduledLocal}
-                  reserveFeedbackSpace
-                  className="@md:col-span-2"
+                  isInvalid={Boolean(fieldErrors.scheduledLocal)}
+                  validationBehavior="aria"
                 />
 
                 <Input
@@ -918,10 +889,12 @@ export function BroadcastFormPage({
                   id={ctaLabelId}
                   name="ctaLabel"
                   label={isKm ? "អក្សរលើប៊ូតុង" : "Button label"}
-                  endLabel={isKm ? "ស្រេចចិត្ត" : "Optional"}
                   value={ctaLabel}
-                  onChange={(event) => {
-                    setCtaLabel(event.target.value)
+                  placeholder={isKm ? "បើកហាង" : "Open shop"}
+                  maxLength={48}
+                  errorMessage={fieldErrors.ctaLabel}
+                  onChange={(value) => {
+                    setCtaLabel(value)
                     if (fieldErrors.ctaLabel) {
                       setFieldErrors((prev) => ({
                         ...prev,
@@ -929,11 +902,9 @@ export function BroadcastFormPage({
                       }))
                     }
                   }}
-                  placeholder={isKm ? "បើកហាង" : "Open shop"}
-                  maxLength={48}
-                  error={Boolean(fieldErrors.ctaLabel)}
-                  errorMessage={fieldErrors.ctaLabel}
-                  reserveFeedbackSpace
+                  hint={isKm ? "ស្រេចចិត្ត" : "Optional"}
+                  isInvalid={Boolean(fieldErrors.ctaLabel)}
+                  validationBehavior="aria"
                 />
 
                 <Input
@@ -942,12 +913,21 @@ export function BroadcastFormPage({
                   name="ctaUrl"
                   type="url"
                   label={isKm ? "តំណប៊ូតុង" : "Button link"}
-                  endLabel={
+                  value={ctaUrl}
+                  placeholder="https://t.me/roastco_bot"
+                  errorMessage={fieldErrors.ctaUrl}
+                  onChange={(value) => {
+                    setCtaUrl(value)
+                    if (fieldErrors.ctaUrl) {
+                      setFieldErrors((prev) => ({ ...prev, ctaUrl: undefined }))
+                    }
+                  }}
+                  hint={
                     cleanBot ? (
                       <Button
+                        variant="secondary"
+                        size="xs"
                         type="button"
-                        mode="ghost"
-                        size="micro"
                         onClick={() => {
                           if (!ctaLabel.trim()) {
                             setCtaLabel(isKm ? "បើកហាង" : "Open shop")
@@ -968,17 +948,8 @@ export function BroadcastFormPage({
                       "Optional"
                     )
                   }
-                  value={ctaUrl}
-                  onChange={(event) => {
-                    setCtaUrl(event.target.value)
-                    if (fieldErrors.ctaUrl) {
-                      setFieldErrors((prev) => ({ ...prev, ctaUrl: undefined }))
-                    }
-                  }}
-                  placeholder="https://t.me/roastco_bot"
-                  error={Boolean(fieldErrors.ctaUrl)}
-                  errorMessage={fieldErrors.ctaUrl}
-                  reserveFeedbackSpace
+                  isInvalid={Boolean(fieldErrors.ctaUrl)}
+                  validationBehavior="aria"
                 />
               </div>
             </section>
@@ -986,31 +957,31 @@ export function BroadcastFormPage({
 
           {/* Trailing preview & summary rail */}
           <aside className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-6">
-            <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="flex min-w-0 flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   {isKm ? "មើលជាមុន" : "Telegram preview"}
                 </h2>
                 {cleanBot ? (
-                  <span className="min-w-0 truncate text-body-micro-regular text-text-tertiary">
+                  <span className="min-w-0 truncate text-caption-1-regular text-text-tertiary">
                     @{cleanBot}
                   </span>
                 ) : null}
               </div>
-              <div className="flex min-w-0 flex-col gap-2.5 rounded-xl bg-bg-secondary p-4">
+              <div className="flex min-w-0 flex-col gap-2.5 rounded-xl bg-background-secondary-default p-4">
                 {hasPhoto ? (
-                  <span className="min-w-0 break-all font-mono text-body-micro-regular text-text-tertiary">
+                  <span className="min-w-0 font-mono text-caption-1-regular break-all text-text-tertiary">
                     {isKm ? "រូបភាព៖" : "Photo:"}{" "}
                     {attachmentObjectKey || photoUrl.trim()}
                   </span>
                 ) : null}
-                <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-body-small-regular text-text-primary">
+                <p className="min-w-0 text-body-regular wrap-break-word whitespace-pre-wrap text-text-primary">
                   {previewBubble}
                 </p>
                 {ctaLabel.trim() && ctaUrl.trim() ? (
-                  <div className="inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md border border-border-gray bg-bg-primary px-2.5 py-1 text-body-mini-medium text-text-primary">
+                  <div className="inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md border border-border-button-default bg-background-full px-2.5 py-1 text-body-2-medium text-text-primary">
                     <span className="min-w-0 truncate">{ctaLabel.trim()}</span>
-                    <ExternalLinkIcon
+                    <RiExternalLinkLine
                       aria-hidden="true"
                       className="size-3 shrink-0 text-text-tertiary"
                     />
@@ -1019,16 +990,16 @@ export function BroadcastFormPage({
               </div>
             </section>
 
-            <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
-              <h2 className="text-body-regular-medium text-text-primary">
+            <section className="flex min-w-0 flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+              <h2 className="text-headline-medium text-text-primary">
                 {isKm ? "សង្ខេប" : "Summary"}
               </h2>
-              <dl className="flex flex-col gap-2.5 text-body-small-regular">
+              <dl className="flex flex-col gap-2.5 text-body-regular">
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="shrink-0 text-text-secondary">
                     {isKm ? "អ្នកទទួល" : "Recipients"}
                   </dt>
-                  <dd className="min-w-0 text-end text-body-small-medium text-text-primary tabular-nums">
+                  <dd className="min-w-0 text-end text-body-medium text-text-primary tabular-nums">
                     {recipientSummaryText}
                   </dd>
                 </div>
@@ -1072,46 +1043,36 @@ export function BroadcastFormPage({
           <div
             role="region"
             aria-label={isKm ? "សកម្មភាពទម្រង់សារជាក្រុម" : "Broadcast form actions"}
-            className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-xl border border-border-gray bg-bg-primary/95 px-4 py-3 backdrop-blur-sm"
+            className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-3xl border border-border-button-default bg-background-full/95 px-4 py-3 backdrop-blur-sm"
           >
             <div className="flex flex-wrap items-center gap-3">
               {isEditing ? (
                 <Button
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiDeleteBinLine}
                   type="button"
-                  mode="ghost"
                   disabled={isPending}
-                  iconStart={
-                    <Trash2Icon
-                      aria-hidden="true"
-                      className="size-4 shrink-0"
-                    />
-                  }
                   onClick={() => setDeleteConfirmOpen(true)}
                 >
                   {isKm ? "លុបសារជាក្រុម" : "Delete broadcast"}
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                mode="ghost"
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
                 href="/dashboard/broadcasts"
                 disabled={isPending}
               >
                 {isKm ? "បោះបង់" : "Cancel"}
-              </Button>
+              </ButtonNextLink>
             </div>
 
-            <Button
+            <LoadingButton
+              size="small"
+              leadingIcon={isEditing ? undefined : RiSendPlane2Line}
+              isLoading={createBroadcast.pending || updateBroadcast.pending}
               type="submit"
-              mode="primary"
-              loading={{
-                isLoading: createBroadcast.pending || updateBroadcast.pending,
-              }}
-              iconStart={
-                isEditing ? undefined : (
-                  <SendIcon aria-hidden="true" className="size-4 shrink-0" />
-                )
-              }
             >
               {isEditing
                 ? isKm
@@ -1124,13 +1085,13 @@ export function BroadcastFormPage({
                   : isKm
                     ? "ផ្ញើសារជាក្រុម"
                     : "Send broadcast"}
-            </Button>
+            </LoadingButton>
           </div>
         </div>
       </form>
 
-      <ConfirmDialog
-        open={confirmOpen}
+      <ConfirmModal
+        isOpen={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={
           scheduledIso
@@ -1142,7 +1103,7 @@ export function BroadcastFormPage({
               : `Send '${displayTitle}' now?`
         }
         description={confirmDescription}
-        confirmText={
+        confirmLabel={
           scheduledIso
             ? isKm
               ? "កំណត់ពេលផ្ញើ"
@@ -1151,15 +1112,15 @@ export function BroadcastFormPage({
               ? "ផ្ញើសារជាក្រុម"
               : "Send broadcast"
         }
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         isLoading={createBroadcast.pending}
         onConfirm={() => void handleConfirmSend()}
       />
 
-      <ConfirmDialog
-        open={deleteConfirmOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={deleteConfirmOpen}
         onOpenChange={setDeleteConfirmOpen}
-        variant="destructive"
         title={
           broadcast
             ? isKm
@@ -1176,8 +1137,8 @@ export function BroadcastFormPage({
               : `None of the ${formatCustomerCount(broadcast.totalRecipients)} have received it yet. You cannot undo this.`
             : ""
         }
-        confirmText={isKm ? "លុបសារជាក្រុម" : "Delete broadcast"}
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "លុបសារជាក្រុម" : "Delete broadcast"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         isLoading={deleteBroadcast.pending}
         onConfirm={() => void handleConfirmDelete()}
       />

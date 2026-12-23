@@ -305,6 +305,6 @@ test("ConversationList places the channel icon badge on the avatar bottom-right"
   )
   assert.match(
     html,
-    /data-slot="avatar"[\s\S]*?-right-0\.5 -bottom-0\.5[\s\S]*?data-channel="/
+    /-right-0\.5 -bottom-0\.5[\s\S]*?data-channel="/
   )
 })

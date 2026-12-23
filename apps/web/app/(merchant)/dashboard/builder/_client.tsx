@@ -1,14 +1,15 @@
 "use client"
 
 import * as React from "react"
-import { Button } from "@workspace/ui/components/ui/button"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { toast } from "@/lib/toast"
 import { BotCanvasStudio } from "@/components/dashboard/bot-canvas-studio"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { ButtonNextLink } from "@/components/ui/links"
 
 export default function TelegramChatShopBuilderPage() {
   const { activeStore } = useHangBong()
@@ -56,8 +57,8 @@ function TelegramChatShopBuilderInner() {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
+          figure="no-files"
           size="page"
-          icon="lock"
           title={
             locale === "km"
               ? "ការកំណត់ឆាតបូតត្រូវបានដាក់កម្រិត"
@@ -68,10 +69,10 @@ function TelegramChatShopBuilderInner() {
               ? "សុំឱ្យម្ចាស់ហាង ឬអ្នកគ្រប់គ្រងផ្តល់សិទ្ធិកែសម្រួលសារ ប៊ូតុង និងពាក្យបញ្ជាឆាតបូត Telegram។"
               : "Ask a store owner or manager for builder access to edit your Telegram chat bot messages, keyboard buttons, and commands."
           }
-          action={
-            <Button mode="primary" href="/dashboard/orders">
+          actions={
+            <ButtonNextLink size="small" href="/dashboard/orders">
               Back to orders
-            </Button>
+            </ButtonNextLink>
           }
         />
       </div>
@@ -88,7 +89,9 @@ function TelegramChatShopBuilderInner() {
       <div className="flex h-[calc(100dvh-3.25rem-4rem)] min-h-80 flex-1 flex-col overflow-hidden md:h-[calc(100dvh-3.25rem)]">
         <BotCanvasStudio
           isKm={locale === "km"}
-          onConnectBot={canManageBot ? () => setConnectBotOpen(true) : undefined}
+          onConnectBot={
+            canManageBot ? () => setConnectBotOpen(true) : undefined
+          }
           botLinkAction={
             botUrl
               ? {

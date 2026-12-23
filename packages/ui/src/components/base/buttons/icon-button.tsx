@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ComponentType, ReactNode, Ref } from "react"
 
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
 import { cx, sortCx } from "@workspace/ui/utils/cx"
 
 type IconComponent = ComponentType<{
@@ -18,6 +19,8 @@ export interface IconButtonProps extends Omit<
   children?: ReactNode
   size?: "xs" | "small" | "medium"
   tone?: "default" | "danger"
+  /** Shows a spinner and blocks presses while the action runs. */
+  isLoading?: boolean
   ref?: Ref<HTMLButtonElement>
 }
 
@@ -45,6 +48,8 @@ export function IconButton({
   children,
   size = "small",
   tone = "default",
+  isLoading = false,
+  disabled,
   type = "button",
   className,
   ...props
@@ -52,6 +57,8 @@ export function IconButton({
   return (
     <button
       type={type}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       className={cx(
         styles.base,
         styles.size[size],
@@ -60,7 +67,11 @@ export function IconButton({
       )}
       {...props}
     >
-      {children ?? (Icon ? <Icon aria-hidden /> : null)}
+      {isLoading ? (
+        <Spinner size="sm" />
+      ) : (
+        (children ?? (Icon ? <Icon aria-hidden /> : null))
+      )}
     </button>
   )
 }

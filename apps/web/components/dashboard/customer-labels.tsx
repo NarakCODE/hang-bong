@@ -8,7 +8,11 @@ import type {
 } from "@hangbong/contracts"
 import { RiAddLine } from "@remixicon/react"
 
-import { Combobox } from "@workspace/ui/components/ui/combobox"
+import { SearchMenu } from "@workspace/ui/components/base/dropdown/search-menu"
+import {
+  Popover,
+  PopoverTrigger,
+} from "@workspace/ui/components/base/popover/popover"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
@@ -199,6 +203,8 @@ function useCustomerLabelSelection({
   return { selectedIds, selectedLabels, toggle, save }
 }
 
+const CREATE_LABEL_ID = "create-label"
+
 /** Searchable label menu. Creating a label happens in Settings. */
 function CustomerLabelsMenu({
   children,
@@ -251,84 +257,85 @@ function CustomerLabelsMenu({
           ? "មិនទាន់មានស្លាកទេ"
           : "No labels yet"
 
+  const createLabel = storeFull
+    ? isKm
+      ? "គ្រប់គ្រងស្លាក"
+      : "Manage labels"
+    : newName
+      ? isKm
+        ? `បង្កើត “${newName}”`
+        : `Create “${newName}”`
+      : isKm
+        ? "បង្កើតស្លាក"
+        : "Create label"
+
   return (
-    <Combobox.Root
-      // Clicking away only closes the menu, never opens the row underneath.
-      modal
-      open={open}
+    <PopoverTrigger
+      isOpen={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen)
         if (nextOpen) setSearch("")
         else void onSave()
       }}
     >
-      <Combobox.Trigger asChild>{children}</Combobox.Trigger>
-      <Combobox.Content
-        align="start"
-        sideOffset={4}
-        collisionPadding={12}
-        className="border border-border-button-default"
+      {children}
+      <Popover
+        placement="bottom start"
+        offset={4}
+        aria-label={isKm ? "ស្លាក" : "Labels"}
+        className="w-64 rounded-2xl p-1"
+        dialogClassName="gap-1 p-0"
       >
-        <Combobox.Command shouldFilter={false}>
-          <Combobox.Input
-            placeholder={isKm ? "ស្វែងរកស្លាក" : "Search labels"}
-            value={search}
-            onValueChange={setSearch}
-            maxLength={MAX_LABEL_NAME_LENGTH}
-          />
-          <Combobox.List height={280} className="scroll-pb-11 pb-0">
-            {note ? (
-              <p
-                className={cx(
-                  "px-2 py-2 text-body-regular text-text-tertiary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {note}
-              </p>
-            ) : null}
-            {matches.map((label) => {
-              const checked = selectedIds.includes(label.id)
-              return (
-                <Combobox.ItemCheckbox
-                  key={label.id}
-                  value={label.id}
-                  checked={checked}
-                  disabled={!checked && customerFull}
-                  onSelect={() => onToggle(label.id)}
-                  start={<LabelDot color={label.color} />}
-                  className="transition-none"
-                >
-                  {label.name}
-                </Combobox.ItemCheckbox>
-              )
-            })}
-            {/* In the list so arrow keys reach it; sticky so it stays in view. */}
-            <div className="sticky bottom-0 -mx-1 mt-1 border-t border-border-button-default bg-background-full p-1">
-              <Combobox.Item
-                value="__create__"
-                onSelect={() => void handleCreate()}
-                start={storeFull ? undefined : "plus"}
-                disableTooltip
-                className="transition-none"
-              >
-                {storeFull
-                  ? isKm
-                    ? "គ្រប់គ្រងស្លាក"
-                    : "Manage labels"
-                  : newName
-                    ? isKm
-                      ? `បង្កើត “${newName}”`
-                      : `Create “${newName}”`
-                    : isKm
-                      ? "បង្កើតស្លាក"
-                      : "Create label"}
-              </Combobox.Item>
-            </div>
-          </Combobox.List>
-        </Combobox.Command>
-      </Combobox.Content>
-    </Combobox.Root>
+        <SearchMenu
+          aria-label={isKm ? "ស្លាក" : "Labels"}
+          selectionMode="multiple"
+          selectedIds={selectedIds}
+          inputValue={search}
+          onInputChange={setSearch}
+          maxLength={MAX_LABEL_NAME_LENGTH}
+          placeholder={isKm ? "ស្វែងរកស្លាក" : "Search labels"}
+          clearLabel={isKm ? "សម្អាត" : "Clear search"}
+          note={note}
+          items={[
+            ...availableLabels.map((label) => ({
+              id: label.id,
+              textValue: label.name,
+              isDisabled: customerFull && !selectedIds.includes(label.id),
+              content: (
+                <>
+                  <LabelDot color={label.color} />
+                  <span className="min-w-0 flex-1 truncate text-body-medium">
+                    {label.name}
+                  </span>
+                </>
+              ),
+            })),
+            {
+              id: CREATE_LABEL_ID,
+              textValue: createLabel,
+              isPinned: true,
+              content: (
+                <>
+                  {storeFull ? null : (
+                    <RiAddLine
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-foreground-icon-secondary"
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-body-medium">
+                    {createLabel}
+                  </span>
+                </>
+              ),
+            },
+          ]}
+          onAction={(id) => {
+            if (id === CREATE_LABEL_ID) void handleCreate()
+            else onToggle(id)
+          }}
+        />
+      </Popover>
+    </PopoverTrigger>
   )
 }
 
@@ -415,14 +422,14 @@ export function CustomerLabelsCell({
               ? `បន្ថែមស្លាកឱ្យ ${customerName}`
               : `Add label to ${customerName}`
         }
-        className="group/labels relative z-10 -mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-left transition-none outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring data-[state=open]:bg-background-secondary-default"
+        className="group/labels relative z-10 -mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-left transition-none outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
         {selectedLabels.length > 0 ? (
           chips
         ) : (
           <>
             {alwaysShowAdd ? null : (
-              <span className="text-body-regular text-text-tertiary group-hover/row:hidden group-focus-visible/labels:hidden group-data-[state=open]/labels:hidden pointer-coarse:hidden">
+              <span className="text-body-regular text-text-tertiary group-hover/row:hidden group-focus-visible/labels:hidden group-aria-expanded/labels:hidden pointer-coarse:hidden">
                 —
               </span>
             )}

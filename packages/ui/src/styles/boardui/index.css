@@ -63,6 +63,11 @@ html.boardui.boardui.boardui {
   color: var(--color-text-primary);
 }
 
+/* BoardUI's table rule sets every heading to start; numbers align right. */
+.boardui .bui-table th.text-end {
+  text-align: end;
+}
+
 /* Fields keep their height; the taller line stops Khmer marks being cut off. */
 .boardui input,
 .boardui textarea {

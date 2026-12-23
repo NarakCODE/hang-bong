@@ -3,12 +3,12 @@ import type {
   InboxConversationCustomer,
 } from "@hangbong/contracts"
 
-import type { BadgeType } from "@workspace/ui/components/ui/badge"
+import type { ChipTone } from "@/lib/chip-color"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
 export const CONVERSATION_STATUS_META: Record<
   ConversationStatus,
-  { label: string; labelKm: string; badgeType: BadgeType }
+  { label: string; labelKm: string; badgeType: ChipTone }
 > = {
   open: { label: "Open", labelKm: "បើក", badgeType: "blue" },
   pending: { label: "Pending", labelKm: "រង់ចាំ", badgeType: "warning" },

@@ -1,7 +1,10 @@
 "use client"
 
-// Title: Emoji Picker
-// Description: Shadcn emoji picker with search, shortcodes, skin tones, frequently used and custom emoji, a category bar, a virtualized grid and 28 data languages.
+/**
+ * HangBong addition: BoardUI has no emoji picker. Search, shortcodes, skin
+ * tones, frequently used emoji, a category bar and a virtualized grid, drawn
+ * with BoardUI's tokens and parts. Put `EmojiPickerPanel` inside `EmojiPicker`.
+ */
 import {
   createContext,
   useCallback,
@@ -23,48 +26,30 @@ import type {
   RefObject,
 } from "react"
 import {
-  FlagIcon,
-  LeafIcon,
-  LightbulbIcon,
-  SmilePlusIcon,
-  UserRoundIcon,
-  VolleyballIcon
-} from "lucide-react"
+  RiCarLine,
+  RiCloseLine,
+  RiCupLine,
+  RiEmotionLine,
+  RiFlagLine,
+  RiFootballLine,
+  RiHeart3Line,
+  RiLeafLine,
+  RiLightbulbLine,
+  RiSearchLine,
+  RiSparklingLine,
+  RiTimeLine,
+  RiUserLine,
+} from "@remixicon/react"
+import { Toolbar } from "react-aria-components"
 
-import { Button } from "@workspace/ui/components/ui/button"
+import { Button } from "@workspace/ui/components/base/buttons/button"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@workspace/ui/components/ui/empty"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@workspace/ui/components/ui/input-group"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@workspace/ui/components/ui/popover"
-import { Skeleton } from "@workspace/ui/components/ui/skeleton"
-import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs"
-import { cn } from "@workspace/ui/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Car01Icon, Clock01Icon, CoffeeIcon, Notification02Icon, SearchIcon, SmileIcon, SparklesIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSection,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { cx } from "@workspace/ui/utils/cx"
 
 /* -------------------------------------------------------------------------- */
 /*                                    Types                                   */
@@ -147,10 +132,7 @@ export type EmojiPickerRecentEntry = { id: string; count: number }
 
 /** GitHub and Slack (`iamcal`) codes are English only; `emojibase` and `cldr` follow the locale. */
 export type EmojiPickerShortcodePreset =
-  | "github"
-  | "iamcal"
-  | "emojibase"
-  | "cldr"
+  "github" | "iamcal" | "emojibase" | "cldr"
 
 export type EmojiPickerSize = "sm" | "default" | "lg"
 
@@ -892,7 +874,7 @@ function parseTone(raw: string | null): EmojiPickerSkinTone | null {
 /* -------------------------------------------------------------------------- */
 
 /* The panel's padding: the search, the tabs, the section names, the first
-   column of glyphs and the preview all start this far in, as the shadcn
+   column of glyphs and the preview all start this far in, as the
    Command lines up its input, headings and items. */
 const PADDING = 8
 
@@ -1006,24 +988,18 @@ function indexAt(items: Array<{ top: number }>, offset: number) {
 const iconProps = { "aria-hidden": true } as const
 
 const CATEGORY_ICONS: Record<string, ReactNode> = {
-  recent: <HugeiconsIcon icon={Clock01Icon} strokeWidth={2} {...iconProps} />,
-  smileys: <HugeiconsIcon icon={SmileIcon} strokeWidth={2} {...iconProps} />,
-  people: <UserRoundIcon {...iconProps} />,
-  nature: <LeafIcon {...iconProps} />,
-  food: <HugeiconsIcon icon={CoffeeIcon} strokeWidth={2} {...iconProps} />,
-  travel: <HugeiconsIcon icon={Car01Icon} strokeWidth={2} {...iconProps} />,
-  activities: <VolleyballIcon {...iconProps} />,
-  objects: <LightbulbIcon {...iconProps} />,
-  symbols: <HugeiconsIcon icon={Notification02Icon} strokeWidth={2} {...iconProps} />,
-  flags: <FlagIcon {...iconProps} />,
-  custom: <HugeiconsIcon icon={SparklesIcon} strokeWidth={2} {...iconProps} />,
+  recent: <RiTimeLine {...iconProps} />,
+  smileys: <RiEmotionLine {...iconProps} />,
+  people: <RiUserLine {...iconProps} />,
+  nature: <RiLeafLine {...iconProps} />,
+  food: <RiCupLine {...iconProps} />,
+  travel: <RiCarLine {...iconProps} />,
+  activities: <RiFootballLine {...iconProps} />,
+  objects: <RiLightbulbLine {...iconProps} />,
+  symbols: <RiHeart3Line {...iconProps} />,
+  flags: <RiFlagLine {...iconProps} />,
+  custom: <RiSparklingLine {...iconProps} />,
 }
-
-const TRIGGER_ICON = <SmilePlusIcon {...iconProps} />
-
-const SEARCH_ICON = <HugeiconsIcon icon={SearchIcon} strokeWidth={2} {...iconProps} />
-
-const CLEAR_ICON = <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} {...iconProps} />
 
 /* -------------------------------------------------------------------------- */
 /*                                   Context                                  */
@@ -1119,7 +1095,6 @@ type EmojiPickerContextValue = {
 const EmojiPickerContext = createContext<EmojiPickerContextValue | null>(null)
 
 /** "inline" unless a part renders inside `EmojiPickerContent`. */
-const SurfaceContext = createContext<"inline" | "popup">("inline")
 
 function useEmojiPickerContext(part: string) {
   const context = useContext(EmojiPickerContext)
@@ -1176,8 +1151,7 @@ type EmojiPickerMultipleProps = {
 }
 
 export type EmojiPickerProps = (
-  | EmojiPickerSingleProps
-  | EmojiPickerMultipleProps
+  EmojiPickerSingleProps | EmojiPickerMultipleProps
 ) & {
   /** Fires on every pick, with the toned value and the emoji. The insert-into-text hook. */
   onEmojiSelect?: (selection: EmojiPickerSelection) => void
@@ -1836,16 +1810,7 @@ export function EmojiPicker(props: EmojiPickerProps) {
 
   return (
     <EmojiPickerContext.Provider value={context}>
-      <Popover open={open} onOpenChange={(next) => setOpen(next)}>
-        {children === undefined ? (
-          <>
-            <EmojiPickerTrigger className={className} />
-            <EmojiPickerContent />
-          </>
-        ) : (
-          children
-        )}
-      </Popover>
+      {children ?? <EmojiPickerPanel className={className} />}
       {hasField && (
         <input
           ref={(node) => {
@@ -1946,231 +1911,20 @@ function EmojiGlyph({
         loading="lazy"
         decoding="async"
         draggable={false}
-        className={cn("size-[1em] object-contain", className)}
+        className={cx("size-[1em] object-contain", className)}
       />
     )
   }
-  return <span className={cn(EMOJI_FONT_CLASS, className)}>{value}</span>
-}
-
-export type EmojiPickerValueProps = Omit<ComponentProps<"span">, "children"> & {
-  /** Defaults to the picker's value. */
-  value?: string | null
-  placeholder?: ReactNode
-}
-
-/** An emoji value drawn like the grid draws it, custom images included. For triggers and readouts. */
-export function EmojiPickerValue({
-  value: valueProp,
-  placeholder,
-  className,
-  ...props
-}: EmojiPickerValueProps) {
-  const context = useEmojiPickerContext("EmojiPickerValue")
-  const value =
-    valueProp === undefined ? (context.values[0] ?? null) : valueProp
-  return (
-    <span
-      data-slot="emoji-picker-value"
-      data-placeholder={value ? undefined : ""}
-      className={cn("inline-flex items-center justify-center", className)}
-      {...props}
-    >
-      {value ? (
-        <EmojiGlyph emoji={context.findByValue(value)} value={value} />
-      ) : (
-        placeholder
-      )}
-    </span>
-  )
+  return <span className={cx(EMOJI_FONT_CLASS, className)}>{value}</span>
 }
 
 /* -------------------------------------------------------------------------- */
-/*                                   Trigger                                  */
+/*                                         Panel                              */
 /* -------------------------------------------------------------------------- */
-
-export type EmojiPickerTriggerProps = ComponentProps<typeof Button>
-
-/**
- * A shadcn Button that opens the picker: the value, or a smiley. Hovering or
- * focusing it starts the data fetch, so the grid is ready on open.
- */
-export function EmojiPickerTrigger({
-  className,
-  variant = "outline",
-  size = "icon",
-  children,
-  ref,
-  onPointerEnter,
-  onFocus,
-  ...props
-}: EmojiPickerTriggerProps) {
-  const context = useEmojiPickerContext("EmojiPickerTrigger")
-  const value = context.multiple ? null : (context.values[0] ?? null)
-  const emoji = value ? context.findByValue(value) : undefined
-  const name = context.label ?? context.i18n.labels.trigger
-  const buttonProps = {
-    type: "button" as const,
-    variant,
-    size,
-    disabled: context.disabled,
-    /* Before the data loads, the glyph itself stands in for its name: screen
-       readers speak an emoji's name. */
-    "aria-label": context.labelledBy
-      ? undefined
-      : emoji
-        ? `${name}: ${context.i18n.functions.formatLabel(emoji.label)}`
-        : value
-          ? `${name}: ${value}`
-          : name,
-    "aria-labelledby": context.labelledBy,
-    "aria-describedby": context.describedBy,
-    ...(context.invalid && { "aria-invalid": true, "data-invalid": "" }),
-    ...props,
-    id: context.id,
-    ref: (node: HTMLButtonElement | null) => {
-      context.registerFocusTarget(node)
-      assignRef(ref, node)
-    },
-    onPointerEnter: (
-      event: Parameters<NonNullable<typeof onPointerEnter>>[0]
-    ) => {
-      onPointerEnter?.(event)
-      context.requestData()
-    },
-    onFocus: (event: Parameters<NonNullable<typeof onFocus>>[0]) => {
-      onFocus?.(event)
-      context.requestData()
-    },
-    "data-slot": "emoji-picker-trigger",
-    "data-placeholder": value ? undefined : "",
-    /* The value glyph reads larger than label text; a className size wins. */
-    className: cn(value && children === undefined && "text-lg", className),
-  }
-  const content =
-    children === undefined ? (
-      value ? (
-        <EmojiPickerValue />
-      ) : (
-        TRIGGER_ICON
-      )
-    ) : (
-      children
-    )
-
-  return (
-    <PopoverTrigger asChild>
-      <Button {...buttonProps}>{content}</Button>
-    </PopoverTrigger>
-  )
-}
-
-/* -------------------------------------------------------------------------- */
-/*                                Content, Panel                              */
-/* -------------------------------------------------------------------------- */
-
-const TABBABLE =
-  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
 const isTouch = () =>
   typeof window !== "undefined" &&
   !!window.matchMedia?.("(pointer: coarse)").matches
-
-/* The search, except on a touch screen, where focusing it would raise the
-   keyboard over the grid and push the popover off screen. */
-function openFocusTarget(context: EmojiPickerContextValue): HTMLElement | true {
-  return (
-    (isTouch() ? null : context.searchRef.current) ??
-    context.listRef.current ??
-    true
-  )
-}
-
-export type EmojiPickerContentProps = ComponentProps<typeof PopoverContent> & {
-  /** Where focus goes on close, such as a composer's textarea. Defaults to the trigger. */
-  returnFocus?: RefObject<HTMLElement | null>
-}
-
-/**
- * The popover. It wraps its children in an `EmojiPickerPanel`, so it takes the
- * same parts; with none it renders the default layout. Tab cycles inside it.
- */
-export function EmojiPickerContent({
-  className,
-  align = "start",
-  returnFocus,
-  onKeyDown,
-  onClick,
-  children,
-  ...props
-}: EmojiPickerContentProps) {
-  const context = useEmojiPickerContext("EmojiPickerContent")
-  /* Radix takes the open and close focus targets through its auto-focus
-     events, prevented when the picker moves focus itself. */
-  const focusProps = {
-    onOpenAutoFocus: (event: Event) => {
-      const target = openFocusTarget(context)
-      if (target === true) return
-      event.preventDefault()
-      target.focus({ preventScroll: true })
-    },
-    onCloseAutoFocus: (event: Event) => {
-      if (!returnFocus?.current) return
-      event.preventDefault()
-      returnFocus.current.focus()
-    },
-  }
-  return (
-    <PopoverContent
-      align={align}
-      aria-labelledby={context.labelledBy}
-      aria-label={
-        context.labelledBy
-          ? undefined
-          : (context.label ?? context.i18n.labels.panel)
-      }
-      className={cn(
-        /* Never taller than the room on its side (Base UI and Radix name the
-           variable differently); the grid gives up rows first. */
-        "max-h-[min(var(--available-height,100dvh),var(--radix-popover-content-available-height,100dvh))] w-auto gap-0 overflow-hidden p-0",
-        className
-      )}
-      /* React bubbles a portaled click through the component tree, so a
-         trigger inside an InputGroupAddon would see every click in here and
-         move focus to the group's input, out of the search. */
-      onClick={(event) => {
-        onClick?.(event)
-        event.stopPropagation()
-      }}
-      onKeyDown={(event) => {
-        onKeyDown?.(event)
-        if (event.defaultPrevented || event.key !== "Tab") return
-        if (event.altKey || event.ctrlKey || event.metaKey) return
-        /* tabIndex, not the selector alone: the category tabs rove, so
-           all but one are buttons outside the tab order. */
-        const items = Array.from(
-          event.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)
-        ).filter((item) => item.tabIndex >= 0)
-        const activeElement = event.currentTarget.ownerDocument.activeElement
-        const first = items[0]
-        const last = items[items.length - 1]
-        if (!event.shiftKey && activeElement === last) {
-          event.preventDefault()
-          first?.focus()
-        } else if (event.shiftKey && activeElement === first) {
-          event.preventDefault()
-          last?.focus()
-        }
-      }}
-      {...focusProps}
-      {...props}
-    >
-      <SurfaceContext.Provider value="popup">
-        <EmojiPickerPanel>{children}</EmojiPickerPanel>
-      </SurfaceContext.Provider>
-    </PopoverContent>
-  )
-}
 
 export type EmojiPickerPanelProps = ComponentProps<"div">
 
@@ -2187,7 +1941,15 @@ export function EmojiPickerPanel({
   ...props
 }: EmojiPickerPanelProps) {
   const context = useEmojiPickerContext("EmojiPickerPanel")
-  const inline = useContext(SurfaceContext) === "inline"
+  const { searchRef } = context
+
+  /* Start in the search, except on a touch screen, where the keyboard would
+     cover the grid. */
+  useEffect(() => {
+    if (isTouch()) return
+    searchRef.current?.focus({ preventScroll: true })
+  }, [searchRef])
+
   const { requestData } = context
   const { cell, emoji, header, gutter } = context.size
 
@@ -2197,12 +1959,12 @@ export function EmojiPickerPanel({
 
   return (
     <div
-      role={inline ? "group" : undefined}
-      aria-labelledby={inline ? context.labelledBy : undefined}
+      role="group"
+      aria-labelledby={context.labelledBy}
       aria-label={
-        inline && !context.labelledBy
-          ? (context.label ?? context.i18n.labels.panel)
-          : undefined
+        context.labelledBy
+          ? undefined
+          : (context.label ?? context.i18n.labels.panel)
       }
       data-slot="emoji-picker-panel"
       data-columns={context.columns === "auto" ? "auto" : undefined}
@@ -2219,15 +1981,11 @@ export function EmojiPickerPanel({
           ...style,
         } as CSSProperties
       }
-      className={cn(
+      className={cx(
         /* Sized from the columns: the list hides its scrollbar, so nothing
            else takes width. */
-        "flex min-h-0 w-[calc(var(--emoji-picker-columns)*var(--emoji-picker-cell)+var(--emoji-picker-gutter)*2)] max-w-full min-w-0 flex-col data-disabled:pointer-events-none data-disabled:opacity-50 data-[columns=auto]:w-full",
-        /* The sticky headers paint the surface they sit on: an inline panel
-           belongs in a Card, a popup is the popover. */
-        inline
-          ? "[--emoji-picker-surface:var(--color-card)]"
-          : "[--emoji-picker-surface:var(--color-popover)]",
+        "flex min-h-0 w-[calc(var(--emoji-picker-columns)*var(--emoji-picker-cell)+var(--emoji-picker-gutter)*2)] max-w-full min-w-0 flex-col data-[columns=auto]:w-full data-disabled:pointer-events-none data-disabled:opacity-50",
+        "[--emoji-picker-surface:var(--color-background-primary-default)]",
         className
       )}
       {...props}
@@ -2261,7 +2019,7 @@ export function EmojiPickerHeader({
   return (
     <div
       data-slot="emoji-picker-header"
-      className={cn(
+      className={cx(
         "flex items-center gap-2 px-(--emoji-picker-padding) pt-(--emoji-picker-padding) pb-2",
         className
       )}
@@ -2275,12 +2033,12 @@ export function EmojiPickerHeader({
 /* -------------------------------------------------------------------------- */
 
 export type EmojiPickerSearchProps = Omit<
-  ComponentProps<typeof InputGroupInput>,
+  ComponentProps<"input">,
   "value" | "defaultValue"
 >
 
 /**
- * The search field, a default shadcn InputGroup. Focus stays here while the
+ * The search field. Focus stays here while the
  * arrow keys move through the grid (a combobox over the listbox); Enter picks
  * the highlighted emoji.
  */
@@ -2307,12 +2065,19 @@ export function EmojiPickerSearch({
   }, [setHasSearch])
 
   return (
-    <InputGroup
+    <div
       data-slot="emoji-picker-search"
-      className={cn("flex-1", className)}
+      className={cx(
+        "flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-background-tertiary-default ps-2.5 pe-1.5 focus-within:ring-2 focus-within:ring-border-focus-ring",
+        className
+      )}
     >
-      <InputGroupAddon>{SEARCH_ICON}</InputGroupAddon>
-      <InputGroupInput
+      <RiSearchLine
+        {...iconProps}
+        className="size-5 shrink-0 text-foreground-icon-tertiary"
+      />
+      <input
+        className="min-w-0 flex-1 bg-transparent text-body-regular text-text-primary outline-none placeholder:text-text-tertiary"
         type="text"
         role="combobox"
         aria-expanded="true"
@@ -2358,22 +2123,20 @@ export function EmojiPickerSearch({
         }}
       />
       {context.query && (
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            type="button"
-            size="icon-xs"
-            aria-label={labels.clearSearch}
-            data-slot="emoji-picker-search-clear"
-            onClick={() => {
-              context.setQuery("")
-              searchRef.current?.focus()
-            }}
-          >
-            {CLEAR_ICON}
-          </InputGroupButton>
-        </InputGroupAddon>
+        <button
+          type="button"
+          aria-label={labels.clearSearch}
+          data-slot="emoji-picker-search-clear"
+          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground-icon-tertiary outline-none hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          onClick={() => {
+            context.setQuery("")
+            searchRef.current?.focus()
+          }}
+        >
+          <RiCloseLine {...iconProps} className="size-4" />
+        </button>
       )}
-    </InputGroup>
+    </div>
   )
 }
 
@@ -2394,71 +2157,62 @@ const TONES = [0, 1, 2, 3, 4, 5] as const
 
 function ToneGlyph({ tone }: { tone: EmojiPickerSkinTone }) {
   return (
-    <span aria-hidden="true" className={cn(EMOJI_FONT_CLASS, "text-base")}>
+    <span aria-hidden="true" className={cx(EMOJI_FONT_CLASS, "text-base")}>
       {HAND + TONE_MODIFIERS[tone]}
     </span>
   )
 }
 
-export type EmojiPickerSkinToneProps = ComponentProps<typeof Button>
-
 /**
- * A shadcn Button with a hand in the current tone that opens the six tones in
- * a shadcn DropdownMenu. The choice applies to every emoji that takes a tone
- * and is remembered under `skinToneStorageKey`. Ghost at `icon-sm` for the
- * footer by default; beside the search, `outline` at `icon` matches its
- * height in every style.
+ * A hand in the current tone that opens the six tones. The choice applies to
+ * every emoji that takes a tone and is remembered under `skinToneStorageKey`.
  */
-export function EmojiPickerSkinTone({
-  variant = "ghost",
-  size = "icon-sm",
-  ref,
-  ...props
-}: EmojiPickerSkinToneProps) {
+export function EmojiPickerSkinTone() {
   const context = useEmojiPickerContext("EmojiPickerSkinTone")
   const { labels } = context.i18n
   const tone = context.skinTone
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const buttonProps = {
-    type: "button" as const,
-    variant,
-    size,
-    disabled: context.disabled,
-    "aria-label": `${labels.skinTone}: ${labels.skinTones[tone]}`,
-    "data-slot": "emoji-picker-skin-tone",
-    ...props,
-    ref: (node: HTMLButtonElement | null) => {
-      triggerRef.current = node
-      assignRef(ref, node)
-    },
-  }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button {...buttonProps}>
+    <ActionMenu
+      placement="top end"
+      aria-label={labels.skinTone}
+      trigger={
+        <button
+          type="button"
+          disabled={context.disabled}
+          aria-label={`${labels.skinTone}: ${labels.skinTones[tone]}`}
+          data-slot="emoji-picker-skin-tone"
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+        >
           <ToneGlyph tone={tone} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-40">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{labels.skinTone}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={String(tone)}
-            onValueChange={(next) =>
-              context.setSkinTone(Number(next) as EmojiPickerSkinTone)
-            }
+        </button>
+      }
+    >
+      <ActionMenuSection
+        title={labels.skinTone}
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[String(tone)]}
+        onSelectionChange={(keys) => {
+          const [next] = keys
+          if (next != null)
+            context.setSkinTone(Number(next) as EmojiPickerSkinTone)
+        }}
+      >
+        {TONES.map((option) => (
+          <ActionMenuItem
+            key={option}
+            id={String(option)}
+            textValue={labels.skinTones[option]}
           >
-            {TONES.map((option) => (
-              <DropdownMenuRadioItem key={option} value={String(option)}>
-                <ToneGlyph tone={option} />
-                {labels.skinTones[option]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+            <span className="flex items-center gap-2">
+              <ToneGlyph tone={option} />
+              {labels.skinTones[option]}
+            </span>
+          </ActionMenuItem>
+        ))}
+      </ActionMenuSection>
+    </ActionMenu>
   )
 }
 
@@ -2466,16 +2220,11 @@ export function EmojiPickerSkinTone({
 /*                                 Categories                                 */
 /* -------------------------------------------------------------------------- */
 
-/* The triggers share the row evenly, so any number of categories fits; a
-   trigger's own padding would overflow a row of 11. */
-const TAB_CLASS = "h-8 max-w-9 min-w-0 px-0 [&_svg]:size-4"
-
 export type EmojiPickerCategoriesProps = ComponentProps<"div">
 
 /**
- * Category tabs, the shadcn Tabs in its line variant, that jump the grid and
- * follow its scroll. Arrow keys move between them; Enter or Space jumps. A
- * jump during a search clears it.
+ * Category buttons that jump the grid and follow its scroll. Arrow keys move
+ * between them; Enter or Space jumps. A jump during a search clears it.
  */
 export function EmojiPickerCategories({
   className,
@@ -2490,40 +2239,36 @@ export function EmojiPickerCategories({
   return (
     <div
       data-slot="emoji-picker-categories"
-      className={cn(
+      className={cx(
         /* A divider on the grid's side: below the tabs over the grid, above
            them under it. */
-        "shrink-0 border-b px-(--emoji-picker-padding) first:pt-(--emoji-picker-padding) last:pb-(--emoji-picker-padding) [[data-slot=emoji-picker-list]~&]:border-t [[data-slot=emoji-picker-list]~&]:border-b-0 [[data-slot=emoji-picker-list]~&]:pt-1",
+        "shrink-0 border-b border-separator-border px-(--emoji-picker-padding) first:pt-(--emoji-picker-padding) last:pb-(--emoji-picker-padding) [[data-slot=emoji-picker-list]~&]:border-t [[data-slot=emoji-picker-list]~&]:border-b-0 [[data-slot=emoji-picker-list]~&]:pt-1",
         className
       )}
       {...props}
     >
-      {/* Controlled by the scroll, not by a pick: a click jumps, and the
-          grid's scroll then moves the tab, so the current tab jumps too. */}
-      <Tabs value={current} activationMode="manual">
-        <TabsList
-          variant="line"
-          aria-label={context.i18n.labels.categories}
-          className="w-full justify-between"
-        >
-          {tabs.map((tab) => (
-            <TabsTrigger
-              key={tab.id}
-              value={tab.id}
-              aria-label={tab.label}
-              aria-controls={context.listId}
-              title={tab.label}
-              disabled={placeholder || context.disabled}
-              data-slot="emoji-picker-category"
-              data-category={tab.id}
-              className={TAB_CLASS}
-              onClick={() => context.jumpTo(tab.id)}
-            >
-              {tab.icon}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <Toolbar
+        aria-label={context.i18n.labels.categories}
+        className="flex w-full items-center justify-between"
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-label={tab.label}
+            aria-controls={context.listId}
+            aria-current={tab.id === current ? "true" : undefined}
+            title={tab.label}
+            disabled={placeholder || context.disabled}
+            data-slot="emoji-picker-category"
+            data-category={tab.id}
+            onClick={() => context.jumpTo(tab.id)}
+            className="flex h-9 max-w-9 min-w-0 flex-1 cursor-pointer items-center justify-center border-b-2 border-transparent text-foreground-icon-tertiary outline-none hover:text-foreground-icon-primary focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-default aria-current:border-accent-500 aria-current:text-accent-600 [&_svg]:size-4.5"
+          >
+            {tab.icon}
+          </button>
+        ))}
+      </Toolbar>
     </div>
   )
 }
@@ -2535,24 +2280,22 @@ export function EmojiPickerCategories({
 const optionId = (listId: string, at: { row: number; col: number }) =>
   `${listId}-${at.row}-${at.col}`
 
-/* The shadcn Command group heading per style, at a fixed height so the virtual
+/* The group heading, at a fixed height so the virtual
    grid can place rows without measuring. The text starts where the glyphs
    below it do. `pt-1` spends the header's last 4px above the label, so it
    sits with its emoji: at the default size 11px above its ink, 10.5px below
    (the old centered 24px header left 7px above). */
 const SECTION_HEADER_CLASS =
-  "sticky top-0 z-1 flex h-(--emoji-picker-header) items-center bg-(--emoji-picker-surface) px-(--emoji-picker-padding) pt-1 text-xs text-muted-foreground select-none font-medium"
+  "sticky top-0 z-1 flex h-(--emoji-picker-header) items-center bg-(--emoji-picker-surface) px-(--emoji-picker-padding) pt-1 text-caption-1-medium text-text-tertiary select-none"
 
-/* The shadcn Button radius per style: a cell is a ghost icon button, and a
-   highlight paints its background only; the glyph never changes size. */
+/* A highlight paints its background only; the glyph never changes size. */
 const CELL_CLASS =
-  "mx-auto flex size-(--emoji-picker-cell) cursor-default items-center justify-center text-(length:--emoji-picker-emoji) transition-colors duration-100 select-none data-active:bg-muted aria-disabled:opacity-40 data-selected:bg-primary/10 data-selected:inset-ring-1 data-selected:inset-ring-primary/30 dark:data-selected:bg-primary/20 forced-colors:data-active:outline-2 forced-colors:data-active:outline-solid rounded-lg"
+  "mx-auto flex size-(--emoji-picker-cell) cursor-default items-center justify-center text-(length:--emoji-picker-emoji) transition-colors duration-100 select-none data-active:bg-background-secondary-hover aria-disabled:opacity-40 data-selected:bg-button-ghost-background forced-colors:data-active:outline-2 forced-colors:data-active:outline-solid rounded-lg"
 
-/* The keyboard's cell takes the shadcn Button's focus in each style, border
-   and ring, the ring no wider than the gutter so the grid's edge never cuts
-   it. It rises over the sticky header, whose empty bottom it may cross. */
+/* The keyboard's cell. It rises over the sticky header, whose empty bottom it
+   may cross. */
 const CELL_FOCUS_CLASS =
-  "data-keyboard:z-2 data-keyboard:border data-keyboard:border-ring data-keyboard:ring-[length:min(3px,var(--emoji-picker-gutter))] data-keyboard:ring-ring/50"
+  "data-keyboard:z-2 data-keyboard:ring-2 data-keyboard:ring-border-focus-ring data-keyboard:ring-inset"
 
 /* No scrollbar; a fade at each end that has rows scrolled out of view says
    there is more. The top fade starts under the sticky header, which stays
@@ -2751,7 +2494,7 @@ export function EmojiPickerList({
         tabIndex={context.disabled || !ready || empty ? -1 : 0}
         data-slot="emoji-picker-list"
         data-keyboard={keyboard ? "" : undefined}
-        className={cn(LIST_CLASS, className)}
+        className={cx(LIST_CLASS, className)}
         onScroll={(event) => {
           onScroll?.(event)
           const mark = scrolledTo.current
@@ -2869,14 +2612,13 @@ export function EmojiPickerList({
                               data-keyboard={
                                 keyboard && isActive ? "" : undefined
                               }
-                              /* "true", not "": shadcn's tailwind.css matches
-                                 `data-selected:` on that value only. */
+
                               data-selected={
                                 isSelected && context.valueMode
                                   ? "true"
                                   : undefined
                               }
-                              className={cn(CELL_CLASS, CELL_FOCUS_CLASS)}
+                              className={cx(CELL_CLASS, CELL_FOCUS_CLASS)}
                               /* Keeps focus in the search, so typing goes on. A
                                  panel that does not hold focus yet takes it
                                  there, or on the list on a touch screen, where
@@ -2936,7 +2678,7 @@ export function EmojiPickerList({
             className="flex flex-col"
           >
             <div className="flex h-(--emoji-picker-header) items-center px-(--emoji-picker-padding) pt-1">
-              <Skeleton height="0.75rem" width="6rem" />
+              <Skeleton className="h-3 w-24" />
             </div>
             <div className="grid grid-cols-[repeat(var(--emoji-picker-columns),minmax(0,1fr))] px-(--emoji-picker-gutter)">
               {Array.from({ length: context.columnCount * 5 }, (_, index) => (
@@ -2944,37 +2686,35 @@ export function EmojiPickerList({
                   key={index}
                   className="flex size-(--emoji-picker-cell) items-center justify-center"
                 >
-                  <Skeleton height="var(--emoji-picker-emoji)" width="var(--emoji-picker-emoji)" className="rounded-full" />
+                  <Skeleton className="size-(--emoji-picker-emoji) rounded-full" />
                 </div>
               ))}
             </div>
           </div>
         )}
         {context.status === "error" && (
-          <Empty className="h-full">
-            <EmptyHeader>
-              <EmptyTitle>{labels.error}</EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={context.retry}
-              >
-                {labels.retry}
-              </Button>
-            </EmptyContent>
-          </Empty>
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
+            <p className="text-body-medium text-text-primary">{labels.error}</p>
+            <Button
+              variant="secondary"
+              size="small"
+              type="button"
+              onClick={context.retry}
+            >
+              {labels.retry}
+            </Button>
+          </div>
         )}
         {empty && (
-          <Empty data-slot="emoji-picker-empty" className="h-full">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">{SEARCH_ICON}</EmptyMedia>
-              <EmptyTitle>{labels.empty}</EmptyTitle>
-              <EmptyDescription>{labels.emptyHint}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <div
+            data-slot="emoji-picker-empty"
+            className="flex h-full flex-col items-center justify-center gap-1 p-4 text-center"
+          >
+            <p className="text-body-medium text-text-primary">{labels.empty}</p>
+            <p className="text-body-2-regular text-text-secondary">
+              {labels.emptyHint}
+            </p>
+          </div>
         )}
       </div>
       <div role="status" aria-live="polite" className="sr-only">
@@ -2998,8 +2738,8 @@ export function EmojiPickerFooter({
   return (
     <div
       data-slot="emoji-picker-footer"
-      className={cn(
-        "flex h-10 shrink-0 items-center gap-2 border-t px-(--emoji-picker-padding)",
+      className={cx(
+        "flex h-11 shrink-0 items-center gap-2 border-t border-separator-border px-(--emoji-picker-padding)",
         className
       )}
       {...props}
@@ -3036,7 +2776,7 @@ export function EmojiPickerPreview({
     <div
       aria-hidden="true"
       data-slot="emoji-picker-preview"
-      className={cn(
+      className={cx(
         "flex min-w-0 flex-1 items-center gap-2 select-none",
         className
       )}
@@ -3053,11 +2793,11 @@ export function EmojiPickerPreview({
               the shortcode wraps onto a second, clipped line rather than
               truncating to a stray colon; a long name truncates. */}
           <span className="flex h-5 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden">
-            <span className="max-w-full truncate text-sm leading-5 font-medium">
+            <span className="max-w-full truncate text-body-medium text-text-primary">
               {functions.formatLabel(emoji.label)}
             </span>
             {shortcode && (
-              <span className="text-muted-foreground text-xs leading-5">
+              <span className="text-body-2-regular text-text-tertiary">
                 :{shortcode}:
               </span>
             )}
@@ -3065,10 +2805,10 @@ export function EmojiPickerPreview({
         </>
       ) : (
         <>
-          <span className="text-muted-foreground flex size-[22px] shrink-0 items-center justify-center [&_svg]:size-5">
-            {TRIGGER_ICON}
+          <span className="flex size-[22px] shrink-0 items-center justify-center text-foreground-icon-tertiary [&_svg]:size-5">
+            <RiEmotionLine {...iconProps} />
           </span>
-          <span className="text-muted-foreground truncate text-sm">
+          <span className="truncate text-body-2-regular text-text-secondary">
             {labels.preview}
           </span>
         </>

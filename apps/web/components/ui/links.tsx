@@ -10,25 +10,50 @@ import { cx } from "@workspace/ui/utils/cx"
 
 type LinkProps = ComponentProps<typeof Link>
 
+type ButtonNextLinkProps = LinkProps &
+  Pick<
+    ButtonProps,
+    "variant" | "size" | "iconOnly" | "leadingIcon" | "trailingIcon"
+  > & {
+    /** A link has no disabled state of its own: this blocks presses and focus. */
+    disabled?: boolean
+  }
+
 /** BoardUI Button styling on a Next.js link, for in-app navigation. */
 export function ButtonNextLink({
   variant = "primary",
   size = "medium",
+  iconOnly = false,
+  leadingIcon: Leading,
+  trailingIcon: Trailing,
+  disabled = false,
   className,
   children,
   ...props
-}: LinkProps & Pick<ButtonProps, "variant" | "size">) {
+}: ButtonNextLinkProps) {
   return (
     <Link
       {...props}
+      aria-disabled={disabled || undefined}
+      tabIndex={disabled ? -1 : props.tabIndex}
       className={cx(
         buttonStyles.base,
         buttonStyles.size[size],
         buttonStyles.variant[variant],
+        iconOnly && buttonStyles.iconOnlySize[size],
+        disabled && "pointer-events-none",
         className
       )}
     >
-      <span className={buttonStyles.label[size]}>{children}</span>
+      {Leading ? (
+        <Leading className={buttonStyles.icon[size]} aria-hidden />
+      ) : null}
+      {iconOnly ? null : (
+        <span className={buttonStyles.label[size]}>{children}</span>
+      )}
+      {Trailing && !iconOnly ? (
+        <Trailing className={buttonStyles.icon[size]} aria-hidden />
+      ) : null}
     </Link>
   )
 }

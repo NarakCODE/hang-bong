@@ -9,14 +9,13 @@ import {
   type Currency,
   type InboxConversationItem,
 } from "@hangbong/contracts"
-import { ArrowUpRightIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { RiArrowRightUpLine } from "@remixicon/react"
 
-import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { CustomerLabelsField } from "@/components/dashboard/customer-labels"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -38,11 +37,13 @@ import type {
 import type { Locale } from "@/lib/hangbong-types"
 import { formatCustomerChannelIdentity } from "@/lib/inbox-state"
 import { rememberSettingsReturnHref } from "@/lib/settings-navigation"
-import { cn } from "@/lib/utils"
+import { PersonAvatar } from "@/components/ui/person-avatar"
+import { ButtonNextLink } from "@/components/ui/links"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
 
 const ORDER_BADGE: Record<
   string,
-  { label: string; labelKm: string; type: BadgeType }
+  { label: string; labelKm: string; type: ChipTone }
 > = {
   awaiting_verification: {
     label: "Awaiting slip",
@@ -90,7 +91,6 @@ function CustomerNotesField({
   canEdit: boolean
   isKm: boolean
 }) {
-  const id = React.useId()
   const updateCustomer = useUpdateCustomer(storeId)
   const [draft, setDraft] = React.useState<string | null>(null)
 
@@ -124,37 +124,24 @@ function CustomerNotesField({
   if (!canEdit && !notes) return null
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <label
-        htmlFor={id}
-        className={cn(
-          "text-body-mini-medium text-text-secondary",
-          isKm && "leading-relaxed"
-        )}
-      >
-        {isKm ? "ចំណាំ" : "Notes"}
-      </label>
-      <div className="-mx-2.5 rounded-md px-2.5 py-1.5 transition-none hover:bg-control-hover has-[:focus-visible]:bg-bg-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
-        <Textarea
-          id={id}
-          variant="chromeless"
-          size="small"
-          rows={1}
-          maxLength={2000}
-          readOnly={!canEdit}
-          value={draft ?? notes}
-          placeholder={isKm ? "បន្ថែមចំណាំសម្រាប់ក្រុម" : "Add a note for your team"}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => void save()}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && draft !== null) {
-              event.stopPropagation()
-              setDraft(null)
-            }
-          }}
-        />
-      </div>
-    </div>
+    <Textarea
+      label={isKm ? "ចំណាំ" : "Notes"}
+      size="small"
+      autoResize
+      rows={2}
+      maxLength={2000}
+      isReadOnly={!canEdit}
+      value={draft ?? notes}
+      placeholder={isKm ? "បន្ថែមចំណាំសម្រាប់ក្រុម" : "Add a note for your team"}
+      onBlur={() => void save()}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && draft !== null) {
+          event.stopPropagation()
+          setDraft(null)
+        }
+      }}
+      onChange={(value) => setDraft(value)}
+    />
   )
 }
 
@@ -212,21 +199,20 @@ export function CustomerContextBody({
   return (
     <div className="flex flex-col gap-5 p-4">
       <div className="flex items-center gap-3">
-        <Avatar
+        <PersonAvatar
+          name={name}
           src={safeCustomerAvatar(
             customer.avatarUrl,
             customer.externalUserId ?? customer.telegramUserId ?? name
           )}
-          fallbackText={name}
-          imageAlt={name}
-          size={40}
-          className="rounded-full"
+          size="lg"
+          className="size-10"
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-1.5">
             <span
-              className={cn(
-                "truncate text-body-regular-medium text-text-primary",
+              className={cx(
+                "truncate text-headline-medium text-text-primary",
                 containsKhmer(name) && "leading-relaxed"
               )}
             >
@@ -235,38 +221,32 @@ export function CustomerContextBody({
             <ChannelBadge channel={conversation.channel} locale={locale} />
           </div>
           {identity ? (
-            <span className="truncate text-body-mini-regular text-text-tertiary">
+            <span className="truncate text-body-2-regular text-text-tertiary">
               {identity}
             </span>
           ) : null}
         </div>
         {canView ? (
-          <Button
-            mode="ghost"
+          <ButtonNextLink
+            variant="secondary"
             size="small"
+            trailingIcon={RiArrowRightUpLine}
             href={`/dashboard/customers?customer=${encodeURIComponent(customerId)}`}
-            iconEnd={
-              <HugeiconsIcon
-                icon={ArrowUpRightIcon}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            }
           >
             {isKm ? "ប្រវត្តិរូប" : "Profile"}
-          </Button>
+          </ButtonNextLink>
         ) : null}
       </div>
 
       {phone ? (
         <div className="flex items-center justify-between gap-3">
-          <span className="truncate text-body-small-regular text-text-primary tabular-nums">
+          <span className="truncate text-body-regular text-text-primary tabular-nums">
             {phone}
           </span>
           <Button
-            type="button"
-            mode="ghost"
+            variant="secondary"
             size="small"
+            type="button"
             aria-label={isKm ? "ចម្លងលេខទូរស័ព្ទ" : "Copy phone number"}
             onClick={() => void copyPhone()}
           >
@@ -304,16 +284,16 @@ export function CustomerContextBody({
         </React.Fragment>
       ) : detailQuery.loading ? (
         <div aria-hidden="true" className="flex flex-col gap-5">
-          <Skeleton height="50px" />
-          <Skeleton height="50px" />
+          <Skeleton style={{ height: "50px" }} />
+          <Skeleton style={{ height: "50px" }} />
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-1 border-t border-border-gray pt-4">
+      <div className="flex flex-col gap-1 border-t border-border-button-default pt-4">
         <div className="flex items-baseline justify-between gap-3">
           <h2
-            className={cn(
-              "text-body-small-medium text-text-primary",
+            className={cx(
+              "text-body-medium text-text-primary",
               isKm && "leading-relaxed"
             )}
           >
@@ -321,8 +301,8 @@ export function CustomerContextBody({
           </h2>
           {stats && stats.totalOrders > 0 ? (
             <span
-              className={cn(
-                "text-body-mini-regular text-text-tertiary tabular-nums",
+              className={cx(
+                "text-body-2-regular text-text-tertiary tabular-nums",
                 isKm && "leading-relaxed"
               )}
             >
@@ -336,13 +316,13 @@ export function CustomerContextBody({
 
         {loading && orders.length === 0 ? (
           <div className="flex flex-col gap-3 py-2">
-            <SkeletonText variant="text-body-small-regular" width="85%" />
-            <SkeletonText variant="text-body-small-regular" width="75%" />
+            <Skeleton shape="text" className="h-3.5" style={{ width: "85%" }} />
+            <Skeleton shape="text" className="h-3.5" style={{ width: "75%" }} />
           </div>
         ) : orders.length === 0 ? (
           <p
-            className={cn(
-              "py-1 text-body-small-regular text-text-tertiary",
+            className={cx(
+              "py-1 text-body-regular text-text-tertiary",
               isKm && "leading-relaxed"
             )}
           >
@@ -356,23 +336,22 @@ export function CustomerContextBody({
                 <li key={order.id}>
                   <Link
                     href={`/dashboard/orders/${encodeURIComponent(order.id)}`}
-                    className="-mx-2.5 flex min-h-9 items-center gap-2 rounded-md px-2.5 text-body-small-regular text-text-primary transition-none outline-none hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring"
+                    className="-mx-2.5 flex min-h-9 items-center gap-2 rounded-md px-2.5 text-body-regular text-text-primary transition-none outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                   >
                     <span className="truncate tabular-nums">
                       {order.orderNumber}
                     </span>
-                    <Badge
-                      title={
-                        badge
-                          ? isKm
-                            ? badge.labelKm
-                            : badge.label
-                          : order.status
-                      }
-                      type={badge?.type ?? "gray"}
-                      size="micro"
-                    />
-                    <span className="ml-auto shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+                    <Chip
+                      variant="caption"
+                      color={chipColor(badge?.type ?? "gray")}
+                    >
+                      {badge
+                        ? isKm
+                          ? badge.labelKm
+                          : badge.label
+                        : order.status}
+                    </Chip>
+                    <span className="ml-auto shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
                       {formatOrderDate(order.createdAt, locale)}
                     </span>
                     <span className="min-w-16 shrink-0 text-right tabular-nums">

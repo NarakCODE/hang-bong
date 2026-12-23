@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, LocateFixedIcon, XIcon } from "lucide-react"
-
 import type { StructuredLocationInputDto } from "@hangbong/contracts"
 import {
   getDistrictByCode,
@@ -12,14 +10,14 @@ import {
   loadCommuneByCode,
   loadCommunesByDistrict,
   parseMapsCoordinates,
-  searchDivisions,
   type CommuneDivision,
 } from "@hangbong/location"
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { Input } from "@workspace/ui/components/ui/input"
-import { cn } from "@/lib/utils"
+import { RiCloseLine, RiFocus3Line } from "@remixicon/react"
+
+import { Input } from "@workspace/ui/components/base/input/input"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { cx } from "@workspace/ui/utils/cx"
+import { SearchSelect } from "@/components/ui/search-select"
 
 interface DivisionComboboxProps<
   T extends {
@@ -31,7 +29,6 @@ interface DivisionComboboxProps<
   id?: string
   label: string
   placeholder: string
-  searchPlaceholder: string
   emptyLabel: string
   items: readonly T[]
   value: string
@@ -53,7 +50,6 @@ function DivisionCombobox<
   id,
   label,
   placeholder,
-  searchPlaceholder,
   emptyLabel,
   items,
   value,
@@ -64,44 +60,48 @@ function DivisionCombobox<
   locale = "en",
   layout = "stack",
 }: DivisionComboboxProps<T>) {
-  const [open, setOpen] = React.useState(false)
-  const [search, setSearch] = React.useState("")
   const isKm = locale === "km"
+  const labelId = React.useId()
 
-  const selected = React.useMemo(
-    () => items.find((item) => item.code === value) ?? null,
-    [items, value]
+  const options = React.useMemo(
+    () =>
+      items.map((item) => ({
+        id: item.code,
+        label: isKm ? `${item.nameKm} (${item.nameEn})` : item.nameEn,
+        keywords: [item.nameKm, item.nameEn, item.code],
+        content: (
+          <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
+            <span className="truncate leading-relaxed">
+              {isKm ? item.nameKm : item.nameEn}
+            </span>
+            <span className="shrink-0 text-body-2-regular leading-relaxed text-text-tertiary">
+              {isKm ? item.nameEn : item.nameKm}
+            </span>
+          </span>
+        ),
+      })),
+    [isKm, items]
   )
-
-  const filtered = React.useMemo(
-    () => searchDivisions(items, search),
-    [items, search]
-  )
-
-  const triggerText = selected
-    ? isKm
-      ? `${selected.nameKm} (${selected.nameEn})`
-      : selected.nameEn
-    : placeholder
 
   return (
     <div
-      className={cn(
+      className={cx(
         layout === "row"
           ? "flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
           : "flex flex-col gap-1.5"
       )}
     >
       <div
-        className={cn(
+        className={cx(
           "flex items-center justify-between gap-2",
           layout === "row" && "sm:w-36 sm:shrink-0"
         )}
       >
         <label
+          id={labelId}
           htmlFor={id}
-          className={cn(
-            "text-body-mini-medium text-text-secondary",
+          className={cx(
+            "text-body-2-medium text-text-secondary",
             isKm && "leading-relaxed"
           )}
         >
@@ -111,110 +111,23 @@ function DivisionCombobox<
           <button
             type="button"
             onClick={onClear}
-            className="text-body-mini-regular text-text-tertiary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+            className="text-body-2-regular text-text-tertiary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
           >
             {isKm ? "សម្អាត" : "Clear"}
           </button>
         ) : null}
       </div>
       <div className={layout === "row" ? "min-w-0 flex-1" : undefined}>
-        <Combobox.Root
-          open={open}
-          onOpenChange={(nextOpen) => {
-            setOpen(nextOpen)
-            if (!nextOpen) setSearch("")
-          }}
-        >
-          <Combobox.Trigger
-            id={id}
-            fullSizeAndButtonWithChevronToTheRight
-            mode="secondary"
-            disabled={disabled}
-            loading={{ isLoading: loading }}
-            aria-label={label}
-            className="w-full font-normal"
-            childrenClassName={cn(
-              "truncate text-body-small-regular",
-              selected ? "text-text-primary" : "text-text-tertiary",
-              isKm && "leading-relaxed"
-            )}
-          >
-            {triggerText}
-          </Combobox.Trigger>
-
-          <Combobox.Content
-            fullWidth
-            align="start"
-            sideOffset={6}
-            className="z-70 border border-border-gray"
-          >
-            <Combobox.Command shouldFilter={false}>
-              <Combobox.Input
-                placeholder={searchPlaceholder}
-                value={search}
-                onValueChange={setSearch}
-                onClear={() => setSearch("")}
-                clearLabel={isKm ? "សម្អាត" : "Clear search"}
-                loading={loading}
-              />
-              <Combobox.List height={220}>
-                {filtered.length === 0 ? (
-                  <div className="px-3 py-5 text-center text-body-small-regular text-text-tertiary">
-                    {emptyLabel}
-                  </div>
-                ) : (
-                  <Combobox.Group>
-                    {filtered.map((item) => {
-                      const isSelected = item.code === value
-                      const primary = isKm ? item.nameKm : item.nameEn
-                      const secondary = isKm ? item.nameEn : item.nameKm
-                      return (
-                        <Combobox.Item
-                          key={item.code}
-                          value={item.code}
-                          onSelect={() => {
-                            onSelect(item.code)
-                            setOpen(false)
-                            setSearch("")
-                          }}
-                          disableTooltip
-                          className="transition-none"
-                          end={
-                            isSelected ? (
-                              <CheckIcon
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-blue-emphasis"
-                              />
-                            ) : null
-                          }
-                        >
-                          <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
-                            <span
-                              className={cn(
-                                "truncate text-body-small-regular text-text-primary",
-                                isKm && "leading-relaxed"
-                              )}
-                            >
-                              {primary}
-                            </span>
-                            <span
-                              className={cn(
-                                "shrink-0 truncate text-body-mini-regular text-text-tertiary",
-                                !isKm && "leading-relaxed"
-                              )}
-                            >
-                              {secondary}
-                            </span>
-                          </div>
-                        </Combobox.Item>
-                      )
-                    })}
-                  </Combobox.Group>
-                )}
-              </Combobox.List>
-            </Combobox.Command>
-          </Combobox.Content>
-        </Combobox.Root>
+        <SearchSelect
+          id={id}
+          aria-labelledby={labelId}
+          options={options}
+          value={value || null}
+          onChange={onSelect}
+          isDisabled={disabled || loading}
+          placeholder={placeholder}
+          emptyMessage={emptyLabel}
+        />
       </div>
     </div>
   )
@@ -514,9 +427,9 @@ export function LocationPicker({
   }
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className={cx("flex flex-col gap-3", className)}>
       <div
-        className={cn(
+        className={cx(
           "grid gap-3",
           showDistrict && showCommune
             ? "grid-cols-1 sm:grid-cols-3"
@@ -529,9 +442,6 @@ export function LocationPicker({
           id={`${idPrefix}-province`}
           label={isKm ? "រាជធានី / ខេត្ត" : "Province / Capital"}
           placeholder={isKm ? "ជ្រើសរើសខេត្ត" : "Select province"}
-          searchPlaceholder={
-            isKm ? "ស្វែងរកខេត្ត..." : "Search province or PCode..."
-          }
           emptyLabel={isKm ? "រកមិនឃើញខេត្ត" : "No matching province"}
           items={provinces}
           value={provinceCode}
@@ -554,9 +464,6 @@ export function LocationPicker({
                 : isKm
                   ? "ជ្រើសរើសខេត្តជាមុន"
                   : "Select province first"
-            }
-            searchPlaceholder={
-              isKm ? "ស្វែងរកស្រុក / ខណ្ឌ..." : "Search district or PCode..."
             }
             emptyLabel={isKm ? "រកមិនឃើញស្រុក" : "No matching district"}
             items={districts}
@@ -583,9 +490,6 @@ export function LocationPicker({
                   ? "ជ្រើសរើសស្រុកជាមុន"
                   : "Select district first"
             }
-            searchPlaceholder={
-              isKm ? "ស្វែងរកឃុំ / សង្កាត់..." : "Search commune or PCode..."
-            }
             emptyLabel={isKm ? "រកមិនឃើញឃុំ" : "No matching commune"}
             items={communes}
             value={communeCode}
@@ -611,8 +515,8 @@ export function LocationPicker({
               : "House #, street, or nearby landmark")
           }
           value={value?.street ?? ""}
-          disabled={disabled || !provinceCode}
-          onChange={(event) => updateStreet(event.target.value)}
+          isDisabled={disabled || !provinceCode}
+          onChange={(value) => updateStreet(value)}
         />
       ) : null}
 
@@ -629,27 +533,28 @@ export function LocationPicker({
                 }
                 placeholder="11.5564, 104.9282"
                 value={mapsInput}
-                disabled={disabled || !provinceCode}
-                onChange={(event) => handleApplyMapsInput(event.target.value)}
-                error={Boolean(coordError)}
+                isDisabled={disabled || !provinceCode}
                 errorMessage={coordError ?? undefined}
+                onChange={(value) => handleApplyMapsInput(value)}
+                isInvalid={Boolean(coordError)}
+                validationBehavior="aria"
               />
             </div>
-            <Button
+            <LoadingButton
+              variant="secondary"
+              size="small"
+              leadingIcon={RiFocus3Line}
+              isLoading={gpsLoading}
               type="button"
-              mode="secondary"
-              size="default"
               disabled={disabled || !provinceCode || gpsLoading}
-              iconStart={<LocateFixedIcon aria-hidden="true" />}
-              loading={{ isLoading: gpsLoading }}
               onClick={handleUseGps}
             >
               {isKm ? "ប្រើ GPS" : "Use GPS"}
-            </Button>
+            </LoadingButton>
           </div>
           {value?.coordinates ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-gray bg-bg-secondary px-3 py-1.5">
-              <span className="font-mono text-body-mini-regular text-text-secondary tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-button-default bg-background-secondary-default px-3 py-1.5">
+              <span className="font-mono text-body-2-regular text-text-secondary tabular-nums">
                 {`${value.coordinates.lat.toFixed(6)}, ${value.coordinates.lng.toFixed(6)}`}
               </span>
               {!disabled ? (
@@ -659,9 +564,9 @@ export function LocationPicker({
                     setMapsInput("")
                     updateCoordinates(null)
                   }}
-                  className="inline-flex items-center gap-1 text-body-mini-regular text-text-tertiary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+                  className="inline-flex items-center gap-1 text-body-2-regular text-text-tertiary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
                 >
-                  <XIcon aria-hidden="true" className="size-3" />
+                  <RiCloseLine aria-hidden="true" className="size-3" />
                   <span>{isKm ? "លុប" : "Remove pin"}</span>
                 </button>
               ) : null}
@@ -671,7 +576,7 @@ export function LocationPicker({
       ) : null}
 
       {errorMessage ? (
-        <p className="text-body-mini-regular text-red-emphasis">
+        <p className="text-body-2-regular text-text-error-primary">
           {errorMessage}
         </p>
       ) : null}

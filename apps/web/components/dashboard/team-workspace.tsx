@@ -233,7 +233,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
             {!embedded ? (
               <h1
                 className={cx(
-                  "text-title-3-medium text-text-primary",
+                  "text-title-1-medium text-text-primary",
                   locale === "km" && "leading-relaxed"
                 )}
               >

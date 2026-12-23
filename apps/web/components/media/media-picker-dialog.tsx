@@ -4,30 +4,33 @@ import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import type { StoreMediaAssetDto, StoreMediaFilter } from "@hangbong/contracts"
-import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  Delete02Icon,
-  Image02Icon,
-  Loading03Icon,
-  Tick02Icon,
-  Upload04Icon,
-} from "@hugeicons/core-free-icons"
+  RiUpload2Line,
+  RiCheckLine,
+  RiDeleteBinLine,
+  RiImageLine,
+  RiLoader4Line,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Skeleton } from "@workspace/ui/components/ui/skeleton"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import {
   useDeleteStoreMedia,
@@ -35,13 +38,9 @@ import {
   useUploadStoreMedia,
 } from "@/hooks"
 import type { Locale } from "@/lib/hangbong-types"
-import {
-  formatStorageBytes,
-  getMediaQuotaTone,
-} from "@/lib/media-library"
+import { formatStorageBytes, getMediaQuotaTone } from "@/lib/media-library"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { prepareValidatedImageUpload } from "@/lib/upload-image"
-import { cn } from "@/lib/utils"
 
 export interface MediaPickerDialogProps {
   open: boolean
@@ -52,7 +51,6 @@ export interface MediaPickerDialogProps {
   maxSelect: number
   canUpload?: boolean
   canDelete?: boolean
-  overlayZIndex?: "dialog" | "drawer"
   onSelect: (urls: string[]) => void
 }
 
@@ -65,7 +63,6 @@ export function MediaPickerDialog({
   maxSelect,
   canUpload = true,
   canDelete = false,
-  overlayZIndex = "dialog",
   onSelect,
 }: MediaPickerDialogProps) {
   const isKm = locale === "km"
@@ -142,9 +139,11 @@ export function MediaPickerDialog({
         return prev.filter((item) => item !== url)
       }
       if (prev.length >= maxSelect) {
-        toast.warning(isKm
+        toast.warning(
+          isKm
             ? `អាចជ្រើសរើសបានច្រើនបំផុត ${maxSelect} រូបភាព`
-            : `You can add up to ${maxSelect} more ${maxSelect === 1 ? "photo" : "photos"}`)
+            : `You can add up to ${maxSelect} more ${maxSelect === 1 ? "photo" : "photos"}`
+        )
         return prev
       }
       return [...prev, url]
@@ -193,11 +192,13 @@ export function MediaPickerDialog({
           }
           return next
         })
-        toast.success(isKm
+        toast.success(
+          isKm
             ? `បានផ្ទុកឡើង ${addedUrls.length} រូបភាព`
             : addedUrls.length === 1
               ? "Photo uploaded"
-              : `Uploaded ${addedUrls.length} photos`)
+              : `Uploaded ${addedUrls.length} photos`
+        )
       }
     } finally {
       uploadingRef.current = false
@@ -242,65 +243,40 @@ export function MediaPickerDialog({
 
   return (
     <>
-    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent
-        overlayZIndex={overlayZIndex}
-        className="flex max-h-[85dvh] w-full sm:w-full max-w-3xl flex-col overflow-hidden p-0"
-      >
-        <DialogHeader className="border-b border-border-gray px-6 py-5">
-          <div className="flex min-w-0 flex-col gap-1 pr-8">
-            <DialogTitle className={cn(isKm && "leading-relaxed")}>
-              {isKm ? "បន្ថែមរូបភាព" : "Add media"}
-            </DialogTitle>
-            <DialogDescription className={cn(isKm && "leading-relaxed")}>
-              {isKm
-                ? "ជ្រើសរើសពីបណ្ណាល័យរូបភាពរបស់ហាង ឬផ្ទុករូបភាពថ្មីឡើង។"
-                : "Pick from store photos, or upload new ones."}
-            </DialogDescription>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <div className="min-w-0 flex-1">
-              <SearchField
-                value={searchInput}
-                onValueChange={setSearchInput}
-                placeholder={isKm ? "ស្វែងរករូបភាព" : "Search photos"}
-                aria-label={isKm ? "ស្វែងរករូបភាព" : "Search photos"}
-              />
-            </div>
-
-            <div
-              role="group"
+      <Modal size="xl" isOpen={open} onOpenChange={handleDialogOpenChange}>
+        <ModalHeader
+          title={isKm ? "បន្ថែមរូបភាព" : "Add media"}
+          description={
+            isKm
+              ? "ជ្រើសរើសពីបណ្ណាល័យរូបភាពរបស់ហាង ឬផ្ទុករូបភាពថ្មីឡើង។"
+              : "Pick from store photos, or upload new ones."
+          }
+          closeLabel={isKm ? "បិទ" : "Close"}
+        >
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <SearchField
+              size="small"
+              value={searchInput}
+              onChange={setSearchInput}
+              placeholder={isKm ? "ស្វែងរករូបភាព" : "Search photos"}
+              aria-label={isKm ? "ស្វែងរករូបភាព" : "Search photos"}
+              className="min-w-40 flex-1"
+            />
+            <SegmentedControl
               aria-label={isKm ? "តម្រងរូបភាព" : "Filter photos"}
-              className="inline-flex h-8 shrink-0 items-center rounded-md border border-border-gray bg-bg-secondary p-0.5"
+              selectedKeys={[filter]}
+              onSelectionChange={(keys) => {
+                const [next] = keys
+                if (next != null) setFilter(next as "all" | "unused")
+              }}
             >
-              {(["all", "unused"] as const).map((nextFilter) => {
-                const active = filter === nextFilter
-                return (
-                  <button
-                    key={nextFilter}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setFilter(nextFilter)}
-                    className={cn(
-                      "inline-flex h-full items-center rounded-sm px-3 text-body-small-medium transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                      active
-                        ? "bg-bg-primary text-text-primary"
-                        : "text-text-secondary hover:text-text-primary"
-                    )}
-                  >
-                    {nextFilter === "all"
-                      ? isKm
-                        ? "ទាំងអស់"
-                        : "All"
-                      : isKm
-                        ? "មិនទាន់ប្រើ"
-                        : "Unused"}
-                  </button>
-                )
-              })}
-            </div>
-
+              <SegmentedControlItem id="all">
+                {isKm ? "ទាំងអស់" : "All"}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="unused">
+                {isKm ? "មិនទាន់ប្រើ" : "Unused"}
+              </SegmentedControlItem>
+            </SegmentedControl>
             {canUpload ? (
               <>
                 <input
@@ -311,36 +287,29 @@ export function MediaPickerDialog({
                   className="hidden"
                   onChange={(event) => void handleUploadFiles(event)}
                 />
-                <Button
-                  type="button"
-                  mode="secondary"
-                  disabled={uploading || isQuotaFull}
-                  loading={{ isLoading: uploading }}
-                  iconStart={
-                    <HugeiconsIcon
-                      icon={Upload04Icon}
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  }
+                <LoadingButton
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiUpload2Line}
+                  isLoading={uploading}
+                  disabled={isQuotaFull}
                   onClick={() => fileInputRef.current?.click()}
-                  className="shrink-0"
                 >
                   {isKm ? "ផ្ទុកឡើង" : "Upload"}
-                </Button>
+                </LoadingButton>
               </>
             ) : null}
           </div>
 
           {quota ? (
             <div
-              className={cn(
-                "mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-2 text-body-small-regular",
+              className={cx(
+                "mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-body-2-regular",
                 quotaTone === "red"
-                  ? "bg-red-muted-fill text-red-emphasis"
+                  ? "bg-status-rose-background text-text-error-primary"
                   : quotaTone === "amber"
-                    ? "bg-amber-muted-fill text-amber-emphasis"
-                    : "bg-bg-secondary text-text-secondary"
+                    ? "bg-status-yellow-background text-status-yellow-text"
+                    : "bg-background-secondary-default text-text-secondary"
               )}
             >
               <span className="tabular-nums">
@@ -354,30 +323,32 @@ export function MediaPickerDialog({
                 <Link
                   href="/settings/billing"
                   onClick={() => handleDialogOpenChange(false)}
-                  className="text-body-small-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="rounded-sm text-body-2-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                 >
                   {isKm ? "ដំឡើងគម្រោង" : "Upgrade plan"}
                 </Link>
               ) : null}
             </div>
           ) : null}
-        </DialogHeader>
+        </ModalHeader>
 
-        <DialogBody className="min-h-72 flex-1 overflow-y-auto px-6 py-5">
+        <ModalBody className="min-h-72">
           {loading ? (
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
               {Array.from({ length: 10 }, (_, idx) => (
-                <Skeleton key={idx} className="aspect-square w-full rounded-lg" />
+                <Skeleton
+                  key={idx}
+                  className="aspect-square w-full rounded-lg"
+                />
               ))}
             </div>
           ) : error ? (
             <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-              <p className="text-body-small-regular text-text-secondary">
-                {error}
-              </p>
+              <p className="text-body-regular text-text-secondary">{error}</p>
               <Button
+                variant="secondary"
+                size="small"
                 type="button"
-                mode="secondary"
                 onClick={() => void refetch()}
               >
                 {isKm ? "សាកល្បងម្តងទៀត" : "Retry"}
@@ -387,9 +358,6 @@ export function MediaPickerDialog({
             <div className="py-8">
               <EmptyState
                 size="section"
-                icon={
-                  debouncedQuery || filter !== "all" ? "no-results" : "no-files"
-                }
                 title={
                   debouncedQuery
                     ? isKm
@@ -412,11 +380,12 @@ export function MediaPickerDialog({
                       ? "ផ្ទុករូបភាពឡើងដើម្បីប្រើឡើងវិញលើផលិតផលនានា។"
                       : "Upload photos to reuse them across products."
                 }
-                action={
+                actions={
                   debouncedQuery || filter !== "all" ? (
                     <Button
+                      variant="secondary"
+                      size="small"
                       type="button"
-                      mode="secondary"
                       onClick={() => {
                         setSearchInput("")
                         setDebouncedQuery("")
@@ -427,8 +396,8 @@ export function MediaPickerDialog({
                     </Button>
                   ) : canUpload && !isQuotaFull ? (
                     <Button
+                      size="small"
                       type="button"
-                      mode="primary"
                       onClick={() => fileInputRef.current?.click()}
                     >
                       {isKm ? "ផ្ទុករូបភាពឡើង" : "Upload photos"}
@@ -465,19 +434,21 @@ export function MediaPickerDialog({
                               : `Select ${asset.filename || "photo"}`
                         }
                         onClick={() => toggleUrl(asset.url)}
-                        className={cn(
-                          "relative block size-full overflow-hidden rounded-lg bg-bg-tertiary/60 ring-1 ring-inset transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                        className={cx(
+                          "relative block size-full overflow-hidden rounded-lg bg-background-tertiary-default/60 ring-1 transition-none ring-inset focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
                           alreadyAttached
-                            ? "cursor-not-allowed opacity-55 ring-border"
+                            ? "cursor-not-allowed opacity-55 ring-border-button-default"
                             : isSelected
-                              ? "ring-2 ring-brand-solid"
-                              : "cursor-pointer ring-border hover:ring-text-tertiary"
+                              ? "ring-2 ring-accent-500"
+                              : "cursor-pointer ring-border-button-default hover:ring-text-tertiary"
                         )}
                       >
                         {safeUrl ? (
                           <Image
                             src={safeUrl}
-                            alt={asset.altText || asset.filename || "Store photo"}
+                            alt={
+                              asset.altText || asset.filename || "Store photo"
+                            }
                             fill
                             sizes="(max-width: 640px) 33vw, 128px"
                             unoptimized
@@ -485,9 +456,7 @@ export function MediaPickerDialog({
                           />
                         ) : (
                           <div className="flex size-full items-center justify-center text-text-tertiary">
-                            <HugeiconsIcon
-                              icon={Image02Icon}
-                              strokeWidth={1.5}
+                            <RiImageLine
                               aria-hidden="true"
                               className="size-5"
                             />
@@ -495,14 +464,12 @@ export function MediaPickerDialog({
                         )}
 
                         {isSelected ? (
-                          <span className="absolute top-2 left-2 inline-flex size-6 items-center justify-center rounded-full bg-brand-solid text-body-mini-medium text-text-white tabular-nums">
+                          <span className="absolute top-2 left-2 inline-flex size-6 items-center justify-center rounded-full bg-accent-500 text-body-2-medium text-white tabular-nums">
                             {selectedIdx + 1}
                           </span>
                         ) : alreadyAttached ? (
-                          <span className="absolute top-2 left-2 inline-flex size-6 items-center justify-center rounded-full bg-bg-primary/90 text-text-secondary">
-                            <HugeiconsIcon
-                              icon={Tick02Icon}
-                              strokeWidth={2}
+                          <span className="absolute top-2 left-2 inline-flex size-6 items-center justify-center rounded-full bg-background-full/90 text-text-secondary">
+                            <RiCheckLine
                               aria-hidden="true"
                               className="size-3.5"
                             />
@@ -511,11 +478,13 @@ export function MediaPickerDialog({
 
                         {isInUse ? (
                           <span className="pointer-events-none absolute bottom-2 left-2">
-                            <Badge
-                              type="gray"
-                              title={isKm ? "កំពុងប្រើ" : "In use"}
-                              className="bg-bg-primary/90"
-                            />
+                            <Chip
+                              variant="caption"
+                              color="soft"
+                              className="bg-background-full/90"
+                            >
+                              {isKm ? "កំពុងប្រើ" : "In use"}
+                            </Chip>
                           </span>
                         ) : null}
                       </button>
@@ -541,22 +510,21 @@ export function MediaPickerDialog({
                           onClick={(event) =>
                             handleRequestDeleteAsset(event, asset)
                           }
-                          className={cn(
-                            "absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded-md border border-border-gray bg-bg-primary/90 text-text-secondary transition-opacity duration-150 ease-out focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+                          className={cx(
+                            "absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded-md border border-border-button-default bg-background-full/90 text-text-secondary transition-opacity duration-150 ease-out focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
                             isInUse
                               ? "cursor-not-allowed opacity-40"
-                              : "cursor-pointer opacity-100 hover:text-red-emphasis sm:opacity-0 sm:group-hover:opacity-100"
+                              : "cursor-pointer opacity-100 hover:text-text-error-primary sm:opacity-0 sm:group-hover:opacity-100"
                           )}
                         >
-                          <HugeiconsIcon
-                            icon={isDeleting ? Loading03Icon : Delete02Icon}
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                            className={cn(
-                              "size-4",
-                              isDeleting && "motion-safe:animate-[spin_0.6s_linear_infinite] motion-reduce:animate-none"
-                            )}
-                          />
+                          {isDeleting ? (
+                            <Spinner aria-hidden size="sm" />
+                          ) : (
+                            <RiDeleteBinLine
+                              aria-hidden="true"
+                              className="size-4"
+                            />
+                          )}
                         </button>
                       ) : null}
                     </div>
@@ -566,31 +534,33 @@ export function MediaPickerDialog({
 
               {hasMore ? (
                 <div className="flex justify-center pt-1">
-                  <Button
+                  <LoadingButton
+                    variant="secondary"
+                    size="small"
+                    isLoading={loadingMore}
                     type="button"
-                    mode="secondary"
-                    loading={{ isLoading: loadingMore }}
                     onClick={() => void loadMore()}
                   >
                     {isKm ? "បង្ហាញបន្ថែម" : "Load more"}
-                  </Button>
+                  </LoadingButton>
                 </div>
               ) : null}
             </div>
           )}
-        </DialogBody>
+        </ModalBody>
 
-        <DialogFooter className="border-t border-border-gray px-6 py-4">
+        <ModalFooter className="border-t border-border-button-default px-6 py-4">
           <Button
+            variant="secondary"
+            size="small"
             type="button"
-            mode="secondary"
             onClick={() => handleDialogOpenChange(false)}
           >
             {isKm ? "បោះបង់" : "Cancel"}
           </Button>
           <Button
+            size="small"
             type="button"
-            mode="primary"
             disabled={selectedUrls.length === 0}
             onClick={handleConfirm}
           >
@@ -604,40 +574,38 @@ export function MediaPickerDialog({
                   ? "Add 1 photo"
                   : `Add ${selectedUrls.length} photos`}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ModalFooter>
+      </Modal>
 
-    <ConfirmDialog
-      open={Boolean(deleteTarget)}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen && deletingId === null) {
-          setDeleteTarget(null)
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(deleteTarget)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && deletingId === null) {
+            setDeleteTarget(null)
+          }
+        }}
+        isLoading={deletingId !== null}
+        title={
+          deleteTarget
+            ? isKm
+              ? `លុបរូបភាព «${deleteTarget.filename || "រូបភាព"}» ឬ?`
+              : `Delete "${deleteTarget.filename || "photo"}"?`
+            : isKm
+              ? "លុបរូបភាពឬ?"
+              : "Delete photo?"
         }
-      }}
-      variant="destructive"
-      overlayZIndex="drawer"
-      isLoading={deletingId !== null}
-      title={
-        deleteTarget
-          ? isKm
-            ? `លុបរូបភាព «${deleteTarget.filename || "រូបភាព"}» ឬ?`
-            : `Delete "${deleteTarget.filename || "photo"}"?`
-          : isKm
-            ? "លុបរូបភាពឬ?"
-            : "Delete photo?"
-      }
-      description={
-        deleteTarget
-          ? isKm
-            ? `ការលុបនេះនឹងដករូបភាពចេញពីបណ្ណាល័យហាងជាអចិន្ត្រៃយ៍ និងបន្ថយទំហំផ្ទុក ${formatStorageBytes(deleteTarget.byteSize, locale)}។ មិនអាចត្រឡប់វិញបានទេ។`
-            : `This permanently deletes the photo from your store media library and frees ${formatStorageBytes(deleteTarget.byteSize, locale)}. You can't undo this.`
-          : ""
-      }
-      cancelText={isKm ? "បោះបង់" : "Cancel"}
-      confirmText={isKm ? "លុបរូបភាព" : "Delete photo"}
-      onConfirm={() => void handleConfirmDeleteAsset()}
-    />
+        description={
+          deleteTarget
+            ? isKm
+              ? `ការលុបនេះនឹងដករូបភាពចេញពីបណ្ណាល័យហាងជាអចិន្ត្រៃយ៍ និងបន្ថយទំហំផ្ទុក ${formatStorageBytes(deleteTarget.byteSize, locale)}។ មិនអាចត្រឡប់វិញបានទេ។`
+              : `This permanently deletes the photo from your store media library and frees ${formatStorageBytes(deleteTarget.byteSize, locale)}. You can't undo this.`
+            : ""
+        }
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "លុបរូបភាព" : "Delete photo"}
+        onConfirm={() => void handleConfirmDeleteAsset()}
+      />
     </>
   )
 }

@@ -1145,7 +1145,6 @@ function StoreLifecycleDrawer({
                         storeName={store.name}
                         canEdit={canSuspend}
                         busy={updatingCover}
-                        overlayZIndex="drawer"
                         compact
                         onUploadCroppedFile={async (file) => {
                           const prepared = await prepareValidatedImageUpload(file)

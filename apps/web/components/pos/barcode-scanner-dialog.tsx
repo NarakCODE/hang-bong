@@ -2,19 +2,14 @@
 
 import * as React from "react"
 
-import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  type DialogOverlayZIndex,
-} from "@workspace/ui/components/ui/dialog"
-import { Input } from "@workspace/ui/components/ui/input"
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Button } from "@workspace/ui/components/base/buttons/button"
 
 type BarcodeDetectorLike = {
   detect(source: HTMLVideoElement): Promise<Array<{ rawValue?: string }>>
@@ -43,23 +38,29 @@ const BARCODE_FORMATS = [
   "qr_code",
 ] as const
 
-export function BarcodeScannerDialog({
-  open,
-  onOpenChange,
-  onDetected,
-  title = "Scan barcode",
-  description = "Scan with your camera or a USB/Bluetooth scanner, or type a code below.",
-  overlayZIndex = "dialog",
-  disablePortal = false,
-}: {
+type BarcodeScannerDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onDetected: (code: string) => void
   title?: string
   description?: string
-  overlayZIndex?: DialogOverlayZIndex
-  disablePortal?: boolean
-}) {
+}
+
+export function BarcodeScannerDialog(props: BarcodeScannerDialogProps) {
+  return (
+    <Modal isOpen={props.open} onOpenChange={props.onOpenChange}>
+      <BarcodeScannerDialogBody {...props} />
+    </Modal>
+  )
+}
+
+export function BarcodeScannerDialogBody({
+  open,
+  onOpenChange,
+  onDetected,
+  title = "Scan barcode",
+  description = "Scan with your camera or a USB/Bluetooth scanner, or type a code below.",
+}: BarcodeScannerDialogProps) {
   const formId = React.useId()
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const streamRef = React.useRef<MediaStream | null>(null)
@@ -214,85 +215,71 @@ export function BarcodeScannerDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        overlayZIndex={overlayZIndex}
-        disablePortal={disablePortal}
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        <DialogHeader
-          divider
-          className="flex-row items-start justify-between gap-3"
-        >
-          <div className="flex min-w-0 flex-col gap-1">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </div>
-          <DialogCloseButton aria-label="Close barcode scanner" />
-        </DialogHeader>
+    <>
+      <ModalHeader
+        title={title}
+        description={description}
+        closeLabel="Close barcode scanner"
+      />
 
-        <DialogBody scrollShadow className="flex min-w-0 flex-col gap-4">
-          {cameraStatus === "scanning" ? (
-            <div className="min-w-0 max-w-full shrink-0 overflow-hidden rounded-xl border border-border-gray bg-bg-secondary">
-              <video
-                ref={attachVideoElement}
-                playsInline
-                muted
-                aria-label="Live camera barcode viewfinder"
-                className="aspect-video max-h-[36dvh] w-full max-w-full object-cover"
-              />
-            </div>
-          ) : cameraStatus === "unsupported" ? (
-            <p className="rounded-xl bg-bg-secondary px-3.5 py-2.5 text-body-small-regular text-text-secondary">
-              Camera barcode scanning is unavailable in this browser. Focus the
-              field below for a hardware scanner or type the code directly.
-            </p>
-          ) : cameraStatus === "error" ? (
-            <p
-              role="alert"
-              className="rounded-xl border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-body-small-regular text-amber-emphasis"
-            >
-              Could not access the camera. Enter or scan the barcode manually
-              below.
-            </p>
-          ) : null}
-
-          <form id={formId} onSubmit={submitManual}>
-            <Input
-              ref={manualInputRef}
-              label="Barcode"
-              placeholder="8850123456789"
-              maxLength={64}
-              value={manualCode}
-              inputClassName="font-mono"
-              reserveFeedbackSpace
-              error={Boolean(manualError)}
-              errorMessage={manualError ?? undefined}
-              onChange={(event) => {
-                if (manualError) setManualError(null)
-                setManualCode(event.target.value)
-              }}
+      <ModalBody className="flex min-w-0 flex-col gap-4">
+        {cameraStatus === "scanning" ? (
+          <div className="max-w-full min-w-0 shrink-0 overflow-hidden rounded-xl border border-border-button-default bg-background-secondary-default">
+            <video
+              ref={attachVideoElement}
+              playsInline
+              muted
+              aria-label="Live camera barcode viewfinder"
+              className="aspect-video max-h-[36dvh] w-full max-w-full object-cover"
             />
-          </form>
-        </DialogBody>
-
-        <DialogFooter divider className="flex-wrap gap-2">
-          <Button
-            type="button"
-            mode="secondary"
-            onClick={() => handleOpenChange(false)}
+          </div>
+        ) : cameraStatus === "unsupported" ? (
+          <p className="rounded-xl bg-background-secondary-default px-3.5 py-2.5 text-body-regular text-text-secondary">
+            Camera barcode scanning is unavailable in this browser. Focus the
+            field below for a hardware scanner or type the code directly.
+          </p>
+        ) : cameraStatus === "error" ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-transparent bg-status-yellow-background px-3.5 py-2.5 text-body-regular text-status-yellow-text"
           >
-            Cancel
-          </Button>
-          <Button type="submit" form={formId} mode="primary">
-            Apply barcode
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            Could not access the camera. Enter or scan the barcode manually
+            below.
+          </p>
+        ) : null}
+
+        <form id={formId} onSubmit={submitManual}>
+          <Input
+            ref={manualInputRef}
+            label="Barcode"
+            placeholder="8850123456789"
+            maxLength={64}
+            value={manualCode}
+            errorMessage={manualError ?? undefined}
+            onChange={(value) => {
+              if (manualError) setManualError(null)
+              setManualCode(value)
+            }}
+            isInvalid={Boolean(manualError)}
+            validationBehavior="aria"
+            inputClassName="font-mono"
+          />
+        </form>
+      </ModalBody>
+
+      <ModalFooter className="flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          size="small"
+          type="button"
+          onClick={() => handleOpenChange(false)}
+        >
+          Cancel
+        </Button>
+        <Button size="small" type="submit" form={formId}>
+          Apply barcode
+        </Button>
+      </ModalFooter>
+    </>
   )
 }

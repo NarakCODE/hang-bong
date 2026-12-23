@@ -1,28 +1,32 @@
 "use client"
 
 import * as React from "react"
-import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
+  RiCheckLine,
+  RiExternalLinkLine,
+  RiFileCopyLine,
+  RiRefreshLine,
+} from "@remixicon/react"
+
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import {
+  Button,
+  ButtonLink,
+} from "@workspace/ui/components/base/buttons/button"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { useEntryKit } from "@/hooks"
 import type { InboxEntryKitData } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
 import { generateQrMatrix } from "@/lib/qr-svg"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, Copy01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
+import { ButtonNextLink } from "@/components/ui/links"
 
 interface EntryKitDialogProps {
   open: boolean
@@ -81,224 +85,209 @@ export function EntryKitDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        variant="structured"
-        size="lg"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        <DialogHeader divider>
-          <div className="flex items-start justify-between gap-3">
-            <DialogTitle className={locale === "km" ? "leading-relaxed" : undefined}>
-              {locale === "km" ? "កញ្ចប់តំណភ្ជាប់ Bot" : "Bot entry kit"}
-            </DialogTitle>
-            <DialogCloseButton />
+    <Modal isOpen={open} onOpenChange={onOpenChange} size="lg">
+      <ModalHeader
+        title={locale === "km" ? "កញ្ចប់តំណភ្ជាប់ Bot" : "Bot entry kit"}
+        description={
+          locale === "km"
+            ? `ចែករំលែក QR កូដ ឬតំណភ្ជាប់ Telegram សម្រាប់ ${storeName}។`
+            : `Share your Telegram bot link and QR code so customers can message ${storeName}.`
+        }
+      />
+
+      <ModalBody className="flex max-h-[68vh] flex-col gap-5 overflow-y-auto">
+        {loading ? (
+          <div className="flex flex-col items-center gap-4 py-4">
+            <Skeleton className="size-44 rounded-lg" />
+            <Skeleton shape="text" className="h-3.5" style={{ width: "60%" }} />
           </div>
-          <DialogDescription className={locale === "km" ? "leading-relaxed" : undefined}>
-            {locale === "km"
-              ? `ចែករំលែក QR កូដ ឬតំណភ្ជាប់ Telegram សម្រាប់ ${storeName}។`
-              : `Share your Telegram bot link and QR code so customers can message ${storeName}.`}
-          </DialogDescription>
-        </DialogHeader>
-
-        <DialogBody className="flex max-h-[68vh] flex-col gap-5 overflow-y-auto">
-          {loading ? (
-            <div className="flex flex-col items-center gap-4 py-4">
-              <Skeleton className="size-44 rounded-lg" />
-              <SkeletonText variant="text-body-small-regular" width="60%" />
-            </div>
-          ) : error ? (
-            <EmptyState
-              size="section"
-              icon="warning"
-              title="Could not load bot entry kit"
-              description={error}
-              action={
-                <Button
-                  mode="secondary"
-                  iconStart="refresh"
-                  onClick={() => void entryKitQuery.refresh()}
-                >
-                  Retry
-                </Button>
-              }
-            />
-          ) : !data?.botConnected || !data.deepLink ? (
-            <EmptyState
-              size="section"
-              icon="bot"
-              title="Connect your Telegram bot first"
-              description="Link your bot token in onboarding or store settings to generate a scannable QR code and deep links."
-              action={
-                <Button
-                  mode="primary"
-                  href={`/onboarding?store=${storeId}&step=bot`}
-                >
-                  Connect bot
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:gap-5">
-                {qrMatrix ? (
-                  <div className="shrink-0 rounded-xl bg-text-white p-3 text-text-black ring-1 ring-inset ring-border">
-                    <svg
-                      viewBox={`-2 -2 ${qrMatrix.size + 4} ${qrMatrix.size + 4}`}
-                      role="img"
-                      aria-label={`QR code for ${data.deepLink}`}
-                      className="size-36"
-                    >
-                      {qrMatrix.modules.map((filled, idx) => {
-                        if (!filled) return null
-                        const x = idx % qrMatrix.size
-                        const y = Math.floor(idx / qrMatrix.size)
-                        return (
-                          <rect
-                            key={idx}
-                            x={x}
-                            y={y}
-                            width={1}
-                            height={1}
-                            fill="currentColor"
-                          />
-                        )
-                      })}
-                    </svg>
-                  </div>
-                ) : null}
-
-                <div className="flex min-w-0 flex-1 flex-col gap-3">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-body-small-medium text-text-primary">
-                      Store Telegram link
-                    </span>
-                    <span className="truncate font-mono text-body-small-regular text-text-secondary">
-                      {data.deepLink}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      mode="primary"
-                      iconStart={
-                        copiedId === "bot" ? (
-                          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
-                        ) : (
-                          <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-                        )
-                      }
-                      onClick={() =>
-                        handleCopy("bot", data.deepLink!, "bot link")
-                      }
-                    >
-                      {copiedId === "bot" ? "Copied" : "Copy bot link"}
-                    </Button>
-                    <Button mode="secondary" asChild>
-                      <a
-                        href={data.deepLink}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <span>Open in Telegram</span>
-                        <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
-                      </a>
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              <Separator />
-
-              <div className="flex flex-col gap-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-body-regular-medium text-text-primary">
-                    Product deep links
-                  </span>
-                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                    {data.productLinks.length} active
-                  </span>
-                </div>
-
-                {data.productLinks.length === 0 ? (
-                  <p className="text-body-small-regular text-text-tertiary">
-                    Publish active products to generate direct Telegram product
-                    links.
-                  </p>
-                ) : (
-                  <div className="flex flex-col divide-y divide-border-gray">
-                    {data.productLinks.map((product) => {
-                      const title =
-                        locale === "km" && product.nameKm.trim()
-                          ? product.nameKm
-                          : product.name
-                      const link = product.deepLink
-                      const isCopied = copiedId === `product:${product.id}`
+        ) : error ? (
+          <EmptyState
+            figure="no-results"
+            size="section"
+            title="Could not load bot entry kit"
+            description={error}
+            actions={
+              <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiRefreshLine}
+                onClick={() => void entryKitQuery.refresh()}
+              >
+                Retry
+              </Button>
+            }
+          />
+        ) : !data?.botConnected || !data.deepLink ? (
+          <EmptyState
+            figure="no-prompts"
+            size="section"
+            title="Connect your Telegram bot first"
+            description="Link your bot token in onboarding or store settings to generate a scannable QR code and deep links."
+            actions={
+              <ButtonNextLink
+                size="small"
+                href={`/onboarding?store=${storeId}&step=bot`}
+              >
+                Connect bot
+              </ButtonNextLink>
+            }
+          />
+        ) : (
+          <>
+            <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:gap-5">
+              {qrMatrix ? (
+                <div className="shrink-0 rounded-xl bg-white p-3 text-black ring-1 ring-border-button-default ring-inset">
+                  <svg
+                    viewBox={`-2 -2 ${qrMatrix.size + 4} ${qrMatrix.size + 4}`}
+                    role="img"
+                    aria-label={`QR code for ${data.deepLink}`}
+                    className="size-36"
+                  >
+                    {qrMatrix.modules.map((filled, idx) => {
+                      if (!filled) return null
+                      const x = idx % qrMatrix.size
+                      const y = Math.floor(idx / qrMatrix.size)
                       return (
-                        <div
-                          key={product.id}
-                          className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1"
-                        >
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <span
-                              className={cn(
-                                "truncate text-body-small-medium text-text-primary",
-                                locale === "km" && "leading-relaxed"
-                              )}
-                            >
-                              {title}
-                            </span>
-                            {link ? (
-                              <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
-                                {link}
-                              </span>
-                            ) : null}
-                          </div>
-                          {link ? (
-                            <Button
-                              type="button"
-                              mode="secondary"
-                              iconStart={
-                                isCopied ? (
-                                  <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
-                                ) : (
-                                  <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-                                )
-                              }
-                              onClick={() =>
-                                handleCopy(
-                                  `product:${product.id}`,
-                                  link,
-                                  `${title} link`
-                                )
-                              }
-                            >
-                              {isCopied ? "Copied" : "Copy"}
-                            </Button>
-                          ) : null}
-                        </div>
+                        <rect
+                          key={idx}
+                          x={x}
+                          y={y}
+                          width={1}
+                          height={1}
+                          fill="currentColor"
+                        />
                       )
                     })}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </DialogBody>
+                  </svg>
+                </div>
+              ) : null}
 
-        <DialogFooter divider>
-          <Button
-            type="button"
-            mode="secondary"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <span className="text-body-medium text-text-primary">
+                    Store Telegram link
+                  </span>
+                  <span className="truncate font-mono text-body-regular text-text-secondary">
+                    {data.deepLink}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="small"
+                    leadingIcon={
+                      copiedId === "bot" ? RiCheckLine : RiFileCopyLine
+                    }
+                    type="button"
+                    onClick={() =>
+                      handleCopy("bot", data.deepLink!, "bot link")
+                    }
+                  >
+                    {copiedId === "bot" ? "Copied" : "Copy bot link"}
+                  </Button>
+                  <ButtonLink
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiExternalLinkLine}
+                    href={data.deepLink}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Telegram
+                  </ButtonLink>
+                </div>
+              </div>
+            </div>
+
+            <div
+              role="separator"
+              className="h-px w-full shrink-0 bg-separator-border"
+            />
+
+            <div className="flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-headline-medium text-text-primary">
+                  Product deep links
+                </span>
+                <span className="text-body-2-regular text-text-tertiary tabular-nums">
+                  {data.productLinks.length} active
+                </span>
+              </div>
+
+              {data.productLinks.length === 0 ? (
+                <p className="text-body-regular text-text-tertiary">
+                  Publish active products to generate direct Telegram product
+                  links.
+                </p>
+              ) : (
+                <div className="flex flex-col divide-y divide-separator-border">
+                  {data.productLinks.map((product) => {
+                    const title =
+                      locale === "km" && product.nameKm.trim()
+                        ? product.nameKm
+                        : product.name
+                    const link = product.deepLink
+                    const isCopied = copiedId === `product:${product.id}`
+                    return (
+                      <div
+                        key={product.id}
+                        className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1"
+                      >
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span
+                            className={cx(
+                              "truncate text-body-medium text-text-primary",
+                              locale === "km" && "leading-relaxed"
+                            )}
+                          >
+                            {title}
+                          </span>
+                          {link ? (
+                            <span className="truncate font-mono text-body-2-regular text-text-tertiary">
+                              {link}
+                            </span>
+                          ) : null}
+                        </div>
+                        {link ? (
+                          <Button
+                            variant="secondary"
+                            size="small"
+                            leadingIcon={
+                              isCopied ? RiCheckLine : RiFileCopyLine
+                            }
+                            type="button"
+                            onClick={() =>
+                              handleCopy(
+                                `product:${product.id}`,
+                                link,
+                                `${title} link`
+                              )
+                            }
+                          >
+                            {isCopied ? "Copied" : "Copy"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </ModalBody>
+
+      <ModalFooter>
+        <Button
+          variant="secondary"
+          size="small"
+          type="button"
+          onClick={() => onOpenChange(false)}
+        >
+          Close
+        </Button>
+      </ModalFooter>
+    </Modal>
   )
 }

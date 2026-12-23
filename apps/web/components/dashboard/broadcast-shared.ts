@@ -1,13 +1,12 @@
+import type { ChipTone } from "@/lib/chip-color"
 import type {
   BroadcastAudienceMode,
   BroadcastStatus,
 } from "@hangbong/contracts"
 
-import type { BadgeType } from "@workspace/ui/components/ui/badge"
-
 export const STATUS_BADGE: Record<
   BroadcastStatus,
-  { label: string; labelKm: string; type: BadgeType }
+  { label: string; labelKm: string; type: ChipTone }
 > = {
   scheduled: { label: "Scheduled", labelKm: "បានកំណត់ពេល", type: "amber" },
   queued: { label: "Queued", labelKm: "ក្នុងជួររង់ចាំ", type: "amber" },
@@ -18,7 +17,7 @@ export const STATUS_BADGE: Record<
 
 export const RECIPIENT_BADGE: Record<
   string,
-  { label: string; labelKm: string; type: BadgeType }
+  { label: string; labelKm: string; type: ChipTone }
 > = {
   pending: { label: "Pending", labelKm: "កំពុងរង់ចាំ", type: "amber" },
   sent: { label: "Sent", labelKm: "បានផ្ញើ", type: "green" },

@@ -6,16 +6,16 @@ import type {
   BusinessType,
   StructuredLocationInputDto,
 } from "@hangbong/contracts"
-import { Copy01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { RiExternalLinkLine, RiFileCopyLine } from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Hint } from "@workspace/ui/components/base/tooltip/hint"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -53,7 +53,8 @@ import {
   storeRecordToMembership,
 } from "@/lib/stores-management"
 import { uploadValidatedImages } from "@/lib/upload-image"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 interface StoreDraft {
   name: string
@@ -98,18 +99,18 @@ export default function StoreDetailsPageClient() {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
+          figure="no-results"
           size="page"
-          icon="no-results"
           title={isKm ? "រកមិនឃើញហាងទេ" : "Store not found"}
           description={
             isKm
               ? "ហាងនេះអាចត្រូវបានលុប ឬអ្នកមិនមានសិទ្ធិចូលប្រើ។"
               : "This store may have been deleted or you do not have access to it."
           }
-          action={
-            <Button mode="primary" href="/dashboard/stores">
+          actions={
+            <ButtonNextLink size="small" href="/dashboard/stores">
               {isKm ? "ត្រឡប់ទៅបញ្ជីហាង" : "Back to stores"}
-            </Button>
+            </ButtonNextLink>
           }
         />
       </div>
@@ -282,7 +283,8 @@ function StoreDetailsEditor({
     async (rawDraft: StoreDraft, showErrors = false) => {
       if (!canEdit) return
       const prev = lastAttemptedRef.current
-      const patch: Parameters<typeof updateStoreMutation.mutate>[0]["patch"] = {}
+      const patch: Parameters<typeof updateStoreMutation.mutate>[0]["patch"] =
+        {}
       const nextAttempted: StoreDraft = { ...prev }
 
       const trimmedName = rawDraft.name.trim()
@@ -486,8 +488,8 @@ function StoreDetailsEditor({
         <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h1
-              className={cn(
-                "min-w-0 wrap-anywhere text-title-small-medium text-text-primary",
+              className={cx(
+                "min-w-0 text-title-1-medium wrap-anywhere text-text-primary",
                 containsKhmer(name || store.name) && "leading-relaxed"
               )}
             >
@@ -495,18 +497,22 @@ function StoreDetailsEditor({
             </h1>
             <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
               {isCurrentActive ? (
-                <Badge title={isKm ? "កំពុងប្រើ" : "Active"} type="blue" size="micro" />
+                <Chip variant="caption" color="blue">
+                  {isKm ? "កំពុងប្រើ" : "Active"}
+                </Chip>
               ) : store.status === "draft" ? (
-                <Badge title={isKm ? "ព្រាង" : "Draft"} type="gray" size="micro" />
+                <Chip variant="caption" color="soft">
+                  {isKm ? "ព្រាង" : "Draft"}
+                </Chip>
               ) : null}
-              <span className="text-body-mini-regular text-text-tertiary">
+              <span className="text-body-2-regular text-text-tertiary">
                 {STORE_ROLE_META[store.role].label}
               </span>
               <span
                 role="status"
                 aria-live="polite"
-                className={cn(
-                  "text-body-mini-medium whitespace-nowrap text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                className={cx(
+                  "text-body-2-medium whitespace-nowrap text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
                   saveStatus === "idle" ? "opacity-0" : "opacity-100"
                 )}
               >
@@ -516,36 +522,22 @@ function StoreDetailsEditor({
           </div>
 
           <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 sm:justify-end sm:pt-0.5">
-            <Tooltip
-              content={isKm ? "ចម្លងតំណហាង" : "Copy storefront link"}
-              side="bottom"
+            <Hint
+              label={isKm ? "ចម្លងតំណហាង" : "Copy storefront link"}
+              placement="bottom"
             >
-              <Button
+              <IconButton
+                icon={RiFileCopyLine}
                 type="button"
-                mode="ghost"
-                size="icon"
                 aria-label={isKm ? "ចម្លងតំណហាង" : "Copy storefront link"}
                 onClick={handleCopyStorefrontLink}
-                iconStart={
-                  <HugeiconsIcon
-                    icon={Copy01Icon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                }
               />
-            </Tooltip>
+            </Hint>
             <Button
-              type="button"
-              mode={isCurrentActive ? "secondary" : "ghost"}
+              variant={isCurrentActive ? "secondary" : "ghost"}
               size="small"
-              iconStart={
-                <HugeiconsIcon
-                  icon={LinkSquare02Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
+              leadingIcon={RiExternalLinkLine}
+              type="button"
               onClick={() =>
                 window.open(
                   `/s/${encodeURIComponent(slug || store.slug)}`,
@@ -557,12 +549,7 @@ function StoreDetailsEditor({
               {isKm ? "បើកហាង" : "Open storefront"}
             </Button>
             {!isCurrentActive ? (
-              <Button
-                type="button"
-                mode="primary"
-                size="small"
-                onClick={handleSwitchStore}
-              >
+              <Button size="small" type="button" onClick={handleSwitchStore}>
                 {isKm ? "ប្តូរទៅហាងនេះ" : "Switch to store"}
               </Button>
             ) : null}
@@ -572,7 +559,7 @@ function StoreDetailsEditor({
         {!canEdit ? (
           <p
             role="note"
-            className="rounded-lg border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-body-mini-regular text-amber-emphasis"
+            className="rounded-lg border border-transparent bg-status-yellow-background px-3.5 py-2.5 text-body-2-regular text-status-yellow-text"
           >
             {isKm
               ? "គណនីរបស់អ្នកអាចមើលព័ត៌មានហាងនេះបានតែប៉ុណ្ណោះ។"
@@ -653,27 +640,25 @@ function StoreDetailsEditor({
         />
       </div>
 
-      <ConfirmDialog
-        open={deleteOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={deleteOpen}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             setDeleteOpen(false)
             setDeleteConfirmText("")
           }
         }}
-        variant="destructive"
-        title={
-          isKm ? `លុបហាង ${store.name}?` : `Delete ${store.name}?`
-        }
+        title={isKm ? `លុបហាង ${store.name}?` : `Delete ${store.name}?`}
         description={
           isKm
             ? "សកម្មភាពនេះនឹងលុបទិន្នន័យហាង កាតាឡុក និងប្រវត្តិផ្សារភ្ជាប់ទាំងអស់ជាអចិន្ត្រៃយ៍។"
             : "This permanently removes the store workspace, catalog, and bot connection."
         }
-        confirmText={isKm ? "លុបហាង" : "Delete store"}
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "លុបហាង" : "Delete store"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         isLoading={deleteStoreMutation.pending}
-        confirmDisabled={deleteConfirmText.trim() !== store.name}
+        isConfirmDisabled={deleteConfirmText.trim() !== store.name}
         onConfirm={() => void handleConfirmDelete()}
       >
         <Input
@@ -684,9 +669,9 @@ function StoreDetailsEditor({
           }
           placeholder={store.name}
           value={deleteConfirmText}
-          onChange={(event) => setDeleteConfirmText(event.target.value)}
+          onChange={(value) => setDeleteConfirmText(value)}
         />
-      </ConfirmDialog>
+      </ConfirmModal>
     </>
   )
 }

@@ -6,11 +6,12 @@ import {
   type Currency,
   type InboxProductItem,
 } from "@hangbong/contracts"
-import { PackageIcon, PlusIcon } from "lucide-react"
+import { RiAddLine, RiBox3Line } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { Combobox } from "@workspace/ui/components/ui/combobox"
-import { Input } from "@workspace/ui/components/ui/input"
+import type { SearchMenuItem } from "@workspace/ui/components/base/dropdown/search-menu"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { cx } from "@workspace/ui/utils/cx"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { runServerAction } from "@/hooks"
 import { clientReads } from "@/lib/api/client-reads"
@@ -21,11 +22,6 @@ import {
   type DraftOrderLine,
 } from "@/lib/inbox-order-state"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { cn } from "@/lib/utils"
-
-// The first row is always "selected"; only show that while Enter would add it.
-const ROW_CLASSES =
-  "group-not-focus-within/search:not-hover:data-[selected=true]:bg-transparent"
 
 type InboxVariant = InboxProductItem["variants"][number]
 
@@ -80,137 +76,107 @@ export function useOrderCatalog({
   return { products, searching: searchedFor !== trimmed }
 }
 
+export const CUSTOM_ITEM_ID = "custom-item"
+
 /** Search results as one row per variant, so every row is a single tap. */
-export function OrderProductResults({
-  products,
-  searching,
-  query,
-  isKm,
-  onAdd,
-  onAddCustom,
-}: {
-  products: readonly InboxProductItem[]
-  searching: boolean
-  query: string
+export function orderProductItems(
+  products: readonly InboxProductItem[],
+  query: string,
   isKm: boolean
-  onAdd: (product: InboxProductItem, variant: InboxVariant) => void
-  onAddCustom: () => void
-}) {
+): {
+  items: SearchMenuItem[]
+  variants: Map<string, { product: InboxProductItem; variant: InboxVariant }>
+} {
   const trimmed = query.trim()
+  const variants = new Map<
+    string,
+    { product: InboxProductItem; variant: InboxVariant }
+  >()
 
-  return (
-    <>
-      {products.length === 0 ? (
-        <p
-          role="status"
-          className={cn(
-            "px-2 py-3 text-body-small-regular text-text-tertiary",
-            isKm && "leading-relaxed"
-          )}
-        >
-          {searching
+  const items: SearchMenuItem[] = products.flatMap((product) => {
+    const name = isKm && product.nameKm.trim() ? product.nameKm : product.name
+    const thumbUrl = toSafeMediaUrl(product.imageUrl)
+    return inboxVariantsMatchingQuery(product, trimmed).map((variant) => {
+      variants.set(variant.id, { product, variant })
+      const tracksStock = product.fulfillmentType === "physical"
+      const outOfStock = tracksStock && variant.availableQty <= 0
+      const variantTitle =
+        product.variants.length > 1 ||
+        variant.title.trim().toLowerCase() !== "default"
+          ? variant.title.trim()
+          : ""
+      const detail = [
+        variantTitle,
+        !tracksStock
+          ? ""
+          : outOfStock
             ? isKm
-              ? "កំពុងស្វែងរក..."
-              : "Searching..."
-            : trimmed
-              ? isKm
-                ? "រកមិនឃើញទំនិញទេ"
-                : "No matching products"
-              : isKm
-                ? "មិនទាន់មានទំនិញទេ"
-                : "No products yet"}
-        </p>
-      ) : null}
+              ? "អស់ស្តុក"
+              : "Out of stock"
+            : isKm
+              ? `នៅសល់ ${variant.availableQty}`
+              : `${variant.availableQty} left`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
 
-      {products.flatMap((product) => {
-        const name =
-          isKm && product.nameKm.trim() ? product.nameKm : product.name
-        const thumbUrl = toSafeMediaUrl(product.imageUrl)
-        return inboxVariantsMatchingQuery(product, trimmed).map((variant) => {
-          const tracksStock = product.fulfillmentType === "physical"
-          const outOfStock = tracksStock && variant.availableQty <= 0
-          const variantTitle =
-            product.variants.length > 1 ||
-            variant.title.trim().toLowerCase() !== "default"
-              ? variant.title.trim()
-              : ""
-          const detail = [
-            variantTitle,
-            !tracksStock
-              ? ""
-              : outOfStock
-                ? isKm
-                  ? "អស់ស្តុក"
-                  : "Out of stock"
-                : isKm
-                  ? `នៅសល់ ${variant.availableQty}`
-                  : `${variant.availableQty} left`,
-          ]
-            .filter(Boolean)
-            .join(" · ")
-
-          return (
-            <Combobox.Item
-              key={variant.id}
-              value={variant.id}
-              disabled={outOfStock}
-              disableTooltip
-              className={ROW_CLASSES}
-              childrenClassName="flex items-center gap-2.5"
-              onSelect={() => onAdd(product, variant)}
-            >
-              {thumbUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={thumbUrl}
-                  alt=""
-                  className="block size-8 shrink-0 rounded-md object-cover ring-1 ring-border ring-inset"
-                />
-              ) : (
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-bg-secondary text-text-tertiary">
-                  <PackageIcon aria-hidden="true" className="size-4" />
-                </span>
-              )}
-              <span className="flex min-w-0 flex-1 flex-col">
+      return {
+        id: variant.id,
+        textValue: [name, variantTitle].filter(Boolean).join(" "),
+        isDisabled: outOfStock,
+        content: (
+          <>
+            {thumbUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={thumbUrl}
+                alt=""
+                className="block size-8 shrink-0 rounded-md object-cover ring-1 ring-border-button-default ring-inset"
+              />
+            ) : (
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-background-secondary-default text-text-tertiary">
+                <RiBox3Line aria-hidden="true" className="size-4" />
+              </span>
+            )}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span
+                className={cx(
+                  "truncate text-body-medium",
+                  containsKhmer(name) && "leading-relaxed"
+                )}
+              >
+                {name}
+              </span>
+              {detail ? (
                 <span
-                  className={cn(
-                    "truncate text-body-small-medium",
-                    containsKhmer(name) && "leading-relaxed"
+                  className={cx(
+                    "truncate text-body-2-regular text-text-tertiary tabular-nums",
+                    containsKhmer(detail) && "leading-relaxed"
                   )}
                 >
-                  {name}
+                  {detail}
                 </span>
-                {detail ? (
-                  <span
-                    className={cn(
-                      "truncate text-body-mini-regular text-text-tertiary tabular-nums",
-                      containsKhmer(detail) && "leading-relaxed"
-                    )}
-                  >
-                    {detail}
-                  </span>
-                ) : null}
-              </span>
-              <span className="shrink-0 text-body-small-regular tabular-nums">
-                {formatMinor(variant.priceMinor, variant.currency)}
-              </span>
-            </Combobox.Item>
-          )
-        })
-      })}
+              ) : null}
+            </span>
+            <span className="shrink-0 text-body-regular tabular-nums">
+              {formatMinor(variant.priceMinor, variant.currency)}
+            </span>
+          </>
+        ),
+      }
+    })
+  })
 
-      <Combobox.Item
-        value="custom-item"
-        disableTooltip
-        className={ROW_CLASSES}
-        childrenClassName="flex items-center gap-2.5"
-        onSelect={onAddCustom}
-      >
+  items.push({
+    id: CUSTOM_ITEM_ID,
+    textValue: isKm ? "ទំនិញផ្ទាល់ខ្លួន" : "Custom item",
+    content: (
+      <>
         <span className="flex size-8 shrink-0 items-center justify-center text-text-secondary">
-          <PlusIcon aria-hidden="true" className="size-4" />
+          <RiAddLine aria-hidden="true" className="size-4" />
         </span>
         <span
-          className={cn(
+          className={cx(
             "min-w-0 truncate text-text-secondary",
             (isKm || containsKhmer(trimmed)) && "leading-relaxed"
           )}
@@ -223,8 +189,43 @@ export function OrderProductResults({
               ? "ទំនិញផ្ទាល់ខ្លួន"
               : "Custom item"}
         </span>
-      </Combobox.Item>
-    </>
+      </>
+    ),
+  })
+
+  return { items, variants }
+}
+
+/** Says why the list has no products: still searching, no match, or none yet. */
+export function OrderProductNote({
+  searching,
+  query,
+  isKm,
+}: {
+  searching: boolean
+  query: string
+  isKm: boolean
+}) {
+  return (
+    <p
+      role="status"
+      className={cx(
+        "px-2 py-3 text-body-regular text-text-tertiary",
+        isKm && "leading-relaxed"
+      )}
+    >
+      {searching
+        ? isKm
+          ? "កំពុងស្វែងរក..."
+          : "Searching..."
+        : query.trim()
+          ? isKm
+            ? "រកមិនឃើញទំនិញទេ"
+            : "No matching products"
+          : isKm
+            ? "មិនទាន់មានទំនិញទេ"
+            : "No products yet"}
+    </p>
   )
 }
 
@@ -295,9 +296,10 @@ export function CustomItemForm({
         maxLength={200}
         autoFocus={!initialTitle}
         value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        error={showErrors && Boolean(titleError)}
         errorMessage={titleError}
+        onChange={(value) => setTitle(value)}
+        isInvalid={showErrors && Boolean(titleError)}
+        validationBehavior="aria"
       />
       <div className="grid grid-cols-2 items-start gap-3">
         <Input
@@ -306,24 +308,31 @@ export function CustomItemForm({
           inputMode="decimal"
           autoFocus={Boolean(initialTitle)}
           value={price}
-          onChange={(event) => setPrice(event.target.value)}
-          error={showErrors && Boolean(priceError)}
           errorMessage={priceError}
+          onChange={(value) => setPrice(value)}
+          isInvalid={showErrors && Boolean(priceError)}
+          validationBehavior="aria"
         />
         <Input
           label={isKm ? "ចំនួន" : "Quantity"}
           inputMode="numeric"
           value={qty}
-          onChange={(event) => setQty(event.target.value)}
-          error={showErrors && Boolean(qtyError)}
           errorMessage={qtyError}
+          onChange={(value) => setQty(value)}
+          isInvalid={showErrors && Boolean(qtyError)}
+          validationBehavior="aria"
         />
       </div>
       <div className="flex justify-end gap-2">
-        <Button type="button" mode="ghost" onClick={onCancel}>
+        <Button
+          variant="secondary"
+          size="small"
+          type="button"
+          onClick={onCancel}
+        >
           {isKm ? "បោះបង់" : "Cancel"}
         </Button>
-        <Button type="submit" mode="secondary">
+        <Button size="small" type="submit">
           {isKm ? "បន្ថែមទំនិញ" : "Add item"}
         </Button>
       </div>

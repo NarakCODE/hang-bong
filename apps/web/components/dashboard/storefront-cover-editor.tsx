@@ -25,7 +25,6 @@ export interface StorefrontCoverEditorProps {
   subtitle?: string
   canEdit: boolean
   busy?: boolean
-  overlayZIndex?: "dialog" | "drawer"
   compact?: boolean
   className?: string
   onUploadCroppedFile: (file: File) => Promise<boolean>
@@ -39,7 +38,6 @@ export function StorefrontCoverEditor({
   subtitle,
   canEdit,
   busy = false,
-  overlayZIndex = "dialog",
   compact = false,
   className,
   onUploadCroppedFile,
@@ -331,7 +329,6 @@ export function StorefrontCoverEditor({
         initialAspectId="banner"
         maxOutputDimension={1600}
         confirmLabel="Save cover"
-        overlayZIndex={overlayZIndex}
         onConfirm={handleConfirmCrop}
       />
 

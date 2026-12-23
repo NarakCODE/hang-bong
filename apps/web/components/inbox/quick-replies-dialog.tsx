@@ -2,22 +2,25 @@
 
 import * as React from "react"
 import type { InboxQuickReply } from "@hangbong/contracts"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
+  RiAddLine,
+  RiCheckLine,
+  RiDeleteBinLine,
+  RiPencilLine,
+} from "@remixicon/react"
+
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@workspace/ui/components/base/modal/modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { toast } from "@/lib/toast"
 import { runServerAction } from "@/hooks"
 import {
@@ -30,9 +33,7 @@ import {
   isReservedSlashShortcut,
   normalizeSlashShortcut,
 } from "@/lib/inbox-slash-commands"
-import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 interface QuickRepliesDialogProps {
   open: boolean
@@ -114,15 +115,20 @@ export function QuickRepliesDialog({
     const cleanBodyKm = bodyKm.trim()
 
     if (!cleanShortcut || !cleanTitle || (!cleanBodyEn && !cleanBodyKm)) {
-      toast.warning("Shortcut, title, and at least one message body are required")
+      toast.warning(
+        "Shortcut, title, and at least one message body are required"
+      )
       return
     }
 
     if (isReservedSlashShortcut(cleanShortcut)) {
-      toast.warning(`/${cleanShortcut} is reserved for a built-in inbox command`, {
-        description:
-          "Choose a different shortcut (reserved: /khqr, /item, /order, /km, /en).",
-      })
+      toast.warning(
+        `/${cleanShortcut} is reserved for a built-in inbox command`,
+        {
+          description:
+            "Choose a different shortcut (reserved: /khqr, /item, /order, /km, /en).",
+        }
+      )
       return
     }
 
@@ -197,9 +203,7 @@ export function QuickRepliesDialog({
         toast.warning(res.message)
         return
       }
-      onQuickRepliesChange(
-        quickReplies.filter((item) => item.id !== targetId)
-      )
+      onQuickRepliesChange(quickReplies.filter((item) => item.id !== targetId))
       if (editingId === targetId) resetForm()
       toast.success(`Deleted /${deleteTarget.shortcut}`)
       setDeleteTarget(null)
@@ -216,216 +220,197 @@ export function QuickRepliesDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent
-          variant="structured"
-          size="lg"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle
-                className={locale === "km" ? "leading-relaxed" : undefined}
-              >
-                {locale === "km" ? "ចម្លើយរហ័ស" : "Quick replies"}
-              </DialogTitle>
-              <DialogCloseButton />
-            </div>
-            <DialogDescription>
-              Type / in the message composer to insert saved Khmer or English
-              replies.
-            </DialogDescription>
-          </DialogHeader>
+      <Modal isOpen={open} onOpenChange={handleOpenChange} size="lg">
+        <ModalHeader
+          title={locale === "km" ? "ចម្លើយរហ័ស" : "Quick replies"}
+          description="Type / in the message composer to insert saved Khmer or English replies."
+        />
 
-          <DialogBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
-            {formOpen && canManage ? (
-              <form
-                id="quick-reply-form"
-                onSubmit={handleSave}
-                className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4"
-              >
-                <div className="grid items-start gap-3 sm:grid-cols-2">
-                  <Input
-                    label="Shortcut"
-                    placeholder="delivery"
-                    value={shortcut}
-                    onChange={(event) => setShortcut(event.target.value)}
-                    error={isReservedShortcutInput}
-                    errorMessage={
-                      isReservedShortcutInput
-                        ? `/${normalizedShortcutInput} is reserved for a built-in command (/khqr, /item, /order, /km, /en).`
-                        : undefined
-                    }
-                    hint="Lowercase letters, numbers, - or _. Reserved: khqr, item, order, km, en"
-                    reserveFeedbackSpace
-                  />
-                  <Input
-                    label="Title"
-                    placeholder="Phnom Penh delivery fee"
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    reserveFeedbackSpace
-                  />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <span className="text-body-small-medium text-text-primary">
-                    Message
-                  </span>
-                  <div className="flex flex-col gap-2.5">
-                    <Textarea
-                      label={
-                        <span className="text-body-mini-medium text-text-secondary">
-                          English
-                        </span>
-                      }
-                      placeholder="Delivery inside Phnom Penh takes 1 to 2 hours."
-                      value={bodyEn}
-                      onChange={(event) => setBodyEn(event.target.value)}
-                      rows={2}
-                    />
-                    <Textarea
-                      label={
-                        <span className="text-body-mini-medium text-text-secondary">
-                          Khmer
-                        </span>
-                      }
-                      placeholder="ការដឹកជញ្ជូននៅភ្នំពេញប្រើពេល ១ ទៅ ២ ម៉ោង។"
-                      value={bodyKm}
-                      onChange={(event) => setBodyKm(event.target.value)}
-                      rows={2}
-                      contentClassName="leading-relaxed"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    disabled={saving}
-                    onClick={resetForm}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    mode="primary"
-                    iconStart="check"
-                    loading={{ isLoading: saving }}
-                  >
-                    {editingId ? "Save reply" : "Create reply"}
-                  </Button>
-                </div>
-              </form>
-            ) : null}
-
-            {!formOpen && canManage ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-body-small-regular text-text-secondary tabular-nums">
-                  {quickReplies.length} saved
-                </span>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                  onClick={startCreate}
-                >
-                  New quick reply
-                </Button>
+        <ModalBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
+          {formOpen && canManage ? (
+            <form
+              id="quick-reply-form"
+              onSubmit={handleSave}
+              className="flex flex-col gap-3 rounded-lg bg-background-secondary-default p-4"
+            >
+              <div className="grid items-start gap-3 sm:grid-cols-2">
+                <Input
+                  label="Shortcut"
+                  placeholder="delivery"
+                  value={shortcut}
+                  errorMessage={
+                    isReservedShortcutInput
+                      ? `/${normalizedShortcutInput} is reserved for a built-in command (/khqr, /item, /order, /km, /en).`
+                      : undefined
+                  }
+                  hint="Lowercase letters, numbers, - or _. Reserved: khqr, item, order, km, en"
+                  onChange={(value) => setShortcut(value)}
+                  isInvalid={isReservedShortcutInput}
+                  validationBehavior="aria"
+                />
+                <Input
+                  label="Title"
+                  placeholder="Phnom Penh delivery fee"
+                  value={title}
+                  onChange={(value) => setTitle(value)}
+                />
               </div>
-            ) : null}
+              <div className="flex flex-col gap-2">
+                <span className="text-body-medium text-text-primary">
+                  Message
+                </span>
+                <div className="flex flex-col gap-2.5">
+                  <Textarea
+                    label={
+                      <span className="text-body-2-medium text-text-secondary">
+                        English
+                      </span>
+                    }
+                    placeholder="Delivery inside Phnom Penh takes 1 to 2 hours."
+                    value={bodyEn}
+                    rows={2}
+                    onChange={(value) => setBodyEn(value)}
+                  />
+                  <Textarea
+                    label={
+                      <span className="text-body-2-medium text-text-secondary">
+                        Khmer
+                      </span>
+                    }
+                    placeholder="ការដឹកជញ្ជូននៅភ្នំពេញប្រើពេល ១ ទៅ ២ ម៉ោង។"
+                    value={bodyKm}
+                    rows={2}
+                    onChange={(value) => setBodyKm(value)}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button
+                  variant="secondary"
+                  size="small"
+                  type="button"
+                  disabled={saving}
+                  onClick={resetForm}
+                >
+                  Cancel
+                </Button>
+                <LoadingButton
+                  size="small"
+                  leadingIcon={RiCheckLine}
+                  isLoading={saving}
+                  type="submit"
+                >
+                  {editingId ? "Save reply" : "Create reply"}
+                </LoadingButton>
+              </div>
+            </form>
+          ) : null}
 
-            {quickReplies.length > 0 ? <Separator /> : null}
+          {!formOpen && canManage ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-body-regular text-text-secondary tabular-nums">
+                {quickReplies.length} saved
+              </span>
+              <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiAddLine}
+                type="button"
+                onClick={startCreate}
+              >
+                New quick reply
+              </Button>
+            </div>
+          ) : null}
 
-            {quickReplies.length === 0 ? (
-              <EmptyState
-                size="section"
-                icon="message-square"
-                title="No quick replies yet"
-                description="Save common delivery, payment, and stock answers to reply faster."
-              />
-            ) : (
-              <div className="flex flex-col divide-y divide-border-gray">
-                {quickReplies.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-body-small-medium text-blue-emphasis">
-                          /{item.shortcut}
-                        </span>
-                        <span className="truncate text-body-small-medium text-text-primary">
-                          {item.title}
-                        </span>
-                      </div>
-                      {item.bodyEn ? (
-                        <p className="text-body-mini-regular text-text-secondary">
-                          {item.bodyEn}
-                        </p>
-                      ) : null}
-                      {item.bodyKm ? (
-                        <p className="text-body-mini-regular leading-relaxed text-text-tertiary">
-                          {item.bodyKm}
-                        </p>
-                      ) : null}
+          {quickReplies.length > 0 ? (
+            <div
+              role="separator"
+              className="h-px w-full shrink-0 bg-separator-border"
+            />
+          ) : null}
+
+          {quickReplies.length === 0 ? (
+            <EmptyState
+              figure="no-prompts"
+              size="section"
+              title="No quick replies yet"
+              description="Save common delivery, payment, and stock answers to reply faster."
+            />
+          ) : (
+            <div className="flex flex-col divide-y divide-separator-border">
+              {quickReplies.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-mono text-body-medium text-accent-600">
+                        /{item.shortcut}
+                      </span>
+                      <span className="truncate text-body-medium text-text-primary">
+                        {item.title}
+                      </span>
                     </div>
-                    {canManage ? (
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="icon-sm"
-                          aria-label={`Edit /${item.shortcut}`}
-                          onClick={() => startEdit(item)}
-                        >
-                          <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="icon-sm"
-                          aria-label={`Delete /${item.shortcut}`}
-                          onClick={() => setDeleteTarget(item)}
-                        >
-                          <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className={cn("size-3.5 text-red-emphasis")} />
-                        </Button>
-                      </div>
+                    {item.bodyEn ? (
+                      <p className="text-body-2-regular text-text-secondary">
+                        {item.bodyEn}
+                      </p>
+                    ) : null}
+                    {item.bodyKm ? (
+                      <p className="text-body-2-regular leading-relaxed text-text-tertiary">
+                        {item.bodyKm}
+                      </p>
                     ) : null}
                   </div>
-                ))}
-              </div>
-            )}
-          </DialogBody>
+                  {canManage ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <IconButton
+                        icon={RiPencilLine}
+                        type="button"
+                        aria-label={`Edit /${item.shortcut}`}
+                        onClick={() => startEdit(item)}
+                      />
+                      <IconButton
+                        icon={RiDeleteBinLine}
+                        type="button"
+                        aria-label={`Delete /${item.shortcut}`}
+                        onClick={() => setDeleteTarget(item)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </ModalBody>
 
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="secondary"
-              onClick={() => onOpenChange(false)}
-            >
-              Done
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <ModalFooter>
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            onClick={() => onOpenChange(false)}
+          >
+            Done
+          </Button>
+        </ModalFooter>
+      </Modal>
 
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(deleteTarget)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen && !deleting) setDeleteTarget(null)
         }}
-        variant="destructive"
-        overlayZIndex="drawer"
         title={
           deleteTarget
             ? `Delete /${deleteTarget.shortcut}?`
             : "Delete quick reply?"
         }
         description="This removes the saved quick reply from this store."
-        confirmText="Delete"
+        confirmLabel="Delete"
         isLoading={deleting}
         onConfirm={() => void handleConfirmDelete()}
       />

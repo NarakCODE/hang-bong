@@ -5,31 +5,45 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { getBusinessPreset, type StoreRole } from "@hangbong/contracts"
 import {
-  Add01Icon,
-  Copy01Icon,
-  CreditCardIcon,
-  Delete02Icon,
-  LinkSquare02Icon,
-  Message01Icon,
-  MoreHorizontalIcon,
-  PencilEdit02Icon,
-  RefreshIcon,
-  TelegramIcon,
-  ViewIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+  RiAddLine,
+  RiBankCardLine,
+  RiChat3Line,
+  RiDeleteBinLine,
+  RiExternalLinkLine,
+  RiEyeLine,
+  RiFileCopyLine,
+  RiMoreLine,
+  RiPencilLine,
+  RiRefreshLine,
+  RiTelegram2Line,
+} from "@remixicon/react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Hint } from "@workspace/ui/components/base/tooltip/hint"
+import { Tab, TabList, Tabs } from "@workspace/ui/components/base/tabs/tabs"
+import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/base/table/table"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { Input } from "@workspace/ui/components/base/input/input"
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSection,
+  ActionMenuSeparator,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
 import {
@@ -63,7 +77,8 @@ import {
   isStorePaymentConfigured,
   type StoreStatusFilter,
 } from "@/lib/stores-management"
-import { cn } from "@/lib/utils"
+import { ButtonNextLink } from "@/components/ui/links"
+import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 const PLAN_LABELS: Record<StoreMembership["plan"], string> = {
   free: "Free",
@@ -74,29 +89,34 @@ const PLAN_LABELS: Record<StoreMembership["plan"], string> = {
 
 function StoresTableSkeleton() {
   return (
-    <SkeletonGroup
-      label="Loading stores"
-      className="overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading stores"
+      className="overflow-hidden rounded-3xl border border-border-button-default bg-background-full"
     >
-      <div className="divide-y divide-border-gray">
+      <div className="divide-y divide-separator-border">
         {[0, 1, 2, 3].map((row) => (
           <div
             key={row}
             className="flex items-center justify-between gap-4 px-4 py-3.5"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <Skeleton className="shrink-0 rounded-full" width="32px" height="32px" />
+              <Skeleton
+                className="shrink-0 rounded-full"
+                style={{ width: "32px", height: "32px" }}
+              />
               <div className="flex flex-col gap-1.5">
-                <Skeleton width="160px" height="14px" />
-                <Skeleton width="110px" height="12px" />
+                <Skeleton style={{ width: "160px", height: "14px" }} />
+                <Skeleton style={{ width: "110px", height: "12px" }} />
               </div>
             </div>
-            <Skeleton width="96px" height="22px" />
-            <Skeleton width="76px" height="18px" />
+            <Skeleton style={{ width: "96px", height: "22px" }} />
+            <Skeleton style={{ width: "76px", height: "18px" }} />
           </div>
         ))}
       </div>
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -151,9 +171,7 @@ export default function StoresPageClient() {
   )
 
   const hasActiveFilters =
-    search.trim().length > 0 ||
-    statusFilter !== "all" ||
-    roleFilter !== "all"
+    search.trim().length > 0 || statusFilter !== "all" || roleFilter !== "all"
 
   const resetFilters = () => {
     setSearch("")
@@ -240,9 +258,7 @@ export default function StoresPageClient() {
     }
     setDeleteTarget(null)
     setDeleteConfirmText("")
-    toast.success(isKm
-        ? `បានលុបហាង ${target.name}`
-        : `Deleted ${target.name}`)
+    toast.success(isKm ? `បានលុបហាង ${target.name}` : `Deleted ${target.name}`)
     if (remainingCount === 0) {
       router.push("/onboarding")
     }
@@ -253,7 +269,9 @@ export default function StoresPageClient() {
     {
       label: isKm ? "ហាងសរុប" : "Total stores",
       value: summary.total,
-      detail: isKm ? `${summary.ownedCount} ជាម្ចាស់` : `${summary.ownedCount} owned`,
+      detail: isKm
+        ? `${summary.ownedCount} ជាម្ចាស់`
+        : `${summary.ownedCount} owned`,
       tone: "primary",
     },
     {
@@ -321,43 +339,28 @@ export default function StoresPageClient() {
           actions={
             <>
               {!isImpersonating ? (
-                <Tooltip
-                  content={isKm ? "ផ្ទុកឡើងវិញ" : "Refresh stores"}
-                  side="bottom"
+                <Hint
+                  label={isKm ? "ផ្ទុកឡើងវិញ" : "Refresh stores"}
+                  placement="bottom"
                 >
-                  <Button
+                  <IconButton
+                    icon={RiRefreshLine}
+                    isLoading={myStoresQuery.refreshing}
                     type="button"
-                    mode="ghost"
-                    size="icon"
                     aria-label={isKm ? "ផ្ទុកឡើងវិញ" : "Refresh stores"}
-                    loading={{ isLoading: myStoresQuery.refreshing }}
                     disabled={myStoresQuery.loading}
                     onClick={() => void handleRefresh()}
-                    iconStart={
-                      <HugeiconsIcon
-                        icon={RefreshIcon}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                    }
                   />
-                </Tooltip>
+                </Hint>
               ) : null}
               {!isImpersonating ? (
-                <Button
-                  href="/onboarding?mode=new-store"
-                  mode="primary"
+                <ButtonNextLink
                   size="small"
-                  iconStart={
-                    <HugeiconsIcon
-                      icon={Add01Icon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  }
+                  leadingIcon={RiAddLine}
+                  href="/onboarding?mode=new-store"
                 >
                   {isKm ? "បន្ថែមហាងថ្មី" : "New store"}
-                </Button>
+                </ButtonNextLink>
               ) : null}
             </>
           }
@@ -371,39 +374,33 @@ export default function StoresPageClient() {
         <section className="flex flex-col gap-3">
           <ResourceIndexViewBar
             tabs={
-              <Tabs.Root
-                value={statusFilter}
-                onValueChange={(next) =>
+              <Tabs
+                selectedKey={statusFilter}
+                onSelectionChange={(next) =>
                   setStatusFilter(next as StoreStatusFilter)
                 }
               >
-                <Tabs.List
-                  variant="line"
-                  size="small"
-                  divider="bottom"
-                  aria-label={isKm ? "ត្រងតាមស្ថានភាពហាង" : "Filter stores by status"}
-                  className="w-full"
+                <TabList
+                  aria-label={
+                    isKm ? "ត្រងតាមស្ថានភាពហាង" : "Filter stores by status"
+                  }
                 >
                   {statusTabs.map((option) => (
-                    <Tabs.Trigger
-                      key={option.id}
-                      value={option.id}
-                      className="gap-1.5"
-                    >
+                    <Tab key={option.id} id={option.id}>
                       <span>{option.label}</span>
                       {option.id === "needs_setup" && option.count > 0 ? (
-                        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-muted-fill px-1.5 py-0.5 text-body-micro-medium text-amber-emphasis tabular-nums">
+                        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-status-yellow-background px-1.5 py-0.5 text-caption-1-medium text-status-yellow-text tabular-nums">
                           {option.count}
                         </span>
                       ) : (
-                        <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                        <span className="text-body-2-regular text-text-tertiary tabular-nums">
                           {option.count}
                         </span>
                       )}
-                    </Tabs.Trigger>
+                    </Tab>
                   ))}
-                </Tabs.List>
-              </Tabs.Root>
+                </TabList>
+              </Tabs>
             }
           />
 
@@ -411,68 +408,59 @@ export default function StoresPageClient() {
             search={
               <SearchField
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
                 placeholder={
                   isKm
                     ? "ស្វែងរកឈ្មោះហាង slug ទីតាំង ឬ @bot"
                     : "Search store name, slug, location, or @bot"
                 }
                 clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear store search"}
+                onChange={(value) => setSearch(value)}
               />
             }
             filters={
               <>
                 {distinctRoles.length > 1 ? (
-                  <Dropdown.Root>
-                    <Dropdown.Trigger
-                      buttonWithChevron
-                      mode="secondary"
-                      iconStart={
-                        roleFilter !== "all" ? (
-                          <span
-                            aria-hidden="true"
-                            className="size-1.5 shrink-0 rounded-full bg-blue-base"
-                          />
-                        ) : undefined
-                      }
-                      aria-label={
-                        isKm ? "ត្រងតាមតួនាទី" : "Filter stores by role"
-                      }
-                    >
-                      {roleFilter === "all"
+                  <Select
+                    size="sm"
+                    renderValue={
+                      roleFilter === "all"
                         ? isKm
                           ? "តួនាទី"
                           : "Role"
-                        : STORE_ROLE_META[roleFilter].label}
-                    </Dropdown.Trigger>
-                    <Dropdown.Content align="end" sideOffset={6} size={180}>
-                      <Dropdown.Label>
-                        {isKm ? "តួនាទីរបស់អ្នក" : "Your role"}
-                      </Dropdown.Label>
-                      <Dropdown.RadioGroup
-                        value={roleFilter}
-                        onValueChange={(next) =>
-                          setRoleFilter(next as StoreRole | "all")
-                        }
+                        : STORE_ROLE_META[roleFilter].label
+                    }
+                    aria-label={isKm ? "ត្រងតាមតួនាទី" : "Filter stores by role"}
+                    selectedKey={roleFilter}
+                    onSelectionChange={(key) => {
+                      const next = String(key)
+                      setRoleFilter(next as StoreRole | "all")
+                    }}
+                  >
+                    <SelectItem
+                      id="all"
+                      textValue={isKm ? "គ្រប់តួនាទី" : "All roles"}
+                    >
+                      {isKm ? "គ្រប់តួនាទី" : "All roles"}
+                    </SelectItem>
+                    {distinctRoles.map((roleOption) => (
+                      <SelectItem
+                        id={roleOption}
+                        key={roleOption}
+                        textValue={STORE_ROLE_META[roleOption].label}
                       >
-                        <Dropdown.RadioItem value="all">
-                          {isKm ? "គ្រប់តួនាទី" : "All roles"}
-                        </Dropdown.RadioItem>
-                        {distinctRoles.map((roleOption) => (
-                          <Dropdown.RadioItem
-                            key={roleOption}
-                            value={roleOption}
-                          >
-                            {STORE_ROLE_META[roleOption].label}
-                          </Dropdown.RadioItem>
-                        ))}
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Content>
-                  </Dropdown.Root>
+                        {STORE_ROLE_META[roleOption].label}
+                      </SelectItem>
+                    ))}
+                  </Select>
                 ) : null}
 
                 {hasActiveFilters ? (
-                  <Button type="button" mode="ghost" onClick={resetFilters}>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    type="button"
+                    onClick={resetFilters}
+                  >
                     {isKm ? "សម្អាត" : "Clear"}
                   </Button>
                 ) : null}
@@ -501,7 +489,6 @@ export default function StoresPageClient() {
             <ResourceIndexEmptyFrame>
               <EmptyState
                 size="section"
-                icon={hasActiveFilters ? "no-results" : "no-files"}
                 title={
                   hasActiveFilters
                     ? isKm
@@ -520,23 +507,26 @@ export default function StoresPageClient() {
                       ? "បង្កើតហាងដំបូងរបស់អ្នកដើម្បីចាប់ផ្តើមលក់លើ Telegram។"
                       : "Create your first store workspace to start selling on Telegram."
                 }
-                action={
+                actions={
                   hasActiveFilters ? (
-                    <Button mode="primary" onClick={resetFilters}>
+                    <Button size="small" onClick={resetFilters}>
                       {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
                     </Button>
                   ) : !isImpersonating ? (
-                    <Button mode="primary" href="/onboarding?mode=new-store">
+                    <ButtonNextLink
+                      size="small"
+                      href="/onboarding?mode=new-store"
+                    >
                       {isKm ? "បន្ថែមហាងថ្មី" : "New store"}
-                    </Button>
+                    </ButtonNextLink>
                   ) : undefined
                 }
               />
             </ResourceIndexEmptyFrame>
           ) : (
-            <div className="overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+            <div className="overflow-hidden rounded-3xl border border-border-button-default bg-background-full">
               {/* Mobile stacked list */}
-              <div className="divide-y divide-border-gray md:hidden">
+              <div className="divide-y divide-separator-border md:hidden">
                 {filteredStores.map((store) => {
                   const isActive = store.id === activeStore.id
                   const paymentReady = isStorePaymentConfigured(store)
@@ -551,15 +541,15 @@ export default function StoresPageClient() {
                   return (
                     <div
                       key={store.id}
-                      className={cn(
+                      className={cx(
                         "flex flex-col gap-2.5 p-4",
-                        isActive && "bg-blue-muted-fill/25"
+                        isActive && "bg-status-blue-background/25"
                       )}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <Link
                           href={`/dashboard/stores/${store.id}`}
-                          className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                          className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                         >
                           <StoreLogo
                             src={logoSrc}
@@ -568,18 +558,16 @@ export default function StoresPageClient() {
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate text-body-small-medium text-text-primary">
+                              <span className="truncate text-body-medium text-text-primary">
                                 {store.name}
                               </span>
                               {isActive ? (
-                                <Badge
-                                  title={isKm ? "កំពុងប្រើ" : "Active"}
-                                  type="blue"
-                                  size="micro"
-                                />
+                                <Chip variant="caption" color="blue">
+                                  {isKm ? "កំពុងប្រើ" : "Active"}
+                                </Chip>
                               ) : null}
                             </div>
-                            <p className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                            <p className="truncate font-mono text-body-2-regular text-text-tertiary">
                               /s/{store.slug}
                               {store.location ? ` · ${store.location}` : ""}
                             </p>
@@ -589,9 +577,9 @@ export default function StoresPageClient() {
                         <div className="flex shrink-0 items-center gap-1">
                           {!isActive ? (
                             <Button
-                              type="button"
-                              mode="secondary"
+                              variant="secondary"
                               size="small"
+                              type="button"
                               onClick={() => handleSwitchStore(store)}
                             >
                               {isKm ? "ប្តូរ" : "Switch"}
@@ -617,32 +605,30 @@ export default function StoresPageClient() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 text-body-mini-regular text-text-secondary">
-                        <Badge
-                          title={
-                            store.botConnected
-                              ? store.botUsername ||
-                                (isKm ? "Bot រួចរាល់" : "Bot connected")
-                              : isKm
-                                ? "គ្មាន Bot"
-                                : "No bot"
-                          }
-                          type={store.botConnected ? "green" : "amber"}
-                          size="micro"
-                        />
-                        <Badge
-                          title={
-                            paymentReady
-                              ? isKm
-                                ? "QR រួចរាល់"
-                                : "QR ready"
-                              : isKm
-                                ? "ខ្វះ QR"
-                                : "QR pending"
-                          }
-                          type={paymentReady ? "green" : "gray"}
-                          size="micro"
-                        />
+                      <div className="flex flex-wrap items-center gap-1.5 text-body-2-regular text-text-secondary">
+                        <Chip
+                          variant="caption"
+                          color={store.botConnected ? "lime" : "yellow"}
+                        >
+                          {store.botConnected
+                            ? store.botUsername ||
+                              (isKm ? "Bot រួចរាល់" : "Bot connected")
+                            : isKm
+                              ? "គ្មាន Bot"
+                              : "No bot"}
+                        </Chip>
+                        <Chip
+                          variant="caption"
+                          color={paymentReady ? "lime" : "soft"}
+                        >
+                          {paymentReady
+                            ? isKm
+                              ? "QR រួចរាល់"
+                              : "QR ready"
+                            : isKm
+                              ? "ខ្វះ QR"
+                              : "QR pending"}
+                        </Chip>
                         <span>
                           {preset.label} · {PLAN_LABELS[store.plan]} ·{" "}
                           {store.currency}
@@ -658,27 +644,28 @@ export default function StoresPageClient() {
                 ariaLabel={isKm ? "តារាងហាងទាំងអស់" : "Stores table"}
                 className="hidden md:block"
               >
-                <table className="w-full min-w-192 table-fixed border-collapse text-start">
-                  <thead>
-                    <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                      <th className="w-[34%] py-2.5 ps-4 pe-3 text-start font-medium">
-                        {isKm ? "ហាង" : "Store"}
-                      </th>
-                      <th className="w-[24%] px-3 py-2.5 text-start font-medium">
-                        {isKm ? "Bot និងការទូទាត់" : "Bot & payment"}
-                      </th>
-                      <th className="w-[16%] px-3 py-2.5 text-start font-medium">
-                        {isKm ? "គម្រោង និងរូបិយប័ណ្ណ" : "Plan & currency"}
-                      </th>
-                      <th className="w-[11%] px-3 py-2.5 text-start font-medium">
-                        {isKm ? "តួនាទី" : "Role"}
-                      </th>
-                      <th className="w-[15%] py-2.5 ps-2 pe-4 text-end font-medium">
-                        {isKm ? "សកម្មភាព" : "Actions"}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-gray">
+                <Table
+                  aria-label={isKm ? "តារាងហាងទាំងអស់" : "Stores table"}
+                  className="w-full min-w-192 table-fixed"
+                >
+                  <TableHeader>
+                    <TableColumn isRowHeader className="w-[34%]">
+                      {isKm ? "ហាង" : "Store"}
+                    </TableColumn>
+                    <TableColumn className="w-[24%]">
+                      {isKm ? "Bot និងការទូទាត់" : "Bot & payment"}
+                    </TableColumn>
+                    <TableColumn className="w-[16%]">
+                      {isKm ? "គម្រោង និងរូបិយប័ណ្ណ" : "Plan & currency"}
+                    </TableColumn>
+                    <TableColumn className="w-[11%]">
+                      {isKm ? "តួនាទី" : "Role"}
+                    </TableColumn>
+                    <TableColumn className="w-[15%] text-end">
+                      {isKm ? "សកម្មភាព" : "Actions"}
+                    </TableColumn>
+                  </TableHeader>
+                  <TableBody>
                     {filteredStores.map((store) => {
                       const isActive = store.id === activeStore.id
                       const paymentReady = isStorePaymentConfigured(store)
@@ -692,21 +679,19 @@ export default function StoresPageClient() {
                       )
 
                       return (
-                        <tr
+                        <TableRow
                           key={store.id}
-                          onClick={() =>
+                          id={store.id}
+                          onAction={() =>
                             router.push(`/dashboard/stores/${store.id}`)
                           }
-                          className={cn(
-                            "cursor-pointer transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-bg-secondary/50",
-                            isActive && "bg-blue-muted-fill/25"
-                          )}
+                          className="cursor-pointer hover:bg-background-secondary-default"
                         >
-                          <td className="py-3 ps-4 pe-3">
+                          <TableCell>
                             <Link
                               href={`/dashboard/stores/${store.id}`}
                               onClick={(event) => event.stopPropagation()}
-                              className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                              className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                             >
                               <StoreLogo
                                 src={logoSrc}
@@ -715,24 +700,20 @@ export default function StoresPageClient() {
                               />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
-                                  <span className="truncate text-body-small-medium text-text-primary">
+                                  <span className="truncate text-body-medium text-text-primary">
                                     {store.name}
                                   </span>
                                   {isActive ? (
-                                    <Badge
-                                      title={isKm ? "កំពុងប្រើ" : "Active"}
-                                      type="blue"
-                                      size="micro"
-                                    />
+                                    <Chip variant="caption" color="blue">
+                                      {isKm ? "កំពុងប្រើ" : "Active"}
+                                    </Chip>
                                   ) : store.status === "draft" ? (
-                                    <Badge
-                                      title={isKm ? "ព្រាង" : "Draft"}
-                                      type="gray"
-                                      size="micro"
-                                    />
+                                    <Chip variant="caption" color="soft">
+                                      {isKm ? "ព្រាង" : "Draft"}
+                                    </Chip>
                                   ) : null}
                                 </div>
-                                <div className="flex min-w-0 items-center gap-1.5 text-body-mini-regular text-text-tertiary">
+                                <div className="flex min-w-0 items-center gap-1.5 text-body-2-regular text-text-tertiary">
                                   <span className="truncate font-mono">
                                     /s/{store.slug}
                                   </span>
@@ -743,59 +724,54 @@ export default function StoresPageClient() {
                                 </div>
                               </div>
                             </Link>
-                          </td>
-                          <td className="px-3 py-3">
+                          </TableCell>
+                          <TableCell>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge
-                                title={
-                                  store.botConnected
-                                    ? store.botUsername ||
-                                      (isKm ? "Bot រួចរាល់" : "Bot connected")
-                                    : isKm
-                                      ? "គ្មាន Bot"
-                                      : "No bot"
-                                }
-                                type={store.botConnected ? "green" : "amber"}
-                                size="micro"
-                              />
-                              <Badge
-                                title={
-                                  paymentReady
-                                    ? isKm
-                                      ? "QR រួចរាល់"
-                                      : "QR ready"
-                                    : isKm
-                                      ? "ខ្វះ QR"
-                                      : "QR pending"
-                                }
-                                type={paymentReady ? "green" : "gray"}
-                                size="micro"
-                              />
+                              <Chip
+                                variant="caption"
+                                color={store.botConnected ? "lime" : "yellow"}
+                              >
+                                {store.botConnected
+                                  ? store.botUsername ||
+                                    (isKm ? "Bot រួចរាល់" : "Bot connected")
+                                  : isKm
+                                    ? "គ្មាន Bot"
+                                    : "No bot"}
+                              </Chip>
+                              <Chip
+                                variant="caption"
+                                color={paymentReady ? "lime" : "soft"}
+                              >
+                                {paymentReady
+                                  ? isKm
+                                    ? "QR រួចរាល់"
+                                    : "QR ready"
+                                  : isKm
+                                    ? "ខ្វះ QR"
+                                    : "QR pending"}
+                              </Chip>
                             </div>
-                          </td>
-                          <td className="px-3 py-3 text-body-mini-regular text-text-secondary tabular-nums">
+                          </TableCell>
+                          <TableCell className="tabular-nums">
                             <span className="text-text-primary">
                               {PLAN_LABELS[store.plan]}
                             </span>{" "}
                             · {store.currency}
-                          </td>
-                          <td className="px-3 py-3 text-body-mini-regular text-text-secondary">
+                          </TableCell>
+                          <TableCell>
                             {STORE_ROLE_META[store.role].label}
-                          </td>
-                          <td
-                            className="py-3 ps-2 pe-4 text-end whitespace-nowrap"
-                            onClick={(event) => event.stopPropagation()}
-                          >
+                          </TableCell>
+                          <TableCell className="text-end whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1.5">
                               {isActive ? (
-                                <span className="px-2 text-body-mini-medium text-blue-emphasis">
+                                <span className="px-2 text-body-2-medium text-accent-600">
                                   {isKm ? "កំពុងប្រើ" : "Current"}
                                 </span>
                               ) : (
                                 <Button
-                                  type="button"
-                                  mode="secondary"
+                                  variant="secondary"
                                   size="small"
+                                  type="button"
                                   onClick={() => handleSwitchStore(store)}
                                 >
                                   {isKm ? "ប្តូរ" : "Switch"}
@@ -806,8 +782,8 @@ export default function StoresPageClient() {
                                 canManage={canManage}
                                 isKm={isKm}
                                 onEdit={() =>
-                              router.push(`/dashboard/stores/${store.id}`)
-                            }
+                                  router.push(`/dashboard/stores/${store.id}`)
+                                }
                                 onCopyLink={() =>
                                   handleCopyStorefrontLink(store)
                                 }
@@ -823,15 +799,15 @@ export default function StoresPageClient() {
                                 }}
                               />
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       )
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </ResourceIndexTableFrame>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-gray bg-bg-secondary/40 px-4 py-2.5 text-body-mini-regular text-text-secondary tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-button-default bg-background-secondary-default/40 px-4 py-2.5 text-body-2-regular text-text-secondary tabular-nums">
                 <span>
                   {isKm
                     ? `បង្ហាញ ${filteredStores.length} ក្នុងចំណោម ${displayedStores.length} ហាង`
@@ -839,9 +815,9 @@ export default function StoresPageClient() {
                 </span>
                 {hasActiveFilters ? (
                   <Button
-                    type="button"
-                    mode="ghost"
+                    variant="secondary"
                     size="small"
+                    type="button"
                     onClick={resetFilters}
                   >
                     {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
@@ -853,15 +829,15 @@ export default function StoresPageClient() {
         </section>
       </ResourceIndexPage>
 
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
+      <ConfirmModal
+        variant="danger"
+        isOpen={Boolean(deleteTarget)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             setDeleteTarget(null)
             setDeleteConfirmText("")
           }
         }}
-        variant="destructive"
         title={
           deleteTarget
             ? isKm
@@ -874,10 +850,10 @@ export default function StoresPageClient() {
             ? "សកម្មភាពនេះនឹងលុបទិន្នន័យហាង កាតាឡុក និងប្រវត្តិផ្សារភ្ជាប់ទាំងអស់ជាអចិន្ត្រៃយ៍។"
             : "This permanently removes the store workspace, catalog, and bot connection."
         }
-        confirmText={isKm ? "លុបហាង" : "Delete store"}
-        cancelText={isKm ? "បោះបង់" : "Cancel"}
+        confirmLabel={isKm ? "លុបហាង" : "Delete store"}
+        cancelLabel={isKm ? "បោះបង់" : "Cancel"}
         isLoading={deleteStoreMutation.pending}
-        confirmDisabled={
+        isConfirmDisabled={
           !deleteTarget || deleteConfirmText.trim() !== deleteTarget.name
         }
         onConfirm={() => void handleConfirmDeleteStore()}
@@ -891,29 +867,11 @@ export default function StoresPageClient() {
             }
             placeholder={deleteTarget.name}
             value={deleteConfirmText}
-            onChange={(event) => setDeleteConfirmText(event.target.value)}
+            onChange={(value) => setDeleteConfirmText(value)}
           />
         ) : null}
-      </ConfirmDialog>
+      </ConfirmModal>
     </>
-  )
-}
-
-function rowMenuIcon(
-  icon: React.ComponentProps<typeof HugeiconsIcon>["icon"],
-  destructive = false
-) {
-  return (
-    <HugeiconsIcon
-      icon={icon}
-      strokeWidth={2}
-      aria-hidden="true"
-      className={
-        destructive
-          ? "size-4 shrink-0 text-red-emphasis"
-          : "size-4 shrink-0 text-text-secondary group-data-[highlighted]/item:text-text-primary"
-      }
-    />
   )
 }
 
@@ -937,80 +895,90 @@ function StoreRowActionMenu({
   onDelete: () => void
 }) {
   return (
-    <Dropdown.Root>
-      <Dropdown.Trigger asChild>
-        <Button
+    <ActionMenu
+      aria-label={`Actions for ${store.name}`}
+      trigger={
+        <IconButton
+          icon={RiMoreLine}
           type="button"
-          mode="ghost"
-          size="icon-sm"
           aria-label={`Actions for ${store.name}`}
-          className="text-text-secondary hover:text-text-primary data-[state=open]:bg-control-selected data-[state=open]:text-text-primary"
-        >
-          <HugeiconsIcon
-            icon={MoreHorizontalIcon}
-            strokeWidth={2}
-            aria-hidden="true"
-          />
-        </Button>
-      </Dropdown.Trigger>
-      <Dropdown.Content align="end" sideOffset={6} size={208}>
-        <Dropdown.Group>
-          <Dropdown.Item
-            start={rowMenuIcon(canManage ? PencilEdit02Icon : ViewIcon)}
-            onSelect={onEdit}
-          >
-            {canManage
+        />
+      }
+    >
+      <ActionMenuSection>
+        <ActionMenuItem
+          icon={canManage ? RiPencilLine : RiEyeLine}
+          onAction={onEdit}
+          textValue={
+            canManage
               ? isKm
                 ? "កែសម្រួលព័ត៌មានហាង"
                 : "Edit store details"
               : isKm
                 ? "មើលព័ត៌មានហាង"
-                : "View store details"}
-          </Dropdown.Item>
-          <Dropdown.Item start={rowMenuIcon(Copy01Icon)} onSelect={onCopyLink}>
-            {isKm ? "ចម្លងតំណហាង" : "Copy storefront link"}
-          </Dropdown.Item>
-          <Dropdown.Item
-            start={rowMenuIcon(LinkSquare02Icon)}
-            onSelect={onOpenStorefront}
+                : "View store details"
+          }
+        >
+          {canManage
+            ? isKm
+              ? "កែសម្រួលព័ត៌មានហាង"
+              : "Edit store details"
+            : isKm
+              ? "មើលព័ត៌មានហាង"
+              : "View store details"}
+        </ActionMenuItem>
+        <ActionMenuItem
+          icon={RiFileCopyLine}
+          onAction={onCopyLink}
+          textValue={isKm ? "ចម្លងតំណហាង" : "Copy storefront link"}
+        >
+          {isKm ? "ចម្លងតំណហាង" : "Copy storefront link"}
+        </ActionMenuItem>
+        <ActionMenuItem
+          icon={RiExternalLinkLine}
+          onAction={onOpenStorefront}
+          textValue={isKm ? "បើកហាងសាធារណៈ" : "Open storefront"}
+        >
+          {isKm ? "បើកហាងសាធារណៈ" : "Open storefront"}
+        </ActionMenuItem>
+      </ActionMenuSection>
+      <ActionMenuSeparator />
+      <ActionMenuSection>
+        <ActionMenuItem
+          icon={RiChat3Line}
+          onAction={() => onQuickNavigate("/dashboard/builder")}
+          textValue={isKm ? "កែឆាតបូត" : "Chat bot builder"}
+        >
+          {isKm ? "កែឆាតបូត" : "Chat bot builder"}
+        </ActionMenuItem>
+        <ActionMenuItem
+          icon={RiTelegram2Line}
+          onAction={() => onQuickNavigate("/settings/channels")}
+          textValue={isKm ? "ការកំណត់ Bot និងឆានែល" : "Channel settings"}
+        >
+          {isKm ? "ការកំណត់ Bot និងឆានែល" : "Channel settings"}
+        </ActionMenuItem>
+        <ActionMenuItem
+          icon={RiBankCardLine}
+          onAction={() => onQuickNavigate("/settings/payments")}
+          textValue={isKm ? "ការកំណត់ការទូទាត់" : "Payment settings"}
+        >
+          {isKm ? "ការកំណត់ការទូទាត់" : "Payment settings"}
+        </ActionMenuItem>
+      </ActionMenuSection>
+      {canManage ? (
+        <>
+          <ActionMenuSeparator />
+          <ActionMenuItem
+            icon={RiDeleteBinLine}
+            variant="danger"
+            onAction={onDelete}
+            textValue={isKm ? "លុបហាង" : "Delete store"}
           >
-            {isKm ? "បើកហាងសាធារណៈ" : "Open storefront"}
-          </Dropdown.Item>
-        </Dropdown.Group>
-        <Dropdown.Separator />
-        <Dropdown.Group>
-          <Dropdown.Item
-            start={rowMenuIcon(Message01Icon)}
-            onSelect={() => onQuickNavigate("/dashboard/builder")}
-          >
-            {isKm ? "កែឆាតបូត" : "Chat bot builder"}
-          </Dropdown.Item>
-          <Dropdown.Item
-            start={rowMenuIcon(TelegramIcon)}
-            onSelect={() => onQuickNavigate("/settings/channels")}
-          >
-            {isKm ? "ការកំណត់ Bot និងឆានែល" : "Channel settings"}
-          </Dropdown.Item>
-          <Dropdown.Item
-            start={rowMenuIcon(CreditCardIcon)}
-            onSelect={() => onQuickNavigate("/settings/payments")}
-          >
-            {isKm ? "ការកំណត់ការទូទាត់" : "Payment settings"}
-          </Dropdown.Item>
-        </Dropdown.Group>
-        {canManage ? (
-          <>
-            <Dropdown.Separator />
-            <Dropdown.Item
-              destructive
-              start={rowMenuIcon(Delete02Icon, true)}
-              onSelect={onDelete}
-            >
-              {isKm ? "លុបហាង" : "Delete store"}
-            </Dropdown.Item>
-          </>
-        ) : null}
-      </Dropdown.Content>
-    </Dropdown.Root>
+            {isKm ? "លុបហាង" : "Delete store"}
+          </ActionMenuItem>
+        </>
+      ) : null}
+    </ActionMenu>
   )
 }

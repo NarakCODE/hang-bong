@@ -4,32 +4,36 @@ import * as React from "react"
 import { formatMinor } from "@hangbong/contracts"
 import { buildGoogleMapsUrl } from "@hangbong/location"
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  MapPinIcon,
-  PhoneIcon,
-  PrinterIcon,
-  RotateCcwIcon,
-} from "lucide-react"
-import { HugeiconsIcon } from "@hugeicons/react"
-import {
-  Copy01Icon,
-  LinkSquare02Icon,
-  Tick02Icon,
-  Wallet01Icon,
-  ZoomInAreaIcon,
-  ZoomOutAreaIcon,
-} from "@hugeicons/core-free-icons"
+  RiAnticlockwiseLine,
+  RiArrowDownSLine,
+  RiArrowLeftSLine,
+  RiArrowRightLine,
+  RiArrowRightSLine,
+  RiCheckLine,
+  RiCloseLine,
+  RiExternalLinkLine,
+  RiFileCopyLine,
+  RiMapPinLine,
+  RiPhoneLine,
+  RiPrinterLine,
+  RiWallet3Line,
+  RiZoomInLine,
+  RiZoomOutLine,
+} from "@remixicon/react"
 
-import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
-import { Button } from "@workspace/ui/components/ui/button"
-import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
-import { Input } from "@workspace/ui/components/ui/input"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
-import { Tooltip } from "@workspace/ui/components/ui/tooltip"
+import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
+import { Hint } from "@workspace/ui/components/base/tooltip/hint"
+import { Button } from "@workspace/ui/components/base/buttons/button"
+import { Chip } from "@workspace/ui/components/base/badges/chip"
+import {
+  ActionMenu,
+  ActionMenuItem,
+} from "@workspace/ui/components/base/dropdown/action-menu"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { NumberInput } from "@workspace/ui/components/base/input/number-input"
+import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
@@ -57,11 +61,13 @@ import {
   claimAutoPrintOrder,
   isDeviceAutoPrintEnabled,
 } from "@/lib/order-documents"
-import { cn } from "@/lib/utils"
+import { chipColor, type ChipTone } from "@/lib/chip-color"
+import { ButtonNextLink } from "@/components/ui/links"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 
 export const ORDER_STATUS_BADGE: Record<
   OrderStatus,
-  { label: string; type: BadgeType }
+  { label: string; type: ChipTone }
 > = {
   awaiting_verification: { label: "Awaiting verification", type: "amber" },
   pending_payment: { label: "Pending payment", type: "gray" },
@@ -124,75 +130,104 @@ function paymentMethodLabel(method: OrderRecord["paymentMethod"]): string {
 
 export function OrderDetailSkeleton() {
   return (
-    <SkeletonGroup
-      label="Loading order details"
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading order details"
       className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 pb-12 sm:px-6 md:pt-8"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2.5">
-            <Skeleton width="180px" height="28px" />
-            <Skeleton width="96px" height="22px" className="rounded-full" />
+            <Skeleton style={{ width: "180px", height: "28px" }} />
+            <Skeleton
+              className="rounded-full"
+              style={{ width: "96px", height: "22px" }}
+            />
           </div>
-          <Skeleton width="280px" height="14px" />
+          <Skeleton style={{ width: "280px", height: "14px" }} />
         </div>
         <div className="flex items-center gap-2">
-          <Skeleton width="68px" height="32px" className="rounded-md" />
-          <Skeleton width="84px" height="32px" className="rounded-md" />
+          <Skeleton
+            className="rounded-md"
+            style={{ width: "68px", height: "32px" }}
+          />
+          <Skeleton
+            className="rounded-md"
+            style={{ width: "84px", height: "32px" }}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-8">
-          <div className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
-            <Skeleton width="64px" height="16px" />
+          <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <Skeleton style={{ width: "64px", height: "16px" }} />
             {[0, 1].map((row) => (
               <div key={row} className="flex items-center gap-3 py-1">
-                <Skeleton width="48px" height="48px" className="shrink-0 rounded-lg" />
+                <Skeleton
+                  className="shrink-0 rounded-lg"
+                  style={{ width: "48px", height: "48px" }}
+                />
                 <div className="flex flex-1 flex-col gap-1.5">
-                  <Skeleton width="55%" height="14px" />
-                  <Skeleton width="35%" height="12px" />
+                  <Skeleton style={{ width: "55%", height: "14px" }} />
+                  <Skeleton style={{ width: "35%", height: "12px" }} />
                 </div>
-                <Skeleton width="64px" height="14px" className="shrink-0" />
+                <Skeleton
+                  className="shrink-0"
+                  style={{ width: "64px", height: "14px" }}
+                />
               </div>
             ))}
-            <div className="flex flex-col gap-2 border-t border-border-gray pt-3">
+            <div className="flex flex-col gap-2 border-t border-border-button-default pt-3">
               <div className="flex justify-between">
-                <Skeleton width="64px" height="13px" />
-                <Skeleton width="56px" height="13px" />
+                <Skeleton style={{ width: "64px", height: "13px" }} />
+                <Skeleton style={{ width: "56px", height: "13px" }} />
               </div>
               <div className="flex justify-between">
-                <Skeleton width="48px" height="15px" />
-                <Skeleton width="72px" height="15px" />
+                <Skeleton style={{ width: "48px", height: "15px" }} />
+                <Skeleton style={{ width: "72px", height: "15px" }} />
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
-            <Skeleton width="72px" height="16px" />
-            <Skeleton width="100%" height="180px" className="rounded-xl" />
+          <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <Skeleton style={{ width: "72px", height: "16px" }} />
+            <Skeleton
+              className="rounded-xl"
+              style={{ width: "100%", height: "180px" }}
+            />
           </div>
         </div>
 
         <div className="flex flex-col gap-6 lg:col-span-4">
-          <div className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
-            <Skeleton width="72px" height="16px" />
-            <Skeleton width="100%" height="36px" className="rounded-md" />
-            <Skeleton width="100%" height="36px" className="rounded-md" />
+          <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <Skeleton style={{ width: "72px", height: "16px" }} />
+            <Skeleton
+              className="rounded-md"
+              style={{ width: "100%", height: "36px" }}
+            />
+            <Skeleton
+              className="rounded-md"
+              style={{ width: "100%", height: "36px" }}
+            />
           </div>
-          <div className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
-            <Skeleton width="128px" height="16px" />
+          <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <Skeleton style={{ width: "128px", height: "16px" }} />
             <div className="flex items-center gap-3">
-              <Skeleton width="36px" height="36px" className="shrink-0 rounded-full" />
+              <Skeleton
+                className="shrink-0 rounded-full"
+                style={{ width: "36px", height: "36px" }}
+              />
               <div className="flex flex-1 flex-col gap-1.5">
-                <Skeleton width="60%" height="14px" />
-                <Skeleton width="45%" height="12px" />
+                <Skeleton style={{ width: "60%", height: "14px" }} />
+                <Skeleton style={{ width: "45%", height: "12px" }} />
               </div>
             </div>
           </div>
         </div>
       </div>
-    </SkeletonGroup>
+    </div>
   )
 }
 
@@ -258,13 +293,13 @@ export function OrderDetailView({
   const copyTimerRef = React.useRef<number | null>(null)
   const trackingCopyTimerRef = React.useRef<number | null>(null)
   const actionRef = React.useRef(false)
-  const prevPaymentStatusRef = React.useRef<{ id: string; status: string } | null>(
-    null
-  )
+  const prevPaymentStatusRef = React.useRef<{
+    id: string
+    status: string
+  } | null>(null)
   const trackingSyncKey = `${order.id}:${order.trackingNumber ?? ""}`
-  const [prevTrackingSyncKey, setPrevTrackingSyncKey] = React.useState(
-    trackingSyncKey
-  )
+  const [prevTrackingSyncKey, setPrevTrackingSyncKey] =
+    React.useState(trackingSyncKey)
   if (trackingSyncKey !== prevTrackingSyncKey) {
     setPrevTrackingSyncKey(trackingSyncKey)
     setTrackingInput(order.trackingNumber ?? "")
@@ -297,7 +332,13 @@ export function OrderDetailView({
       setPrintTemplate("receipt_80mm")
       setPrintOpen(true)
     }
-  }, [activeStore.id, order.id, order.paymentStatus, order.status, printSettingsQuery.data?.autoPrint80mmOnPaid])
+  }, [
+    activeStore.id,
+    order.id,
+    order.paymentStatus,
+    order.status,
+    printSettingsQuery.data?.autoPrint80mmOnPaid,
+  ])
 
   const printableOrder = React.useMemo(
     () => buildPrintableOrderData(order, activeStore, currency),
@@ -328,12 +369,12 @@ export function OrderDetailView({
   const statusMeta = ORDER_STATUS_BADGE[order.status]
   const hasCustomerContact = Boolean(
     order.telegramHandle ||
-      order.phone ||
-      order.address ||
-      order.deliveryLocation ||
-      order.note ||
-      order.trackingNumber ||
-      order.trackingToken
+    order.phone ||
+    order.address ||
+    order.deliveryLocation ||
+    order.note ||
+    order.trackingNumber ||
+    order.trackingToken
   )
 
   const canVerifyPayment = hasStorePermission(role, "orders:verify_payment")
@@ -478,53 +519,49 @@ export function OrderDetailView({
         <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="min-w-0 font-mono text-title-small-medium wrap-anywhere text-text-primary tabular-nums">
+              <h1 className="min-w-0 text-title-1-medium wrap-anywhere text-text-primary tabular-nums">
                 Order #{order.orderNumber}
               </h1>
-              <Tooltip content="Copy order number" side="bottom">
+              <Hint label="Copy order number" placement="bottom">
                 <Button
+                  variant="secondary"
+                  size="small"
                   type="button"
-                  mode="ghost"
-                  size="icon-sm"
                   aria-label="Copy order number"
                   onClick={handleCopyOrderNumber}
                   className="text-text-secondary hover:text-text-primary"
                 >
                   <span
                     key={copiedRef ? "copied" : "copy"}
-                    className="inline-flex items-center starting:scale-95 starting:opacity-0 starting:blur-xs transition-[opacity,transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                    className="inline-flex items-center transition-[opacity,transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:scale-95 starting:opacity-0 starting:blur-xs"
                   >
                     {copiedRef ? (
-                      <HugeiconsIcon
-                        icon={Tick02Icon}
-                        strokeWidth={2}
+                      <RiCheckLine
                         aria-hidden="true"
-                        className="size-3.5 text-green-emphasis"
+                        className="size-3.5 text-status-lime-text"
                       />
                     ) : (
-                      <HugeiconsIcon
-                        icon={Copy01Icon}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                        className="size-3.5"
-                      />
+                      <RiFileCopyLine aria-hidden="true" className="size-3.5" />
                     )}
                   </span>
                 </Button>
-              </Tooltip>
-              <Badge title={statusMeta.label} type={statusMeta.type} size="small" />
+              </Hint>
+              <Chip variant="caption" color={chipColor(statusMeta.type)}>
+                {statusMeta.label}
+              </Chip>
               {(order.printCount ?? 0) > 0 ? (
-                <Badge
-                  title={`Printed ×${order.printCount}`}
-                  type="gray"
-                  size="small"
-                />
+                <Chip
+                  variant="caption"
+                  color="soft"
+                >{`Printed ×${order.printCount}`}</Chip>
               ) : order.status === "paid" || order.status === "preparing" ? (
-                <Badge title="Unprinted" type="amber" size="small" />
+                <Chip variant="caption" color="yellow">
+                  Unprinted
+                </Chip>
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-body-mini-regular text-text-secondary tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-body-2-regular text-text-secondary tabular-nums">
               <span>Placed {order.createdAt}</span>
               {order.paidAt ? (
                 <>
@@ -551,7 +588,9 @@ export function OrderDetailView({
                   <span aria-hidden="true" className="text-text-tertiary">
                     ·
                   </span>
-                  <span>FX {order.exchangeRateKhr.toLocaleString("en-US")}៛</span>
+                  <span>
+                    FX {order.exchangeRateKhr.toLocaleString("en-US")}៛
+                  </span>
                 </>
               ) : null}
             </div>
@@ -564,83 +603,88 @@ export function OrderDetailView({
                 role="group"
                 aria-label="Adjacent orders"
               >
-                <Tooltip
-                  content={
+                <Hint
+                  label={
                     prevOrder
                       ? `Previous (#${prevOrder.orderNumber})`
                       : "First order"
                   }
-                  side="bottom"
+                  placement="bottom"
                 >
-                  <Button
-                    mode="ghost"
-                    size="icon-sm"
+                  <ButtonNextLink
+                    variant="secondary"
+                    size="small"
+                    iconOnly
+                    leadingIcon={RiArrowLeftSLine}
                     disabled={!prevOrder}
                     href={
                       prevOrder
                         ? `/dashboard/orders/${encodeURIComponent(prevOrder.id)}`
-                        : undefined
+                        : "/dashboard/orders"
                     }
                     aria-label={
                       prevOrder
                         ? `Previous order #${prevOrder.orderNumber}`
                         : "Previous order"
                     }
-                  >
-                    <ChevronLeftIcon aria-hidden="true" className="size-4" />
-                  </Button>
-                </Tooltip>
-                <Tooltip
-                  content={
-                    nextOrder ? `Next (#${nextOrder.orderNumber})` : "Last order"
+                  />
+                </Hint>
+                <Hint
+                  label={
+                    nextOrder
+                      ? `Next (#${nextOrder.orderNumber})`
+                      : "Last order"
                   }
-                  side="bottom"
+                  placement="bottom"
                 >
-                  <Button
-                    mode="ghost"
-                    size="icon-sm"
+                  <ButtonNextLink
+                    variant="secondary"
+                    size="small"
+                    iconOnly
+                    leadingIcon={RiArrowRightSLine}
                     disabled={!nextOrder}
                     href={
                       nextOrder
                         ? `/dashboard/orders/${encodeURIComponent(nextOrder.id)}`
-                        : undefined
+                        : "/dashboard/orders"
                     }
                     aria-label={
                       nextOrder
                         ? `Next order #${nextOrder.orderNumber}`
                         : "Next order"
                     }
-                  >
-                    <ChevronRightIcon aria-hidden="true" className="size-4" />
-                  </Button>
-                </Tooltip>
+                  />
+                </Hint>
               </div>
             ) : null}
 
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                buttonWithChevron
-                mode="secondary"
-                size="small"
-                iconStart={<PrinterIcon aria-hidden="true" />}
-                aria-label="Print order"
-              >
-                Print
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" sideOffset={6} size={220}>
-                {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
-                  <Dropdown.Item
-                    key={tpl.id}
-                    onSelect={() => {
-                      setPrintTemplate(tpl.id)
-                      setPrintOpen(true)
-                    }}
-                  >
-                    {tpl.label}
-                  </Dropdown.Item>
-                ))}
-              </Dropdown.Content>
-            </Dropdown.Root>
+            <ActionMenu
+              aria-label="Print order"
+              trigger={
+                <Button
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiPrinterLine}
+                  trailingIcon={RiArrowDownSLine}
+                  aria-label="Print order"
+                >
+                  Print
+                </Button>
+              }
+            >
+              {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
+                <ActionMenuItem
+                  key={tpl.id}
+                  onAction={() => {
+                    setPrintTemplate(tpl.id)
+                    setPrintOpen(true)
+                  }}
+                  textValue={tpl.label}
+                >
+                  {tpl.label}
+                </ActionMenuItem>
+              ))}
+            </ActionMenu>
           </div>
         </header>
 
@@ -649,27 +693,30 @@ export function OrderDetailView({
             {activeStage >= 0 ? (
               <section
                 aria-label="Fulfillment progress"
-                className="rounded-xl bg-bg-secondary px-5 py-4"
+                className="rounded-xl bg-background-secondary-default px-5 py-4"
               >
                 <div className="grid grid-cols-4 gap-2">
                   {FULFILLMENT_STAGES.map((stage, idx) => {
                     const reached = idx <= activeStage
                     const isCurrent = idx === activeStage
                     return (
-                      <div key={stage.id} className="flex min-w-0 flex-col gap-1.5">
+                      <div
+                        key={stage.id}
+                        className="flex min-w-0 flex-col gap-1.5"
+                      >
                         <div
-                          className={cn(
+                          className={cx(
                             "h-1.5 w-full rounded-full transition-colors duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
                             reached
                               ? order.status === "completed"
-                                ? "bg-green-base"
-                                : "bg-blue-base"
-                              : "bg-border-gray"
+                                ? "bg-green-500"
+                                : "bg-accent-500"
+                              : "bg-separator-border"
                           )}
                         />
                         <span
-                          className={cn(
-                            "truncate text-body-micro-medium",
+                          className={cx(
+                            "truncate text-caption-1-medium",
                             isCurrent
                               ? "text-text-primary"
                               : reached
@@ -689,19 +736,19 @@ export function OrderDetailView({
               </section>
             ) : null}
 
-            <section className="flex flex-col rounded-xl border border-border-gray bg-bg-primary">
+            <section className="flex flex-col rounded-3xl border border-border-button-default bg-background-full">
               <div className="flex items-baseline justify-between gap-2 px-5 pt-4 pb-3">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   Items
                 </h2>
-                <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                <span className="text-body-2-regular text-text-tertiary tabular-nums">
                   {new Intl.PluralRules("en-US").select(totalUnits) === "one"
                     ? `${totalUnits} unit`
                     : `${totalUnits} units`}
                 </span>
               </div>
 
-              <div className="divide-y divide-border-gray px-5">
+              <div className="divide-y divide-separator-border px-5">
                 {order.items.map((item) => {
                   const thumb = item.productId
                     ? productImageById.get(item.productId)
@@ -717,25 +764,25 @@ export function OrderDetailView({
                           alt={item.name}
                           width={48}
                           height={48}
-                          buttonClassName="size-12 shrink-0 rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
+                          buttonClassName="size-12 shrink-0 rounded-lg bg-background-secondary-default ring-1 ring-inset ring-border-button-default"
                           className="size-full object-cover"
                         />
                       ) : null}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-body-small-medium text-text-primary">
+                        <p className="truncate text-body-medium text-text-primary">
                           {item.name}
                         </p>
-                        <p className="text-body-mini-regular text-text-tertiary tabular-nums">
+                        <p className="text-body-2-regular text-text-tertiary tabular-nums">
                           {item.variantTitle} · {item.quantity} ×{" "}
                           {formatMoney(item.unitPriceMinor, currency)}
                         </p>
                         {item.itemNote?.trim() ? (
-                          <p className="mt-0.5 text-body-mini-medium text-amber-emphasis">
+                          <p className="mt-0.5 text-body-2-medium text-status-yellow-text">
                             Note: {item.itemNote.trim()}
                           </p>
                         ) : null}
                       </div>
-                      <span className="shrink-0 text-end text-body-small-medium text-text-primary tabular-nums">
+                      <span className="shrink-0 text-end text-body-medium text-text-primary tabular-nums">
                         {formatMoney(
                           item.unitPriceMinor * item.quantity,
                           currency
@@ -746,8 +793,8 @@ export function OrderDetailView({
                 })}
               </div>
 
-              <div className="flex flex-col gap-1.5 border-t border-border-gray px-5 py-4">
-                <div className="flex items-baseline justify-between gap-2 text-body-small-regular text-text-secondary">
+              <div className="flex flex-col gap-1.5 border-t border-border-button-default px-5 py-4">
+                <div className="flex items-baseline justify-between gap-2 text-body-regular text-text-secondary">
                   <span>Subtotal</span>
                   <span className="tabular-nums">
                     {formatMoney(order.subtotalMinor, currency)}
@@ -756,7 +803,7 @@ export function OrderDetailView({
                 {order.fulfillmentMode ||
                 order.deliveryProviderName ||
                 order.deliveryZoneName ? (
-                  <div className="flex items-baseline justify-between gap-3 text-body-small-regular text-text-secondary">
+                  <div className="flex items-baseline justify-between gap-3 text-body-regular text-text-secondary">
                     <span className="shrink-0">Shipping method</span>
                     <span className="truncate text-end">
                       {order.fulfillmentMode === "pickup"
@@ -769,7 +816,7 @@ export function OrderDetailView({
                     </span>
                   </div>
                 ) : null}
-                <div className="flex items-baseline justify-between gap-2 text-body-small-regular text-text-secondary">
+                <div className="flex items-baseline justify-between gap-2 text-body-regular text-text-secondary">
                   <span>Delivery</span>
                   <span className="tabular-nums">
                     {order.deliveryFeeCollectionMode === "pay_to_courier" &&
@@ -781,30 +828,31 @@ export function OrderDetailView({
                   </span>
                 </div>
                 {(order.courierPayableFeeMinor ?? 0) > 0 ? (
-                  <div className="flex items-baseline justify-between gap-2 text-body-small-regular text-text-secondary">
+                  <div className="flex items-baseline justify-between gap-2 text-body-regular text-text-secondary">
                     <span>Courier-payable fee</span>
                     <span className="tabular-nums">
                       {formatMoney(order.courierPayableFeeMinor ?? 0, currency)}
                     </span>
                   </div>
                 ) : null}
-                <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-border-subtle pt-2.5 text-body-regular-medium text-text-primary">
+                <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-separator-border pt-2.5 text-headline-medium text-text-primary">
                   <span>Total</span>
-                  <span className="text-title-mini-medium tabular-nums">
+                  <span className="text-title-3-medium tabular-nums">
                     {formatMoney(order.totalMinor, currency)}
                   </span>
                 </div>
                 {(order.paidMinor !== undefined && order.paidMinor > 0) ||
-                (order.refundedMinor !== undefined && order.refundedMinor > 0) ? (
-                  <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 pt-0.5 text-body-mini-medium tabular-nums">
+                (order.refundedMinor !== undefined &&
+                  order.refundedMinor > 0) ? (
+                  <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 pt-0.5 text-body-2-medium tabular-nums">
                     {order.paidMinor !== undefined && order.paidMinor > 0 ? (
-                      <span className="text-green-emphasis">
+                      <span className="text-status-lime-text">
                         Paid {formatMoney(order.paidMinor, currency)}
                       </span>
                     ) : null}
                     {order.refundedMinor !== undefined &&
                     order.refundedMinor > 0 ? (
-                      <span className="text-red-emphasis">
+                      <span className="text-text-error-primary">
                         Refunded {formatMoney(order.refundedMinor, currency)}
                       </span>
                     ) : null}
@@ -813,33 +861,19 @@ export function OrderDetailView({
               </div>
             </section>
 
-            <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
+            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-body-regular-medium text-text-primary">
+                <h2 className="text-headline-medium text-text-primary">
                   Payment
                 </h2>
                 {safeSlipImageUrl ? (
                   <Button
+                    variant="secondary"
+                    size="xs"
+                    leadingIcon={slipExpanded ? RiZoomOutLine : RiZoomInLine}
                     type="button"
-                    mode="ghost"
-                    size="micro"
-                    iconStart={
-                      slipExpanded ? (
-                        <HugeiconsIcon
-                          icon={ZoomOutAreaIcon}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <HugeiconsIcon
-                          icon={ZoomInAreaIcon}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      )
-                    }
-                    className="w-32 justify-center"
                     onClick={() => setSlipExpanded((prev) => !prev)}
+                    className="w-32 justify-center"
                   >
                     {slipExpanded ? "Compact view" : "Expand slip"}
                   </Button>
@@ -847,34 +881,34 @@ export function OrderDetailView({
               </div>
 
               {order.paymentMethod === "wallet" ? (
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-green-muted-fill px-4 py-3 text-green-emphasis">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-status-lime-background px-4 py-3 text-status-lime-text">
                   <div className="flex items-center gap-2">
-                    <HugeiconsIcon
-                      icon={Wallet01Icon}
-                      strokeWidth={2}
+                    <RiWallet3Line
                       aria-hidden="true"
                       className="size-4 shrink-0"
                     />
-                    <span className="text-body-small-medium">
+                    <span className="text-body-medium">
                       Settled instantly from customer wallet
                     </span>
                   </div>
-                  <span className="text-body-small-medium tabular-nums">
+                  <span className="text-body-medium tabular-nums">
                     {formatMoney(order.totalMinor, currency)}
                   </span>
                 </div>
               ) : order.slip ? (
                 <div
-                  className={cn(
-                    "flex flex-col gap-4 rounded-xl bg-bg-secondary p-4",
+                  className={cx(
+                    "flex flex-col gap-4 rounded-xl bg-background-secondary-default p-4",
                     !slipExpanded && "sm:flex-row sm:items-start"
                   )}
                 >
                   {safeSlipImageUrl ? (
                     <div
-                      className={cn(
-                        "shrink-0 overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border transition-none",
-                        slipExpanded ? "h-96 w-full sm:h-128" : "h-56 w-full sm:w-52"
+                      className={cx(
+                        "shrink-0 overflow-hidden rounded-lg bg-background-full ring-1 ring-border-button-default transition-none ring-inset",
+                        slipExpanded
+                          ? "h-96 w-full sm:h-128"
+                          : "h-56 w-full sm:w-52"
                       )}
                     >
                       <LightboxImage
@@ -889,41 +923,39 @@ export function OrderDetailView({
                   ) : null}
                   <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-body-regular-medium text-text-primary">
+                      <span className="text-headline-medium text-text-primary">
                         {order.slip.bankName}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {(order.slip.duplicateSlipCount ?? 0) > 0 ? (
-                          <Badge
-                            title={`Duplicate slip (${order.slip.duplicateSlipCount})`}
-                            type="amber"
-                            size="small"
-                          />
+                          <Chip
+                            variant="caption"
+                            color="yellow"
+                          >{`Duplicate slip (${order.slip.duplicateSlipCount})`}</Chip>
                         ) : null}
-                        <Badge
-                          title={
+                        <Chip
+                          variant="caption"
+                          color={
                             order.slip.transferredMinor === order.totalMinor
-                              ? "Exact match"
-                              : "Amount mismatch"
+                              ? "lime"
+                              : "rose"
                           }
-                          type={
-                            order.slip.transferredMinor === order.totalMinor
-                              ? "green"
-                              : "red"
-                          }
-                          size="small"
-                        />
+                        >
+                          {order.slip.transferredMinor === order.totalMinor
+                            ? "Exact match"
+                            : "Amount mismatch"}
+                        </Chip>
                       </div>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <span className="text-title-small-medium text-text-primary tabular-nums">
+                      <span className="text-title-1-medium text-text-primary tabular-nums">
                         {formatMoney(order.slip.transferredMinor, currency)}
                       </span>
-                      <span className="font-mono text-body-mini-regular wrap-anywhere text-text-tertiary">
+                      <span className="font-mono text-body-2-regular wrap-anywhere text-text-tertiary">
                         {order.slip.reference} · {order.slip.transferredAt}
                       </span>
                       {order.qrBankName || order.qrAccountName ? (
-                        <span className="text-body-mini-regular text-text-secondary">
+                        <span className="text-body-2-regular text-text-secondary">
                           Store QR:{" "}
                           {[order.qrBankName, order.qrAccountName]
                             .filter(Boolean)
@@ -932,46 +964,45 @@ export function OrderDetailView({
                       ) : null}
                     </div>
                     {order.slip.verifiedAt ? (
-                      <p className="text-body-mini-medium text-green-emphasis">
+                      <p className="text-body-2-medium text-status-lime-text">
                         Verified · {order.slip.verifiedAt}
                       </p>
                     ) : null}
                     {order.slip.rejectionReason ? (
-                      <p className="text-body-mini-medium text-red-emphasis">
+                      <p className="text-body-2-medium text-text-error-primary">
                         Rejected: {order.slip.rejectionReason}
                       </p>
                     ) : null}
                   </div>
                 </div>
               ) : order.status === "expired" ? (
-                <div className="rounded-xl bg-bg-secondary px-4 py-3 text-body-small-regular text-text-secondary">
+                <div className="rounded-xl bg-background-secondary-default px-4 py-3 text-body-regular text-text-secondary">
                   Order was cancelled before payment completed.
                 </div>
               ) : order.paymentMethod === "cod" ? (
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-bg-secondary px-4 py-3">
-                  <span className="text-body-small-regular text-text-secondary">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-background-secondary-default px-4 py-3">
+                  <span className="text-body-regular text-text-secondary">
                     Cash on delivery
                   </span>
-                  <Badge
-                    title={
+                  <Chip
+                    variant="caption"
+                    color={
                       order.codStatus === "collected"
-                        ? "Collected"
+                        ? "lime"
                         : order.codStatus === "failed"
-                          ? "Failed"
-                          : "Unpaid"
+                          ? "rose"
+                          : "yellow"
                     }
-                    type={
-                      order.codStatus === "collected"
-                        ? "green"
-                        : order.codStatus === "failed"
-                          ? "red"
-                          : "amber"
-                    }
-                    size="small"
-                  />
+                  >
+                    {order.codStatus === "collected"
+                      ? "Collected"
+                      : order.codStatus === "failed"
+                        ? "Failed"
+                        : "Unpaid"}
+                  </Chip>
                 </div>
               ) : order.paymentMethod === "aba_payway" ? (
-                <div className="rounded-xl bg-bg-secondary px-4 py-3 text-body-small-regular text-text-secondary">
+                <div className="rounded-xl bg-background-secondary-default px-4 py-3 text-body-regular text-text-secondary">
                   {order.status === "paid" ||
                   order.status === "preparing" ||
                   order.status === "shipped" ||
@@ -985,22 +1016,25 @@ export function OrderDetailView({
                         : "Waiting for customer to complete ABA PayWay checkout."}
                 </div>
               ) : (
-                <div className="rounded-xl bg-bg-secondary px-4 py-3 text-body-small-regular text-text-secondary">
+                <div className="rounded-xl bg-background-secondary-default px-4 py-3 text-body-regular text-text-secondary">
                   Waiting for customer to scan KHQR and upload a transfer slip.
                 </div>
               )}
 
               {txQuery.error ? (
                 <>
-                  <Separator />
+                  <div
+                    role="separator"
+                    className="h-px w-full shrink-0 bg-separator-border"
+                  />
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-body-mini-regular text-text-secondary">
+                    <span className="text-body-2-regular text-text-secondary">
                       Could not load payment timeline.
                     </span>
                     <Button
+                      variant="secondary"
+                      size="xs"
                       type="button"
-                      mode="secondary"
-                      size="micro"
                       onClick={() => void txQuery.refresh()}
                     >
                       Retry
@@ -1009,42 +1043,46 @@ export function OrderDetailView({
                 </>
               ) : (txQuery.data?.length ?? 0) > 0 ? (
                 <>
-                  <Separator />
+                  <div
+                    role="separator"
+                    className="h-px w-full shrink-0 bg-separator-border"
+                  />
                   <div className="flex flex-col gap-2">
-                    <span className="text-body-mini-medium text-text-secondary">
+                    <span className="text-body-2-medium text-text-secondary">
                       Payment timeline
                     </span>
-                    <div className="divide-y divide-border-gray">
+                    <div className="divide-y divide-separator-border">
                       {(txQuery.data ?? []).map((tx) => (
                         <div
                           key={tx.id}
                           className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                         >
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="truncate text-body-small-medium text-text-primary">
+                            <span className="truncate text-body-medium text-text-primary">
                               {formatFinanceMethodLabel(
                                 tx.paymentOption ?? tx.provider ?? "aba_payway"
                               )}{" "}
                               · {tx.txType ?? "full"}
                             </span>
-                            <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                            <span className="truncate font-mono text-body-2-regular text-text-tertiary">
                               {tx.tranId || tx.status}
                             </span>
                           </div>
                           <div className="flex shrink-0 items-center gap-2.5">
-                            <Badge
-                              title={tx.status}
-                              type={
+                            <Chip
+                              variant="caption"
+                              color={
                                 tx.status === "succeeded"
-                                  ? "green"
+                                  ? "lime"
                                   : tx.status === "failed" ||
                                       tx.status === "rejected"
-                                    ? "red"
-                                    : "amber"
+                                    ? "rose"
+                                    : "yellow"
                               }
-                              size="micro"
-                            />
-                            <span className="text-body-small-medium text-text-primary tabular-nums">
+                            >
+                              {tx.status}
+                            </Chip>
+                            <span className="text-body-medium text-text-primary tabular-nums">
                               {formatMinor(tx.amountMinor, tx.currency)}
                             </span>
                           </div>
@@ -1059,35 +1097,36 @@ export function OrderDetailView({
 
           <aside className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-18 lg:col-span-4 lg:self-start">
             {hasAnyAction ? (
-              <section className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
-                <h2 className="text-body-regular-medium text-text-primary">
+              <section className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+                <h2 className="text-headline-medium text-text-primary">
                   Actions
                 </h2>
 
                 <div className="flex flex-col gap-2">
                   {showApproveActions ? (
                     <div className="flex flex-col gap-2">
-                      <Button
+                      <LoadingButton
+                        size="small"
+                        leadingIcon={RiCheckLine}
+                        isLoading={pendingAction === "approve"}
                         type="button"
-                        mode="primary"
-                        iconStart="check"
-                        className="w-full"
                         disabled={isOrderBusy && pendingAction !== "approve"}
-                        loading={{ isLoading: pendingAction === "approve" }}
                         onClick={() =>
                           void runAction("approve", () =>
                             approveOrderPayment(order.id)
                           )
                         }
+                        className="w-full"
                       >
                         Approve payment
-                      </Button>
+                      </LoadingButton>
                       <Button
+                        variant="secondary"
+                        size="small"
                         type="button"
-                        mode="secondary"
-                        className="w-full"
                         disabled={isOrderBusy}
                         onClick={() => onRequestReject(order.id)}
+                        className="w-full"
                       >
                         Reject slip
                       </Button>
@@ -1096,17 +1135,15 @@ export function OrderDetailView({
 
                   {showCodControls ? (
                     <div className="flex flex-col gap-2">
-                      <Button
+                      <LoadingButton
+                        variant={showApproveActions ? "secondary" : "primary"}
+                        size="small"
+                        leadingIcon={RiCheckLine}
+                        isLoading={pendingAction === "cod_collected"}
                         type="button"
-                        mode={showApproveActions ? "secondary" : "primary"}
-                        iconStart="check"
-                        className="w-full"
                         disabled={
                           isOrderBusy && pendingAction !== "cod_collected"
                         }
-                        loading={{
-                          isLoading: pendingAction === "cod_collected",
-                        }}
                         onClick={() =>
                           void runAction("cod_collected", () =>
                             updateOrderCodStatus(order.id, {
@@ -1114,16 +1151,17 @@ export function OrderDetailView({
                             })
                           )
                         }
+                        className="w-full"
                       >
                         Mark cash collected
-                      </Button>
-                      <Button
+                      </LoadingButton>
+                      <LoadingButton
+                        variant="secondary"
+                        size="small"
+                        leadingIcon={RiCloseLine}
+                        isLoading={pendingAction === "cod_failed"}
                         type="button"
-                        mode="secondary"
-                        iconStart="x"
-                        className="w-full"
                         disabled={isOrderBusy && pendingAction !== "cod_failed"}
-                        loading={{ isLoading: pendingAction === "cod_failed" }}
                         onClick={() =>
                           void runAction("cod_failed", () =>
                             updateOrderCodStatus(order.id, {
@@ -1131,9 +1169,10 @@ export function OrderDetailView({
                             })
                           )
                         }
+                        className="w-full"
                       >
                         Mark COD failed
-                      </Button>
+                      </LoadingButton>
                     </div>
                   ) : null}
 
@@ -1144,23 +1183,21 @@ export function OrderDetailView({
                           aria-label="Tracking number (optional)"
                           placeholder="Tracking # (optional, e.g. VET12345)"
                           value={trackingInput}
-                          onChange={(event) =>
-                            setTrackingInput(event.target.value)
-                          }
+                          onChange={(value) => setTrackingInput(value)}
                           inputClassName="font-mono"
                         />
                       ) : null}
-                      <Button
-                        type="button"
-                        mode={
+                      <LoadingButton
+                        variant={
                           showApproveActions || showCodControls
                             ? "secondary"
                             : "primary"
                         }
-                        iconStart="arrow-right"
-                        className="w-full"
+                        size="small"
+                        leadingIcon={RiArrowRightLine}
+                        isLoading={pendingAction === "fulfill"}
+                        type="button"
                         disabled={isOrderBusy && pendingAction !== "fulfill"}
-                        loading={{ isLoading: pendingAction === "fulfill" }}
                         onClick={() =>
                           void runAction("fulfill", () =>
                             advanceOrderStatus(
@@ -1177,20 +1214,22 @@ export function OrderDetailView({
                             )
                           )
                         }
+                        className="w-full"
                       >
                         {nextStep.label}
-                      </Button>
+                      </LoadingButton>
                     </div>
                   ) : null}
 
                   {showRefundTrigger ? (
                     <Button
+                      variant="secondary"
+                      size="small"
+                      leadingIcon={RiAnticlockwiseLine}
                       type="button"
-                      mode="secondary"
-                      iconStart={<RotateCcwIcon aria-hidden="true" />}
-                      className="w-full"
                       disabled={isOrderBusy}
                       onClick={openRefundDialog}
+                      className="w-full"
                     >
                       Refund
                     </Button>
@@ -1198,39 +1237,42 @@ export function OrderDetailView({
 
                   {cancellable ? (
                     confirmingCancel ? (
-                      <div className="flex items-center gap-2 pt-1 starting:scale-[0.98] starting:opacity-0 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none">
+                      <div className="flex items-center gap-2 pt-1 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:scale-[0.98] starting:opacity-0">
                         <Button
+                          variant="secondary"
+                          size="small"
                           type="button"
-                          mode="secondary"
-                          className="flex-1"
                           disabled={isOrderBusy}
                           onClick={() => setConfirmingCancel(false)}
+                          className="flex-1"
                         >
                           Keep order
                         </Button>
-                        <Button
+                        <LoadingButton
+                          variant="danger"
+                          size="small"
+                          leadingIcon={RiCloseLine}
+                          isLoading={pendingAction === "cancel"}
                           type="button"
-                          mode="destructive"
-                          iconStart="x"
-                          className="flex-1"
                           disabled={isOrderBusy && pendingAction !== "cancel"}
-                          loading={{ isLoading: pendingAction === "cancel" }}
                           onClick={() =>
                             void runAction("cancel", () =>
                               advanceOrderStatus(order.id, "expired")
                             )
                           }
+                          className="flex-1"
                         >
                           Confirm cancel
-                        </Button>
+                        </LoadingButton>
                       </div>
                     ) : (
                       <Button
+                        variant="secondary"
+                        size="small"
                         type="button"
-                        mode="ghost"
-                        className="w-full text-text-secondary"
                         disabled={isOrderBusy}
                         onClick={() => setConfirmingCancel(true)}
+                        className="w-full text-text-secondary"
                       >
                         Cancel order
                       </Button>
@@ -1240,8 +1282,8 @@ export function OrderDetailView({
               </section>
             ) : null}
 
-            <section className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
-              <h2 className="text-body-regular-medium text-text-primary">
+            <section className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+              <h2 className="text-headline-medium text-text-primary">
                 Customer and delivery
               </h2>
 
@@ -1254,26 +1296,23 @@ export function OrderDetailView({
                     width={36}
                     height={36}
                     onError={() => setFailedAvatarUrl(safeCustomerAvatarUrl)}
-                    buttonClassName="size-9 shrink-0 rounded-full bg-bg-secondary ring-1 ring-inset ring-border"
+                    buttonClassName="size-9 shrink-0 rounded-full bg-background-secondary-default ring-1 ring-inset ring-border-button-default"
                     className="size-full object-cover"
                   />
                 ) : (
-                  <Avatar
+                  <PersonAvatar
+                    name={order.customerName}
                     src={getUserAvatarUrl(
                       order.telegramUserId ||
                         order.telegramHandle ||
                         order.customerName
                     )}
-                    fallbackText={order.customerName}
-                    imageAlt={order.customerName}
-                    size={36}
-                    textSize="small"
-                    className="shrink-0 rounded-full"
+                    size="lg"
                   />
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-body-small-medium text-text-primary">
+                    <span className="truncate text-body-medium text-text-primary">
                       {order.customerName}
                     </span>
                     {order.telegramHandle ? (
@@ -1281,16 +1320,14 @@ export function OrderDetailView({
                         href={`https://t.me/${order.telegramHandle.replace(/^@/, "")}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
+                        className="inline-flex shrink-0 items-center gap-1 text-body-2-medium text-accent-600 hover:underline"
                       >
                         <span>
                           {order.customerName === order.telegramHandle
                             ? "Open Telegram"
                             : order.telegramHandle}
                         </span>
-                        <HugeiconsIcon
-                          icon={LinkSquare02Icon}
-                          strokeWidth={2}
+                        <RiExternalLinkLine
                           aria-hidden="true"
                           className="size-3"
                         />
@@ -1298,12 +1335,10 @@ export function OrderDetailView({
                     ) : order.telegramUserId ? (
                       <a
                         href={`tg://user?id=${order.telegramUserId}`}
-                        className="inline-flex shrink-0 items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
+                        className="inline-flex shrink-0 items-center gap-1 text-body-2-medium text-accent-600 hover:underline"
                       >
                         <span>Message on Telegram</span>
-                        <HugeiconsIcon
-                          icon={LinkSquare02Icon}
-                          strokeWidth={2}
+                        <RiExternalLinkLine
                           aria-hidden="true"
                           className="size-3"
                         />
@@ -1311,7 +1346,7 @@ export function OrderDetailView({
                     ) : null}
                   </div>
                   {order.telegramUserId ? (
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body-mini-regular text-text-tertiary">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body-2-regular text-text-tertiary">
                       <span className="font-mono tabular-nums">
                         Telegram ID {order.telegramUserId}
                       </span>
@@ -1323,27 +1358,33 @@ export function OrderDetailView({
                 </div>
               </div>
 
-              <Separator />
+              <div
+                role="separator"
+                className="h-px w-full shrink-0 bg-separator-border"
+              />
 
               <div className="flex flex-col gap-2.5">
                 {order.phone ? (
                   <a
                     href={`tel:${order.phone.replace(/\s+/g, "")}`}
-                    className="inline-flex w-fit items-center gap-1.5 text-body-small-regular text-text-secondary transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:text-text-primary motion-reduce:transition-none"
+                    className="inline-flex w-fit items-center gap-1.5 text-body-regular text-text-secondary transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:text-text-primary motion-reduce:transition-none"
                   >
-                    <PhoneIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                    <RiPhoneLine
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0"
+                    />
                     <span className="tabular-nums">{order.phone}</span>
                   </a>
                 ) : null}
 
                 {order.address || order.deliveryLocation ? (
-                  <div className="flex flex-col gap-1 text-body-small-regular text-text-secondary">
+                  <div className="flex flex-col gap-1 text-body-regular text-text-secondary">
                     <div className="flex items-start gap-1.5">
-                      <MapPinIcon
+                      <RiMapPinLine
                         aria-hidden="true"
                         className="mt-0.5 size-3.5 shrink-0 text-text-tertiary"
                       />
-                      <span className="wrap-anywhere leading-relaxed">
+                      <span className="leading-relaxed wrap-anywhere">
                         {order.address || order.deliveryLocation?.formattedEn}
                       </span>
                     </div>
@@ -1354,7 +1395,7 @@ export function OrderDetailView({
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="ms-5 inline-flex w-fit items-center gap-1 font-mono text-body-mini-regular text-blue-emphasis tabular-nums hover:underline"
+                        className="ms-5 inline-flex w-fit items-center gap-1 font-mono text-body-2-regular text-accent-600 tabular-nums hover:underline"
                       >
                         {`${order.deliveryLocation.coordinates.lat.toFixed(5)}, ${order.deliveryLocation.coordinates.lng.toFixed(5)}`}
                       </a>
@@ -1363,25 +1404,23 @@ export function OrderDetailView({
                 ) : null}
 
                 {order.note ? (
-                  <p className="rounded-lg bg-bg-secondary px-3 py-2 text-body-mini-regular text-text-secondary">
+                  <p className="rounded-lg bg-background-secondary-default px-3 py-2 text-body-2-regular text-text-secondary">
                     {order.note}
                   </p>
                 ) : null}
 
                 {order.trackingNumber ? (
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3 py-2 text-body-mini-regular">
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-background-secondary-default px-3 py-2 text-body-2-regular">
                     <span className="text-text-secondary">Tracking number</span>
                     {order.trackingUrl ? (
                       <a
                         href={order.trackingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-w-0 items-center gap-1 truncate font-mono text-blue-emphasis hover:underline"
+                        className="inline-flex min-w-0 items-center gap-1 truncate font-mono text-accent-600 hover:underline"
                       >
                         <span className="truncate">{order.trackingNumber}</span>
-                        <HugeiconsIcon
-                          icon={LinkSquare02Icon}
-                          strokeWidth={2}
+                        <RiExternalLinkLine
                           aria-hidden="true"
                           className="size-3 shrink-0"
                         />
@@ -1395,28 +1434,24 @@ export function OrderDetailView({
                 ) : null}
 
                 {order.trackingToken ? (
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3 py-2 text-body-mini-regular">
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-background-secondary-default px-3 py-2 text-body-2-regular">
                     <span className="text-text-secondary">Tracking link</span>
                     <button
                       type="button"
                       onClick={handleCopyTrackingLink}
-                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-body-2-medium text-accent-600 hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                     >
                       <span
                         key={copiedTracking ? "copied" : "copy"}
-                        className="inline-flex items-center starting:scale-95 starting:opacity-0 starting:blur-xs transition-[opacity,transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                        className="inline-flex items-center transition-[opacity,transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:scale-95 starting:opacity-0 starting:blur-xs"
                       >
                         {copiedTracking ? (
-                          <HugeiconsIcon
-                            icon={Tick02Icon}
-                            strokeWidth={2}
+                          <RiCheckLine
                             aria-hidden="true"
-                            className="size-3 text-green-emphasis"
+                            className="size-3 text-status-lime-text"
                           />
                         ) : (
-                          <HugeiconsIcon
-                            icon={Copy01Icon}
-                            strokeWidth={2}
+                          <RiFileCopyLine
                             aria-hidden="true"
                             className="size-3"
                           />
@@ -1428,7 +1463,7 @@ export function OrderDetailView({
                 ) : null}
 
                 {!hasCustomerContact ? (
-                  <p className="text-body-mini-regular text-text-tertiary">
+                  <p className="text-body-2-regular text-text-tertiary">
                     Ordered directly in Telegram chat — no separate delivery
                     address submitted.
                   </p>
@@ -1450,40 +1485,39 @@ export function OrderDetailView({
         canSendToChat={canSendToChat}
       />
 
-      <ConfirmDialog
-        open={refundOpen}
+      <ConfirmModal
+        variant="danger"
+        isOpen={refundOpen}
         onOpenChange={(nextOpen) => {
           if (pendingAction !== "refund") setRefundOpen(nextOpen)
         }}
-        variant="destructive"
         isLoading={pendingAction === "refund"}
         title={`Refund order #${order.orderNumber}?`}
         description={`Remaining refundable balance: ${formatMoney(progress.refundableMinor, activeStore.currency)}.`}
-        confirmText="Confirm refund"
-        cancelText="Cancel"
+        confirmLabel="Confirm refund"
+        cancelLabel="Cancel"
         onConfirm={() => void handleConfirmRefund()}
       >
         <div className="flex flex-col gap-3">
-          <Input
+          <NumberInput
             id="refund-amount"
             label={`Refund amount (${activeStore.currency})`}
-            type="number"
             min={activeStore.currency === "KHR" ? 1 : 0.01}
             step={activeStore.currency === "KHR" ? "100" : "0.01"}
             value={refundAmountInput}
-            onChange={(event) => setRefundAmountInput(event.target.value)}
+            onChange={(value) => setRefundAmountInput(value)}
             inputClassName="font-mono tabular-nums"
           />
           <Input
             id="refund-reason"
             label="Reason"
-            endLabel="Optional"
             placeholder="Customer requested cancellation"
             value={refundReason}
-            onChange={(event) => setRefundReason(event.target.value)}
+            onChange={(value) => setRefundReason(value)}
+            hint="Optional"
           />
         </div>
-      </ConfirmDialog>
+      </ConfirmModal>
     </>
   )
 }

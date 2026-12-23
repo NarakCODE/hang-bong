@@ -3,8 +3,7 @@
 import * as React from "react"
 import { useParams } from "next/navigation"
 
-import { Button } from "@workspace/ui/components/ui/button"
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
@@ -16,6 +15,7 @@ import { useOrderDetail } from "@/hooks"
 import { mapApiOrderToUi } from "@/lib/api/mappers"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { ButtonNextLink } from "@/components/ui/links"
 
 export default function OrderDetailPageClient() {
   const params = useParams<{ orderId: string }>()
@@ -68,7 +68,9 @@ export default function OrderDetailPageClient() {
     return orderFromList
   }, [canViewAllOrders, detailQuery.data, orderFromList])
 
-  const currentIndex = order ? scopedOrders.findIndex((item) => item.id === order.id) : -1
+  const currentIndex = order
+    ? scopedOrders.findIndex((item) => item.id === order.id)
+    : -1
   const prevOrder =
     currentIndex > 0
       ? {
@@ -88,14 +90,14 @@ export default function OrderDetailPageClient() {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
+          figure="no-files"
           size="page"
-          icon="lock"
           title="Orders are hidden for catalog editors"
           description="Switch to owner, manager, cashier, or fulfillment to view and process orders."
-          action={
-            <Button mode="primary" href="/dashboard/products">
+          actions={
+            <ButtonNextLink size="small" href="/dashboard/products">
               Open catalog
-            </Button>
+            </ButtonNextLink>
           }
         />
       </div>
@@ -107,8 +109,7 @@ export default function OrderDetailPageClient() {
   }
 
   const isNotFound =
-    detailQuery.error?.status === 404 ||
-    detailQuery.error?.code === "NOT_FOUND"
+    detailQuery.error?.status === 404 || detailQuery.error?.code === "NOT_FOUND"
 
   if (!order && detailQuery.error && !isNotFound) {
     return (
@@ -126,16 +127,20 @@ export default function OrderDetailPageClient() {
   if (!order) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 pb-12 sm:px-6 md:pt-8">
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
           <EmptyState
+            figure="no-results"
             size="section"
-            icon="no-results"
             title="Order not found"
             description="This order may have been removed or belongs to another store."
-            action={
-              <Button mode="secondary" href="/dashboard/orders">
+            actions={
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                href="/dashboard/orders"
+              >
                 Back to orders
-              </Button>
+              </ButtonNextLink>
             }
           />
         </div>
@@ -154,7 +159,9 @@ export default function OrderDetailPageClient() {
       />
       <RejectPaymentSlipDialog
         orderId={rejectTargetId}
-        orderNumber={rejectTargetId === order.id ? order.orderNumber : undefined}
+        orderNumber={
+          rejectTargetId === order.id ? order.orderNumber : undefined
+        }
         onClose={() => setRejectTargetId(null)}
       />
     </>

@@ -1,4 +1,4 @@
-import { Avatar } from "@workspace/ui/components/ui/avatar"
+import { RiSparkling2Fill } from "@remixicon/react"
 
 import type { Locale } from "@/lib/hangbong-types"
 
@@ -7,19 +7,16 @@ export interface AiBotAvatarProps {
   size?: number
 }
 
-/** Circular gradient orb avatar representing the store's AI assistant. */
+/** Round avatar of the store's AI assistant. */
 export function AiBotAvatar({ locale = "en", size = 28 }: AiBotAvatarProps) {
   return (
-    <Avatar
-      fallback={
-        <span
-          aria-hidden="true"
-          className="size-full rounded-full bg-bot-orb"
-        />
-      }
-      fallbackText={locale === "km" ? "ជំនួយការ AI" : "AI assistant"}
-      size={size}
-      className="rounded-full"
-    />
+    <span
+      role="img"
+      aria-label={locale === "km" ? "ជំនួយការ AI" : "AI assistant"}
+      style={{ width: size, height: size }}
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-button-ghost-background text-button-ghost-foreground"
+    >
+      <RiSparkling2Fill aria-hidden="true" className="size-1/2" />
+    </span>
   )
 }

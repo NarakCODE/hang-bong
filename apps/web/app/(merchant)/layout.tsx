@@ -12,7 +12,6 @@ import {
   getCachedDashboardBootstrap,
   prefetchMerchantLayoutQueries,
 } from "@/lib/query/server-prefetch"
-import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 
 export default async function MerchantLayout({
   children,
@@ -63,7 +62,6 @@ export default async function MerchantLayout({
           <MerchantHangBongProvider>
             <MerchantPageSearchProvider>
               {children}
-              <DrawerProvider />
             </MerchantPageSearchProvider>
           </MerchantHangBongProvider>
         </NotificationsProvider>
