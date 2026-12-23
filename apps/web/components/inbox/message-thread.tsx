@@ -1342,12 +1342,12 @@ function MessageThreadInner({
   ) => (
     <span
       className={cx(
-        "inline-flex shrink-0 items-center gap-1 text-caption-1-regular tabular-nums select-none",
+        "inline-flex shrink-0 items-center gap-1 text-caption-1-regular tabular-nums",
         onSolid ? "text-white opacity-80" : "text-text-tertiary",
         className
       )}
     >
-      <span>{formatMessageTimestamp(msg.createdAt)}</span>
+      <span>{formatMessageTimestamp(msg.createdAt, locale)}</span>
       {renderInlineDeliveryIcon(msg, onSolid)}
     </span>
   )
@@ -2378,7 +2378,11 @@ function MessageThreadInner({
 
             {canReply ? (
               <Select
-                aria-label={`${locale === "km" ? statusMeta.labelKm : statusMeta.label} — ${locale === "km" ? "ស្ថានភាពការសន្ទនា" : "Conversation status"}`}
+                aria-label={
+                  locale === "km"
+                    ? "ស្ថានភាពការសន្ទនា"
+                    : "Conversation status"
+                }
                 size="sm"
                 className="min-w-24"
                 isDisabled={updatingStatus}
@@ -2595,8 +2599,12 @@ function MessageThreadInner({
                   </span>
                   <span className="text-text-secondary tabular-nums">
                     {draft.items.length}{" "}
-                    {draft.items.length === 1 ? "item" : "items"} ·{" "}
-                    {formatMinor(draft.totalMinor, draft.currency)}
+                    {new Intl.PluralRules("en-US").select(
+                      draft.items.length
+                    ) === "one"
+                      ? "item"
+                      : "items"}{" "}
+                    · {formatMinor(draft.totalMinor, draft.currency)}
                   </span>
                   {draft.note ? (
                     <span className="hidden truncate text-text-tertiary sm:inline">
@@ -3343,7 +3351,7 @@ function MessageThreadInner({
                   onKeyDown={handleTextareaKeyDown}
                   onPaste={handleComposerPaste}
                   className={cx(
-                    "scrollbar-custom field-sizing-content max-h-32 min-h-8 w-full resize-none bg-transparent text-body-regular text-text-primary outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed",
+                    "scrollbar-custom field-sizing-content max-h-32 min-h-8 w-full resize-none bg-transparent text-body-regular text-text-primary outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed max-sm:text-base",
                     (locale === "km" || containsKhmer(draftText)) &&
                       "leading-relaxed"
                   )}
@@ -3774,7 +3782,6 @@ function MessageThreadInner({
                   liveQrState.status === "review_required") ? (
                   <LoadingButton
                     variant="secondary"
-                    size="small"
                     leadingIcon={RiRefreshLine}
                     isLoading={
                       checkingPaymentRequestId === liveQrState.paymentRequestId
@@ -3792,7 +3799,6 @@ function MessageThreadInner({
                   <>
                     <Button
                       variant="secondary"
-                      size="small"
                       leadingIcon={RiFileCopyLine}
                       type="button"
                       onClick={() => copyPayLink(liveQrState.publicToken!)}
@@ -3801,7 +3807,6 @@ function MessageThreadInner({
                     </Button>
                     <ButtonLink
                       variant="secondary"
-                      size="small"
                       trailingIcon={RiExternalLinkLine}
                       href={`/pay/${encodeURIComponent(liveQrState.publicToken)}`}
                       target="_blank"
@@ -3813,7 +3818,6 @@ function MessageThreadInner({
                 ) : null}
               </div>
               <Button
-                size="small"
                 type="button"
                 onClick={() => setQrModalOpen(false)}
               >

@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { BroadcastFormPage } from "@/components/dashboard/broadcast-form-page"
 import {
+  broadcastAudienceKey,
   formatCustomerCount,
+  insertAtSelection,
   toDateTimeLocalInput,
   validateBroadcastForm,
 } from "@/components/dashboard/broadcast-shared"
@@ -47,7 +49,7 @@ test("validateBroadcastForm checks required fields, label audience, limits, and 
   assert.deepEqual(ok, {})
 })
 
-test("validateBroadcastForm requires a future schedule in edit mode and formats datetime-local", () => {
+test("validateBroadcastForm requires a future send time and formats datetime-local", () => {
   const nowMs = Date.parse("2026-12-22T04:00:00.000Z")
   const missingSchedule = validateBroadcastForm({
     title: "Scheduled drop",
@@ -60,7 +62,7 @@ test("validateBroadcastForm requires a future schedule in edit mode and formats 
     scheduledLocal: "",
     ctaLabel: "",
     ctaUrl: "",
-    editing: true,
+    scheduleRequired: true,
     nowMs,
   })
   assert.match(missingSchedule.scheduledLocal ?? "", /future/i)
@@ -76,7 +78,7 @@ test("validateBroadcastForm requires a future schedule in edit mode and formats 
     scheduledLocal: "2020-01-01T10:00",
     ctaLabel: "",
     ctaUrl: "",
-    editing: true,
+    scheduleRequired: true,
     nowMs,
   })
   assert.match(pastSchedule.scheduledLocal ?? "", /future/i)
@@ -117,13 +119,20 @@ test("BroadcastFormPage renders two-column layout with single primary submit, lo
   assert.match(html, /scroll-pb-28/)
   assert.match(html, /role="radiogroup"/)
   assert.match(html, /type="radio"/)
-  assert.match(html, /aria-pressed="/)
+  assert.match(html, /Filter by label/)
+  assert.doesNotMatch(html, /aria-pressed="/)
+  assert.match(html, /Send now/)
+  assert.match(html, /Schedule for later/)
+  assert.doesNotMatch(html, /type="datetime-local"/)
   assert.match(html, /Telegram preview/)
-  assert.match(html, /Use bot link/)
+  assert.match(html, /Add a button under the message/)
   assert.match(html, /role="region"[^>]*aria-label="Broadcast form actions"/)
   const submitButtons = html.match(/<button[^>]*type="submit"/g) ?? []
   assert.equal(submitButtons.length, 1)
-  assert.doesNotMatch(html, /<button[^>]*type="submit"[^>]*\sdisabled(?:=|\s|>)/i)
+  assert.doesNotMatch(
+    html,
+    /<button[^>]*type="submit"[^>]*\sdisabled(?:=|\s|>)/i
+  )
   assert.doesNotMatch(html, /text-text-link/)
   assert.doesNotMatch(
     html,
@@ -167,6 +176,55 @@ test("BroadcastFormPage renders edit mode copy, Delete trigger, and Save changes
   assert.match(html, /Edit scheduled broadcast/)
   assert.match(html, /Save changes/)
   assert.match(html, /Delete/)
+  assert.match(html, /type="datetime-local"/)
+  assert.doesNotMatch(html, /Send now/)
+  // A saved broadcast keeps its own recipient count until the audience changes.
+  assert.match(html, /4 customers/)
   const submitButtons = html.match(/<button[^>]*type="submit"/g) ?? []
   assert.equal(submitButtons.length, 1)
+})
+
+test("a new broadcast cannot use a past time, which would send it right away", () => {
+  const base = {
+    title: "Weekend restock",
+    audienceMode: "all_telegram" as const,
+    includeLabelIds: [],
+    recipientCount: 5,
+    messageText: "Hello",
+    maxMessageChars: 2000,
+    photoUrl: "",
+    scheduledLocal: "2020-01-01T10:00",
+    ctaLabel: "",
+    ctaUrl: "",
+  }
+  assert.match(validateBroadcastForm(base).scheduledLocal ?? "", /future/i)
+
+  const button = validateBroadcastForm({
+    ...base,
+    scheduledLocal: "",
+    buttonRequired: true,
+  })
+  assert.ok(button.ctaLabel)
+  assert.ok(button.ctaUrl)
+})
+
+test("broadcast helpers match audiences in any order and insert at the cursor", () => {
+  const key = (includeLabelIds: string[], excludeLabelIds: string[] = []) =>
+    broadcastAudienceKey({
+      audienceMode: "labels",
+      includeLabelIds,
+      excludeLabelIds,
+    })
+  assert.equal(key(["b", "a"]), key(["a", "b", "a"]))
+  assert.notEqual(key(["a"]), key([], ["a"]))
+
+  assert.deepEqual(insertAtSelection("Hi, welcome", "{{x}}", 2, 2), {
+    text: "Hi {{x}}, welcome",
+    caret: 8,
+  })
+  assert.deepEqual(insertAtSelection("Hi NAME!", "{{x}}", 3, 7), {
+    text: "Hi {{x}}!",
+    caret: 8,
+  })
+  assert.equal(insertAtSelection("", "{{x}}").text, "{{x}}")
 })

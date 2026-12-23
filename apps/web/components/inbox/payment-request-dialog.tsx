@@ -12,7 +12,6 @@ import {
   RiCheckLine,
   RiExternalLinkLine,
   RiFileCopyLine,
-  RiQrCodeLine,
 } from "@remixicon/react"
 
 import {
@@ -339,7 +338,6 @@ function PaymentRequestDialogBody({
           <ModalFooter>
             <Button
               variant="secondary"
-              size="small"
               type="button"
               onClick={onClose}
             >
@@ -353,34 +351,42 @@ function PaymentRequestDialogBody({
             {payableOrders.length > 0 ? (
               <Select
                 label="Payment type"
-
+                triggerClassName="w-full"
+                popoverClassName="w-(--trigger-width)"
                 selectedKey={mode}
                 onSelectionChange={(key) => {
                   const next = String(key)
                   handleModeChange(next as "custom" | "order")
                 }}
               >
-                <SelectItem id="custom">Custom amount</SelectItem>
-                <SelectItem id="order">Link to existing order</SelectItem>
+                <SelectItem id="custom" textValue="Custom amount">
+                  Custom amount
+                </SelectItem>
+                <SelectItem id="order" textValue="Link to existing order">
+                  Link to existing order
+                </SelectItem>
               </Select>
             ) : null}
 
             {mode === "order" && payableOrders.length > 0 ? (
               <Select
                 label="Customer order"
-
+                triggerClassName="w-full"
+                popoverClassName="w-(--trigger-width)"
                 selectedKey={selectedOrderId}
                 onSelectionChange={(key) => handleOrderChange(String(key))}
               >
-                {payableOrders.map((order) => (
-                  <SelectItem id={order.id} key={order.id}>
-                    #{order.orderNumber} ·{" "}
-                    {formatMinor(
-                      order.totalMinor,
-                      order.currency === "KHR" ? "KHR" : "USD"
-                    )}
-                  </SelectItem>
-                ))}
+                {payableOrders.map((order) => {
+                  const label = `#${order.orderNumber} · ${formatMinor(
+                    order.totalMinor,
+                    order.currency === "KHR" ? "KHR" : "USD"
+                  )}`
+                  return (
+                    <SelectItem id={order.id} key={order.id} textValue={label}>
+                      {label}
+                    </SelectItem>
+                  )
+                })}
               </Select>
             ) : null}
 
@@ -396,15 +402,20 @@ function PaymentRequestDialogBody({
               <div className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
                 <Select
                   label="Currency"
-
+                  triggerClassName="w-full"
+                  popoverClassName="w-(--trigger-width)"
                   selectedKey={currency}
                   onSelectionChange={(key) => {
                     const next = String(key)
                     setCurrency(next as Currency)
                   }}
                 >
-                  <SelectItem id="USD">USD ($)</SelectItem>
-                  <SelectItem id="KHR">KHR (៛)</SelectItem>
+                  <SelectItem id="USD" textValue="USD ($)">
+                    USD ($)
+                  </SelectItem>
+                  <SelectItem id="KHR" textValue="KHR (៛)">
+                    KHR (៛)
+                  </SelectItem>
                 </Select>
 
                 <Input
@@ -421,23 +432,29 @@ function PaymentRequestDialogBody({
             {matchingQrAccounts.length > 0 ? (
               <Select
                 label="Bank QR account"
-
+                triggerClassName="w-full"
+                popoverClassName="w-(--trigger-width)"
                 selectedKey={selectedQrId}
                 onSelectionChange={(key) => setSelectedQrId(String(key))}
               >
-                <SelectItem id="auto">Default store QR / KHQR</SelectItem>
-                {matchingQrAccounts.map((qr) => (
-                  <SelectItem id={qr.id} key={qr.id}>
-                    {qr.bankName} · {qr.accountName} ({qr.currency})
-                    {qr.isDefault ? " · Default" : ""}
-                  </SelectItem>
-                ))}
+                <SelectItem id="auto" textValue="Default store QR / KHQR">
+                  Default store QR / KHQR
+                </SelectItem>
+                {matchingQrAccounts.map((qr) => {
+                  const label = `${qr.bankName} · ${qr.accountName} (${qr.currency})${qr.isDefault ? " · Default" : ""}`
+                  return (
+                    <SelectItem id={qr.id} key={qr.id} textValue={label}>
+                      {label}
+                    </SelectItem>
+                  )
+                })}
               </Select>
             ) : null}
 
             <Select
               label="Expires in"
-
+              triggerClassName="w-full"
+              popoverClassName="w-(--trigger-width)"
               selectedKey={expiryMinutes}
               onSelectionChange={(key) => setExpiryMinutes(String(key))}
             >
@@ -470,7 +487,6 @@ function PaymentRequestDialogBody({
           <ModalFooter>
             <Button
               variant="secondary"
-              size="small"
               type="button"
               disabled={submitting}
               onClick={onClose}
@@ -478,8 +494,6 @@ function PaymentRequestDialogBody({
               Cancel
             </Button>
             <LoadingButton
-              size="small"
-              leadingIcon={RiQrCodeLine}
               isLoading={submitting}
               type="submit"
               disabled={submitting}

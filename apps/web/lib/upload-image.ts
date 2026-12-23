@@ -139,12 +139,13 @@ export async function uploadValidatedImages(options: {
   files: File[]
   maxRemaining: number
   maxReachedMessage: string
+  onProgress?: (percent: number) => void
   upload: (input: {
     imageBase64: string
     contentType: AllowedImageType
   }) => Promise<ApiResult<{ url: string }>>
 }): Promise<string[]> {
-  const { files, maxRemaining, maxReachedMessage, upload } = options
+  const { files, maxRemaining, maxReachedMessage, onProgress, upload } = options
   if (files.length === 0) return []
   const batch = files.slice(0, Math.max(0, maxRemaining))
   if (batch.length === 0) {
@@ -153,7 +154,9 @@ export async function uploadValidatedImages(options: {
   }
 
   const uploaded: string[] = []
-  for (const file of batch) {
+  for (let i = 0; i < batch.length; i += 1) {
+    const file = batch[i]!
+    onProgress?.(Math.round(((i + 0.15) / batch.length) * 100))
     const mimeType = inferImageMimeType(file)
     if (!mimeType) {
       toast.warning(`Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`)
@@ -162,12 +165,14 @@ export async function uploadValidatedImages(options: {
     const prepared = await prepareImageForUpload(file, mimeType)
     if (!prepared) continue
 
+    onProgress?.(Math.round(((i + 0.5) / batch.length) * 100))
     const result = await upload(prepared)
     if (!result.ok) {
       toast.warning(result.message)
       continue
     }
     uploaded.push(result.data.url)
+    onProgress?.(Math.round(((i + 1) / batch.length) * 100))
   }
   return uploaded
 }

@@ -2,12 +2,7 @@
 
 import * as React from "react"
 import type { Currency, DeliveryZoneDto } from "@hangbong/contracts"
-import {
-  RiAddLine,
-  RiCheckLine,
-  RiDeleteBinLine,
-  RiPencilLine,
-} from "@remixicon/react"
+import { RiAddLine, RiDeleteBinLine, RiPencilLine } from "@remixicon/react"
 
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
@@ -276,7 +271,7 @@ export function SettingsDeliveryZonesSection({
         footer="Customers or carrier rates can link to geographical zones. Orders above a zone's free-shipping threshold automatically waive the fee."
       >
         {status.error ? (
-          <div className="px-4 py-4 sm:px-5">
+          <div className="py-3 pe-3">
             <DashboardInlineError
               message={status.error}
               onRetry={() => void status.retry()}
@@ -295,7 +290,7 @@ export function SettingsDeliveryZonesSection({
             {Array.from({ length: 2 }).map((_, index) => (
               <div
                 key={index}
-                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+                className="flex flex-col gap-3 py-2.5 pe-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Skeleton
@@ -323,7 +318,7 @@ export function SettingsDeliveryZonesSection({
             ))}
           </div>
         ) : zones.length === 0 ? (
-          <div className="px-4 py-6 sm:px-5">
+          <div className="py-6 pe-3">
             <EmptyState
               figure="no-files"
               size="section"
@@ -336,6 +331,7 @@ export function SettingsDeliveryZonesSection({
             <SettingsRow
               key={zone.id}
               title={zone.name}
+              isRecord
               description={
                 <>
                   {zone.nameKm ? (
@@ -492,7 +488,6 @@ export function SettingsDeliveryZonesSection({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiCheckLine}
             isLoading={savingZone}
             type="submit"
             form="delivery-zone-form"

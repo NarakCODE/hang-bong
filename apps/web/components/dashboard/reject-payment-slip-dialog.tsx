@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { RiCloseLine } from "@remixicon/react"
 
 import {
   Modal,
@@ -135,7 +134,6 @@ export function RejectPaymentSlipDialog({
         <LoadingButton
           variant="danger"
           size="small"
-          leadingIcon={RiCloseLine}
           isLoading={rejecting}
           type="button"
           onClick={() => void handleConfirm()}

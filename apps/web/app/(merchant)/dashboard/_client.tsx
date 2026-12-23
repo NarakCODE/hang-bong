@@ -4,8 +4,22 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import welcomeWave from "wobli/icons/welcome-wave"
-import { RiArrowRightSLine } from "@remixicon/react"
+import {
+  RiArrowRightSLine,
+  RiBox3Fill,
+  RiCalendarCheckFill,
+  RiCoinsFill,
+  RiGroupFill,
+  RiRepeatFill,
+  RiShoppingBasket2Fill,
+  RiTimeFill,
+  RiUserAddFill,
+} from "@remixicon/react"
 
+import {
+  StatCards,
+  type Stat,
+} from "@workspace/ui/components/application/dashboard/stat-cards"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { Button } from "@workspace/ui/components/base/buttons/button"
@@ -30,7 +44,6 @@ import {
 import { ResourceIndexPage } from "@/components/dashboard/resource-index-layout"
 import {
   SegmentedBreakdownBar,
-  SummarySparkline,
   type SegmentedBreakdownItem,
 } from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -268,21 +281,6 @@ function DashboardOverviewContent() {
 
   const displayRevenueMinor = visibleAnalytics?.paidRevenueMinor ?? 0
   const displayPaidCount = visibleAnalytics?.paidOrderCount ?? 0
-
-  const revenueSparkline = React.useMemo(() => {
-    const paidStatuses = new Set(["paid", "preparing", "shipped", "completed"])
-    const byDay = new Map<string, number>()
-    for (const order of orders) {
-      if (!paidStatuses.has(order.status)) continue
-      const ts = Date.parse(order.createdAt)
-      if (Number.isNaN(ts)) continue
-      const dayKey = new Date(ts).toISOString().slice(0, 10)
-      byDay.set(dayKey, (byDay.get(dayKey) ?? 0) + order.totalMinor)
-    }
-    return [...byDay.entries()]
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([, total]) => total)
-  }, [orders])
 
   const orderStatusSegments = React.useMemo<SegmentedBreakdownItem[]>(() => {
     let paidCount = 0
@@ -574,7 +572,7 @@ function DashboardOverviewContent() {
           </h2>
           {canViewFinance ? (
             <Button
-              variant="secondary"
+              variant="ghost"
               size="small"
               type="button"
               onClick={() => handleTabChange("finance")}
@@ -585,221 +583,191 @@ function DashboardOverviewContent() {
         </div>
         <div
           aria-label={isKm ? "សូចនាករសំខាន់ៗរបស់ហាង" : "Key store metrics"}
-          className="grid gap-3 sm:grid-cols-3"
+          aria-busy={analyticsSwitching || undefined}
+          className={cx(
+            "flex flex-col gap-3 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            analyticsSwitching && "opacity-60"
+          )}
         >
-          <div className="flex min-w-0 flex-col justify-between gap-2 rounded-3xl border border-border-button-default bg-background-full p-4">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <span className="truncate text-body-2-medium text-text-secondary">
-                {timeframe === "today"
-                  ? isKm
-                    ? "ចំណូលថ្ងៃនេះ"
-                    : "Today's revenue"
-                  : isKm
-                    ? "ចំណូលក្នុងរយៈពេលនេះ"
-                    : "Period revenue"}
-              </span>
-              {canViewFinance ? (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  type="button"
-                  onClick={() => handleTabChange("finance")}
-                  aria-label={
-                    isKm ? "មើលចំណូលក្នុងហិរញ្ញវត្ថុ" : "View revenue in finance"
-                  }
+          {analyticsInitialLoading ||
+          ordersStatus.loading ||
+          productsStatus.loading ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label={isKm ? "កំពុងផ្ទុកសូចនាករ" : "Loading metrics"}
+              className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            >
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="flex min-w-0 flex-col rounded-2xl bg-background-secondary-default p-2"
                 >
-                  {isKm ? "មើល" : "View"}
-                </Button>
-              ) : null}
-            </div>
-            {analyticsInitialLoading ? (
-              <>
-                <Skeleton
-                  shape="text"
-                  className="h-3.5"
-                  style={{ width: "55%" }}
-                />
-                <Skeleton
-                  shape="text"
-                  className="h-3.5"
-                  style={{ width: "65%" }}
-                />
-              </>
-            ) : analyticsQuery.error && visibleAnalytics === undefined ? (
-              <>
-                <span className="text-title-1-medium text-text-tertiary tabular-nums">
-                  —
-                </span>
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  type="button"
-                  onClick={() => void analyticsQuery.refresh()}
-                  className="w-fit"
-                >
-                  {isKm ? "ព្យាយាមផ្ទុកម្តងទៀត" : "Retry analytics"}
-                </Button>
-              </>
-            ) : (
-              <div
-                className={cx(
-                  "flex min-w-0 flex-col gap-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                  analyticsSwitching && "opacity-60"
-                )}
-              >
-                <div className="flex min-w-0 items-end justify-between gap-2">
-                  <span className="truncate text-title-1-medium text-text-primary tabular-nums">
-                    {formatMoney(displayRevenueMinor, currency)}
-                  </span>
-                  {revenueSparkline.length >= 2 ? (
-                    <SummarySparkline
-                      values={revenueSparkline}
-                      label="Paid order revenue trend"
-                      tone="primary"
-                    />
-                  ) : null}
+                  <div className="p-2">
+                    <Skeleton shape="rect" className="size-10 rounded-2lg" />
+                  </div>
+                  <div className="flex flex-col gap-2 px-2 pt-2.5 pb-3.5">
+                    <Skeleton shape="text" className="h-4 w-24" />
+                    <Skeleton shape="text" className="h-8 w-32" />
+                  </div>
+                  <Skeleton shape="rect" className="h-9 w-full rounded-2lg" />
                 </div>
-                <span className="truncate text-body-2-regular text-text-tertiary">
-                  {timeframe === "today"
-                    ? isKm
-                      ? "បានបង់ថ្ងៃនេះ"
-                      : "Paid today"
-                    : isKm
-                      ? "បានបង់ក្នុងរយៈពេលនេះ"
-                      : "Paid in period"}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex min-w-0 flex-col justify-between gap-2 rounded-3xl border border-border-button-default bg-background-full p-4">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <span className="truncate text-body-2-medium text-text-secondary">
-                {isKm ? "ការបញ្ជាទិញបានបង់" : "Paid orders"}
-              </span>
-              <ButtonNextLink
-                variant="secondary"
-                size="xs"
-                href="/dashboard/orders"
-                aria-label={isKm ? "មើលការបញ្ជាទិញបានបង់" : "View paid orders"}
-              >
-                {isKm ? "មើល" : "View"}
-              </ButtonNextLink>
+              ))}
             </div>
-            {analyticsInitialLoading ? (
-              <>
-                <Skeleton
-                  shape="text"
-                  className="h-3.5"
-                  style={{ width: "45%" }}
-                />
-                <Skeleton
-                  shape="text"
-                  className="h-3.5"
-                  style={{ width: "60%" }}
-                />
-              </>
-            ) : analyticsQuery.error && visibleAnalytics === undefined ? (
-              <>
-                <span className="text-title-1-medium text-text-tertiary tabular-nums">
-                  —
-                </span>
-                <span className="text-body-2-regular text-text-tertiary">
-                  {isKm ? "ផ្ទៀងផ្ទាត់តាម KHQR" : "Confirmed via KHQR"}
-                </span>
-              </>
-            ) : (
-              <div
-                className={cx(
-                  "flex min-w-0 flex-col gap-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                  analyticsSwitching && "opacity-60"
-                )}
-              >
-                <span className="truncate text-title-1-medium text-text-primary tabular-nums">
-                  {displayPaidCount}
-                </span>
-                <span className="truncate text-body-2-regular text-text-tertiary tabular-nums">
-                  {visibleAnalytics
-                    ? isKm
-                      ? `${visibleAnalytics.totalOrderCount} ការបញ្ជាទិញសរុប`
-                      : `${visibleAnalytics.totalOrderCount} total orders`
-                    : isKm
-                      ? "ផ្ទៀងផ្ទាត់តាម KHQR"
-                      : "Confirmed via KHQR"}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex min-w-0 flex-col justify-between gap-2 rounded-3xl border border-border-button-default bg-background-full p-4">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <span className="truncate text-body-2-medium text-text-secondary">
-                {isKm ? "រង់ចាំការផ្ទៀងផ្ទាត់" : "Awaiting verification"}
-              </span>
-              <ButtonNextLink
+          ) : (
+            <StatCards
+              variant="footer"
+              stats={
+                [
+                  {
+                    icon: RiCoinsFill,
+                    label:
+                      timeframe === "today"
+                        ? isKm
+                          ? "ចំណូលថ្ងៃនេះ"
+                          : "Today's revenue"
+                        : isKm
+                          ? "ចំណូលក្នុងរយៈពេលនេះ"
+                          : "Period revenue",
+                    value:
+                      analyticsQuery.error && visibleAnalytics === undefined
+                        ? "—"
+                        : formatMoney(displayRevenueMinor, currency),
+                    delta: isKm
+                      ? `${displayPaidCount} បានបង់`
+                      : `${displayPaidCount} paid`,
+                    deltaColor: displayPaidCount > 0 ? "lime" : "neutral",
+                    tone: "blue",
+                    caption:
+                      timeframe === "today"
+                        ? isKm
+                          ? "បានបង់ថ្ងៃនេះ"
+                          : "Paid today"
+                        : isKm
+                          ? "បានបង់ក្នុងរយៈពេលនេះ"
+                          : "Paid in period",
+                    hint: isKm
+                      ? "ចំណូលសរុបពីការបញ្ជាទិញដែលបានបង់ក្នុងរយៈពេលនេះ។"
+                      : "Gross paid revenue for the selected timeframe.",
+                  },
+                  {
+                    icon: RiShoppingBasket2Fill,
+                    label: isKm ? "ការបញ្ជាទិញបានបង់" : "Paid orders",
+                    value:
+                      analyticsQuery.error && visibleAnalytics === undefined
+                        ? "—"
+                        : displayPaidCount.toLocaleString("en-US"),
+                    delta: visibleAnalytics
+                      ? `${visibleAnalytics.conversionRate}%`
+                      : "—",
+                    deltaColor:
+                      visibleAnalytics && visibleAnalytics.conversionRate > 0
+                        ? "lime"
+                        : "neutral",
+                    tone: "orange",
+                    caption: visibleAnalytics
+                      ? isKm
+                        ? `${visibleAnalytics.totalOrderCount} ការបញ្ជាទិញសរុប`
+                        : `${visibleAnalytics.totalOrderCount} total orders`
+                      : isKm
+                        ? "ផ្ទៀងផ្ទាត់តាម KHQR"
+                        : "Confirmed via KHQR",
+                    hint: isKm
+                      ? "ការបញ្ជាទិញដែលបានបញ្ជាក់ការទូទាត់ក្នុងរយៈពេលនេះ។"
+                      : "Orders confirmed as paid in the selected timeframe.",
+                  },
+                  {
+                    icon: RiTimeFill,
+                    label: isKm
+                      ? "រង់ចាំការផ្ទៀងផ្ទាត់"
+                      : "Awaiting verification",
+                    value:
+                      analyticsQuery.error && visibleAnalytics === undefined
+                        ? "—"
+                        : (
+                            visibleAnalytics?.awaitingVerificationCount ??
+                            pendingOrders.length
+                          ).toLocaleString("en-US"),
+                    delta:
+                      analyticsQuery.error && visibleAnalytics === undefined
+                        ? "—"
+                        : (visibleAnalytics?.awaitingVerificationCount ??
+                              pendingOrders.length) > 0
+                          ? isKm
+                            ? "ត្រូវពិនិត្យ"
+                            : "Needs review"
+                          : isKm
+                            ? "រួចរាល់"
+                            : "All clear",
+                    deltaColor:
+                      analyticsQuery.error && visibleAnalytics === undefined
+                        ? "neutral"
+                        : (visibleAnalytics?.awaitingVerificationCount ??
+                              pendingOrders.length) > 0
+                          ? "rose"
+                          : "lime",
+                    trend:
+                      analyticsQuery.error && visibleAnalytics === undefined
+                        ? undefined
+                        : (visibleAnalytics?.awaitingVerificationCount ??
+                              pendingOrders.length) > 0
+                          ? "up"
+                          : undefined,
+                    tone: "purple",
+                    caption: isKm
+                      ? "វិក្កយបត្រផ្ទេរប្រាក់ KHQR"
+                      : "Tier-1 KHQR bank slips",
+                    hint: isKm
+                      ? "វិក្កយបត្រផ្ទេរប្រាក់ដែលកំពុងរង់ចាំបុគ្គលិកពិនិត្យ។"
+                      : "Manual transfer slips waiting for staff approval.",
+                  },
+                  {
+                    icon: RiBox3Fill,
+                    label: isKm ? "ស្តុកជិតអស់" : "Low stock",
+                    value: lowStockVariants.length.toLocaleString("en-US"),
+                    delta:
+                      lowStockVariants.length > 0
+                        ? isKm
+                          ? "គួរបន្ថែម"
+                          : "Restock soon"
+                        : isKm
+                          ? "គ្រប់គ្រាន់"
+                          : "Healthy",
+                    deltaColor: lowStockVariants.length > 0 ? "rose" : "lime",
+                    trend: lowStockVariants.length > 0 ? "up" : undefined,
+                    tone: "emerald",
+                    caption: isKm
+                      ? "ត្រឹម ឬក្រោមកម្រិតកំណត់"
+                      : "At or below threshold",
+                    hint: isKm
+                      ? "ចំនួនជម្រើសទំនិញដែលស្តុកនៅត្រឹម ឬក្រោមកម្រិតប្រកាសអាសន្ន។"
+                      : "Variants at or below their low-stock alert threshold.",
+                  },
+                ] satisfies Stat[]
+              }
+            />
+          )}
+          {analyticsQuery.error && visibleAnalytics === undefined ? (
+            <div className="flex justify-end">
+              <Button
                 variant="secondary"
-                size="xs"
-                href="/dashboard/orders"
-                aria-label={
-                  isKm
-                    ? "មើលការបញ្ជាទិញរង់ចាំផ្ទៀងផ្ទាត់"
-                    : "View orders awaiting verification"
-                }
+                size="small"
+                type="button"
+                onClick={() => void analyticsQuery.refresh()}
               >
-                {isKm ? "មើល" : "View"}
-              </ButtonNextLink>
+                {isKm ? "ព្យាយាមផ្ទុកម្តងទៀត" : "Retry analytics"}
+              </Button>
             </div>
-            {ordersStatus.loading ? (
-              <>
-                <Skeleton
-                  shape="text"
-                  className="h-3.5"
-                  style={{ width: "40%" }}
-                />
-                <Skeleton
-                  shape="text"
-                  className="h-3.5"
-                  style={{ width: "65%" }}
-                />
-              </>
-            ) : (
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex min-w-0 items-baseline gap-2">
-                  <span
-                    className={cx(
-                      "truncate text-title-1-medium tabular-nums",
-                      pendingOrders.length > 0
-                        ? "text-status-yellow-text"
-                        : "text-text-primary"
-                    )}
-                  >
-                    {pendingOrders.length}
-                  </span>
-                  {pendingOrders.length > 0 ? (
-                    <Chip variant="caption" color="yellow">
-                      {isKm ? "ត្រូវពិនិត្យ" : "Needs review"}
-                    </Chip>
-                  ) : (
-                    <Chip variant="caption" color="lime">
-                      {isKm ? "រួចរាល់ទាំងអស់" : "All clear"}
-                    </Chip>
-                  )}
-                </div>
-                <span className="truncate text-body-2-regular text-text-tertiary">
-                  {isKm ? "វិក្កយបត្រផ្ទេរប្រាក់ KHQR" : "Tier-1 KHQR bank slips"}
-                </span>
-              </div>
-            )}
-          </div>
+          ) : null}
         </div>
       </section>
 
       <section className="grid gap-6 lg:grid-cols-2">
-        <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
-          <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col overflow-clip rounded-3xl border border-border-button-default bg-background-full">
+          <div className="flex items-center justify-between gap-3 px-5 py-4">
             <h2
               className={cx(
-                "text-headline-medium text-text-primary",
+                "min-w-0 truncate text-headline-medium text-text-primary",
                 isKm && "leading-relaxed"
               )}
             >
@@ -807,20 +775,23 @@ function DashboardOverviewContent() {
                 ? "រង់ចាំផ្ទៀងផ្ទាត់វិក្កយបត្រ KHQR"
                 : "Awaiting KHQR slip verification"}
             </h2>
-            <div className="shrink-0">
-              <ButtonNextLink
-                variant="secondary"
-                size="small"
-                href="/dashboard/orders"
-              >
-                {isKm ? "មើលទាំងអស់" : "View all"}
-              </ButtonNextLink>
-            </div>
+            <ButtonNextLink
+              variant="ghost"
+              size="small"
+              href="/dashboard/orders"
+              className="shrink-0"
+            >
+              {isKm ? "មើលទាំងអស់" : "View all"}
+            </ButtonNextLink>
           </div>
-          <div className="min-h-40 pt-3">
+          <div className="min-h-40 flex-1 border-t border-separator-border px-5 py-3">
             {ordersStatus.loading ? (
               <DashboardInlineListSkeleton
-                label={isKm ? "កំពុងផ្ទុកការបញ្ជាទិញរង់ចាំ" : "Loading pending orders"}
+                label={
+                  isKm
+                    ? "កំពុងផ្ទុកការបញ្ជាទិញរង់ចាំ"
+                    : "Loading pending orders"
+                }
                 rows={3}
               />
             ) : ordersStatus.error && orders.length === 0 ? (
@@ -851,7 +822,7 @@ function DashboardOverviewContent() {
                   <Link
                     key={order.id}
                     href={`/dashboard/orders/${encodeURIComponent(order.id)}`}
-                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-none hover:bg-background-secondary-default"
+                    className="-mx-2 flex items-center justify-between gap-3 rounded-xl px-2 py-2.5 transition-colors duration-150 ease-out hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
@@ -873,12 +844,16 @@ function DashboardOverviewContent() {
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="min-w-20 text-right text-body-medium whitespace-nowrap text-text-primary tabular-nums">
+                      <Chip
+                        variant="subtle"
+                        color="gray"
+                        className="tabular-nums"
+                      >
                         {formatMoney(order.totalMinor, currency)}
-                      </span>
+                      </Chip>
                       <RiArrowRightSLine
                         aria-hidden="true"
-                        className="size-3.5 text-text-tertiary"
+                        className="size-4 text-foreground-icon-tertiary"
                       />
                     </div>
                   </Link>
@@ -888,36 +863,39 @@ function DashboardOverviewContent() {
           </div>
         </div>
 
-        <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
-          <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col overflow-clip rounded-3xl border border-border-button-default bg-background-full">
+          <div className="flex items-center justify-between gap-3 px-5 py-4">
             <h2
               className={cx(
-                "text-headline-medium text-text-primary",
+                "min-w-0 truncate text-headline-medium text-text-primary",
                 isKm && "leading-relaxed"
               )}
             >
               {isKm ? "ការជូនដំណឹងស្តុកទំនិញតិច" : "Low-stock alerts"}
             </h2>
-            <div className="shrink-0">
-              <ButtonNextLink
-                variant="secondary"
-                size="small"
-                href="/dashboard/products"
-              >
-                {isKm ? "គ្រប់គ្រងស្តុក" : "Manage stock"}
-              </ButtonNextLink>
-            </div>
+            <ButtonNextLink
+              variant="ghost"
+              size="small"
+              href="/dashboard/products"
+              className="shrink-0"
+            >
+              {isKm ? "គ្រប់គ្រងស្តុក" : "Manage stock"}
+            </ButtonNextLink>
           </div>
-          <div className="min-h-40 pt-3">
+          <div className="min-h-40 flex-1 border-t border-separator-border px-5 py-3">
             {productsStatus.loading ? (
               <DashboardInlineListSkeleton
-                label={isKm ? "កំពុងផ្ទុកស្តុកទំនិញតិច" : "Loading low-stock alerts"}
+                label={
+                  isKm ? "កំពុងផ្ទុកស្តុកទំនិញតិច" : "Loading low-stock alerts"
+                }
                 rows={3}
               />
             ) : productsStatus.error && products.length === 0 ? (
               <DashboardQueryError
                 title={
-                  isKm ? "មិនអាចផ្ទុកស្តុកទំនិញបានទេ" : "Could not load inventory"
+                  isKm
+                    ? "មិនអាចផ្ទុកស្តុកទំនិញបានទេ"
+                    : "Could not load inventory"
                 }
                 message={productsStatus.error}
                 onRetry={() => void productsStatus.retry()}
@@ -994,24 +972,23 @@ function DashboardOverviewContent() {
 
       {!ordersStatus.loading && orders.length > 0 ? (
         <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
             <h2
               className={cx(
-                "text-headline-medium text-text-primary",
+                "min-w-0 truncate text-headline-medium text-text-primary",
                 isKm && "leading-relaxed"
               )}
             >
               {isKm ? "សមាមាត្រស្ថានភាពការបញ្ជាទិញ" : "Order status mix"}
             </h2>
-            <div className="shrink-0">
-              <ButtonNextLink
-                variant="secondary"
-                size="small"
-                href="/dashboard/orders"
-              >
-                {isKm ? "មើលការបញ្ជាទិញ" : "View orders"}
-              </ButtonNextLink>
-            </div>
+            <ButtonNextLink
+              variant="ghost"
+              size="small"
+              href="/dashboard/orders"
+              className="shrink-0"
+            >
+              {isKm ? "មើលការបញ្ជាទិញ" : "View orders"}
+            </ButtonNextLink>
           </div>
           <div className="pt-3">
             <SegmentedBreakdownBar
@@ -1042,47 +1019,71 @@ function DashboardOverviewContent() {
               {isKm ? "កំណើនអតិថិជន" : "Customer acquisition"}
             </h2>
             <ButtonNextLink
-              variant="secondary"
+              variant="ghost"
               size="small"
               href="/dashboard/customers"
             >
               {isKm ? "មើលអតិថិជន" : "View CRM"}
             </ButtonNextLink>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="flex min-w-0 flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-4">
-              <p className="truncate text-body-2-regular text-text-secondary">
-                {isKm ? "អតិថិជនសរុប" : "Total CRM"}
-              </p>
-              <p className="text-title-3-medium text-text-primary tabular-nums">
-                {acquisitionQuery.data.totalCustomers}
-              </p>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-4">
-              <p className="truncate text-body-2-regular text-text-secondary">
-                {isKm ? "ថ្មី (7 ថ្ងៃ)" : "New (7d)"}
-              </p>
-              <p className="text-title-3-medium text-text-primary tabular-nums">
-                {acquisitionQuery.data.newLast7Days}
-              </p>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-4">
-              <p className="truncate text-body-2-regular text-text-secondary">
-                {isKm ? "ថ្មី (30 ថ្ងៃ)" : "New (30d)"}
-              </p>
-              <p className="text-title-3-medium text-text-primary tabular-nums">
-                {acquisitionQuery.data.newLast30Days}
-              </p>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-4">
-              <p className="truncate text-body-2-regular text-text-secondary">
-                {isKm ? "អតិថិជនទិញម្តងទៀត" : "Repeat buyers"}
-              </p>
-              <p className="text-title-3-medium text-text-primary tabular-nums">
-                {acquisitionQuery.data.repeatBuyers}
-              </p>
-            </div>
-          </div>
+          <StatCards
+            variant="plain"
+            columns={4}
+            stats={
+              [
+                {
+                  icon: RiGroupFill,
+                  label: isKm ? "អតិថិជនសរុប" : "Total CRM",
+                  value:
+                    acquisitionQuery.data.totalCustomers.toLocaleString(
+                      "en-US"
+                    ),
+                  delta: isKm
+                    ? `${acquisitionQuery.data.byChannel.length} ឆានែល`
+                    : `${acquisitionQuery.data.byChannel.length} ch`,
+                  deltaColor: "neutral",
+                },
+                {
+                  icon: RiUserAddFill,
+                  label: isKm ? "ថ្មី (7 ថ្ងៃ)" : "New (7d)",
+                  value:
+                    acquisitionQuery.data.newLast7Days.toLocaleString("en-US"),
+                  delta:
+                    acquisitionQuery.data.totalCustomers > 0
+                      ? `${Math.round((acquisitionQuery.data.newLast7Days / acquisitionQuery.data.totalCustomers) * 100)}%`
+                      : "0%",
+                  deltaColor:
+                    acquisitionQuery.data.newLast7Days > 0 ? "lime" : "neutral",
+                },
+                {
+                  icon: RiCalendarCheckFill,
+                  label: isKm ? "ថ្មី (30 ថ្ងៃ)" : "New (30d)",
+                  value:
+                    acquisitionQuery.data.newLast30Days.toLocaleString("en-US"),
+                  delta:
+                    acquisitionQuery.data.totalCustomers > 0
+                      ? `${Math.round((acquisitionQuery.data.newLast30Days / acquisitionQuery.data.totalCustomers) * 100)}%`
+                      : "0%",
+                  deltaColor:
+                    acquisitionQuery.data.newLast30Days > 0
+                      ? "lime"
+                      : "neutral",
+                },
+                {
+                  icon: RiRepeatFill,
+                  label: isKm ? "អតិថិជនទិញម្តងទៀត" : "Repeat buyers",
+                  value:
+                    acquisitionQuery.data.repeatBuyers.toLocaleString("en-US"),
+                  delta:
+                    acquisitionQuery.data.totalCustomers > 0
+                      ? `${Math.round((acquisitionQuery.data.repeatBuyers / acquisitionQuery.data.totalCustomers) * 100)}%`
+                      : "0%",
+                  deltaColor:
+                    acquisitionQuery.data.repeatBuyers > 0 ? "lime" : "neutral",
+                },
+              ] satisfies Stat[]
+            }
+          />
           {acquisitionQuery.data.byChannel.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-body-2-medium text-text-secondary">
@@ -1118,7 +1119,7 @@ function DashboardOverviewContent() {
 
   if (!showTabs) {
     return (
-      <ResourceIndexPage>
+      <ResourceIndexPage className="max-w-none">
         {header}
         {activeTab === "finance" ? (
           <FinancePanel preset={financePreset} />
@@ -1130,7 +1131,7 @@ function DashboardOverviewContent() {
   }
 
   return (
-    <ResourceIndexPage>
+    <ResourceIndexPage className="max-w-none">
       {header}
       <Tabs
         selectedKey={activeTab}

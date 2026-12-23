@@ -7,12 +7,9 @@ import {
   RiArrowLeftSLine,
   RiArrowRightSLine,
   RiBankCardLine,
-  RiChat3Line,
-  RiGroupLine,
   RiNotification3Line,
   RiPaletteLine,
   RiPlugLine,
-  RiPriceTag3Line,
   RiPrinterLine,
   RiQrCodeLine,
   RiStore2Line,
@@ -61,26 +58,20 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
     <RiNotification3Line aria-hidden="true" className="size-5 shrink-0" />
   ),
   store: <RiStore2Line aria-hidden="true" className="size-5 shrink-0" />,
-  team: <RiGroupLine aria-hidden="true" className="size-5 shrink-0" />,
   billing: <RiBankCardLine aria-hidden="true" className="size-5 shrink-0" />,
   channels: <RiPlugLine aria-hidden="true" className="size-5 shrink-0" />,
   payments: <RiQrCodeLine aria-hidden="true" className="size-5 shrink-0" />,
   delivery: <RiTruckLine aria-hidden="true" className="size-5 shrink-0" />,
   printing: <RiPrinterLine aria-hidden="true" className="size-5 shrink-0" />,
-  labels: <RiPriceTag3Line aria-hidden="true" className="size-5 shrink-0" />,
-  "quick-replies": (
-    <RiChat3Line aria-hidden="true" className="size-5 shrink-0" />
-  ),
-  webhooks: <RiWebhookLine aria-hidden="true" className="size-5 shrink-0" />,
+  developer: <RiWebhookLine aria-hidden="true" className="size-5 shrink-0" />,
 }
 
 const GROUP_LABELS: Record<SettingsNavGroup, { en: string; km: string }> = {
   preferences: { en: "My settings", km: "ការកំណត់ផ្ទាល់ខ្លួន" },
   store: { en: "Store", km: "ហាង" },
-  features: { en: "Features", km: "មុខងារ" },
 }
 
-const WIDE_SECTIONS = new Set<SettingsSectionId>(["team", "billing"])
+const WIDE_SECTIONS = new Set<SettingsSectionId>(["billing"])
 const FULL_BLEED_SECTIONS = new Set<SettingsSectionId>(["printing"])
 
 function subscribeNoop(): () => void {
@@ -186,7 +177,7 @@ export function SettingsShell({
   }, [searchQuery, visibleItems])
 
   const groupedSections = React.useMemo(() => {
-    const order: SettingsNavGroup[] = ["preferences", "store", "features"]
+    const order: SettingsNavGroup[] = ["preferences", "store"]
     return order
       .map((group) => ({
         group,

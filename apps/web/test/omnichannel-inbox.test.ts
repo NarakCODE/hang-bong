@@ -282,7 +282,6 @@ test("ConversationList places the channel icon badge on the avatar bottom-right"
       selectedId: conversations[0]?.id ?? null,
       statusFilter: "all",
       search: "",
-      unreadTotal: 1,
       loading: false,
       loadingMore: false,
       hasMore: false,
@@ -298,6 +297,6 @@ test("ConversationList places the channel icon badge on the avatar bottom-right"
   )
   assert.match(
     html,
-    /-right-0\.5 -bottom-0\.5[\s\S]*?data-channel="/
+    /-end-0\.5 -bottom-0\.5[\s\S]*?data-channel="/
   )
 })

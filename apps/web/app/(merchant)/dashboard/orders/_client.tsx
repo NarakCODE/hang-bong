@@ -755,15 +755,6 @@ function OrdersPageContent() {
           ) : null}
 
           <DataTableCard
-            label={showQueueChrome ? "Total results" : undefined}
-            count={
-              showQueueChrome
-                ? hasActiveFilters
-                  ? `${filteredOrders.length} of ${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}`
-                  : `${scopedOrders.length} ${scopedOrders.length === 1 ? "order" : "orders"}${ordersStatus.hasMore ? " loaded" : ""}`
-                : undefined
-            }
-            countLoading={ordersStatus.loading}
             search={
               showQueueChrome ? (
                 <DataTableSearch

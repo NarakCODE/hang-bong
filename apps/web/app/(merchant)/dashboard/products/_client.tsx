@@ -4,10 +4,15 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
-  RiImageLine,
   RiAddLine,
+  RiArrowDownSLine,
+  RiArrowUpDownLine,
+  RiArrowUpSLine,
   RiDownloadLine,
+  RiImageLine,
+  RiLayoutGridLine,
   RiPencilLine,
+  RiTableLine,
   RiTimeLine,
   RiUpload2Line,
 } from "@remixicon/react"
@@ -20,6 +25,10 @@ import {
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import {
   Table,
@@ -48,6 +57,10 @@ import {
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import {
+  ProductGrid,
+  ProductGridSkeleton,
+} from "@/components/dashboard/product-grid"
 import { ProductRowActions } from "@/components/dashboard/product-row-actions"
 import { useProductPage, useStockHistory } from "@/hooks"
 import { mapApiProductToUi, mapStockAdjustmentLogToUi } from "@/lib/api/mappers"
@@ -70,6 +83,59 @@ import { ListPagination } from "@/components/ui/list-pagination"
 import { ButtonNextLink } from "@/components/ui/links"
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
+type ProductViewMode = "table" | "grid"
+type ProductSortDescriptor = React.ComponentProps<typeof Table>["sortDescriptor"]
+type ProductSortColumn =
+  | "product"
+  | "status"
+  | "sku"
+  | "price"
+  | "stock_status"
+  | "available"
+
+const SORTABLE_COLUMN_CLASS =
+  "cursor-pointer select-none transition-colors duration-150 ease-out hover:text-text-primary data-[focus-visible]:ring-2 data-[focus-visible]:ring-inset data-[focus-visible]:ring-border-focus-ring"
+
+function getStockRank(variant: ProductVariant): number {
+  const available = Math.max(0, variant.onHand - variant.reserved)
+  if (available === 0) return 0
+  if (available <= variant.lowStockThreshold) return 1
+  return 2
+}
+
+function SortableHeaderLabel({
+  label,
+  sortDirection,
+  align = "start",
+}: {
+  label: string
+  sortDirection?: "ascending" | "descending"
+  align?: "start" | "end"
+}) {
+  const Icon =
+    sortDirection === "ascending"
+      ? RiArrowUpSLine
+      : sortDirection === "descending"
+        ? RiArrowDownSLine
+        : RiArrowUpDownLine
+  return (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1",
+        align === "end" && "justify-end"
+      )}
+    >
+      <span>{label}</span>
+      <Icon
+        aria-hidden="true"
+        className={cx(
+          "size-3.5 shrink-0 transition-colors duration-150 ease-out",
+          sortDirection ? "text-text-primary" : "text-foreground-icon-tertiary"
+        )}
+      />
+    </span>
+  )
+}
 const STATUS_FILTER_LABELS: Record<ProductStatusFilter, string> = {
   all: "All",
   published: "Published",
@@ -263,6 +329,9 @@ export default function ProductsPage() {
   const [exportOpen, setExportOpen] = React.useState(false)
   const [batchEditOpen, setBatchEditOpen] = React.useState(false)
 
+  const [viewMode, setViewMode] = React.useState<ProductViewMode>("table")
+  const [sortDescriptor, setSortDescriptor] =
+    React.useState<ProductSortDescriptor>(undefined)
   const [search, setSearch] = React.useState("")
   const [q, setQ] = React.useState("")
   const [statusFilter, setStatusFilter] =
@@ -331,6 +400,67 @@ export default function ProductsPage() {
       ),
     [products]
   )
+  const sortedRows = React.useMemo(() => {
+    if (!sortDescriptor?.column) return pagedRows
+    const dir = sortDescriptor.direction === "descending" ? -1 : 1
+    const col = String(sortDescriptor.column) as ProductSortColumn
+    return [...pagedRows].sort((a, b) => {
+      let diff: number
+      switch (col) {
+        case "product": {
+          const nameA =
+            locale === "km"
+              ? a.product.nameKm || a.product.name
+              : a.product.name
+          const nameB =
+            locale === "km"
+              ? b.product.nameKm || b.product.name
+              : b.product.name
+          diff = nameA.localeCompare(nameB, locale, {
+            numeric: true,
+            sensitivity: "base",
+          })
+          if (diff === 0) {
+            diff = a.variant.title.localeCompare(b.variant.title, locale, {
+              numeric: true,
+              sensitivity: "base",
+            })
+          }
+          break
+        }
+        case "status":
+          diff = Number(a.product.active) - Number(b.product.active)
+          break
+        case "sku":
+          diff = a.variant.sku.localeCompare(b.variant.sku, undefined, {
+            numeric: true,
+            sensitivity: "base",
+          })
+          break
+        case "price":
+          diff = a.variant.priceMinor - b.variant.priceMinor
+          break
+        case "stock_status": {
+          diff = getStockRank(a.variant) - getStockRank(b.variant)
+          if (diff === 0) {
+            const availA = Math.max(0, a.variant.onHand - a.variant.reserved)
+            const availB = Math.max(0, b.variant.onHand - b.variant.reserved)
+            diff = availA - availB
+          }
+          break
+        }
+        case "available": {
+          const availA = Math.max(0, a.variant.onHand - a.variant.reserved)
+          const availB = Math.max(0, b.variant.onHand - b.variant.reserved)
+          diff = availA - availB
+          break
+        }
+        default:
+          return 0
+      }
+      return diff * dir
+    })
+  }, [locale, pagedRows, sortDescriptor])
   const bulkCatalogProducts = React.useMemo(() => {
     const byId = new Map<string, ProductRecord>()
     for (const product of storeProducts) byId.set(product.id, product)
@@ -410,7 +540,7 @@ export default function ProductsPage() {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
+      <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
             <h1
@@ -485,38 +615,54 @@ export default function ProductsPage() {
         ) : null}
 
         <DataTableCard
-          label="Total results"
-          count={
-            matchingTotal !== undefined
-              ? `${matchingTotal} ${matchingTotal === 1 ? "product" : "products"}`
-              : `${products.length} on this page`
-          }
-          countLoading={productsQuery.loading && productPage === undefined}
           isBusy={switchingPage}
           filters={
-            <Select
-              aria-label="Filter products by status"
-              className="min-w-36 justify-between tabular-nums"
-              selectedKey={statusFilter}
-              onSelectionChange={(key) => {
-                const next = String(key)
-                const parsed = PRODUCT_STATUS_FILTERS.find(
-                  (option) => option === next
-                )
-                if (parsed) setStatusFilter(parsed)
-              }}
-            >
-              {PRODUCT_STATUS_FILTERS.map((option) => (
-                <SelectItem id={option} key={option}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>{STATUS_FILTER_LABELS[option]}</span>
-                    <span className="min-w-[2ch] text-body-2-regular text-text-tertiary tabular-nums">
-                      {counts ? counts[option] : "–"}
+            <>
+              <Select
+                aria-label="Filter products by status"
+                className="min-w-36 justify-between tabular-nums"
+                selectedKey={statusFilter}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  const parsed = PRODUCT_STATUS_FILTERS.find(
+                    (option) => option === next
+                  )
+                  if (parsed) setStatusFilter(parsed)
+                }}
+              >
+                {PRODUCT_STATUS_FILTERS.map((option) => (
+                  <SelectItem id={option} key={option}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{STATUS_FILTER_LABELS[option]}</span>
+                      <span className="min-w-[2ch] text-body-2-regular text-text-tertiary tabular-nums">
+                        {counts ? counts[option] : "–"}
+                      </span>
                     </span>
-                  </span>
-                </SelectItem>
-              ))}
-            </Select>
+                  </SelectItem>
+                ))}
+              </Select>
+              <SegmentedControl
+                aria-label="Product view"
+                className="sm:ms-auto"
+                selectedKeys={[viewMode]}
+                onSelectionChange={(keys) => {
+                  const [next] = keys
+                  if (next === "table" || next === "grid") setViewMode(next)
+                }}
+              >
+                <SegmentedControlItem id="table" className="gap-1.5">
+                  <RiTableLine className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Table</span>
+                </SegmentedControlItem>
+                <SegmentedControlItem id="grid" className="gap-1.5">
+                  <RiLayoutGridLine
+                    className="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>Grid</span>
+                </SegmentedControlItem>
+              </SegmentedControl>
+            </>
           }
           search={
             <DataTableSearch
@@ -559,7 +705,11 @@ export default function ProductsPage() {
           }
         >
           {productsQuery.loading && productPage === undefined ? (
-            <DataTableSkeleton label="Loading products" columns={6} />
+            viewMode === "grid" ? (
+              <ProductGridSkeleton label="Loading products" />
+            ) : (
+              <DataTableSkeleton label="Loading products" columns={6} />
+            )
           ) : productsQuery.error && productPage === undefined ? (
             <DashboardQueryError
               title="Could not load products"
@@ -605,6 +755,25 @@ export default function ProductsPage() {
                 />
               )}
             </DataTableMessage>
+          ) : viewMode === "grid" ? (
+            <ProductGrid
+              key={`grid:${paginationKey}:${currentPage}`}
+              products={products}
+              locale={locale}
+              currency={currency}
+              botUsername={activeStore.botUsername}
+              botConnected={activeStore.botConnected}
+              telegramChannelId={activeStore.telegramChannelId}
+              canEditCatalog={canEditCatalog}
+              canAdjustStock={canAdjustStock}
+              switchingPage={switchingPage}
+              isActionPending={isActionPending}
+              onEdit={(id) => router.push(`/dashboard/products/${id}`)}
+              onAdjustStock={openAdjustDialog}
+              onTogglePublish={handleTogglePublish}
+              onPostToChannel={postProductToChannel}
+              onDelete={openDeleteDialog}
+            />
           ) : (
             <>
               {/* Compact mobile inventory list (< sm) */}
@@ -616,7 +785,7 @@ export default function ProductsPage() {
                   switchingPage && "opacity-60"
                 )}
               >
-                {pagedRows.map(({ product, variant }) => {
+                {sortedRows.map(({ product, variant }) => {
                   const available = Math.max(
                     0,
                     variant.onHand - variant.reserved
@@ -720,60 +889,122 @@ export default function ProductsPage() {
                 <Table
                   aria-label="Products table"
                   className="w-full table-fixed"
+                  sortDescriptor={sortDescriptor}
+                  onSortChange={setSortDescriptor}
                 >
                   <TableHeader>
                     <TableColumn
+                      id="product"
                       isRowHeader
-                      className={cx(
-                        "",
-                        canAdjustStock || canEditCatalog ? "w-[28%]" : "w-[31%]"
-                      )}
+                      allowsSorting
+                      textValue="Product & variant"
+                      className={SORTABLE_COLUMN_CLASS}
                     >
-                      Product & variant
+                      {({ sortDirection }) => (
+                        <SortableHeaderLabel
+                          label="Product & variant"
+                          sortDirection={sortDirection}
+                        />
+                      )}
                     </TableColumn>
                     <TableColumn
+                      id="status"
+                      allowsSorting
+                      textValue="Status"
                       className={cx(
-                        "",
-                        canAdjustStock || canEditCatalog ? "w-[11%]" : "w-[12%]"
+                        SORTABLE_COLUMN_CLASS,
+                        canAdjustStock || canEditCatalog ? "w-[10%]" : "w-[12%]"
                       )}
                     >
-                      Status
+                      {({ sortDirection }) => (
+                        <SortableHeaderLabel
+                          label="Status"
+                          sortDirection={sortDirection}
+                        />
+                      )}
                     </TableColumn>
                     <TableColumn
+                      id="sku"
+                      allowsSorting
+                      textValue="SKU"
                       className={cx(
                         "hidden md:table-cell",
-                        canAdjustStock || canEditCatalog ? "w-[12%]" : "w-[14%]"
+                        SORTABLE_COLUMN_CLASS,
+                        canAdjustStock || canEditCatalog ? "w-[11%]" : "w-[14%]"
                       )}
                     >
-                      SKU
+                      {({ sortDirection }) => (
+                        <SortableHeaderLabel
+                          label="SKU"
+                          sortDirection={sortDirection}
+                        />
+                      )}
                     </TableColumn>
                     <TableColumn
+                      id="price"
+                      allowsSorting
+                      textValue="Price"
                       className={cx(
                         "text-end",
-                        canAdjustStock || canEditCatalog ? "w-[10%]" : "w-[11%]"
+                        SORTABLE_COLUMN_CLASS,
+                        canAdjustStock || canEditCatalog ? "w-[9%]" : "w-[11%]"
                       )}
                     >
-                      Price
+                      {({ sortDirection }) => (
+                        <SortableHeaderLabel
+                          label="Price"
+                          sortDirection={sortDirection}
+                          align="end"
+                        />
+                      )}
                     </TableColumn>
                     <TableColumn
+                      id="stock_status"
+                      allowsSorting
+                      textValue="Available stock"
                       className={cx(
-                        "",
-                        canAdjustStock || canEditCatalog ? "w-[18%]" : "w-[20%]"
+                        SORTABLE_COLUMN_CLASS,
+                        canAdjustStock || canEditCatalog ? "w-[16%]" : "w-[20%]"
                       )}
                     >
-                      Available stock
+                      {({ sortDirection }) => (
+                        <SortableHeaderLabel
+                          label="Available stock"
+                          sortDirection={sortDirection}
+                        />
+                      )}
                     </TableColumn>
-                    <TableColumn className="w-[12%] text-end">
-                      Stock amount
+                    <TableColumn
+                      id="available"
+                      allowsSorting
+                      textValue="Stock amount"
+                      className={cx(
+                        "text-end",
+                        SORTABLE_COLUMN_CLASS,
+                        canAdjustStock || canEditCatalog ? "w-[10%]" : "w-[12%]"
+                      )}
+                    >
+                      {({ sortDirection }) => (
+                        <SortableHeaderLabel
+                          label="Stock amount"
+                          sortDirection={sortDirection}
+                          align="end"
+                        />
+                      )}
                     </TableColumn>
                     {canAdjustStock || canEditCatalog ? (
-                      <TableColumn className="w-[9%] text-end">
+                      <TableColumn
+                        className={cx(
+                          "text-end",
+                          canAdjustStock ? "w-44" : "w-[9%]"
+                        )}
+                      >
                         Actions
                       </TableColumn>
                     ) : null}
                   </TableHeader>
                   <TableBody>
-                    {pagedRows.map(({ product, variant }) => {
+                    {sortedRows.map(({ product, variant }) => {
                       const available = Math.max(
                         0,
                         variant.onHand - variant.reserved
@@ -785,6 +1016,9 @@ export default function ProductsPage() {
                         <TableRow
                           key={variant.id}
                           id={variant.id}
+                          onAction={() =>
+                            router.push(`/dashboard/products/${product.id}`)
+                          }
                           className="cursor-pointer hover:bg-background-secondary-default"
                         >
                           <TableCell>
@@ -881,6 +1115,7 @@ export default function ProductsPage() {
                                 }
                                 canEditCatalog={canEditCatalog}
                                 canAdjustStock={canAdjustStock}
+                                showAdjustStockButton
                                 isTogglingPublish={isActionPending(
                                   `product:${product.id}`
                                 )}
@@ -888,6 +1123,7 @@ export default function ProductsPage() {
                                   router.push(`/dashboard/products/${id}`)
                                 }
                                 onAdjustStock={openAdjustDialog}
+                                onConfirmAdjustStock={adjustStock}
                                 onTogglePublish={handleTogglePublish}
                                 onPostToChannel={postProductToChannel}
                                 onDelete={openDeleteDialog}

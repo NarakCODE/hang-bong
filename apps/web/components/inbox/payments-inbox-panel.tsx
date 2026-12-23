@@ -98,11 +98,11 @@ const FILTER_TABS: readonly {
   { id: "review_required", label: "Review required", labelKm: "ត្រូវពិនិត្យ" },
 ]
 
-function formatTimestamp(iso: string | null): string {
+function formatTimestamp(iso: string | null, locale: Locale): string {
   if (!iso) return "—"
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return "—"
-  return date.toLocaleString("en-US", {
+  return date.toLocaleString(locale === "km" ? "km-KH" : "en-US", {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -314,7 +314,7 @@ export function PaymentsInboxPanel({
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
+      <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2
             className={cx(
@@ -460,13 +460,6 @@ export function PaymentsInboxPanel({
         </Tabs>
 
         <DataTableCard
-          label={locale === "km" ? "លទ្ធផលសរុប" : "Total results"}
-          count={
-            locale === "km"
-              ? `${visibleRequests.length} សំណើ`
-              : `${visibleRequests.length} ${visibleRequests.length === 1 ? "request" : "requests"}${hasMore ? " loaded" : ""}`
-          }
-          countLoading={loading && requests.length === 0}
           footer={
             visibleRequests.length > 0 && hasMore ? (
               <div className="flex justify-center">
@@ -578,8 +571,8 @@ export function PaymentsInboxPanel({
                         ) : null}
                         <span className="text-caption-1-regular text-text-tertiary tabular-nums">
                           {req.verifiedAt
-                            ? `${locale === "km" ? "ផ្ទៀងផ្ទាត់" : "Verified"} ${formatTimestamp(req.verifiedAt)}`
-                            : `${locale === "km" ? "ផុតកំណត់" : "Expires"} ${formatTimestamp(req.expiresAt)}`}
+                            ? `${locale === "km" ? "ផ្ទៀងផ្ទាត់" : "Verified"} ${formatTimestamp(req.verifiedAt, locale)}`
+                            : `${locale === "km" ? "ផុតកំណត់" : "Expires"} ${formatTimestamp(req.expiresAt, locale)}`}
                         </span>
                       </div>
 
@@ -686,7 +679,15 @@ export function PaymentsInboxPanel({
                         <TableRow
                           key={req.id}
                           id={req.id}
-                          className="cursor-pointer hover:bg-background-secondary-default"
+                          onAction={
+                            req.conversationId
+                              ? () => onOpenConversation(req.conversationId!)
+                              : undefined
+                          }
+                          className={cx(
+                            "hover:bg-background-secondary-default",
+                            req.conversationId && "cursor-pointer"
+                          )}
                         >
                           <TableCell>
                             <div className="flex min-w-0 flex-col gap-0.5">
@@ -756,8 +757,8 @@ export function PaymentsInboxPanel({
                             <div className="flex flex-col gap-0.5">
                               <span className="truncate">
                                 {req.verifiedAt
-                                  ? formatTimestamp(req.verifiedAt)
-                                  : formatTimestamp(req.expiresAt)}
+                                  ? formatTimestamp(req.verifiedAt, locale)
+                                  : formatTimestamp(req.expiresAt, locale)}
                               </span>
                               <span className="text-caption-1-regular text-text-tertiary">
                                 {req.verifiedAt ? "Verified" : "Expires"}
@@ -890,7 +891,6 @@ export function PaymentsInboxPanel({
           <ModalFooter>
             <Button
               variant="secondary"
-              size="small"
               type="button"
               disabled={confirming}
               onClick={() => setConfirmTarget(null)}
@@ -898,8 +898,6 @@ export function PaymentsInboxPanel({
               Cancel
             </Button>
             <LoadingButton
-              size="small"
-              leadingIcon={RiCheckLine}
               isLoading={confirming}
               type="submit"
               disabled={confirming}
@@ -951,7 +949,6 @@ export function PaymentsInboxPanel({
           <ModalFooter>
             <Button
               variant="secondary"
-              size="small"
               type="button"
               disabled={rejecting}
               onClick={() => setRejectTarget(null)}
@@ -960,8 +957,6 @@ export function PaymentsInboxPanel({
             </Button>
             <LoadingButton
               variant="danger"
-              size="small"
-              leadingIcon={RiCloseLine}
               isLoading={rejecting}
               type="submit"
               disabled={rejecting}

@@ -124,20 +124,20 @@ function SettingsPageSkeleton({
       role="status"
       aria-busy="true"
       aria-label={label}
-      className={cx("page-fade-in flex flex-col gap-8", className)}
+      className={cx("page-fade-in flex flex-col gap-6", className)}
     >
       {Array.from({ length: 2 }).map((_, groupIndex) => (
-        <div key={groupIndex} className="flex flex-col gap-2.5">
+        <div key={groupIndex} className="flex flex-col gap-2">
           <Skeleton
             shape="text"
-            className="h-3.5"
+            className="ms-3 h-3.5"
             style={{ width: groupIndex === 0 ? "128px" : "152px" }}
           />
-          <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
+          <div className="divide-y divide-separator-border overflow-hidden rounded-2xl bg-background-secondary-default ps-3">
             {Array.from({ length: 3 }).map((__, rowIndex) => (
               <div
                 key={rowIndex}
-                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+                className="flex flex-col gap-3 py-2.5 pe-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Skeleton

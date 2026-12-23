@@ -36,7 +36,6 @@ import type {
 } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
 import { formatCustomerChannelIdentity } from "@/lib/inbox-state"
-import { rememberSettingsReturnHref } from "@/lib/settings-navigation"
 import { PersonAvatar } from "@/components/ui/person-avatar"
 import { ButtonNextLink } from "@/components/ui/links"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
@@ -266,11 +265,8 @@ export function CustomerContextBody({
             locale={locale}
             impersonationSessionId={impersonationSessionId}
             onCreateLabel={(newName = "") => {
-              rememberSettingsReturnHref(
-                `/dashboard/inbox?conversation=${encodeURIComponent(conversation.id)}`
-              )
               router.push(
-                `/settings/labels?${new URLSearchParams({ new: newName })}`
+                `/dashboard/customers/labels?${new URLSearchParams({ new: newName })}`
               )
             }}
           />
@@ -351,10 +347,10 @@ export function CustomerContextBody({
                           : badge.label
                         : order.status}
                     </Chip>
-                    <span className="ml-auto shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
+                    <span className="ms-auto shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
                       {formatOrderDate(order.createdAt, locale)}
                     </span>
-                    <span className="min-w-16 shrink-0 text-right tabular-nums">
+                    <span className="min-w-16 shrink-0 text-end tabular-nums">
                       {formatMinor(
                         order.totalMinor,
                         order.currency as Currency

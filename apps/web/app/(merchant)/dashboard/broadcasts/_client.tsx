@@ -434,7 +434,7 @@ function BroadcastsWorkspaceInner() {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
+      <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h1
@@ -507,13 +507,6 @@ function BroadcastsWorkspaceInner() {
         ) : null}
 
         <DataTableCard
-          label={isKm ? "លទ្ធផលសរុប" : "Total results"}
-          count={
-            isKm
-              ? `${totalItems} សារ`
-              : `${totalItems} ${totalItems === 1 ? "broadcast" : "broadcasts"}`
-          }
-          countLoading={broadcastsQuery.loading}
           isBusy={broadcastsQuery.isPlaceholderData}
           search={
             <DataTableSearch
@@ -814,7 +807,7 @@ export default function BroadcastsPageClient() {
   return (
     <React.Suspense
       fallback={
-        <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
+        <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6">
           <DashboardListSkeleton label="Loading broadcasts" rows={5} />
         </div>
       }

@@ -12,6 +12,7 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
+import { StaffTelegramSection } from "@/components/dashboard/staff-telegram-section"
 import { useNotifications } from "@/components/notifications/notifications-provider"
 
 export default function SettingsNotificationsPage() {
@@ -51,7 +52,7 @@ export default function SettingsNotificationsPage() {
   }
 
   return (
-    <div id="settings-notifications" className="flex flex-col gap-8">
+    <div id="settings-notifications" className="flex flex-col gap-6">
       <SettingsGroup>
         <SettingsRow
           title={isKm ? "ភ្ជាប់គណនី Telegram" : "Telegram alert bot"}
@@ -121,6 +122,8 @@ export default function SettingsNotificationsPage() {
           }
         />
       </SettingsGroup>
+
+      <StaffTelegramSection />
     </div>
   )
 }

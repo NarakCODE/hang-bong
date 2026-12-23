@@ -204,10 +204,7 @@ export function SettingsQrAccountsSection({
             className="divide-y divide-separator-border"
           >
             {Array.from({ length: 2 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4"
-              >
+              <div key={idx} className="flex items-center gap-3 py-3 pe-2.5">
                 <Skeleton
                   className="rounded-lg"
                   style={{ width: "64px", height: "64px" }}
@@ -220,7 +217,7 @@ export function SettingsQrAccountsSection({
             ))}
           </div>
         ) : qrQuery.error ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3 pe-2.5">
             <span className="text-body-regular text-text-error-primary">
               Could not load bank QR accounts.
             </span>
@@ -236,7 +233,7 @@ export function SettingsQrAccountsSection({
             </LoadingButton>
           </div>
         ) : accounts.length === 0 ? (
-          <div className="px-4 py-6 sm:px-5">
+          <div className="py-6 pe-3">
             <EmptyState
               figure="drop-files"
               size="inline"
@@ -251,7 +248,7 @@ export function SettingsQrAccountsSection({
             return (
               <div
                 key={account.id}
-                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+                className="flex flex-col gap-3 py-3 pe-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1.5 ring-1 ring-border-button-default ring-inset">
@@ -277,7 +274,7 @@ export function SettingsQrAccountsSection({
                       <span className="truncate text-body-medium text-text-primary">
                         {account.bankName}
                       </span>
-                      <Chip variant="caption" color="soft">
+                      <Chip variant="caption" color="neutral">
                         {account.currency}
                       </Chip>
                       {account.isDefault ? (
@@ -695,7 +692,6 @@ function QrAccountEditorForm({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiQrCodeLine}
             isLoading={saving}
             type="submit"
             disabled={saving || uploading}

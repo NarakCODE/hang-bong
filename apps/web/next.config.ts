@@ -2,6 +2,7 @@ import type { NextConfig } from "next"
 import createNextIntlPlugin from "next-intl/plugin"
 
 import { loadRootEnv } from "./lib/load-root-env"
+import { MOVED_ROUTES } from "./lib/moved-routes"
 import { ensureSystemCaCertificates } from "./lib/system-ca"
 
 loadRootEnv()
@@ -17,6 +18,9 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ["image/avif", "image/webp"],
+  },
+  async redirects() {
+    return MOVED_ROUTES.map((route) => ({ ...route, permanent: false }))
   },
   experimental: {
     optimizePackageImports: ["@remixicon/react", "@workspace/ui"],

@@ -17,20 +17,25 @@ import {
   Popover,
   PopoverTrigger,
 } from "@workspace/ui/components/base/popover/popover"
-import { cssColorToHex, type HexColor } from "@workspace/ui/lib/color"
+import type { HexColor } from "@workspace/ui/lib/color"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Input } from "@workspace/ui/components/base/input/input"
-import { SearchField } from "@workspace/ui/components/base/search-field/search-field"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { LabelDot } from "@/components/dashboard/customer-labels"
+import { CustomersFrame } from "@/components/dashboard/customers-frame"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { SettingsGroup } from "@/components/dashboard/settings-group"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
+import {
+  DataTableCard,
+  DataTableList,
+  DataTableMessage,
+  DataTableSearch,
+} from "@/components/ui/data-table"
 import {
   useCreateCustomerLabel,
   useCustomerLabels,
@@ -52,32 +57,38 @@ import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 /** Search only earns its space once the list no longer fits at a glance. */
 const SEARCH_THRESHOLD = 8
 
-const ROW_CLASS = "flex min-h-13 items-center gap-3 px-4 py-2 sm:px-5"
+const ROW_CLASS = "flex min-h-13 items-center gap-3 py-2 ps-5 pe-3"
 
-const COLOR_NAMES: Record<
-  CustomerLabelPresetColor,
-  { en: string; km: string }
-> = {
-  gray: { en: "Gray", km: "ប្រផេះ" },
-  blue: { en: "Blue", km: "ខៀវ" },
-  green: { en: "Green", km: "បៃតង" },
-  amber: { en: "Amber", km: "លឿងទុំ" },
-  red: { en: "Red", km: "ក្រហម" },
-  purple: { en: "Purple", km: "ស្វាយ" },
+const PRESET_HEX: Record<CustomerLabelPresetColor, HexColor> = {
+  gray: "#a3a3a3",
+  blue: "#3b82f6",
+  green: "#22c55e",
+  amber: "#eab308",
+  red: "#ef4444",
+  purple: "#a855f7",
 }
 
-const SELECTED_SWATCH_CLASS =
-  "ring-2 ring-text-primary ring-offset-2 ring-offset-background-primary-default"
+const LABEL_SWATCHES = CUSTOMER_LABEL_COLORS.map((c) => PRESET_HEX[c])
+
+const HEX_TO_PRESET = new Map<string, CustomerLabelPresetColor>(
+  CUSTOMER_LABEL_COLORS.map((preset) => [PRESET_HEX[preset], preset])
+)
+
+function toPickerHex(color: CustomerLabelColor): HexColor {
+  return isPresetLabelColor(color) ? PRESET_HEX[color] : color
+}
+
+function toLabelColor(hex: string): CustomerLabelColor {
+  const normalized = hex.toLowerCase()
+  return HEX_TO_PRESET.get(normalized) ?? (normalized as HexColor)
+}
 
 /** React Aria returns focus to the trigger once the 150ms exit has played. */
 const CLOSE_FOCUS_DELAY_MS = 200
 
-const SWATCH_BUTTON_CLASS =
-  "flex size-7 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-
 /**
- * The row's dot. Presets apply in one click; a custom color applies when the
- * popover closes, so a drag is one save. Escape discards it.
+ * The row's dot. Uses BoardUI's ColorPicker with preset swatches; saves once
+ * when the popover closes, so a drag is one request. Escape discards it.
  */
 function LabelColorButton({
   color,
@@ -95,13 +106,9 @@ function LabelColorButton({
   /** Runs after focus has returned to the button. */
   onClosed?: () => void
 }) {
-  const contentRef = React.useRef<HTMLDivElement | null>(null)
   const [open, setOpen] = React.useState(false)
-  const [showCustom, setShowCustom] = React.useState(false)
-  const [startHex, setStartHex] = React.useState<HexColor>("#000000")
   const [draft, setDraft] = React.useState<CustomerLabelColor | null>(null)
   const shown = draft ?? color
-  const custom = isPresetLabelColor(shown) ? undefined : shown
 
   const changeOpen = (nextOpen: boolean) => {
     setOpen(nextOpen)
@@ -121,18 +128,6 @@ function LabelColorButton({
     setDraft((current) => (current === next ? null : current))
   }
 
-  const toggleCustom = () => {
-    if (!showCustom && !custom) {
-      // Start from the preset as the current theme renders it.
-      const dot = contentRef.current?.querySelector(
-        '[aria-pressed="true"] [data-slot="label-dot"]'
-      )
-      const hex = dot && cssColorToHex(getComputedStyle(dot).backgroundColor)
-      if (hex) setStartHex(hex)
-    }
-    setShowCustom(!showCustom)
-  }
-
   return (
     <PopoverTrigger
       isOpen={open}
@@ -141,7 +136,6 @@ function LabelColorButton({
           void commit(draft)
           return
         }
-        setShowCustom(!isPresetLabelColor(color))
         changeOpen(true)
       }}
     >
@@ -158,65 +152,21 @@ function LabelColorButton({
         placement="bottom start"
         offset={4}
         aria-label={isKm ? "ពណ៌ស្លាក" : "Label color"}
-        className="w-[248px]"
+        className="w-65"
       >
         <div
-          ref={contentRef}
-          className="flex flex-col gap-2"
           onKeyDownCapture={(event) => {
             if (event.key !== "Escape") return
             event.stopPropagation()
             void commit(null)
           }}
         >
-          <div className="flex items-center justify-between">
-            {CUSTOMER_LABEL_COLORS.map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => void commit(option)}
-                aria-label={
-                  isKm ? COLOR_NAMES[option].km : COLOR_NAMES[option].en
-                }
-                aria-pressed={shown === option}
-                className={SWATCH_BUTTON_CLASS}
-              >
-                <LabelDot
-                  color={option}
-                  className={cx(
-                    "size-4",
-                    shown === option && SELECTED_SWATCH_CLASS
-                  )}
-                />
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={toggleCustom}
-              aria-label={isKm ? "ពណ៌ផ្ទាល់ខ្លួន" : "Custom color"}
-              aria-pressed={Boolean(custom)}
-              aria-expanded={showCustom}
-              className={SWATCH_BUTTON_CLASS}
-            >
-              <span
-                aria-hidden="true"
-                className={cx(
-                  "size-4 rounded-full bg-conic from-red-500 via-green-500 to-red-500",
-                  custom && SELECTED_SWATCH_CLASS
-                )}
-                style={custom ? { background: custom } : undefined}
-              />
-            </button>
-          </div>
-          {showCustom ? (
-            <ColorPicker
-              className="w-full"
-              value={custom ?? startHex}
-              onChange={(next) =>
-                setDraft(next.toString("hex").toLowerCase() as HexColor)
-              }
-            />
-          ) : null}
+          <ColorPicker
+            className="w-full"
+            value={toPickerHex(shown)}
+            swatches={LABEL_SWATCHES}
+            onChange={(next) => setDraft(toLabelColor(next.toString("hex")))}
+          />
         </div>
       </Popover>
     </PopoverTrigger>
@@ -550,7 +500,7 @@ function customerCountText(count: number, isKm: boolean): string {
   return `${count} ${count === 1 ? "customer" : "customers"}`
 }
 
-export default function SettingsLabelsPageClient() {
+export default function CustomerLabelsPageClient() {
   const { activeStore, role, locale } = useHangBong()
   const impersonation = useImpersonationSession()
   const isKm = locale === "km"
@@ -626,7 +576,6 @@ export default function SettingsLabelsPageClient() {
 
   const newLabelButton = (
     <Button
-      variant="secondary"
       size="small"
       leadingIcon={RiAddLine}
       ref={newButtonRef}
@@ -637,95 +586,107 @@ export default function SettingsLabelsPageClient() {
     </Button>
   )
 
-  if (labelsQuery.error && !labelsQuery.data) {
-    return (
-      <DashboardQueryError
-        title={isKm ? "មិនអាចផ្ទុកស្លាកបានទេ" : "Could not load labels"}
-        message={labelsQuery.error.message}
-        onRetry={() => void labelsQuery.refresh()}
-        retrying={labelsQuery.refreshing}
-      />
-    )
-  }
-
   const isEmpty = Boolean(labelsQuery.data) && labels.length === 0
+  const loadError = labelsQuery.data ? null : labelsQuery.error
 
   return (
-    <div id="settings-labels" className="flex flex-col gap-4">
-      <SettingsGroup
-        description={
-          <span className={cx(isKm && "leading-relaxed")}>
-            {isKm
-              ? "មានតែក្រុមការងាររបស់អ្នកទេដែលមើលឃើញស្លាក។ ប្រើវាដើម្បីច្រោះអតិថិជន និងជ្រើសរើសអ្នកទទួលសារជាក្រុម។"
-              : "Private to your team. Use them to filter customers and target broadcasts."}
-          </span>
-        }
-        action={canEdit && !isEmpty && !atLimit ? newLabelButton : null}
-        footer={
-          canEdit && atLimit
-            ? isKm
-              ? `អ្នកបានប្រើស្លាកអស់ចំនួន ${MAX_LABELS_PER_STORE} ហើយ។ សូមលុបស្លាកមួយ ដើម្បីបន្ថែមថ្មី។`
-              : `You have all ${MAX_LABELS_PER_STORE} labels in use. Delete one to add another.`
-            : undefined
-        }
-      >
-        {showSearch ? (
-          <div className="px-4 py-2.5 sm:px-5">
-            <SearchField
+    <CustomersFrame
+      active="labels"
+      isKm={isKm}
+      description={
+        isKm
+          ? "មានតែក្រុមការងាររបស់អ្នកទេដែលមើលឃើញស្លាក។ ប្រើវាដើម្បីច្រោះអតិថិជន និងជ្រើសរើសអ្នកទទួលសារជាក្រុម។"
+          : "Labels are private to your team. Use them to filter customers and target broadcasts."
+      }
+      action={
+        canEdit && labelsQuery.data && !isEmpty && !atLimit
+          ? newLabelButton
+          : null
+      }
+    >
+      <DataTableCard
+        search={
+          showSearch ? (
+            <DataTableSearch
               value={search}
               placeholder={isKm ? "ស្វែងរកស្លាក" : "Search labels"}
               aria-label={isKm ? "ស្វែងរកស្លាក" : "Search labels"}
               clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear search"}
               onChange={(value) => setSearch(value)}
             />
-          </div>
-        ) : null}
-
+          ) : undefined
+        }
+        footer={
+          canEdit && atLimit ? (
+            <p
+              className={cx(
+                "text-body-2-regular text-text-secondary",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {isKm
+                ? `អ្នកបានប្រើស្លាកអស់ចំនួន ${MAX_LABELS_PER_STORE} ហើយ។ សូមលុបស្លាកមួយ ដើម្បីបន្ថែមថ្មី។`
+                : `You have all ${MAX_LABELS_PER_STORE} labels in use. Delete one to add another.`}
+            </p>
+          ) : undefined
+        }
+      >
         {creating ? (
-          <NewLabelRow
-            key={createKey}
-            storeId={activeStore.id}
-            labels={labels}
-            initialName={createName}
-            isKm={isKm}
-            onClose={({ focusButton }) => closeCreate(createKey, focusButton)}
-          />
+          <DataTableList>
+            <NewLabelRow
+              key={createKey}
+              storeId={activeStore.id}
+              labels={labels}
+              initialName={createName}
+              isKm={isKm}
+              onClose={({ focusButton }) => closeCreate(createKey, focusButton)}
+            />
+          </DataTableList>
         ) : null}
 
-        {!labelsQuery.data ? (
+        {loadError ? (
+          <DashboardQueryError
+            title={isKm ? "មិនអាចផ្ទុកស្លាកបានទេ" : "Could not load labels"}
+            message={loadError.message}
+            onRetry={() => void labelsQuery.refresh()}
+            retrying={labelsQuery.refreshing}
+            framed={false}
+          />
+        ) : !labelsQuery.data ? (
           <div
             role="status"
             aria-busy="true"
             aria-label={isKm ? "កំពុងផ្ទុកស្លាក" : "Loading labels"}
-            className="divide-y divide-separator-border"
           >
-            {["72px", "104px", "88px", "120px"].map((width) => (
-              <div key={width} className={ROW_CLASS}>
-                <Skeleton
-                  className="rounded-full"
-                  style={{ width: "10px", height: "10px" }}
-                />
-                <div className="min-w-0 flex-1">
+            <DataTableList>
+              {["72px", "104px", "88px", "120px"].map((width) => (
+                <div key={width} className={ROW_CLASS}>
+                  <Skeleton
+                    className="rounded-full"
+                    style={{ width: "10px", height: "10px" }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: width }}
+                    />
+                  </div>
                   <Skeleton
                     shape="text"
                     className="h-3.5"
-                    style={{ width: width }}
+                    style={{ width: "68px" }}
                   />
                 </div>
-                <Skeleton
-                  shape="text"
-                  className="h-3.5"
-                  style={{ width: "68px" }}
-                />
-              </div>
-            ))}
+              ))}
+            </DataTableList>
           </div>
         ) : isEmpty ? (
           creating ? null : (
-            <div className="px-4 py-6 sm:px-5">
+            <DataTableMessage>
               <EmptyState
                 figure="no-files"
-                size="inline"
+                size="section"
                 title={isKm ? "មិនទាន់មានស្លាកទេ" : "No labels yet"}
                 description={
                   isKm
@@ -734,13 +695,13 @@ export default function SettingsLabelsPageClient() {
                 }
                 actions={canEdit ? newLabelButton : undefined}
               />
-            </div>
+            </DataTableMessage>
           )
         ) : visibleLabels.length === 0 ? (
-          <div className="px-4 py-6 sm:px-5">
+          <DataTableMessage>
             <EmptyState
               figure="no-results"
-              size="inline"
+              size="section"
               title={
                 isKm
                   ? `រកមិនឃើញស្លាក “${activeSearch}”`
@@ -762,24 +723,26 @@ export default function SettingsLabelsPageClient() {
                 ) : undefined
               }
             />
-          </div>
+          </DataTableMessage>
         ) : (
-          visibleLabels.map((label) => (
-            <LabelRow
-              key={label.id}
-              storeId={activeStore.id}
-              label={label}
-              labels={labels}
-              canEdit={canEdit}
-              isKm={isKm}
-              onDelete={(target) => {
-                setDeleteTarget(target)
-                setDeleteOpen(true)
-              }}
-            />
-          ))
+          <DataTableList>
+            {visibleLabels.map((label) => (
+              <LabelRow
+                key={label.id}
+                storeId={activeStore.id}
+                label={label}
+                labels={labels}
+                canEdit={canEdit}
+                isKm={isKm}
+                onDelete={(target) => {
+                  setDeleteTarget(target)
+                  setDeleteOpen(true)
+                }}
+              />
+            ))}
+          </DataTableList>
         )}
-      </SettingsGroup>
+      </DataTableCard>
 
       <ConfirmModal
         variant="danger"
@@ -804,6 +767,6 @@ export default function SettingsLabelsPageClient() {
         isLoading={deleteLabel.pending}
         onConfirm={() => void handleDelete()}
       />
-    </div>
+    </CustomersFrame>
   )
 }

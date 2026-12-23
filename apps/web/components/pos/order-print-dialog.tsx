@@ -15,7 +15,6 @@ import {
   RiDownloadLine,
   RiFileCopyLine,
   RiMoreLine,
-  RiPrinterLine,
   RiSendPlane2Line,
   RiShareLine,
 } from "@remixicon/react"
@@ -1098,7 +1097,6 @@ export function OrderPrintDialog({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiPrinterLine}
             isLoading={printing}
             type="button"
             onClick={() => void handlePrint()}

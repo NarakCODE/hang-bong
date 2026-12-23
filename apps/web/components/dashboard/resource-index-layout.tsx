@@ -28,7 +28,7 @@ export function ResourceIndexPage({
     <div
       data-slot="resource-index-page"
       className={cx(
-        "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:gap-6 md:p-6",
+        "flex w-full flex-1 flex-col gap-5 p-4 md:gap-6 md:p-6",
         className
       )}
     >

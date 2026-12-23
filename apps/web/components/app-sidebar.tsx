@@ -4,14 +4,15 @@ import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
   RiArchiveLine,
-  RiBankCardLine,
   RiBankLine,
+  RiChat3Line,
   RiDashboardLine,
   RiFileList3Line,
   RiGroupLine,
   RiInbox2Line,
   RiMegaphoneLine,
   RiPriceTag3Line,
+  RiReplyLine,
   RiRobot2Line,
   RiStore2Line,
   RiUserLine,
@@ -25,6 +26,7 @@ import {
   SidebarTop,
 } from "@/components/app-frame-nav"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { InviteStaffDialog } from "@/components/dashboard/invite-staff-dialog"
 import { StoreSetupCard } from "@/components/dashboard/store-setup-card"
 import { NavUser } from "@/components/nav-user"
 import { PageSearchTrigger } from "@/components/search/page-search"
@@ -33,6 +35,7 @@ import {
   hasStorePermission,
   NAV_LABELS,
   type StorePermission,
+  type StoreRole,
 } from "@/lib/hangbong-types"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { prefetchDashboardRoute } from "@/lib/query/prefetch"
@@ -80,20 +83,45 @@ function matchRouteHref(
 
 /** The dashboard's navigation. */
 export function AppSidebar() {
-  const { locale } = useHangBong()
+  const { locale, role } = useHangBong()
+  const [inviteOpen, setInviteOpen] = React.useState(false)
+  const canInvite = hasStorePermission(role, "team:invite_below_manager")
+  const invitableRoles: StoreRole[] = hasStorePermission(
+    role,
+    "team:invite_all"
+  )
+    ? ["manager", "cashier", "fulfillment", "catalog_editor"]
+    : ["cashier", "fulfillment", "catalog_editor"]
+
   return (
-    <SidebarPanel aria-label={locale === "km" ? "ម៉ឺនុយ" : "Navigation"}>
-      {(layout) => <SidebarContents {...layout} />}
-    </SidebarPanel>
+    <>
+      <SidebarPanel aria-label={locale === "km" ? "ម៉ឺនុយ" : "Navigation"}>
+        {(layout) => (
+          <SidebarContents
+            {...layout}
+            onOpenInvite={() => setInviteOpen(true)}
+          />
+        )}
+      </SidebarPanel>
+      {canInvite ? (
+        <InviteStaffDialog
+          open={inviteOpen}
+          onOpenChange={setInviteOpen}
+          roles={invitableRoles}
+        />
+      ) : null}
+    </>
   )
 }
 
 function SidebarContents({
   mobile,
   folded,
+  onOpenInvite,
 }: {
   mobile: boolean
   folded: boolean
+  onOpenInvite: () => void
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -170,6 +198,13 @@ function SidebarContents({
       section: "desk",
     },
     {
+      key: "quickReplies",
+      href: "/dashboard/quick-replies",
+      icon: RiChat3Line,
+      permission: "inbox:view",
+      section: "desk",
+    },
+    {
       key: "products",
       href: "/dashboard/products",
       icon: RiArchiveLine,
@@ -191,6 +226,13 @@ function SidebarContents({
       section: "telegram",
     },
     {
+      key: "autoReplies",
+      href: "/dashboard/auto-replies",
+      icon: RiReplyLine,
+      permission: "builder:edit",
+      section: "telegram",
+    },
+    {
       key: "broadcasts",
       href: "/dashboard/broadcasts",
       icon: RiMegaphoneLine,
@@ -208,13 +250,6 @@ function SidebarContents({
       href: "/dashboard/team",
       icon: RiGroupLine,
       permission: "team:view",
-      section: "store",
-    },
-    {
-      key: "billing",
-      href: "/dashboard/billing",
-      icon: RiBankCardLine,
-      permission: "settings:billing",
       section: "store",
     },
   ]
@@ -274,7 +309,6 @@ function SidebarContents({
             folded={folded}
             onValueChange={setActiveStoreId}
             settingsHref={canOpenSettings ? defaultSettingsHref : undefined}
-            inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
             onSettingsClick={
               canOpenSettings
                 ? undefined
@@ -287,7 +321,10 @@ function SidebarContents({
             }
             onInviteClick={
               canInvite
-                ? undefined
+                ? () => {
+                    if (mobile) setDrawerOpen(false)
+                    onOpenInvite()
+                  }
                 : () =>
                     toast.warning(
                       isKm

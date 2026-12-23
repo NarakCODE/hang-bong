@@ -4,7 +4,6 @@ import * as React from "react"
 import {
   RiAddLine,
   RiAnticlockwiseLine,
-  RiCheckLine,
   RiClockwiseLine,
   RiSubtractLine,
 } from "@remixicon/react"
@@ -875,7 +874,6 @@ function ImageCropperEditor({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiCheckLine}
             isLoading={busy}
             type="button"
             disabled={!naturalSize}

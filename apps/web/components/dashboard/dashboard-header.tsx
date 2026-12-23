@@ -16,7 +16,6 @@ import { useAppFrame } from "@/components/app-frame"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
-import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PageSearchTrigger } from "@/components/search/page-search"
 import { ShareLanguageSelector } from "@/components/share-language-selector"
@@ -96,10 +95,17 @@ function resolveBreadcrumbItems(
   }
   if (
     pathname.startsWith("/dashboard/inbox") ||
-    pathname.startsWith("/dashboard/orders")
+    pathname.startsWith("/dashboard/orders") ||
+    pathname.startsWith("/dashboard/quick-replies")
   ) {
     return [
       { label: opsLabel, href: "/dashboard/inbox" },
+      { label: routeTitle },
+    ]
+  }
+  if (pathname.startsWith("/dashboard/customers/labels")) {
+    return [
+      { label: labels.customers, href: "/dashboard/customers" },
       { label: routeTitle },
     ]
   }
@@ -112,7 +118,10 @@ function resolveBreadcrumbItems(
       { label: routeTitle },
     ]
   }
-  if (pathname.startsWith("/dashboard/builder")) {
+  if (
+    pathname.startsWith("/dashboard/builder") ||
+    pathname.startsWith("/dashboard/auto-replies")
+  ) {
     return [
       { label: telegramLabel, href: "/dashboard/builder" },
       { label: routeTitle },
@@ -162,10 +171,7 @@ function resolveBreadcrumbItems(
       { label: routeTitle },
     ]
   }
-  if (
-    pathname.startsWith("/dashboard/team") ||
-    pathname.startsWith("/dashboard/billing")
-  ) {
+  if (pathname.startsWith("/dashboard/team")) {
     return [{ label: storeLabel, href: "/settings" }, { label: routeTitle }]
   }
   return [{ label: routeTitle }]
@@ -270,7 +276,6 @@ export function DashboardHeader() {
         />
         <PageSearchTrigger variant="icon" className="md:hidden" />
         <NotificationBell viewAllHref="/dashboard/notifications" />
-        <ModeToggle />
         {activeStore.slug ? (
           <Link
             href={`/s/${encodeURIComponent(activeStore.slug)}`}

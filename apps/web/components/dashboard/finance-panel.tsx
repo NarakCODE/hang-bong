@@ -4,12 +4,19 @@ import * as React from "react"
 import Link from "next/link"
 import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
 import {
-  RiFileTextLine,
   RiArrowDownSLine,
-  RiArrowRightSLine,
+  RiCoinsFill,
   RiDownloadLine,
+  RiFileTextLine,
+  RiRefund2Fill,
+  RiTruckFill,
+  RiWallet3Fill,
 } from "@remixicon/react"
 
+import {
+  StatCards,
+  type Stat,
+} from "@workspace/ui/components/application/dashboard/stat-cards"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import {
@@ -55,6 +62,7 @@ import {
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { DataTableCard, DataTableList } from "@/components/ui/data-table"
+import { ButtonNextLink } from "@/components/ui/links"
 
 function parseDownloadFilename(
   header: string | null,
@@ -89,27 +97,20 @@ function FinancePanelSkeleton() {
           </div>
           <Skeleton shape="text" className="h-3.5" style={{ width: "120px" }} />
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div
               key={index}
-              className="flex min-w-0 flex-col gap-2 rounded-lg bg-background-secondary-default px-4 py-3.5"
+              className="flex min-w-0 flex-col rounded-2xl bg-background-secondary-default p-2"
             >
-              <Skeleton
-                shape="text"
-                className="h-3.5"
-                style={{ width: "45%" }}
-              />
-              <Skeleton
-                shape="text"
-                className="h-3.5"
-                style={{ width: "60%" }}
-              />
-              <Skeleton
-                shape="text"
-                className="h-3.5"
-                style={{ width: "55%" }}
-              />
+              <div className="p-2">
+                <Skeleton shape="rect" className="size-10 rounded-2lg" />
+              </div>
+              <div className="flex flex-col gap-2 px-2 pt-2.5 pb-3.5">
+                <Skeleton shape="text" className="h-4 w-24" />
+                <Skeleton shape="text" className="h-8 w-32" />
+              </div>
+              <Skeleton shape="rect" className="h-9 w-full rounded-2lg" />
             </div>
           ))}
         </div>
@@ -414,6 +415,14 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
   })()
 
   const settledTxCount = rows.reduce((sum, r) => sum + r.txCount, 0)
+  const refundRate =
+    usdTotals.grossMinor > 0
+      ? Math.round((usdTotals.refundMinor / usdTotals.grossMinor) * 1000) / 10
+      : 0
+  const netRate =
+    usdTotals.grossMinor > 0
+      ? Math.round((usdTotals.netMinor / usdTotals.grossMinor) * 1000) / 10
+      : 0
 
   return (
     <div className="flex flex-col gap-6">
@@ -429,7 +438,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
         aria-labelledby="reconciliation-heading"
         aria-busy={reconciliationSwitching}
         className={cx(
-          "flex flex-col gap-5 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          "flex flex-col gap-4 transition-opacity duration-150 ease-out motion-reduce:transition-none",
           reconciliationSwitching && "opacity-60"
         )}
       >
@@ -463,97 +472,96 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5">
-            <span className="text-body-2-medium text-text-secondary">
-              Gross sales
-            </span>
-            <span className="text-title-3-medium wrap-anywhere text-text-primary tabular-nums">
-              {grossDual.primary}
-            </span>
-            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
-              {khrTotals.grossMinor > 0
-                ? `${formatMinor(khrTotals.grossMinor, "KHR")} KHR settled`
-                : `≈ ${grossDual.secondary}`}
-            </span>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5">
-            <span className="text-body-2-medium text-text-secondary">
-              Refunds
-            </span>
-            <span
-              className={cx(
-                "text-title-3-medium wrap-anywhere tabular-nums",
-                usdTotals.refundMinor > 0 || khrTotals.refundMinor > 0
-                  ? "text-text-error-primary"
-                  : "text-text-primary"
-              )}
-            >
-              {refundDual.primary}
-            </span>
-            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
-              {khrTotals.refundMinor > 0
-                ? `${formatMinor(khrTotals.refundMinor, "KHR")} KHR refunded`
-                : `≈ ${refundDual.secondary}`}
-            </span>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5">
-            <span className="text-body-2-medium text-text-secondary">
-              Net payout
-            </span>
-            <span className="text-title-3-medium wrap-anywhere text-status-lime-text tabular-nums">
-              {netDual.primary}
-            </span>
-            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
-              {khrTotals.netMinor > 0
-                ? `${formatMinor(khrTotals.netMinor, "KHR")} KHR net`
-                : `≈ ${netDual.secondary}`}
-            </span>
-          </div>
-
-          <Link
-            href="/dashboard/orders"
-            className="group flex min-w-0 flex-col gap-1 rounded-lg bg-background-secondary-default px-4 py-3.5 transition-colors duration-150 ease-out hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-body-2-medium text-text-secondary">
-                Pending COD
-              </span>
-              <RiArrowRightSLine
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-text-tertiary transition-colors duration-150 ease-out group-hover:text-text-primary motion-reduce:transition-none"
-              />
-            </div>
-            <span
-              className={cx(
-                "text-title-3-medium wrap-anywhere tabular-nums",
-                pendingCod.count > 0
-                  ? "text-status-yellow-text"
-                  : "text-text-primary"
-              )}
-            >
-              {pendingCodFormatted.primary}
-            </span>
-            <span className="text-body-2-regular wrap-anywhere text-text-tertiary tabular-nums">
-              {pendingCod.count === 1
-                ? "1 unpaid COD order"
-                : `${pendingCod.count} unpaid COD orders`}
-            </span>
-          </Link>
-        </div>
+        <StatCards
+          variant="footer"
+          stats={
+            [
+              {
+                icon: RiCoinsFill,
+                label: "Gross sales",
+                value: grossDual.primary,
+                delta: `${settledTxCount} tx`,
+                deltaColor: settledTxCount > 0 ? "lime" : "neutral",
+                tone: "blue",
+                caption:
+                  khrTotals.grossMinor > 0
+                    ? `${formatMinor(khrTotals.grossMinor, "KHR")} KHR settled`
+                    : `≈ ${grossDual.secondary}`,
+                hint: "Total settled payments in the selected date range before refunds.",
+              },
+              {
+                icon: RiRefund2Fill,
+                label: "Refunds",
+                value: refundDual.primary,
+                delta: `${refundRate}%`,
+                deltaColor:
+                  usdTotals.refundMinor > 0 || khrTotals.refundMinor > 0
+                    ? "rose"
+                    : "neutral",
+                trend:
+                  usdTotals.refundMinor > 0 || khrTotals.refundMinor > 0
+                    ? "up"
+                    : undefined,
+                tone: "pink",
+                caption:
+                  khrTotals.refundMinor > 0
+                    ? `${formatMinor(khrTotals.refundMinor, "KHR")} KHR refunded`
+                    : `≈ ${refundDual.secondary}`,
+                hint: "Total refunded value deducted from gross sales in this date range.",
+              },
+              {
+                icon: RiWallet3Fill,
+                label: "Net payout",
+                value: netDual.primary,
+                delta: `${netRate}%`,
+                deltaColor: usdTotals.netMinor > 0 ? "lime" : "neutral",
+                tone: "emerald",
+                caption:
+                  khrTotals.netMinor > 0
+                    ? `${formatMinor(khrTotals.netMinor, "KHR")} KHR net`
+                    : `≈ ${netDual.secondary}`,
+                hint: "Gross settled payments minus refunds for the selected date range.",
+              },
+              {
+                icon: RiTruckFill,
+                label: "Pending COD",
+                value: pendingCodFormatted.primary,
+                delta: pendingCod.count > 0 ? "Unpaid" : "Collected",
+                deltaColor: pendingCod.count > 0 ? "rose" : "lime",
+                trend: pendingCod.count > 0 ? "up" : undefined,
+                tone: "orange",
+                caption:
+                  pendingCod.count === 1
+                    ? "1 unpaid COD order"
+                    : `${pendingCod.count} unpaid COD orders`,
+                hint: "Remaining cash-on-delivery balances across active unpaid orders.",
+              },
+            ] satisfies Stat[]
+          }
+        />
 
         {methodSegments.length > 0 ? (
-          <div className="flex flex-col gap-2.5">
-            <span className="text-body-2-medium text-text-secondary">
-              Settlement mix by method
-            </span>
-            <SegmentedBreakdownBar
-              segments={methodSegments}
-              ariaLabel="Net settlements grouped by payment method"
-              columnsClassName="grid-cols-2 sm:grid-cols-4"
-            />
+          <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="min-w-0 truncate text-headline-medium text-text-primary">
+                Settlement mix by method
+              </h3>
+              <ButtonNextLink
+                variant="ghost"
+                size="small"
+                href="/dashboard/orders"
+                className="shrink-0"
+              >
+                View orders
+              </ButtonNextLink>
+            </div>
+            <div className="pt-3">
+              <SegmentedBreakdownBar
+                segments={methodSegments}
+                ariaLabel="Net settlements grouped by payment method"
+                columnsClassName="grid-cols-2 sm:grid-cols-4"
+              />
+            </div>
           </div>
         ) : null}
       </section>
@@ -590,10 +598,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
             Daily settlements
           </h2>
 
-          <DataTableCard
-            label="Total results"
-            count={`${rows.length} ${rows.length === 1 ? "entry" : "entries"}`}
-          >
+          <DataTableCard>
             <DataTableList className="sm:hidden">
               {rows.map((row) => (
                 <div

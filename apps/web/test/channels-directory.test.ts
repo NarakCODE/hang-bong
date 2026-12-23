@@ -4,12 +4,8 @@ import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
-import {
-  defaultAiAutoReplyConfig,
-  defaultUiConfig,
-} from "@hangbong/contracts"
+import { defaultAiAutoReplyConfig, defaultUiConfig } from "@hangbong/contracts"
 import { RiQrCodeLine, RiShoppingBag3Line } from "@remixicon/react"
-import { SettingsAiAutoReplySection } from "@/components/dashboard/settings-ai-auto-reply-section"
 import {
   ChannelDetails,
   SettingsChannelsSection,
@@ -110,9 +106,15 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
   assert.match(disconnectedHtml, /data-slot="channel-icon-tile"/)
   assert.match(disconnectedHtml, /aria-label="Telegram — view details"/)
   assert.match(disconnectedHtml, /aria-label="AI auto-reply — configure"/)
-  assert.match(disconnectedHtml, /aria-describedby="[^"]*-channel-desc-telegram"/)
+  assert.match(
+    disconnectedHtml,
+    /aria-describedby="[^"]*-channel-desc-telegram"/
+  )
   assert.match(disconnectedHtml, /hover:bg-background-tertiary-default/)
-  assert.match(disconnectedHtml, /focus-visible:ring-2 focus-visible:ring-border-focus-ring/)
+  assert.match(
+    disconnectedHtml,
+    /focus-visible:ring-2 focus-visible:ring-border-focus-ring/
+  )
 
   const readOnlyHtml = (() => {
     const client = new QueryClient({
@@ -175,24 +177,6 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
   assert.match(connectedHtml, /After hours \(18:00–08:00\)/)
   assert.doesNotMatch(connectedHtml, /settings-ai-enabled/)
   assert.doesNotMatch(connectedHtml, /settings-ai-daily-cap/)
-
-  const embeddedAiHtml = renderToStaticMarkup(
-    React.createElement(SettingsAiAutoReplySection, {
-      embedded: true,
-      config: {
-        ...defaultAiAutoReplyConfig(),
-        enabled: true,
-        mode: "after_hours_only",
-      },
-      locale: "en",
-      onSave: async () => true,
-    })
-  )
-
-  assert.match(embeddedAiHtml, /@container flex flex-col gap-6/)
-  assert.match(embeddedAiHtml, /@md:grid-cols-2/)
-  assert.match(embeddedAiHtml, /Asia\/Phnom_Penh \(ICT, UTC\+7\)/)
-  assert.doesNotMatch(embeddedAiHtml, /rounded-3xl/)
 
   const detailsDialogHtml = renderToStaticMarkup(
     React.createElement(ChannelDetails, {

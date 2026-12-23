@@ -154,6 +154,7 @@ export default function EditBroadcastPageClient() {
       storeId={activeStore.id}
       botUsername={activeStore.botUsername}
       labels={labelsQuery.data ?? []}
+      labelsFailed={Boolean(labelsQuery.error) && !labelsQuery.data}
       broadcast={broadcast}
       isKm={isKm}
     />

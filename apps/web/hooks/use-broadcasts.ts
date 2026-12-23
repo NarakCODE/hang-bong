@@ -1,7 +1,6 @@
 "use client"
 
 import type {
-  BroadcastAudienceInput,
   BroadcastStatus,
   CreateBroadcastBody,
   UpdateBroadcastBody,
@@ -10,7 +9,6 @@ import type {
 import {
   createStoreBroadcast,
   deleteStoreBroadcast,
-  previewStoreBroadcastAudience,
   updateStoreBroadcast,
   uploadBroadcastMedia,
 } from "@/lib/api/broadcasts"
@@ -87,15 +85,6 @@ export function useBroadcastDetail(
             impersonationCall(scope?.impersonationSessionId)
           )
         : Promise.resolve(missingId("Broadcast id")),
-  })
-}
-
-export function usePreviewBroadcastAudience(storeId: string | undefined) {
-  return useApiMutation((input: WithCall<BroadcastAudienceInput>) => {
-    const { body, call } = splitCall(input)
-    return storeId
-      ? previewStoreBroadcastAudience(storeId, body, call)
-      : Promise.resolve(missingId("Store id"))
   })
 }
 

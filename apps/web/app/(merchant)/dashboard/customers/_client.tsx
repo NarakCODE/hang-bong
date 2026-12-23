@@ -36,10 +36,6 @@ import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@workspace/ui/components/base/segmented-control/segmented-control"
-import {
   Table,
   TableBody,
   TableCell,
@@ -58,8 +54,9 @@ import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegra
 import {
   CustomerLabelsCell,
   CustomerLabelsField,
-  CustomerLabelText,
+  LabelDot,
 } from "@/components/dashboard/customer-labels"
+import { CustomersFrame } from "@/components/dashboard/customers-frame"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
 import {
@@ -81,7 +78,6 @@ import {
   type Locale,
 } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
-import { rememberSettingsReturnHref } from "@/lib/settings-navigation"
 import { PersonAvatar } from "@/components/ui/person-avatar"
 import { ButtonNextLink } from "@/components/ui/links"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
@@ -740,7 +736,7 @@ function CustomersWorkspaceInner() {
     CUSTOMER_STATUS_FILTERS.find((status) => status === statusParam) ?? "active"
   const selectedLabelId = searchParams.get("label") ?? undefined
 
-  // Filters live in the URL so Settings can link to a label's customers.
+  // Filters live in the URL so the Labels tab can link to a label's customers.
   const setFilters = (next: {
     status?: CustomerStatusFilter
     labelId?: string | null
@@ -760,9 +756,9 @@ function CustomersWorkspaceInner() {
   }
 
   const openCreateLabel = (name = "") => {
-    // "Back to app" in Settings returns to this view.
-    rememberSettingsReturnHref(`${pathname}?${searchParams.toString()}`)
-    router.push(`/settings/labels?${new URLSearchParams({ new: name })}`)
+    router.push(
+      `/dashboard/customers/labels?${new URLSearchParams({ new: name })}`
+    )
   }
 
   React.useEffect(() => {
@@ -929,98 +925,30 @@ function CustomersWorkspaceInner() {
     </Select>
   )
 
+  const hasActiveFilters = Boolean(
+    searchInput.trim() || statusFilter !== "active" || activeLabelId
+  )
+  const resetFilters = () => {
+    setSearchInput("")
+    setDebouncedQuery("")
+    setFilters({ status: "active", labelId: null })
+  }
+
   return (
     <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h1
-              className={cx(
-                "text-title-1-medium text-text-primary",
-                isKm && "leading-relaxed"
-              )}
-            >
-              {isKm ? "អតិថិជន" : "Customers"}
-            </h1>
-            <p className="text-body-regular text-text-secondary">
-              {canEditCustomers
-                ? isKm
-                  ? "អតិថិជនត្រូវបានរក្សាទុកដោយស្វ័យប្រវត្តិពេលចុច /start លើបូត Telegram។"
-                  : "Saved automatically when buyers tap /start in your Telegram bot or place an order."
-                : isKm
-                  ? "ទិដ្ឋភាពអតិថិជនសម្រាប់មើលប៉ុណ្ណោះតាមតួនាទីរបស់អ្នក។"
-                  : "Read-only customer view for your role."}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <SegmentedControl
-            className="max-w-full self-start overflow-x-auto"
-            aria-label={isKm ? "តម្រងស្ថានភាពអតិថិជន" : "Customer status filters"}
-            selectedKeys={[statusFilter]}
-            onSelectionChange={(keys) => {
-              const [next] = keys
-              if (next != null)
-                setFilters({ status: next as CustomerStatusFilter })
-            }}
-          >
-            {filterTabs.map((tab) => (
-              <SegmentedControlItem key={tab.id} id={tab.id}>
-                <span>{tab.label}</span>
-                <span className="ms-1 text-body-2-regular text-text-tertiary tabular-nums">
-                  {tab.count}
-                </span>
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-
-          {storeLabels.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setFilters({ labelId: null })}
-                aria-pressed={!activeLabelId}
-                className={cx(
-                  "cursor-pointer rounded-full border px-2.5 py-0.5 text-body-2-medium transition-none",
-                  !activeLabelId
-                    ? "border-transparent bg-button-ghost-background text-button-ghost-foreground"
-                    : "border-border-button-default bg-background-full text-text-secondary hover:bg-background-secondary-default/60"
-                )}
-              >
-                {isKm ? "ស្លាកទាំងអស់" : "All labels"}
-              </button>
-              {storeLabels.map((label) => {
-                const active = activeLabelId === label.id
-                return (
-                  <button
-                    key={label.id}
-                    type="button"
-                    onClick={() =>
-                      setFilters({ labelId: active ? null : label.id })
-                    }
-                    aria-pressed={active}
-                    className={cx(
-                      "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 transition-none",
-                      active
-                        ? "border-transparent bg-button-ghost-background"
-                        : "border-border-button-default bg-background-full hover:bg-background-secondary-default/60"
-                    )}
-                  >
-                    <CustomerLabelText
-                      label={label}
-                      className="text-body-2-regular text-text-secondary"
-                    />
-                    <span className="text-caption-1-regular text-text-tertiary tabular-nums">
-                      {label.customerCount}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
-        </div>
-
+      <CustomersFrame
+        active="customers"
+        isKm={isKm}
+        description={
+          canEditCustomers
+            ? isKm
+              ? "អតិថិជនត្រូវបានរក្សាទុកដោយស្វ័យប្រវត្តិពេលចុច /start លើបូត Telegram។"
+              : "Saved automatically when buyers tap /start in your Telegram bot or place an order."
+            : isKm
+              ? "ទិដ្ឋភាពអតិថិជនសម្រាប់មើលប៉ុណ្ណោះតាមតួនាទីរបស់អ្នក។"
+              : "Read-only customer view for your role."
+        }
+      >
         {customersQuery.error && customers.length > 0 ? (
           <DashboardInlineError
             message={customersQuery.error.message}
@@ -1030,14 +958,89 @@ function CustomersWorkspaceInner() {
         ) : null}
 
         <DataTableCard
-          label={isKm ? "លទ្ធផលសរុប" : "Total results"}
-          count={
-            isKm
-              ? `${totalItems} នាក់`
-              : `${totalItems} ${totalItems === 1 ? "customer" : "customers"}`
-          }
-          countLoading={customersQuery.loading}
           isBusy={customersQuery.isPlaceholderData}
+          filters={
+            <>
+              <Select
+                aria-label={
+                  isKm ? "តម្រងស្ថានភាពអតិថិជន" : "Filter customers by status"
+                }
+                className="min-w-36 justify-between tabular-nums"
+                selectedKey={statusFilter}
+                onSelectionChange={(key) => {
+                  const next = String(key)
+                  const parsed = CUSTOMER_STATUS_FILTERS.find(
+                    (option) => option === next
+                  )
+                  if (parsed) setFilters({ status: parsed })
+                }}
+              >
+                {filterTabs.map((option) => (
+                  <SelectItem
+                    id={option.id}
+                    key={option.id}
+                    textValue={option.label}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{option.label}</span>
+                      <span className="min-w-[2ch] text-body-2-regular text-text-tertiary tabular-nums">
+                        {option.count}
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </Select>
+
+              {storeLabels.length > 0 ? (
+                <Select
+                  aria-label={
+                    isKm ? "តម្រងស្លាកអតិថិជន" : "Filter customers by label"
+                  }
+                  className="min-w-40 max-w-60 justify-between tabular-nums"
+                  selectedKey={activeLabelId ?? "all"}
+                  onSelectionChange={(key) => {
+                    const next = String(key)
+                    setFilters({ labelId: next === "all" ? null : next })
+                  }}
+                >
+                  <SelectItem
+                    id="all"
+                    textValue={isKm ? "ស្លាកទាំងអស់" : "All labels"}
+                  >
+                    {isKm ? "ស្លាកទាំងអស់" : "All labels"}
+                  </SelectItem>
+                  {storeLabels.map((label) => (
+                    <SelectItem
+                      id={label.id}
+                      key={label.id}
+                      textValue={label.name}
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <LabelDot
+                          color={label.color}
+                          className="size-2 shrink-0"
+                        />
+                        <span className="truncate">{label.name}</span>
+                        <span className="ms-auto min-w-[2ch] text-end text-body-2-regular text-text-tertiary tabular-nums">
+                          {label.customerCount}
+                        </span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </Select>
+              ) : null}
+
+              {hasActiveFilters ? (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={resetFilters}
+                >
+                  {isKm ? "សម្អាត" : "Clear"}
+                </Button>
+              ) : null}
+            </>
+          }
           search={
             <DataTableSearch
               value={searchInput}
@@ -1384,7 +1387,7 @@ function CustomersWorkspaceInner() {
             </>
           )}
         </DataTableCard>
-      </div>
+      </CustomersFrame>
 
       <CustomerDetailSheet
         storeId={activeStore.id}
@@ -1414,7 +1417,7 @@ export default function CustomersPageClient() {
   return (
     <React.Suspense
       fallback={
-        <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
+        <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6">
           <DashboardListSkeleton label="Loading customers" rows={6} />
         </div>
       }

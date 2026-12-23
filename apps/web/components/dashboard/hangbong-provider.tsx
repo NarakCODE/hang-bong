@@ -365,8 +365,7 @@ export function MerchantHangBongProvider({
   const needsCategories =
     pathname.startsWith("/dashboard/products") ||
     pathname.startsWith("/dashboard/categories")
-  const needsMembers =
-    pathname.startsWith("/dashboard/team") || pathname.startsWith("/settings/team")
+  const needsMembers = pathname.startsWith("/dashboard/team")
 
   const pending = usePendingKeys()
   const runAction = pending.run

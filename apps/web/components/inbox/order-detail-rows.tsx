@@ -286,8 +286,7 @@ export function DeliveryRow({
           placement="bottom end"
           offset={4}
           aria-label={isKm ? "ដឹកជញ្ជូន" : "Delivery"}
-          className="w-80 rounded-2xl p-1"
-          dialogClassName="gap-1 p-0"
+          className="w-80"
         >
           <SearchMenu
             aria-label={isKm ? "ជម្រើសដឹកជញ្ជូន" : "Delivery options"}

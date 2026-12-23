@@ -1230,11 +1230,19 @@ function InboxWorkspace() {
         <EmptyState
           figure="no-files"
           size="page"
-          title="Inbox is hidden for catalog editors"
-          description="Switch to owner, manager, cashier, or fulfillment to view and reply to customer chats."
+          title={
+            locale === "km"
+              ? "ប្រអប់សារត្រូវបានលាក់សម្រាប់អ្នកកែកាតាឡុក"
+              : "Inbox is hidden for catalog editors"
+          }
+          description={
+            locale === "km"
+              ? "ប្តូរទៅម្ចាស់ហាង អ្នកគ្រប់គ្រង អ្នកគិតលុយ ឬអ្នកដឹកជញ្ជូន ដើម្បីមើល និងឆ្លើយសារអតិថិជន។"
+              : "Switch to owner, manager, cashier, or fulfillment to view and reply to customer chats."
+          }
           actions={
             <ButtonNextLink size="small" href="/dashboard/products">
-              Open catalog
+              {locale === "km" ? "បើកកាតាឡុក" : "Open catalog"}
             </ButtonNextLink>
           }
         />
@@ -1252,14 +1260,22 @@ function InboxWorkspace() {
         <EmptyState
           figure="no-prompts"
           size="page"
-          title="Connect a channel to start chatting"
-          description="Once your Telegram bot or Facebook Page is linked, customer messages, photos, and order questions arrive here in real time."
+          title={
+            locale === "km"
+              ? "ភ្ជាប់ប៉ុស្តិ៍ដើម្បីចាប់ផ្តើមជជែក"
+              : "Connect a channel to start chatting"
+          }
+          description={
+            locale === "km"
+              ? "ពេលបូត Telegram ឬទំព័រ Facebook របស់អ្នកត្រូវបានភ្ជាប់ សារ រូបភាព និងសំណួរអំពីការបញ្ជាទិញពីអតិថិជននឹងមកដល់ទីនេះភ្លាមៗ។"
+              : "Once your Telegram bot or Facebook Page is linked, customer messages, photos, and order questions arrive here in real time."
+          }
           actions={
             <ButtonNextLink
               size="small"
               href="/dashboard/settings?tab=channels"
             >
-              Connect a channel
+              {locale === "km" ? "ភ្ជាប់ប៉ុស្តិ៍" : "Connect a channel"}
             </ButtonNextLink>
           }
         />
@@ -1363,7 +1379,7 @@ function InboxWorkspace() {
     <>
       <Tabs
         selectedKey={activeTab}
-        className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col gap-0 overflow-hidden md:h-[calc(100svh-3.25rem)]"
+        className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col gap-0 overflow-hidden md:h-[calc(100dvh-3.25rem)]"
         onSelectionChange={(next) => handleTabChange(next as InboxTab)}
       >
         <div className="flex min-h-11 shrink-0 items-end justify-between gap-2 border-b border-separator-border bg-background-full px-3 sm:px-4">
@@ -1411,7 +1427,7 @@ function InboxWorkspace() {
 
         <TabPanel
           id="payments"
-          className="min-h-0 flex-1 overflow-y-auto bg-background-full"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background-full"
         >
           <PaymentsInboxPanel
             storeId={storeId}
@@ -1485,7 +1501,6 @@ function InboxWorkspace() {
                 statusFilter={statusFilter}
                 channelFilter={channelFilter}
                 search={searchInput}
-                unreadTotal={listMeta.unreadTotal}
                 loading={listLoading}
                 loadingMore={loadingMoreConvs}
                 hasMore={listMeta.hasMore}

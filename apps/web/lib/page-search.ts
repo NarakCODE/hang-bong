@@ -1,3 +1,4 @@
+import { AUTO_REPLIES_HREF } from "@/lib/auto-replies"
 import {
   hasStorePermission,
   NAV_LABELS,
@@ -41,7 +42,8 @@ export type PageSearchIconId =
   | "printing"
   | "labels"
   | "quick-replies"
-  | "webhooks"
+  | "auto-replies"
+  | "developer"
   | "plus"
   | "external"
   | "admin"
@@ -83,10 +85,8 @@ function computeSettingsAccess(role: StoreRole): SettingsAccess {
       hasStorePermission(role, "settings:channels") ||
       hasStorePermission(role, "settings:bot"),
     delivery: hasStorePermission(role, "settings:delivery"),
-    team: hasStorePermission(role, "team:view"),
     billing: hasStorePermission(role, "settings:billing") || canManageStore,
-    customerLabels: hasStorePermission(role, "customers:view"),
-    quickReplies: hasStorePermission(role, "inbox:view"),
+    developer: hasStorePermission(role, "webhooks:manage"),
   }
 }
 
@@ -169,6 +169,22 @@ export function buildMerchantPageSearchGroups(input: {
     icon: "customers",
     keywords: ["customers", "crm", "contacts", "telegram", "users", "phone"],
   })
+  addPage(hasStorePermission(role, "customers:view"), {
+    id: "page-customer-labels",
+    titleEn: "Customer labels",
+    titleKm: "ស្លាកអតិថិជន",
+    href: "/dashboard/customers/labels",
+    icon: "labels",
+    keywords: ["labels", "tags", "segments", "vip", "wholesale", "audience"],
+  })
+  addPage(hasStorePermission(role, "inbox:view"), {
+    id: "page-quick-replies",
+    titleEn: labelsEn.quickReplies,
+    titleKm: labelsKm.quickReplies,
+    href: "/dashboard/quick-replies",
+    icon: "quick-replies",
+    keywords: ["quick replies", "slash", "templates", "canned", "shortcuts"],
+  })
   addPage(hasStorePermission(role, "catalog:view"), {
     id: "page-products",
     titleEn: labelsEn.products,
@@ -191,8 +207,30 @@ export function buildMerchantPageSearchGroups(input: {
     titleKm: labelsKm.builder,
     href: "/dashboard/builder",
     icon: "builder",
-    keywords: ["builder", "bot", "auto reply", "mini app", "flow", "chat shop"],
+    keywords: ["builder", "bot", "welcome", "mini app", "flow", "chat shop"],
   })
+  addPage(
+    hasStorePermission(role, "builder:edit") ||
+      hasStorePermission(role, "settings:bot"),
+    {
+      id: "page-auto-replies",
+      titleEn: labelsEn.autoReplies,
+      titleKm: labelsKm.autoReplies,
+      href: AUTO_REPLIES_HREF,
+      icon: "auto-replies",
+      keywords: [
+        "auto reply",
+        "automation",
+        "keyword",
+        "comments",
+        "facebook",
+        "instagram",
+        "ai assistant",
+        "unpaid reminder",
+        "google review",
+      ],
+    }
+  )
   addPage(hasStorePermission(role, "broadcasts:view"), {
     id: "page-broadcasts",
     titleEn: labelsEn.broadcasts,
@@ -232,18 +270,6 @@ export function buildMerchantPageSearchGroups(input: {
     icon: "team",
     keywords: ["team", "staff", "roles", "invites", "permissions"],
   })
-  addPage(
-    hasStorePermission(role, "settings:billing") ||
-      hasStorePermission(role, "settings:payment"),
-    {
-      id: "page-billing",
-      titleEn: labelsEn.billing,
-      titleKm: labelsKm.billing,
-      href: "/dashboard/billing",
-      icon: "billing",
-      keywords: ["billing", "plan", "subscription", "quota", "usage"],
-    }
-  )
 
   const settingsAccess = computeSettingsAccess(role)
   const settings: PageSearchEntry[] = getVisibleSettingsNavItems(
