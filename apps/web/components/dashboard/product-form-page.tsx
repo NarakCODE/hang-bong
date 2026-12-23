@@ -26,8 +26,8 @@ import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Input } from "@workspace/ui/components/base/input/input"
 import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
+import { FileUpload } from "@workspace/ui/components/base/file-upload/file-upload"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
-import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { NumberInput } from "@workspace/ui/components/base/input/number-input"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
@@ -39,10 +39,7 @@ import { LightboxImage } from "@/components/ui/image-lightbox"
 import { BarcodeScannerDialog } from "@/components/pos/barcode-scanner-dialog"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { toast } from "@/lib/toast"
-import {
-  AdjustStockDialog,
-  type StockAdjustTarget,
-} from "@/components/dashboard/adjust-stock-dialog"
+import { AdjustStockPopover } from "@/components/dashboard/adjust-stock-dialog"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog"
@@ -311,8 +308,6 @@ export function ProductFormPage({
   const [postingChannel, setPostingChannel] = React.useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
-  const [adjustTarget, setAdjustTarget] =
-    React.useState<StockAdjustTarget | null>(null)
   const [restoredDraft, setRestoredDraft] = React.useState<{
     savedAt: number
     restoredPhotoCount: number
@@ -796,15 +791,19 @@ export function ProductFormPage({
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [isReadOnly])
 
-  const uploadProductFiles = async (files: File[]) => {
-    if (files.length === 0 || uploadingRef.current) return
+  const uploadProductFiles = async (
+    files: File[],
+    onProgress?: (percent: number) => void
+  ): Promise<boolean> => {
+    if (files.length === 0 || uploadingRef.current) return false
     uploadingRef.current = true
     setUploadingImage(true)
     try {
       const uploaded = await uploadValidatedImages({
         files,
-        maxRemaining: 10 - images.length,
+        maxRemaining: 10 - latestRef.current.images.length,
         maxReachedMessage: "Maximum 10 photos per product",
+        onProgress,
         upload: uploadImageMutation.mutate,
       })
       if (uploaded.length > 0) {
@@ -821,7 +820,9 @@ export function ProductFormPage({
             ? "Product photo uploaded"
             : `Uploaded ${uploaded.length} photos`
         )
+        return true
       }
+      return false
     } finally {
       uploadingRef.current = false
       setUploadingImage(false)
@@ -882,7 +883,7 @@ export function ProductFormPage({
     if (!canEditCatalog || !hasFileDrag(event)) return
     event.preventDefault()
     event.stopPropagation()
-    if (uploadingImage || images.length >= 10) return
+    if (uploadingImage || images.length === 0 || images.length >= 10) return
     mediaDragDepthRef.current += 1
     setIsDraggingMedia(true)
   }
@@ -891,7 +892,7 @@ export function ProductFormPage({
     if (!canEditCatalog || !hasFileDrag(event)) return
     event.preventDefault()
     event.stopPropagation()
-    if (uploadingImage || images.length >= 10) {
+    if (uploadingImage || images.length === 0 || images.length >= 10) {
       event.dataTransfer.dropEffect = "none"
       return
     }
@@ -915,7 +916,7 @@ export function ProductFormPage({
     event.stopPropagation()
     mediaDragDepthRef.current = 0
     setIsDraggingMedia(false)
-    if (uploadingImage || images.length >= 10) return
+    if (uploadingImage || images.length === 0 || images.length >= 10) return
     const files = Array.from(event.dataTransfer.files ?? [])
     void processSelectedImageFiles(files)
   }
@@ -1315,12 +1316,12 @@ export function ProductFormPage({
         {/* Page header */}
         <div className="flex flex-col gap-2">
           <ButtonNextLink
-            variant="secondary"
+            variant="ghost"
             size="small"
             leadingIcon={RiArrowLeftLine}
             href="/dashboard/products"
             disabled={saving || deleting}
-            className="-ml-2 self-start text-text-secondary hover:text-text-primary"
+            className="-ml-2 self-start"
           >
             {locale === "km" ? "ផលិតផល" : "Products"}
           </ButtonNextLink>
@@ -1537,47 +1538,23 @@ export function ProductFormPage({
                   />
 
                   {images.length === 0 ? (
-                    <button
-                      type="button"
+                    <FileUpload
+                      multiple
+                      maxFiles={10}
+                      allowedExtensions={[
+                        "jpg",
+                        "jpeg",
+                        "png",
+                        "webp",
+                        "gif",
+                        "avif",
+                      ]}
+                      maxBytes={3_200_000}
                       disabled={uploadingImage}
-                      onClick={() => fileInputRef.current?.click()}
-                      className={cx(
-                        "group flex min-h-44 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-8 text-center",
-                        "transition-[border-color,background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
-                        "focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none",
-                        "motion-reduce:transition-none",
-                        isDraggingMedia
-                          ? "cursor-copy border-text-primary bg-background-secondary-default/70"
-                          : "cursor-pointer border-border-button-default bg-background-secondary-default/25 active:bg-background-secondary-default/60 [@media(hover:hover)_and_(pointer:fine)]:hover:border-text-tertiary [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-default/50"
-                      )}
-                    >
-                      {uploadingImage ? (
-                        <Spinner size="sm" />
-                      ) : (
-                        <RiUpload2Line
-                          aria-hidden="true"
-                          className={cx(
-                            "size-7 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
-                            isDraggingMedia
-                              ? "-translate-y-0.5 text-text-primary motion-reduce:translate-y-0"
-                              : "text-text-secondary [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-text-primary"
-                          )}
-                        />
-                      )}
-
-                      <div className="flex flex-col gap-1">
-                        <span className="text-headline-medium text-text-primary">
-                          {uploadingImage
-                            ? "Uploading photos..."
-                            : isDraggingMedia
-                              ? "Drop photos to upload"
-                              : "Drag & drop or choose files to upload"}
-                        </span>
-                        <span className="text-body-2-regular text-text-secondary">
-                          Max 10 files · Up to 3.2MB
-                        </span>
-                      </div>
-                    </button>
+                      onUpload={(files, { onProgress }) =>
+                        uploadProductFiles(files, onProgress)
+                      }
+                    />
                   ) : null}
 
                   {images.length > 0 && isDraggingMedia ? (
@@ -1968,20 +1945,21 @@ export function ProductFormPage({
                               canAdjustStock &&
                               product &&
                               existingVariant ? (
-                                <Button
-                                  variant="secondary"
-                                  size="xs"
-                                  leadingIcon={RiEqualizerLine}
-                                  type="button"
-                                  onClick={() =>
-                                    setAdjustTarget({
-                                      product,
-                                      variant: existingVariant,
-                                    })
+                                <AdjustStockPopover
+                                  product={product}
+                                  variant={existingVariant}
+                                  onConfirm={adjustStock}
+                                  trigger={
+                                    <Button
+                                      variant="secondary"
+                                      size="xs"
+                                      leadingIcon={RiEqualizerLine}
+                                      type="button"
+                                    >
+                                      Adjust stock
+                                    </Button>
                                   }
-                                >
-                                  Adjust stock
-                                </Button>
+                                />
                               ) : null}
                               {canEditCatalog && variantDrafts.length > 1 ? (
                                 <Button
@@ -2437,26 +2415,18 @@ export function ProductFormPage({
       </form>
 
       {product ? (
-        <>
-          <AdjustStockDialog
-            target={adjustTarget}
-            onClose={() => setAdjustTarget(null)}
-            onConfirm={adjustStock}
-          />
-
-          <ConfirmModal
-            variant="danger"
-            isOpen={deleteConfirmOpen}
-            onOpenChange={(nextOpen) => {
-              if (!deletingRef.current) setDeleteConfirmOpen(nextOpen)
-            }}
-            title="Delete this product?"
-            description={`“${product.name}” will be removed from your active catalog. Products with past orders will be archived and hidden from your storefront.`}
-            confirmLabel="Delete product"
-            isLoading={deleting}
-            onConfirm={() => void handleConfirmDelete()}
-          />
-        </>
+        <ConfirmModal
+          variant="danger"
+          isOpen={deleteConfirmOpen}
+          onOpenChange={(nextOpen) => {
+            if (!deletingRef.current) setDeleteConfirmOpen(nextOpen)
+          }}
+          title="Delete this product?"
+          description={`“${product.name}” will be removed from your active catalog. Products with past orders will be archived and hidden from your storefront.`}
+          confirmLabel="Delete product"
+          isLoading={deleting}
+          onConfirm={() => void handleConfirmDelete()}
+        />
       ) : null}
 
       <BarcodeScannerDialog
@@ -2514,7 +2484,9 @@ export function ProductFormPage({
         aspectPresets={DEFAULT_IMAGE_CROP_PRESETS}
         initialAspectId="square"
         confirmLabel="Upload photo"
-        onConfirm={(croppedFile) => uploadProductFiles([croppedFile])}
+        onConfirm={async (croppedFile) => {
+          await uploadProductFiles([croppedFile])
+        }}
       />
     </>
   )

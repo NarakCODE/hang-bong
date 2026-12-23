@@ -185,7 +185,7 @@ const PERMISSION_GROUPS: ReadonlyArray<PermissionGroupDef> = [
   },
 ]
 
-export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
+export function TeamWorkspace() {
   const searchParams = useSearchParams()
   const {
     activeStore,
@@ -235,26 +235,19 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <>
-      <div
-        className={cx(
-          "flex flex-1 flex-col gap-5",
-          !embedded && "mx-auto w-full max-w-6xl p-4 md:p-6"
-        )}
-      >
+      <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5">
-            {!embedded ? (
-              <h1
-                className={cx(
-                  "text-title-1-medium text-text-primary",
-                  locale === "km" && "leading-relaxed"
-                )}
-              >
-                {locale === "km"
-                  ? "ក្រុមការងារ និងសិទ្ធិប្រើប្រាស់"
-                  : "Team & RBAC permissions"}
-              </h1>
-            ) : null}
+            <h1
+              className={cx(
+                "text-title-1-medium text-text-primary",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km"
+                ? "ក្រុមការងារ និងសិទ្ធិប្រើប្រាស់"
+                : "Team & RBAC permissions"}
+            </h1>
             <Chip variant="caption" color="soft" className="tabular-nums">
               {new Intl.PluralRules("en-US").select(staff.length) === "one"
                 ? `${staff.length} member`
@@ -263,13 +256,16 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
           </div>
 
           {canInviteBelowManager ? (
-            <Button
-              size="small"
-              leadingIcon={RiUserAddLine}
-              onClick={() => setInviteOpen(true)}
-            >
-              Invite staff
-            </Button>
+            <InviteStaffDialog
+              open={inviteOpen}
+              onOpenChange={setInviteOpen}
+              roles={invitableRoles}
+              trigger={
+                <Button size="small" leadingIcon={RiUserAddLine}>
+                  Invite staff
+                </Button>
+              }
+            />
           ) : null}
         </div>
 
@@ -289,11 +285,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
 
           {/* 1. Members tab */}
           <TabPanel id="members" className="flex flex-col gap-4">
-            <DataTableCard
-              label="Total results"
-              count={`${staff.length} ${staff.length === 1 ? "member" : "members"}`}
-              countLoading={membersStatus.loading}
-            >
+            <DataTableCard>
               {membersStatus.loading ? (
                 <DataTableSkeleton
                   label="Loading team members"
@@ -470,21 +462,11 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
           </TabPanel>
         </Tabs>
       </div>
-
-      <InviteStaffDialog
-        open={inviteOpen}
-        onOpenChange={setInviteOpen}
-        roles={invitableRoles}
-      />
     </>
   )
 }
 
-export function TeamWorkspaceWithSuspense({
-  embedded = false,
-}: {
-  embedded?: boolean
-}) {
+export function TeamWorkspaceWithSuspense() {
   return (
     <React.Suspense
       fallback={
@@ -494,7 +476,7 @@ export function TeamWorkspaceWithSuspense({
         />
       }
     >
-      <TeamWorkspace embedded={embedded} />
+      <TeamWorkspace />
     </React.Suspense>
   )
 }

@@ -2279,7 +2279,6 @@ function AdminStoresContent() {
           <LoadingButton
             variant="danger"
             size="small"
-            leadingIcon={RiAlertLine}
             isLoading={suspending}
             type="submit"
             form="suspend-store-form"
@@ -2344,7 +2343,6 @@ function AdminStoresContent() {
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiEyeLine}
             isLoading={impersonating}
             type="submit"
             form="impersonate-store-form"

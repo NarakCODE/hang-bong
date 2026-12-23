@@ -39,6 +39,7 @@ export async function claimDueScheduledBroadcasts(limit = 10) {
     recipients: Array<{
       id: string
       externalUserId: string
+      firstName: string | null
     }>
   }> = []
 
@@ -58,8 +59,17 @@ export async function claimDueScheduledBroadcasts(limit = 10) {
       .select({
         id: customerBroadcastRecipients.id,
         externalUserId: customerBroadcastRecipients.externalUserId,
+        firstName: customers.firstName,
       })
       .from(customerBroadcastRecipients)
+      // Left join: the name is a bonus, and must never drop a recipient.
+      .leftJoin(
+        customers,
+        and(
+          eq(customers.id, customerBroadcastRecipients.customerId),
+          eq(customers.storeId, customerBroadcastRecipients.storeId)
+        )
+      )
       .where(
         and(
           eq(customerBroadcastRecipients.broadcastId, locked.id),

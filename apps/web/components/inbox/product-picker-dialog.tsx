@@ -176,7 +176,7 @@ function ProductPickerDialogBody({
         description="Search active products in your store catalog and send a product card with a direct Mini App link."
       />
 
-      <ModalBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto">
+      <ModalBody className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto overscroll-contain">
         <SearchField
           value={searchInput}
           placeholder="Search by product name or SKU"
@@ -304,7 +304,6 @@ function ProductPickerDialogBody({
       <ModalFooter>
         <Button
           variant="secondary"
-          size="small"
           type="button"
           disabled={sendingProductId !== null}
           onClick={onClose}

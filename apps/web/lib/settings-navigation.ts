@@ -1,3 +1,4 @@
+import { AUTO_REPLIES_HREF } from "@/lib/auto-replies"
 import type { Locale } from "@/lib/hangbong-types"
 
 export type SettingsSectionId =
@@ -5,27 +6,21 @@ export type SettingsSectionId =
   | "appearance"
   | "notifications"
   | "store"
-  | "team"
   | "billing"
   | "channels"
   | "payments"
   | "delivery"
   | "printing"
-  | "labels"
-  | "quick-replies"
-  | "webhooks"
+  | "developer"
 
-export type SettingsNavGroup = "preferences" | "store" | "features"
+export type SettingsNavGroup = "preferences" | "store"
 
 export interface SettingsAccess {
   store: boolean
   channels: boolean
   delivery: boolean
-  team?: boolean
   billing?: boolean
-  customerLabels?: boolean
-  quickReplies?: boolean
-  webhooks?: boolean
+  developer?: boolean
 }
 
 export interface SettingsNavItem {
@@ -60,7 +55,7 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     group: "preferences",
     labelEn: "Notifications",
     labelKm: "ការជូនដំណឹង",
-    keywords: "alerts telegram order notifications bell",
+    keywords: "alerts telegram order notifications bell sign-in login security staff mini app",
   },
   {
     id: "store",
@@ -69,14 +64,6 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     labelEn: "Store details",
     labelKm: "ព័ត៌មានហាង",
     keywords: "store details general name slug url business type location currency support delete",
-  },
-  {
-    id: "team",
-    href: "/settings/team",
-    group: "store",
-    labelEn: "Team & roles",
-    labelKm: "ក្រុមការងារ",
-    keywords: "staff members invites rbac permissions shifts activity",
   },
   {
     id: "billing",
@@ -92,7 +79,7 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     group: "store",
     labelEn: "Connect Apps",
     labelKm: "ភ្ជាប់កម្មវិធី",
-    keywords: "connect apps channels telegram bot messenger facebook webhook auto reply",
+    keywords: "connect apps channels telegram bot messenger facebook auto reply",
   },
   {
     id: "payments",
@@ -120,28 +107,12 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
       "print invoice receipt parcel sticker thermal 80mm 58mm 100x150 a4 khmer auto print",
   },
   {
-    id: "labels",
-    href: "/settings/labels",
-    group: "features",
-    labelEn: "Customer labels",
-    labelKm: "ស្លាកអតិថិជន",
-    keywords: "customer tags segments vip wholesale filter broadcast audience",
-  },
-  {
-    id: "quick-replies",
-    href: "/settings/quick-replies",
-    group: "features",
-    labelEn: "Quick replies",
-    labelKm: "ចម្លើយរហ័ស",
-    keywords: "inbox slash templates canned responses shortcuts",
-  },
-  {
-    id: "webhooks",
-    href: "/settings/webhooks",
-    group: "features",
-    labelEn: "Automation & webhooks",
-    labelKm: "ស្វ័យប្រវត្តិកម្ម និង Webhooks",
-    keywords: "webhook automation reminder auto print live comment security alert telegram mini app",
+    id: "developer",
+    href: "/settings/developer",
+    group: "store",
+    labelEn: "Developer",
+    labelKm: "អ្នកអភិវឌ្ឍន៍",
+    keywords: "developer webhooks api events signing secret n8n integration",
   },
 ] as const
 
@@ -157,8 +128,6 @@ export function canAccessSettingsSection(
     case "store":
     case "payments":
       return access.store
-    case "team":
-      return Boolean(access.team)
     case "billing":
       return Boolean(access.billing)
     case "channels":
@@ -167,12 +136,8 @@ export function canAccessSettingsSection(
       return access.delivery
     case "printing":
       return access.delivery || access.store
-    case "labels":
-      return Boolean(access.customerLabels)
-    case "quick-replies":
-      return Boolean(access.quickReplies)
-    case "webhooks":
-      return Boolean(access.webhooks)
+    case "developer":
+      return Boolean(access.developer)
   }
 }
 
@@ -225,14 +190,11 @@ export function resolveSettingsSectionFromTab(
     candidate = "notifications"
   } else if (normalized === "general" || normalized === "store") {
     candidate = "store"
-  } else if (normalized === "team" || normalized === "roles") {
-    candidate = "team"
   } else if (normalized === "billing" || normalized === "plans") {
     candidate = "billing"
   } else if (
     normalized === "telegram" ||
-    normalized === "channels" ||
-    normalized === "ai"
+    normalized === "channels"
   ) {
     candidate = "channels"
   } else if (normalized === "payments") {
@@ -245,10 +207,6 @@ export function resolveSettingsSectionFromTab(
     normalized === "labels"
   ) {
     candidate = "printing"
-  } else if (normalized === "customer-labels") {
-    candidate = "labels"
-  } else if (normalized === "quick-replies" || normalized === "quick_replies") {
-    candidate = "quick-replies"
   }
 
   if (candidate && canAccessSettingsSection(candidate, access)) {
@@ -258,6 +216,15 @@ export function resolveSettingsSectionFromTab(
   return "profile"
 }
 
+/** Old `?tab=` values whose page now lives in the dashboard. */
+const MOVED_TABS: Readonly<Record<string, string>> = {
+  team: "/dashboard/team",
+  roles: "/dashboard/team",
+  "customer-labels": "/dashboard/customers/labels",
+  "quick-replies": "/dashboard/quick-replies",
+  quick_replies: "/dashboard/quick-replies",
+}
+
 export function buildSettingsRedirectHref(
   searchParams: {
     get(name: string): string | null
@@ -265,17 +232,22 @@ export function buildSettingsRedirectHref(
   },
   access: SettingsAccess
 ): string {
-  const section = resolveSettingsSectionFromTab(
-    searchParams.get("tab"),
-    access
-  )
+  const tab = searchParams.get("tab")
+  const normalizedTab = tab?.trim().toLowerCase() ?? ""
   const nextParams = new URLSearchParams()
+  let path =
+    MOVED_TABS[normalizedTab] ??
+    `/settings/${resolveSettingsSectionFromTab(tab, access)}`
+  if (normalizedTab === "ai" && access.channels) {
+    path = AUTO_REPLIES_HREF
+    nextParams.set("tab", "ai")
+  }
   for (const [key, value] of searchParams.entries()) {
     if (key === "tab") continue
     nextParams.append(key, value)
   }
   const query = nextParams.toString()
-  return query ? `/settings/${section}?${query}` : `/settings/${section}`
+  return query ? `${path}?${query}` : path
 }
 
 export const SETTINGS_RETURN_PATH_KEY = "hangbong:settings:return-path"

@@ -66,6 +66,7 @@ import {
   selectMessengerPage,
   startMessengerConnect,
 } from "@/lib/api/channels"
+import { autoReplyTabHref } from "@/lib/auto-replies"
 import type { Locale, StoreWorkspace } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
@@ -98,8 +99,6 @@ interface SettingsChannelsSectionProps {
   fieldClass: string
   aiAutoReplyConfig?: AiAutoReplyConfig
   canManageAutomation?: boolean
-  onBeforeCloseAutomation?: () => Promise<boolean> | void
-  automationSection?: React.ReactNode
 }
 
 export interface ChannelFeatureItem {
@@ -419,8 +418,6 @@ export function SettingsChannelsSection({
   onDisconnectBot,
   aiAutoReplyConfig,
   canManageAutomation = true,
-  onBeforeCloseAutomation,
-  automationSection,
 }: SettingsChannelsSectionProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -453,7 +450,6 @@ export function SettingsChannelsSection({
   const [telegramDialogOpen, setTelegramDialogOpen] = React.useState(false)
   const [confirmDisconnectBot, setConfirmDisconnectBot] = React.useState(false)
   const [messengerDialogOpen, setMessengerDialogOpen] = React.useState(false)
-  const [aiDialogOpen, setAiDialogOpen] = React.useState(false)
 
   const [connectingMessenger, setConnectingMessenger] = React.useState(false)
 
@@ -609,16 +605,7 @@ export function SettingsChannelsSection({
   const showOAuthErrorBanner =
     messengerParam === "error" && !dismissedOAuthError
 
-  const handleDoneAiDialog = async () => {
-    const ok = await onBeforeCloseAutomation?.()
-    if (ok === false) return
-    setAiDialogOpen(false)
-  }
-
-  const handleDismissAiDialog = () => {
-    void onBeforeCloseAutomation?.()
-    setAiDialogOpen(false)
-  }
+  const openAiSettings = () => router.push(autoReplyTabHref("ai"))
 
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const isFiltered = normalizedSearch.length > 0 || activeCategory !== "all"
@@ -1100,7 +1087,7 @@ export function SettingsChannelsSection({
               </Chip>
             ) : undefined,
             description: formatAiSummaryMode(aiAutoReplyConfig, isKm),
-            onDirectActivate: () => setAiDialogOpen(true),
+            onDirectActivate: openAiSettings,
             directActionLabel: isKm
               ? "AI ឆ្លើយតបស្វ័យប្រវត្តិ — កំណត់"
               : "AI auto-reply — configure",
@@ -1144,17 +1131,8 @@ export function SettingsChannelsSection({
                   icon: RiFileTextLine,
                 },
               ],
-              primaryActionLabel: automationSection
-                ? isKm
-                  ? "កំណត់"
-                  : "Configure"
-                : undefined,
-              onPrimaryAction: automationSection
-                ? () => {
-                    setDetailsItemId(null)
-                    setAiDialogOpen(true)
-                  }
-                : undefined,
+              primaryActionLabel: isKm ? "កំណត់" : "Configure",
+              onPrimaryAction: openAiSettings,
             },
           },
         ]
@@ -1295,7 +1273,7 @@ export function SettingsChannelsSection({
         ))}
       </div>
     ) : sections.length === 0 ? (
-      <div className="rounded-xl border border-border-button-default bg-background-full p-6">
+      <div className="rounded-2xl bg-background-secondary-default p-6">
         <EmptyState
           figure="no-results"
           size="section"
@@ -1596,7 +1574,7 @@ export function SettingsChannelsSection({
                 <span className="text-body-2-medium text-text-secondary">
                   {isKm ? "ការតភ្ជាប់បន្ថែម" : "Additional connections"}
                 </span>
-                <div className="divide-y divide-separator-border rounded-xl border border-border-button-default">
+                <div className="divide-y divide-separator-border rounded-2xl bg-background-secondary-default ps-3">
                   {extraTelegramConnections.map((conn) => {
                     const badge = CONNECTION_STATUS_BADGE[conn.status]
                     const webhookLabel = formatWebhookTimestamp(
@@ -1605,7 +1583,7 @@ export function SettingsChannelsSection({
                     return (
                       <div
                         key={conn.id}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                        className="flex items-center justify-between gap-3 py-2.5 pe-2.5"
                       >
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <span className="truncate text-body-medium text-text-primary">
@@ -1709,7 +1687,7 @@ export function SettingsChannelsSection({
               }
             />
           ) : (
-            <div className="divide-y divide-separator-border rounded-xl border border-border-button-default">
+            <div className="divide-y divide-separator-border rounded-2xl bg-background-secondary-default ps-3">
               {messengerConnections.map((conn) => {
                 const badge = CONNECTION_STATUS_BADGE[conn.status]
                 const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
@@ -1719,7 +1697,7 @@ export function SettingsChannelsSection({
                 return (
                   <div
                     key={conn.id}
-                    className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 py-3 pe-2.5 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1970,47 +1948,6 @@ export function SettingsChannelsSection({
         cancelLabel="Cancel"
         onConfirm={() => void handleConfirmDisconnect()}
       />
-
-      {/* AI auto-reply configuration dialog */}
-      {canManageAutomation && automationSection ? (
-        <Modal
-          isOpen={aiDialogOpen}
-          onOpenChange={(nextOpen) => {
-            if (nextOpen) {
-              setAiDialogOpen(true)
-            } else {
-              handleDismissAiDialog()
-            }
-          }}
-          size="lg"
-        >
-          <ModalHeader
-            title={
-              <span className={isKm ? "leading-relaxed" : undefined}>
-                {isKm ? "ការឆ្លើយតបស្វ័យប្រវត្តិ AI" : "AI auto-reply"}
-              </span>
-            }
-            description={
-              <span className={isKm ? "leading-relaxed" : undefined}>
-                {isKm
-                  ? "គ្រប់គ្រងម៉ោងធ្វើការ ដែនកំណត់ប្រចាំថ្ងៃ និងគោលការណ៍ហាងសម្រាប់ AI។"
-                  : "Manage reply mode, ICT active hours, daily cap, and store policy note."}
-              </span>
-            }
-            closeLabel={isKm ? "បិទការកំណត់ AI" : "Close AI auto-reply settings"}
-          />
-          <ModalBody>{automationSection}</ModalBody>
-          <ModalFooter>
-            <Button
-              size="small"
-              type="button"
-              onClick={() => void handleDoneAiDialog()}
-            >
-              {isKm ? "រួចរាល់" : "Done"}
-            </Button>
-          </ModalFooter>
-        </Modal>
-      ) : null}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import type { ChipTone } from "@/lib/chip-color"
 import type {
+  BroadcastAudienceInput,
   BroadcastAudienceMode,
   BroadcastStatus,
 } from "@hangbong/contracts"
@@ -91,6 +92,30 @@ export function toDateTimeLocalInput(iso: string | null | undefined): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+/** The same audience always gives the same key, whatever order labels were picked in. */
+export function broadcastAudienceKey(audience: BroadcastAudienceInput): string {
+  return JSON.stringify({
+    audienceMode: audience.audienceMode,
+    includeLabelIds: [...new Set(audience.includeLabelIds)].sort(),
+    excludeLabelIds: [...new Set(audience.excludeLabelIds)].sort(),
+  } satisfies BroadcastAudienceInput)
+}
+
+/** Puts `token` at the cursor, spaced from the word before it. */
+export function insertAtSelection(
+  text: string,
+  token: string,
+  start = text.length,
+  end = start
+): { text: string; caret: number } {
+  const before = text.slice(0, start)
+  const inserted = before && !/\s$/.test(before) ? ` ${token}` : token
+  return {
+    text: before + inserted + text.slice(end),
+    caret: before.length + inserted.length,
+  }
+}
+
 export interface BroadcastFormErrors {
   title?: string
   audience?: string
@@ -122,7 +147,10 @@ export function validateBroadcastForm(input: {
   ctaLabel: string
   ctaUrl: string
   isKm?: boolean
-  editing?: boolean
+  /** The link button is switched on, so it needs both a label and a link. */
+  buttonRequired?: boolean
+  /** A send time must be set. Any time that is set must be in the future. */
+  scheduleRequired?: boolean
   nowMs?: number
 }): BroadcastFormErrors {
   const errors: BroadcastFormErrors = {}
@@ -162,7 +190,7 @@ export function validateBroadcastForm(input: {
 
   const trimmedScheduled = input.scheduledLocal.trim()
   if (!trimmedScheduled) {
-    if (input.editing) {
+    if (input.scheduleRequired) {
       errors.scheduledLocal = km
         ? "ជ្រើសរើសកាលបរិច្ឆេទ និងម៉ោងនាពេលអនាគត។"
         : "Pick a future date and time."
@@ -173,7 +201,7 @@ export function validateBroadcastForm(input: {
       errors.scheduledLocal = km
         ? "ជ្រើសរើសកាលបរិច្ឆេទ និងម៉ោងដែលត្រឹមត្រូវ។"
         : "Enter a valid date and time."
-    } else if (input.editing && parsed.getTime() <= nowMs + 10_000) {
+    } else if (parsed.getTime() <= nowMs + 10_000) {
       errors.scheduledLocal = km
         ? "ជ្រើសរើសម៉ោងផ្ញើដែលនៅពេលអនាគត។"
         : "Pick a time in the future."
@@ -182,12 +210,12 @@ export function validateBroadcastForm(input: {
 
   const trimmedCtaLabel = input.ctaLabel.trim()
   const trimmedCtaUrl = input.ctaUrl.trim()
-  if (trimmedCtaUrl && !trimmedCtaLabel) {
+  if ((trimmedCtaUrl || input.buttonRequired) && !trimmedCtaLabel) {
     errors.ctaLabel = km
       ? "បន្ថែមអក្សរលើប៊ូតុងសម្រាប់តំណនេះ។"
       : "Add a button label to go with this link."
   }
-  if (trimmedCtaLabel && !trimmedCtaUrl) {
+  if ((trimmedCtaLabel || input.buttonRequired) && !trimmedCtaUrl) {
     errors.ctaUrl = km
       ? "បន្ថែមតំណសម្រាប់ប៊ូតុងនេះ។"
       : "Add a button link to go with this label."

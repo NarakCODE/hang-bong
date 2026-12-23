@@ -49,7 +49,10 @@ test("buildMerchantPageSearchGroups enforces RBAC permissions across roles", () 
   assert.ok(ownerHrefs.has("/dashboard/customers"))
   assert.ok(ownerHrefs.has("/dashboard/broadcasts"))
   assert.ok(ownerHrefs.has("/dashboard?tab=finance"))
+  assert.ok(ownerHrefs.has("/dashboard/quick-replies"))
+  assert.ok(ownerHrefs.has("/dashboard/customers/labels"))
   assert.ok(ownerHrefs.has("/settings/payments"))
+  assert.ok(ownerHrefs.has("/settings/billing"))
   assert.ok(ownerHrefs.has("/dashboard/products/new"))
   assert.ok(ownerHrefs.has("/s/roast-co"))
   assert.ok(ownerHrefs.has("/admin"))
@@ -69,6 +72,8 @@ test("buildMerchantPageSearchGroups enforces RBAC permissions across roles", () 
   assert.ok(editorHrefs.has("/settings/profile"))
   assert.equal(editorHrefs.has("/dashboard/orders"), false)
   assert.equal(editorHrefs.has("/dashboard/customers"), false)
+  assert.equal(editorHrefs.has("/dashboard/customers/labels"), false)
+  assert.equal(editorHrefs.has("/dashboard/quick-replies"), false)
   assert.equal(editorHrefs.has("/dashboard/broadcasts"), false)
   assert.equal(editorHrefs.has("/dashboard?tab=finance"), false)
   assert.equal(editorHrefs.has("/settings/payments"), false)
@@ -77,7 +82,10 @@ test("buildMerchantPageSearchGroups enforces RBAC permissions across roles", () 
 })
 
 test("buildMerchantProductSearchItems matches EN, KM, SKU, and respects limit", () => {
-  assert.deepEqual(buildMerchantProductSearchItems(SAMPLE_PRODUCTS, "", "en"), [])
+  assert.deepEqual(
+    buildMerchantProductSearchItems(SAMPLE_PRODUCTS, "", "en"),
+    []
+  )
   const bySku = buildMerchantProductSearchItems(
     SAMPLE_PRODUCTS,
     "coffee-01",
@@ -125,7 +133,10 @@ test("buildAdminPageSearchGroups gates audit logs and billing by platform role",
 })
 
 test("isPageEntryActive distinguishes exact root routes from nested routes", () => {
-  assert.equal(isPageEntryActive("/dashboard", "/dashboard?view=overview"), true)
+  assert.equal(
+    isPageEntryActive("/dashboard", "/dashboard?view=overview"),
+    true
+  )
   assert.equal(
     isPageEntryActive("/dashboard/orders", "/dashboard?view=overview"),
     false

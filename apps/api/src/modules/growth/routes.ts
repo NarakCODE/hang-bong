@@ -30,9 +30,13 @@ const webhookParams = z.object({ storeId: z.uuid(), webhookId: z.uuid() })
 const trackParams = z.object({ trackingToken: z.string().min(16).max(128) })
 
 export async function registerGrowthRoutes(app: ZodApp): Promise<void> {
-  const readOrders = [
+  // Everyone who can save these settings can also read them.
+  const readGrowthSettings = [
     requireUser,
-    requireStoreAccess("orders:view", { isWrite: false }),
+    requireStoreAccess("orders:view", {
+      isWrite: false,
+      orPermission: "builder:edit",
+    }),
   ]
   const editBuilder = [
     requireUser,
@@ -67,7 +71,7 @@ export async function registerGrowthRoutes(app: ZodApp): Promise<void> {
 
   app.get(
     "/api/v1/stores/:storeId/growth-settings",
-    { preHandler: readOrders, schema: { params: storeParams } },
+    { preHandler: readGrowthSettings, schema: { params: storeParams } },
     async (request, reply) => {
       reply.header("cache-control", "no-store")
       return {

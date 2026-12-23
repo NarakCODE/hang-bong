@@ -32,22 +32,14 @@ import {
 } from "@/lib/ai-auto-reply-schedule"
 import type { Locale } from "@/lib/hangbong-types"
 
-export interface SettingsAiAutoReplyActions {
-  save: () => Promise<boolean>
-  discard: () => void
-}
-
 interface SettingsAiAutoReplySectionProps {
   config: AiAutoReplyConfig
   locale: Locale
   readOnly?: boolean
-  embedded?: boolean
   onSave: (
     config: AiAutoReplyConfig,
     options?: { quiet?: boolean }
   ) => Promise<boolean>
-  onDirtyChange?: (dirty: boolean) => void
-  actionsRef?: React.MutableRefObject<SettingsAiAutoReplyActions | null>
 }
 
 const MODE_LABELS: Record<AiAutoReplyMode, { en: string; km: string }> = {
@@ -69,10 +61,7 @@ export function SettingsAiAutoReplySection({
   config,
   locale,
   readOnly = false,
-  embedded = false,
   onSave,
-  onDirtyChange,
-  actionsRef,
 }: SettingsAiAutoReplySectionProps) {
   const isKm = locale === "km"
   const serializedConfig = React.useMemo(() => JSON.stringify(config), [config])
@@ -112,38 +101,6 @@ export function SettingsAiAutoReplySection({
       return config
     })
   }, [config, serializedConfig])
-
-  const parsedDailyCap = Number.parseInt(dailyCapInput.trim(), 10)
-  const normalizedDraft = React.useMemo<AiAutoReplyConfig>(
-    () => ({
-      ...draft,
-      timezone: "Asia/Phnom_Penh",
-      activeStartTime: draft.activeStartTime.trim(),
-      activeEndTime: draft.activeEndTime.trim(),
-      customPolicyNote: draft.customPolicyNote.trim(),
-      dailyReplyCap: Number.isFinite(parsedDailyCap)
-        ? parsedDailyCap
-        : draft.dailyReplyCap,
-    }),
-    [draft, parsedDailyCap]
-  )
-
-  const isDirty =
-    JSON.stringify(normalizedDraft) !== serializedConfig ||
-    dailyCapInput.trim() !== String(config.dailyReplyCap)
-
-  React.useEffect(() => {
-    onDirtyChange?.(isDirty)
-  }, [isDirty, onDirtyChange])
-
-  const handleDiscard = React.useCallback(() => {
-    userSelectedAfterHoursRef.current = false
-    setDraft(config)
-    setDailyCapInput(String(config.dailyReplyCap))
-    setStartError(null)
-    setEndError(null)
-    setCapError(null)
-  }, [config])
 
   const saveDraftConfig = React.useCallback(
     async (
@@ -234,26 +191,6 @@ export function SettingsAiAutoReplySection({
     },
     [isKm, onSave, readOnly]
   )
-
-  const handleSave = React.useCallback(
-    () =>
-      saveDraftConfig(draft, dailyCapInput, {
-        quiet: true,
-        strictToast: false,
-      }),
-    [dailyCapInput, draft, saveDraftConfig]
-  )
-
-  React.useEffect(() => {
-    if (!actionsRef) return
-    actionsRef.current = {
-      save: handleSave,
-      discard: handleDiscard,
-    }
-    return () => {
-      actionsRef.current = null
-    }
-  }, [actionsRef, handleDiscard, handleSave])
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
@@ -453,7 +390,7 @@ export function SettingsAiAutoReplySection({
       />
 
       {scheduleState === "outside_hours" ? (
-        <div className="px-4 py-3 sm:px-5">
+        <div className="py-2.5 pe-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-yellow-background px-3.5 py-2.5 text-status-yellow-text">
             <span
               className={
@@ -609,212 +546,6 @@ export function SettingsAiAutoReplySection({
       />
     </>
   )
-
-  if (embedded) {
-    return (
-      <div className="@container flex flex-col gap-6">
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-4 rounded-xl bg-background-secondary-default px-4 py-3.5">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="shrink-0">
-                <AiBotAvatar locale={locale} size={32} />
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <label
-                  htmlFor="settings-ai-enabled"
-                  className={cx(
-                    "cursor-pointer text-body-medium wrap-anywhere text-text-primary",
-                    isKm && "leading-relaxed"
-                  )}
-                >
-                  {isKm ? "បើកការឆ្លើយតប AI" : "Enable AI auto-reply"}
-                </label>
-                <p
-                  className={cx(
-                    "max-w-prose text-body-2-regular text-text-secondary",
-                    isKm && "leading-relaxed"
-                  )}
-                >
-                  {isKm
-                    ? "ឆ្លើយសំណួរអតិថិជនលើ Telegram ដោយស្វ័យប្រវត្តិ។"
-                    : "Automatically answer customer questions on Telegram using your store catalog."}
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              <Switch
-                id="settings-ai-enabled"
-                aria-label="Enable AI auto-reply"
-                isSelected={draft.enabled}
-                onChange={handleToggleEnabled}
-                isDisabled={busy}
-              />
-            </div>
-          </div>
-
-          {scheduleState === "outside_hours" ? (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-transparent bg-status-yellow-background px-3.5 py-2.5 text-status-yellow-text"
-            >
-              <span
-                className={cx(
-                  "min-w-0 flex-1 text-body-2-regular",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {isKm
-                  ? `AI ត្រូវបានផ្អាករហូតដល់ម៉ោង ${draft.activeStartTime} ICT ដោយសារជម្រើស «តែក្រៅម៉ោងធ្វើការ»។ ប្តូរទៅ «ជានិច្ចពេលមិនផ្អាកបូត» ដើម្បីឆ្លើយតបឥឡូវនេះ។`
-                  : `AI replies are paused until ${draft.activeStartTime} ICT because Reply mode is After hours only. Switch to Always when unpaused to reply now.`}
-              </span>
-              {!readOnly ? (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  type="button"
-                  disabled={busy}
-                  onClick={switchToAlwaysMode}
-                >
-                  {isKm ? "ឆ្លើយតប ២៤/៧" : "Reply 24/7"}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-
-        <section className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-1">
-              {renderModeDropdown({
-                label: isKm ? "របៀបដំណើរការ" : "Reply mode",
-              })}
-              <p className={hintTextClassName(false)}>
-                {isKm
-                  ? "កំណត់ពេលណា AI ចាប់ផ្តើមឆ្លើយតប។"
-                  : "When AI starts replying to customers."}
-              </p>
-            </div>
-
-            <NumberInput
-              id="settings-ai-daily-cap"
-              label={isKm ? "ដែនកំណត់ប្រចាំថ្ងៃ" : "Daily reply cap"}
-              aria-label="Daily reply cap"
-              min={1}
-              max={1000}
-              step={1}
-              hint={
-                isKm
-                  ? "ចន្លោះ ១ ដល់ ១,០០០ សារ/ថ្ងៃ"
-                  : "1 to 1,000 automated replies per day."
-              }
-              value={dailyCapInput}
-              isDisabled={busy}
-              onBlur={handleBlurSave}
-              onKeyDown={handleInputKeyDown}
-              errorMessage={capError ?? undefined}
-              onChange={(value) => handleDailyCapChange(value)}
-              isInvalid={Boolean(capError)}
-              validationBehavior="aria"
-              inputClassName="font-mono tabular-nums"
-            />
-          </div>
-
-          {draft.mode === "after_hours_only" ? (
-            <div
-              role="group"
-              aria-labelledby={hoursHeadingId}
-              className="flex flex-col gap-2.5 rounded-xl bg-background-secondary-default p-4"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span
-                  id={hoursHeadingId}
-                  className={cx(
-                    "text-body-medium text-text-primary",
-                    isKm && "leading-relaxed"
-                  )}
-                >
-                  {isKm ? "ម៉ោងសកម្ម" : "Active hours"}
-                </span>
-                <span className="text-body-2-regular text-text-tertiary">
-                  Asia/Phnom_Penh (ICT, UTC+7)
-                </span>
-              </div>
-              <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 @sm:grid-cols-2">
-                <Input
-                  id="settings-ai-start-time"
-                  label={isKm ? "ចាប់ផ្តើម" : "Start"}
-                  aria-label="Active start time"
-                  placeholder="18:00"
-                  maxLength={5}
-                  value={draft.activeStartTime}
-                  isDisabled={busy}
-                  onBlur={handleBlurSave}
-                  onKeyDown={handleInputKeyDown}
-                  errorMessage={startError ?? undefined}
-                  onChange={(value) => handleStartTimeChange(value)}
-                  hint="ICT"
-                  isInvalid={Boolean(startError)}
-                  validationBehavior="aria"
-                  inputClassName="font-mono tabular-nums"
-                />
-                <Input
-                  id="settings-ai-end-time"
-                  label={isKm ? "បញ្ចប់" : "End"}
-                  aria-label="Active end time"
-                  placeholder="08:00"
-                  maxLength={5}
-                  value={draft.activeEndTime}
-                  isDisabled={busy}
-                  onBlur={handleBlurSave}
-                  onKeyDown={handleInputKeyDown}
-                  errorMessage={endError ?? undefined}
-                  onChange={(value) => handleEndTimeChange(value)}
-                  hint="ICT"
-                  isInvalid={Boolean(endError)}
-                  validationBehavior="aria"
-                  inputClassName="font-mono tabular-nums"
-                />
-              </div>
-            </div>
-          ) : null}
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <Textarea
-            id="settings-ai-policy-note"
-            label={isKm ? "គោលការណ៍ និង FAQ ហាង" : "Store FAQ & policy note"}
-            aria-label="Store FAQ and policy note"
-            rows={4}
-            fieldClassName="[&_textarea]:leading-relaxed"
-            maxLength={2000}
-            showCount
-            placeholder={
-              isKm
-                ? "ឧទាហរណ៍៖ បើករៀងរាល់ថ្ងៃ 08:00–20:00 នៅបឹងកេងកង១។ ដឹកជញ្ជូនក្នុងភ្នំពេញ $1.50..."
-                : "Open daily 08:00–20:00 in BKK1. Phnom Penh delivery is $1.50, free over $15..."
-            }
-            hint={
-              isKm
-                ? "ព័ត៌មានអំពីម៉ោងបើកហាង ថ្លៃដឹកជញ្ជូន និងការប្តូរទំនិញ។ គាំទ្រភាសាខ្មែរ និងអង់គ្លេស។"
-                : "Hours, delivery rules, pickup address, or return policy. Supports Khmer and English."
-            }
-            value={draft.customPolicyNote}
-            isDisabled={busy}
-            onBlur={handleBlurSave}
-            onChange={(value) => handlePolicyNoteChange(value)}
-          />
-          <p
-            className={cx(
-              "max-w-prose text-body-2-regular text-text-tertiary",
-              isKm && "leading-relaxed"
-            )}
-          >
-            {footerCopy}
-          </p>
-        </section>
-      </div>
-    )
-  }
 
   return (
     <SettingsGroup

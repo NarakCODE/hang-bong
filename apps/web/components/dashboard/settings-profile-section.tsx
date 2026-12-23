@@ -226,7 +226,7 @@ export function SettingsProfileSection({
         className="hidden"
         onChange={(event) => void handleAvatarUpload(event)}
       />
-      <div className="flex flex-col gap-4 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4">
+      <div className="flex flex-col gap-4 py-3 pe-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
         <div className="flex min-w-0 items-center gap-3.5">
           {previewSrc && !photoFailed ? (
             <LightboxImage

@@ -27,6 +27,7 @@ import {
   RiPrinterLine,
   RiPulseLine,
   RiQrCodeLine,
+  RiReplyLine,
   RiRobot2Line,
   RiSearchLine,
   RiServerLine,
@@ -122,7 +123,8 @@ const ENTRY_ICONS: Record<PageSearchIconId, RemixiconComponentType> = {
   printing: RiPrinterLine,
   labels: RiPriceTag3Line,
   "quick-replies": RiChat3Line,
-  webhooks: RiWebhookLine,
+  "auto-replies": RiReplyLine,
+  developer: RiWebhookLine,
   plus: RiAddLine,
   external: RiArrowRightUpLine,
   admin: RiPulseLine,
@@ -525,7 +527,7 @@ export function PageSearchTrigger({
         type="button"
         onClick={handleClick}
         className={cx(
-          "flex h-9 w-full cursor-pointer items-center gap-2 rounded-full bg-background-tertiary-default px-2 text-text-secondary transition-colors duration-150 ease-out outline-none hover:bg-background-tertiary-hover/55 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+          "flex h-9 w-full cursor-pointer items-center gap-2 rounded-2lg bg-background-tertiary-default px-2 text-text-secondary transition-colors duration-150 ease-out outline-none hover:bg-background-tertiary-hover/55 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
           className
         )}
       >

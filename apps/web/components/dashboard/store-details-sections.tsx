@@ -510,18 +510,22 @@ export function StoreDetailsSections({
   const supportId = `${idPrefix}-support-handle`
 
   return (
-    <div id={idPrefix} className="flex flex-col gap-8">
+    <div id={idPrefix} className="flex flex-col gap-6">
       <SettingsGroup title={isKm ? "ប្រវត្តិរូបហាង" : "Store profile"}>
-        <StorefrontCoverEditor
-          coverImageUrl={coverImageUrl}
-          logoUrl={logoUrl}
-          storeName={name || storeNameFallback}
-          subtitle={`${resolveStorefrontUrlPrefix()}${slug || "your-store"}`}
-          canEdit={canEditCover}
-          busy={savingCover}
-          onUploadCroppedFile={onUploadCoverFile}
-          onRemoveCover={onRemoveCover}
-        />
+        {/* The cover runs to the card's edge, past the start padding. */}
+        <div>
+          <StorefrontCoverEditor
+            coverImageUrl={coverImageUrl}
+            logoUrl={logoUrl}
+            storeName={name || storeNameFallback}
+            subtitle={`${resolveStorefrontUrlPrefix()}${slug || "your-store"}`}
+            canEdit={canEditCover}
+            busy={savingCover}
+            onUploadCroppedFile={onUploadCoverFile}
+            onRemoveCover={onRemoveCover}
+            className="-ms-3"
+          />
+        </div>
         <SettingsRow
           title={isKm ? "ឈ្មោះហាង" : "Store name"}
           htmlFor={nameId}

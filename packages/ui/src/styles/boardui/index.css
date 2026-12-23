@@ -159,3 +159,51 @@ html:has([data-shop-accent="purple"]) {
   --color-accent-900: var(--color-purple-900);
   --color-accent-950: var(--color-purple-950);
 }
+
+/* FileUpload staggered text reveal */
+:root {
+  --stagger-dur: 280ms;
+  --stagger-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.t-stagger-line {
+  translate: 0 12px;
+  opacity: 0;
+  filter: blur(3px);
+  transition: none;
+}
+
+.t-stagger.is-shown .t-stagger-line {
+  translate: 0 0;
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--stagger-dur) var(--stagger-ease),
+    translate var(--stagger-dur) var(--stagger-ease),
+    filter var(--stagger-dur) var(--stagger-ease);
+}
+
+.t-stagger.is-shown .t-stagger-line--2 {
+  transition-delay: 50ms;
+}
+
+.t-stagger.is-shown .t-stagger-line--3 {
+  transition-delay: 100ms;
+}
+
+.t-stagger.is-hiding .t-stagger-line {
+  translate: 0 0;
+  opacity: 0;
+  filter: blur(0);
+  transition: opacity 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-stagger-line,
+  .t-stagger.is-shown .t-stagger-line {
+    translate: 0 0;
+    filter: blur(0);
+    transition: opacity 150ms ease;
+    transition-delay: 0ms;
+  }
+}

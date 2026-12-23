@@ -647,7 +647,10 @@ export function OrderBuilder({
       />
 
       {picking ? null : (
-        <div inert={busy} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div
+          inert={busy}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+        >
           {addingCustom ? (
             <CustomItemForm
               initialTitle={customTitle}

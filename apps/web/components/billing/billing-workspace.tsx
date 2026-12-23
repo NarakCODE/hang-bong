@@ -118,7 +118,7 @@ function readFileBase64(file: File): Promise<string> {
   })
 }
 
-export function BillingWorkspace({ embedded = false }: { embedded?: boolean }) {
+export function BillingWorkspace() {
   const { activeStore, role } = useHangBong()
   const impersonation = useImpersonationSession()
   const canManageBilling =
@@ -192,12 +192,7 @@ export function BillingWorkspace({ embedded = false }: { embedded?: boolean }) {
 
   if (billingQuery.loading) {
     return (
-      <div
-        className={cx(
-          "flex flex-1 flex-col gap-6",
-          !embedded && "mx-auto w-full max-w-6xl p-4 md:p-6"
-        )}
-      >
+      <div className="flex flex-1 flex-col gap-6">
         <div
           role="status"
           aria-busy="true"
@@ -225,12 +220,7 @@ export function BillingWorkspace({ embedded = false }: { embedded?: boolean }) {
 
   if (billingQuery.error || !overview) {
     return (
-      <div
-        className={cx(
-          "flex flex-1 flex-col",
-          !embedded && "mx-auto w-full max-w-3xl p-4 md:p-6"
-        )}
-      >
+      <div className="flex flex-1 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-transparent bg-status-rose-background px-4 py-3">
           <div className="flex flex-col gap-0.5">
             <span className="text-body-medium text-text-error-primary">
@@ -286,19 +276,9 @@ export function BillingWorkspace({ embedded = false }: { embedded?: boolean }) {
   ]
 
   return (
-    <div
-      className={cx(
-        "flex flex-1 flex-col gap-6",
-        !embedded && "mx-auto w-full max-w-6xl p-4 md:p-6"
-      )}
-    >
+    <div className="flex flex-1 flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5">
-          {!embedded ? (
-            <h1 className="text-title-3-medium text-text-primary">
-              Subscription & billing
-            </h1>
-          ) : null}
           <Chip variant="caption" color={chipColor(subBadge.type)}>
             {subBadge.label}
           </Chip>
@@ -464,10 +444,7 @@ export function BillingWorkspace({ embedded = false }: { embedded?: boolean }) {
           </LoadingButton>
         </div>
 
-        <DataTableCard
-          label="Total results"
-          count={`${overview.invoices.length} ${overview.invoices.length === 1 ? "invoice" : "invoices"}`}
-        >
+        <DataTableCard>
           {overview.invoices.length === 0 ? (
             <DataTableMessage>
               <EmptyState
@@ -848,12 +825,17 @@ function BillingInvoiceDialogBody({
           {canSubmit && platformQrs.length > 1 ? (
             <Select
               label="HangBong bank QR"
-
+              triggerClassName="w-full"
+              popoverClassName="w-(--trigger-width)"
               selectedKey={selectedQrId}
               onSelectionChange={(key) => setSelectedQrId(String(key))}
             >
               {platformQrs.map((qr) => (
-                <SelectItem id={qr.id} key={qr.id}>
+                <SelectItem
+                  id={qr.id}
+                  key={qr.id}
+                  textValue={`${qr.bankName} · ${qr.accountName} (${qr.currency})`}
+                >
                   {qr.bankName} · {qr.accountName} ({qr.currency})
                 </SelectItem>
               ))}
@@ -996,7 +978,6 @@ function BillingInvoiceDialogBody({
         <ModalFooter>
           <Button
             variant="secondary"
-            size="small"
             type="button"
             disabled={submitting}
             onClick={onClose}
@@ -1005,8 +986,6 @@ function BillingInvoiceDialogBody({
           </Button>
           {canSubmit ? (
             <LoadingButton
-              size="small"
-              leadingIcon={RiUpload2Line}
               isLoading={submitting}
               type="submit"
               disabled={submitting}

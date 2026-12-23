@@ -1407,7 +1407,6 @@ function PlatformQrEditorForm({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiQrCodeLine}
             isLoading={saving}
             type="submit"
             disabled={saving || uploading}
@@ -1933,7 +1932,6 @@ function PlanEditorForm({
           </Button>
           <LoadingButton
             size="small"
-            leadingIcon={RiCheckLine}
             isLoading={saving}
             type="submit"
             disabled={saving}

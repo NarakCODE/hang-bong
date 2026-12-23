@@ -184,7 +184,11 @@ async function loadImpersonation(
 
 export function requireStoreAccess(
   permission: StorePermission | null,
-  options: { isWrite: boolean }
+  options: {
+    isWrite: boolean
+    /** A second permission that also opens this route. */
+    orPermission?: StorePermission
+  }
 ) {
   return async function storeAccess(
     request: FastifyRequest,
@@ -214,7 +218,12 @@ export function requireStoreAccess(
       throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Store access denied")
     }
     assertUserApproved(auth)
-    if (permission && !hasStorePermission(member.role, permission)) {
+    const allowed =
+      permission === null ||
+      hasStorePermission(member.role, permission) ||
+      (options.orPermission !== undefined &&
+        hasStorePermission(member.role, options.orPermission))
+    if (!allowed) {
       throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Store permission denied")
     }
     if (writeAttempt && member.storeStatus === "suspended") {

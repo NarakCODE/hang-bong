@@ -3,7 +3,6 @@
 import * as React from "react"
 import {
   RiCheckLine,
-  RiCloseLine,
   RiFileTextLine,
   RiRefreshLine,
 } from "@remixicon/react"
@@ -462,7 +461,6 @@ export default function AdminKycPage() {
           <LoadingButton
             variant="danger"
             size="small"
-            leadingIcon={RiCloseLine}
             isLoading={activeReviewPending && activeDecision === "rejected"}
             type="submit"
             form="reject-kyc-form"

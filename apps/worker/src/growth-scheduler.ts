@@ -4,7 +4,6 @@ import { Worker } from "bullmq"
 import {
   QUEUE_NAMES,
   formatMinor,
-  type TelegramOutboundJob,
   type WebhookDeliveryJob,
 } from "@hangbong/contracts"
 import {
@@ -16,6 +15,7 @@ import {
 } from "@hangbong/db"
 
 import { env } from "./env.js"
+import { buildScheduledBroadcastJobs } from "./scheduled-broadcast-pure.js"
 import {
   enqueueOutbound,
   enqueueOutboundBulk,
@@ -77,37 +77,7 @@ export async function runGrowthSchedulerTick(): Promise<{
   const dueBroadcasts = await claimDueScheduledBroadcasts(10)
   for (const { broadcast, recipients } of dueBroadcasts) {
     if (recipients.length === 0) continue
-    const hasCta = Boolean(broadcast.ctaLabel?.trim() && broadcast.ctaUrl?.trim())
-    const hasPhoto = Boolean(broadcast.attachmentObjectKey || broadcast.photoUrl)
-    const replyUrlButtons = hasCta
-      ? [{ text: broadcast.ctaLabel!.trim(), url: broadcast.ctaUrl!.trim() }]
-      : undefined
-
-    const jobs: TelegramOutboundJob[] = []
-    for (const recipient of recipients) {
-      const chatId = Number(recipient.externalUserId)
-      if (!Number.isSafeInteger(chatId)) continue
-      const personalized = broadcast.messageText.replaceAll(
-        "{{first_name}}",
-        "there"
-      )
-      const text = hasCta ? escapeTelegramHtml(personalized) : personalized
-      jobs.push({
-        groupKey: broadcast.storeId,
-        storeId: broadcast.storeId,
-        chatId,
-        kind: hasPhoto ? "photo" : "text",
-        text: hasPhoto ? text.slice(0, 1024) : text.slice(0, 4000),
-        ...(broadcast.attachmentObjectKey
-          ? { attachmentObjectKey: broadcast.attachmentObjectKey }
-          : broadcast.photoUrl
-            ? { photoUrl: broadcast.photoUrl }
-            : {}),
-        ...(replyUrlButtons ? { replyUrlButtons } : {}),
-        broadcastId: broadcast.id,
-        broadcastRecipientId: recipient.id,
-      })
-    }
+    const jobs = buildScheduledBroadcastJobs(broadcast, recipients)
     if (jobs.length > 0) {
       await enqueueOutboundBulk(jobs)
       dispatchedBroadcasts += 1

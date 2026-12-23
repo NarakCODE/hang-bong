@@ -370,10 +370,12 @@ export const NAV_LABELS: Record<
     overview: string
     orders: string
     customers: string
+    quickReplies: string
     finance: string
     products: string
     categories: string
     builder: string
+    autoReplies: string
     broadcasts: string
     stores: string
     team: string
@@ -387,10 +389,12 @@ export const NAV_LABELS: Record<
     overview: "Overview",
     orders: "Orders",
     customers: "Customers",
+    quickReplies: "Quick replies",
     finance: "Finance",
     products: "Products",
     categories: "Categories",
     builder: "Chat bot",
+    autoReplies: "Auto-replies",
     broadcasts: "Broadcasts",
     stores: "Stores",
     team: "Team",
@@ -403,10 +407,12 @@ export const NAV_LABELS: Record<
     overview: "ទិដ្ឋភាពទូទៅ",
     orders: "ការបញ្ជាទិញ",
     customers: "អតិថិជន",
+    quickReplies: "ចម្លើយរហ័ស",
     finance: "ហិរញ្ញវត្ថុ",
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
     builder: "ឆាតបូត",
+    autoReplies: "ឆ្លើយតបស្វ័យប្រវត្តិ",
     broadcasts: "ផ្ញើសារជាក្រុម",
     stores: "ហាងទាំងអស់",
     team: "ក្រុមការងារ",

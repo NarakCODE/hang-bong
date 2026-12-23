@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { SettingsAppearanceSection } from "@/components/dashboard/settings-appearance-section"
 import { SettingsGroup } from "@/components/dashboard/settings-group"
 import { ModeToggle } from "@/components/mode-toggle"
+import { ThemeMenuRow } from "@/components/theme-switcher"
 import { ThemeProvider } from "@/components/theme-provider"
 import {
   APPEARANCE_INIT_SCRIPT,
@@ -111,6 +112,27 @@ test("SettingsAppearanceSection uses dropdown menus for theme, language, and cur
   assert.match(toggleHtml, /Switch to dark mode/)
 })
 
+test("ThemeMenuRow offers labelled light and dark buttons with the current theme selected", () => {
+  const render = (isKm: boolean) =>
+    renderToStaticMarkup(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(ThemeMenuRow, { isKm })
+      )
+    )
+
+  const html = render(false)
+  const light = html.match(/<button[^>]*aria-label="Light"[^>]*>/)?.[0] ?? ""
+  const dark = html.match(/<button[^>]*aria-label="Dark"[^>]*>/)?.[0] ?? ""
+  assert.match(light, /aria-checked="true"/)
+  assert.match(dark, /aria-checked="false"/)
+
+  const kmHtml = render(true)
+  assert.match(kmHtml, /aria-label="ភ្លឺ"/)
+  assert.match(kmHtml, /aria-label="ងងឹត"/)
+})
+
 test("theme files enforce light/dark only without system preference", () => {
   for (const relPath of [
     "apps/web/lib/appearance.ts",
@@ -148,6 +170,9 @@ test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens,
     })
   )
   assert.match(khmerLongHtml, /wrap-anywhere/)
+  // Settings use BoardUI's gray groups, not the dashboard's bordered card.
+  assert.match(khmerLongHtml, /rounded-2xl bg-background-secondary-default/)
+  assert.doesNotMatch(khmerLongHtml, /border-border-button-default/)
   assert.match(khmerLongHtml, /leading-relaxed/)
 
   const shellSource = fs.readFileSync(
@@ -159,7 +184,7 @@ test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens,
   assert.match(shellSource, /whitespace-nowrap/)
 
   for (const relPath of [
-    "apps/web/app/(merchant)/settings/quick-replies/page.tsx",
+    "apps/web/app/(merchant)/dashboard/quick-replies/_client.tsx",
     "apps/web/components/inbox/quick-replies-dialog.tsx",
   ]) {
     const content = fs.readFileSync(path.join(repoRoot, relPath), "utf8")

@@ -19,22 +19,22 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   { prefix: "/dashboard/inbox", anyOf: ["inbox:view"] },
   { prefix: "/dashboard/orders", anyOf: ["orders:view"] },
   { prefix: "/dashboard/customers", anyOf: ["customers:view"] },
+  { prefix: "/dashboard/quick-replies", anyOf: ["inbox:view"] },
   { prefix: "/dashboard/notifications", allowAllRoles: true },
   { prefix: "/dashboard/finance", anyOf: ["finance:view"] },
   { prefix: "/dashboard/products", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/builder", anyOf: ["builder:edit"] },
+  {
+    prefix: "/dashboard/auto-replies",
+    anyOf: ["builder:edit", "settings:bot"],
+  },
   { prefix: "/dashboard/broadcasts", anyOf: ["broadcasts:view"] },
   { prefix: "/dashboard/team", anyOf: ["team:view"] },
-  {
-    prefix: "/dashboard/billing",
-    anyOf: ["settings:billing", "settings:payment"],
-  },
   { prefix: "/settings/appearance", allowAllRoles: true },
   { prefix: "/settings/profile", allowAllRoles: true },
   { prefix: "/settings/notifications", allowAllRoles: true },
   { prefix: "/settings/store", anyOf: ["settings:payment"] },
-  { prefix: "/settings/team", anyOf: ["team:view"] },
   { prefix: "/settings/billing", anyOf: ["settings:billing", "settings:payment"] },
   { prefix: "/settings/payments", anyOf: ["settings:payment"] },
   {
@@ -46,8 +46,8 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     prefix: "/settings/printing",
     anyOf: ["settings:delivery", "settings:payment"],
   },
-  { prefix: "/settings/labels", anyOf: ["customers:view"] },
-  { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
+  { prefix: "/settings/developer", anyOf: ["webhooks:manage"] },
+  // The old page; it forwards to Developer or Auto-replies.
   { prefix: "/settings/webhooks", anyOf: ["webhooks:manage", "builder:edit"] },
   {
     prefix: "/settings",

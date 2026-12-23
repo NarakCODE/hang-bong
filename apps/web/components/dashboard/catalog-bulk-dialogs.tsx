@@ -3,8 +3,6 @@
 import * as React from "react"
 import type { Currency } from "@hangbong/contracts"
 import {
-  RiCheckLine,
-  RiDownloadLine,
   RiFileExcel2Line,
   RiUpload2Line,
 } from "@remixicon/react"
@@ -556,7 +554,6 @@ export function ImportCatalogCsvDialog({
         </Button>
         <LoadingButton
           size="small"
-          leadingIcon={RiUpload2Line}
           isLoading={applying}
           type="button"
           disabled={!canEditCatalog || validRows.length === 0 || applying}
@@ -761,7 +758,6 @@ export function ExportCatalogCsvDialog({
         {rowsByScope.all.length > 0 ? (
           <Button
             size="small"
-            leadingIcon={RiDownloadLine}
             type="button"
             disabled={selectedRows.length === 0}
             onClick={handleExportCsv}
@@ -1216,7 +1212,6 @@ export function BatchEditDialog({
         {allRows.length > 0 ? (
           <LoadingButton
             size="small"
-            leadingIcon={RiCheckLine}
             isLoading={applying}
             type="button"
             disabled={selectedRows.length === 0 || !hasValidValue || applying}
