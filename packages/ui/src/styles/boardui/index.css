@@ -1,0 +1,70 @@
+/* BoardUI design system (https://github.com/BoardUI/boardui, MIT).
+ * theme.css and typography.css are upstream files: update them from BoardUI
+ * instead of editing them. HangBong's own additions live in this file. */
+@import "./theme.css";
+@import "./typography.css";
+
+/* Upstream shadow utilities follow the dark elevation tokens. */
+@utility shadow-2xs {
+  &:where(.dark .shadow-2xs) {
+    --tw-shadow: var(--shadow-2xs);
+  }
+}
+@utility shadow-xs {
+  &:where(.dark .shadow-xs) {
+    --tw-shadow: var(--shadow-xs);
+  }
+}
+@utility shadow-sm {
+  &:where(.dark .shadow-sm) {
+    --tw-shadow: var(--shadow-sm);
+  }
+}
+@utility shadow-md {
+  &:where(.dark .shadow-md) {
+    --tw-shadow: var(--shadow-md);
+  }
+}
+@utility shadow-lg {
+  &:where(.dark .shadow-lg) {
+    --tw-shadow: var(--shadow-lg);
+  }
+}
+@utility shadow-xl {
+  &:where(.dark .shadow-xl) {
+    --tw-shadow: var(--shadow-xl);
+  }
+}
+@utility shadow-card {
+  &:where(.dark .shadow-card) {
+    --tw-shadow: var(--shadow-card);
+  }
+}
+@utility shadow-dropdown {
+  &:where(.dark .shadow-dropdown) {
+    --tw-shadow: var(--shadow-dropdown);
+  }
+}
+
+/* Wrap a migrated page in `.boardui`. NarakUI and BoardUI share the names
+ * `text-text-primary`, `-secondary` and `-tertiary`, so inside this scope they
+ * resolve to BoardUI's values and the font switches to Inter. Once every page
+ * is migrated, move these values to :root and delete the scope. */
+.boardui {
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-tertiary: var(--color-text-tertiary);
+  --font-geist-rounded: var(--font-inter);
+  font-family:
+    var(--font-inter), var(--font-khmer), ui-sans-serif, system-ui, sans-serif;
+  color: var(--color-text-primary);
+}
+
+/* iOS Safari zooms the page when a focused field is under 16px. */
+@media (max-width: 639px) {
+  .boardui input,
+  .boardui select,
+  .boardui textarea {
+    font-size: 16px;
+  }
+}

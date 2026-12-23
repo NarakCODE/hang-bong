@@ -6,6 +6,21 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
 
 ---
 
+## BoardUI migration
+
+HangBong is moving from NarakUI to [BoardUI](https://github.com/BoardUI/boardui), one area at a time. The person who owns the product asked for this on 2026-12-23.
+
+- **Migrated areas:** sign in, sign up, forgot and reset password, and store invitations (`apps/web/components/auth/**`, except the two route guards). Everything else is still NarakUI and follows the rest of this file.
+- **One library per page:** wrap a migrated page in `className="boardui"` and do not mix in `@workspace/ui/components/ui/*`, except for shared chrome that has not moved yet (`ModeToggle`).
+- **Components:** import from `@workspace/ui/components/base/*`. Add only what the area needs, from `packages/ui`, with `npx boardui@latest add <name>` (`packages/ui/boardui.json` sets the paths). Do not edit upstream files. HangBong's additions are separate files: `base/buttons/loading-button.tsx` for pending buttons, and `ActionForm`, `ButtonNextLink` and `TextNextLink` in `apps/web/components/ui/`.
+- **Props:** `variant` (not `mode`), `size="medium" | "small" | "xs"`, `leadingIcon={RiAddLine}` (a component, not an element or a name), `isRequired`, `isInvalid`, `isDisabled`, and `onChange(value)` on fields.
+- **Forms:** use `ActionForm` for server actions, and `validationBehavior="aria"` on fields whose errors come from state. BoardUI's default blocks the next submit while a server error is showing. Check required fields in `onSubmit`.
+- **Icons:** `@remixicon/react` only.
+- **Classes:** merge with `cx` from `@workspace/ui/utils/cx`. Use BoardUI tokens (`bg-background-*`, `border-border-button-*`, `border-separator-border`, `text-foreground-icon-*`, `bg-notification-*`, `text-status-*`) and type styles (`text-title-1-medium`, `text-body-regular`, `text-caption-1-medium`).
+- **Rules that change inside BoardUI components:** their own button gradient, button shadow, 0.98 press scale, 600-weight labels and filled inputs are allowed. Do not add these in `apps/web` code; every other rule here still applies there.
+
+---
+
 ## Never
 
 - **No raw colors:** Never use hex, RGB/RGBA, HSL, `color-mix()`, or raw Tailwind palette utilities (`bg-blue-500`, `text-slate-600`, `text-white/70`) in `apps/**` UI code.

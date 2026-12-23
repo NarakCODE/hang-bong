@@ -47,4 +47,16 @@ export default defineConfig(
       "design-system/no-reach-in-selectors": "off",
     },
   },
+  {
+    files: ["src/components/base/**/*.{ts,tsx}"],
+    rules: {
+      // BoardUI source, kept as close to upstream as possible. It replaces the src/components/ui primitives area by area, so names overlap until the migration ends.
+      "design-system/closed-variants": "off",
+      "design-system/layout-only-classname": "off",
+      "design-system/no-duplicate-primitives": "off",
+      "design-system/no-raw-values": "off",
+      "design-system/no-rebuilt-primitives": "off",
+      "design-system/wrapped-libraries": "off",
+    },
+  },
 )

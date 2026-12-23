@@ -2,8 +2,11 @@
 
 import * as React from "react"
 
-import { Button } from "@workspace/ui/components/ui/button"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { cx } from "@workspace/ui/utils/cx"
+import { AuthNotice } from "@/components/auth/auth-notice"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { ButtonNextLink } from "@/components/ui/links"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import type { InvitationPreview } from "@/lib/api/schemas"
 import {
@@ -13,7 +16,6 @@ import {
 import { STORE_ROLE_META } from "@/lib/hangbong-types"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
-import { cn } from "@/lib/utils"
 
 function InviteMessage({
   title,
@@ -27,14 +29,14 @@ function InviteMessage({
   return (
     <>
       <h1
-        className={cn(
-          "text-center text-title-small-medium wrap-anywhere text-text-primary",
+        className={cx(
+          "text-center text-title-1-medium wrap-anywhere text-text-primary",
           containsKhmer(title) && "leading-relaxed"
         )}
       >
         {title}
       </h1>
-      <p className="mx-auto mt-1.5 max-w-prose text-center text-body-small-regular wrap-anywhere text-text-secondary">
+      <p className="mx-auto mt-1.5 max-w-prose text-center text-body-regular wrap-anywhere text-text-secondary">
         {children}
       </p>
       {action ? <div className="mt-6 flex flex-col gap-3">{action}</div> : null}
@@ -58,14 +60,13 @@ export function InviteScreen({
   const [switching, startSwitch] = React.useTransition()
   const next = encodeURIComponent(`/invite/${token}`)
   const homeAction = (
-    <Button
-      mode="secondary"
-      size="large"
+    <ButtonNextLink
+      variant="secondary"
       className="w-full"
       href={account ? "/dashboard" : "/login"}
     >
       {account ? "Open dashboard" : "Sign in"}
-    </Button>
+    </ButtonNextLink>
   )
 
   if (!invitation || invitation.status !== "pending") {
@@ -103,62 +104,47 @@ export function InviteScreen({
         {role.label.toLowerCase()} role.
       </InviteMessage>
 
-      <p className="mt-6 rounded-md bg-bg-secondary px-3 py-2.5 text-body-small-regular text-text-secondary">
-        {role.summary}
-      </p>
+      <AuthNotice className="mt-6">{role.summary}</AuthNotice>
 
       {state.error ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-        >
+        <AuthNotice tone="error" className="mt-4">
           {state.error}
-        </p>
+        </AuthNotice>
       ) : null}
 
       <div className="mt-6 flex flex-col gap-3">
         {!account ? (
           <>
-            <Button
-              mode="primary"
-              size="large"
-              className="w-full"
-              href={`/signup?next=${next}`}
-            >
+            <ButtonNextLink className="w-full" href={`/signup?next=${next}`}>
               Create account
-            </Button>
-            <Button
-              mode="secondary"
-              size="large"
+            </ButtonNextLink>
+            <ButtonNextLink
+              variant="secondary"
               className="w-full"
               href={`/login?next=${next}`}
             >
               I have an account
-            </Button>
+            </ButtonNextLink>
           </>
         ) : matches ? (
           <form action={accept}>
-            <Button
-              mode="primary"
-              size="large"
+            <LoadingButton
               type="submit"
               className="w-full"
-              loading={{ isLoading: accepting }}
+              isLoading={accepting}
             >
               Join store
-            </Button>
+            </LoadingButton>
           </form>
         ) : (
           <>
-            <p className="text-center text-body-small-regular wrap-anywhere text-text-secondary">
+            <p className="text-center text-body-regular wrap-anywhere text-text-secondary">
               You are signed in as {account.email ?? account.displayName}. Sign
               in with {invitation.email} to accept.
             </p>
-            <Button
-              mode="primary"
-              size="large"
+            <LoadingButton
               className="w-full"
-              loading={{ isLoading: switching }}
+              isLoading={switching}
               onClick={() =>
                 startSwitch(async () => {
                   resetPrivateQueries(getBrowserQueryClient())
@@ -167,7 +153,7 @@ export function InviteScreen({
               }
             >
               Switch account
-            </Button>
+            </LoadingButton>
           </>
         )}
       </div>

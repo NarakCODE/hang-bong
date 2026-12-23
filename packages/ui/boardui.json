@@ -1,0 +1,16 @@
+{
+  "paths": {
+    "components": "src/components",
+    "utils": "src/utils",
+    "hooks": "src/hooks",
+    "styles": "src/styles/boardui",
+    "lib": "src/lib"
+  },
+  "aliases": {
+    "components": "@workspace/ui/components",
+    "utils": "@workspace/ui/utils",
+    "hooks": "@workspace/ui/hooks",
+    "styles": "@workspace/ui/styles/boardui",
+    "lib": "@workspace/ui/lib"
+  }
+}

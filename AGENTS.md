@@ -1,4 +1,4 @@
-Before building or changing UI, read DESIGN.md.
+Before building or changing UI, read DESIGN.md. The UI is moving from NarakUI to BoardUI: its "BoardUI migration" section says which areas have moved and the rules for them. On migrated pages use `cx` from `@workspace/ui/utils/cx` instead of `cn`.
 Always import `cn` from `@workspace/ui/lib/utils` (or `@/lib/utils` in `apps/web`, never `"cn"` directly), use NarakUI design tokens from the theme (`packages/ui/src/styles/globals.css`), and read https://ui.narakcode.dev/llms.txt before adding or customizing `@narakui` components.
 
 ## Repository Overview

@@ -113,7 +113,7 @@ export function AuthAside({ logoHref = "/" }: AuthAsideProps) {
   return (
     <aside
       aria-label="Workspace overview"
-      className="relative hidden min-h-dvh flex-col overflow-hidden bg-bg-base text-text-primary lg:col-span-7 lg:flex xl:col-span-8"
+      className="relative hidden min-h-dvh flex-col overflow-hidden bg-background-full text-text-primary lg:col-span-7 lg:flex xl:col-span-8"
     >
       <div
         aria-hidden="true"
@@ -133,14 +133,14 @@ export function AuthAside({ logoHref = "/" }: AuthAsideProps) {
       ) : null}
       <div
         aria-hidden="true"
-        className="auth-aside-bottom-fade-mask pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-bg-base/80 backdrop-blur-sm dark:bg-bg-base/70"
+        className="auth-aside-bottom-fade-mask pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-background-full/80 backdrop-blur-sm dark:bg-background-full/70"
       />
       <div className="relative z-10 flex flex-1 flex-col justify-between gap-8 p-10 xl:p-12">
         <div className="flex items-center justify-between gap-4">
           <Link
             href={logoHref}
             aria-label="HangBong home"
-            className="inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center rounded-sm focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
           >
             <HangBongLogo
               variant="cobalt"
@@ -151,23 +151,23 @@ export function AuthAside({ logoHref = "/" }: AuthAsideProps) {
         </div>
 
         <div className="mt-auto flex flex-col gap-6">
-          <div className="flex max-w-md flex-col gap-3 starting:opacity-0 transition-opacity duration-200 ease-out motion-reduce:transition-none">
-            <h2 className="text-3xl leading-tight font-medium tracking-tight text-balance text-text-primary xl:text-4xl">
+          <div className="flex max-w-md flex-col gap-3 transition-opacity duration-200 ease-out motion-reduce:transition-none starting:opacity-0">
+            <h2 className="text-display-4-medium text-balance text-text-primary">
               Every order, payment and store in one place.
             </h2>
-            <p className="max-w-prose text-base text-pretty text-text-primary opacity-80">
+            <p className="max-w-prose text-headline-regular text-pretty text-text-primary opacity-80">
               Orders, chat messaging, inventory and customer history for your
               storefront and branches, in one workspace.
             </p>
           </div>
 
-          <div className="grid w-full grid-cols-3 gap-6 border-t border-border-gray pt-5">
+          <div className="grid w-full grid-cols-3 gap-6 border-t border-separator-border pt-5">
             {AUTH_HIGHLIGHTS.map((highlight) => (
               <div key={highlight.title} className="flex flex-col gap-1">
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-2-medium text-text-primary">
                   {highlight.title}
                 </span>
-                <span className="text-body-mini-regular text-text-primary opacity-75">
+                <span className="text-caption-1-medium text-text-primary opacity-75">
                   {highlight.description}
                 </span>
               </div>

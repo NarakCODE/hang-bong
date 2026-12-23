@@ -1,23 +1,18 @@
 "use client"
 
 import * as React from "react"
-import { REGEXP_ONLY_DIGITS } from "input-otp"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
-import { Input } from "@workspace/ui/components/ui/input"
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@workspace/ui/components/ui/input-otp"
-import { Separator } from "@workspace/ui/components/ui/separator"
+import { RiMailLine, RiUserLine } from "@remixicon/react"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { AuthCodeField } from "@/components/auth/auth-code-field"
 import { AuthModeSwitcher } from "@/components/auth/auth-mode-switcher"
+import { AuthNotice } from "@/components/auth/auth-notice"
 import { AuthShell } from "@/components/auth/auth-shell"
-import { FacebookOAuthButton } from "@/components/auth/facebook-oauth-button"
-import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
-import { getPasswordStrength } from "@/components/auth/password-strength"
-import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
+import { OAuthButtons } from "@/components/auth/oauth-buttons"
+import { PasswordField } from "@/components/auth/password-field"
+import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
+import { ActionForm } from "@/components/ui/action-form"
 import {
   cancelSignupOtpAction,
   resendSignupOtpAction,
@@ -30,10 +25,15 @@ import {
 } from "@/lib/auth/turnstile"
 import type { InviteContext } from "@/lib/models/invitation"
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon } from "@hugeicons/core-free-icons";
 
 type SignupStep = "details" | "verify" | "password"
+
+type ClientErrors = Partial<
+  Record<
+    "displayName" | "email" | "code" | "password" | "confirmPassword",
+    string
+  >
+>
 
 export function SignupForm({
   nextPath,
@@ -67,11 +67,10 @@ export function SignupForm({
   const [email, setEmail] = React.useState(
     initialPendingEmail ?? invite?.email ?? ""
   )
+  const [clientErrors, setClientErrors] = React.useState<ClientErrors>({})
   const [code, setCode] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
-  const [showPassword, setShowPassword] = React.useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false)
   const [dismissedState, setDismissedState] =
     React.useState<SignupFormState | null>(null)
   const [cooldownSeconds, setCooldownSeconds] = React.useState(0)
@@ -118,8 +117,6 @@ export function SignupForm({
       if (nextState.step === "password" && prevState.step !== "password") {
         setPassword("")
         setConfirmPassword("")
-        setShowPassword(false)
-        setShowConfirmPassword(false)
         setCooldownSeconds(0)
         setResendNotice(null)
         setResendError(null)
@@ -127,7 +124,11 @@ export function SignupForm({
       }
       if (nextState.step === "details") {
         setCooldownSeconds(0)
-        if (nextState.error || nextState.fieldErrors || prevState.step !== "details") {
+        if (
+          nextState.error ||
+          nextState.fieldErrors ||
+          prevState.step !== "details"
+        ) {
           resetTurnstile()
         }
       }
@@ -139,10 +140,6 @@ export function SignupForm({
   const activeStep: SignupStep =
     dismissedState !== state ? (state.step ?? "details") : "details"
   const pendingEmail = state.pendingEmail ?? initialPendingEmail ?? email
-  const showSocial =
-    (googleEnabled || telegramEnabled || facebookEnabled) &&
-    activeStep === "details"
-  const passwordStrength = getPasswordStrength(password)
 
   React.useEffect(() => {
     if (cooldownSeconds <= 0) return
@@ -154,6 +151,25 @@ export function SignupForm({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (pending) {
+      event.preventDefault()
+      return
+    }
+    const nextErrors: ClientErrors = {}
+    if (activeStep === "details") {
+      if (!displayName.trim()) nextErrors.displayName = "Enter your full name."
+      if (!email.trim()) nextErrors.email = "Enter your work email."
+    } else if (activeStep === "verify") {
+      if (!/^\d{6}$/.test(code)) {
+        nextErrors.code = "Enter the 6-digit verification code."
+      }
+    } else {
+      if (!password) nextErrors.password = "Enter a password."
+      if (!confirmPassword) {
+        nextErrors.confirmPassword = "Re-enter your password."
+      }
+    }
+    setClientErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) {
       event.preventDefault()
       return
     }
@@ -212,8 +228,6 @@ export function SignupForm({
       setCode("")
       setPassword("")
       setConfirmPassword("")
-      setShowPassword(false)
-      setShowConfirmPassword(false)
       setCooldownSeconds(0)
       setResendNotice(null)
       setResendError(null)
@@ -243,12 +257,12 @@ export function SignupForm({
   return (
     <AuthShell mainLabel={mainLabel} logoHref="/">
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <h1 className="text-title-small-medium text-text-primary">{heading}</h1>
-        <p className="max-w-prose text-body-small-regular text-text-secondary">
+        <h1 className="text-title-1-medium text-text-primary">{heading}</h1>
+        <p className="max-w-prose text-body-regular text-text-secondary">
           {activeStep === "verify" ? (
             <>
               Enter the 6-digit verification code sent to{" "}
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 {pendingEmail}
               </span>
               .
@@ -256,7 +270,7 @@ export function SignupForm({
           ) : activeStep === "password" ? (
             <>
               Set a new password for{" "}
-              <span className="text-body-small-medium text-text-primary">
+              <span className="text-body-medium text-text-primary">
                 {pendingEmail}
               </span>{" "}
               to finish creating your account.
@@ -276,37 +290,27 @@ export function SignupForm({
       ) : null}
 
       {oauthError && activeStep === "details" ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-        >
+        <AuthNotice tone="error" className="mt-4">
           {oauthError}
-        </p>
+        </AuthNotice>
       ) : null}
 
       {activeNotice && activeStep !== "details" ? (
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
-        >
-          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{activeNotice}</span>
-        </div>
+        <AuthNotice tone="success" className="mt-4">
+          {activeNotice}
+        </AuthNotice>
       ) : null}
 
       {activeError &&
       (activeStep !== "details" || Boolean(state.fieldErrors?.displayName)) ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-        >
+        <AuthNotice tone="error" className="mt-4">
           {activeError}
-        </p>
+        </AuthNotice>
       ) : null}
 
       {activeStep === "verify" ? (
         <>
-          <form
+          <ActionForm
             ref={verifyFormRef}
             className="mt-6 flex flex-col gap-4"
             action={formAction}
@@ -317,57 +321,31 @@ export function SignupForm({
               <input type="hidden" name="next" value={nextPath} />
             ) : null}
 
-            <div className="flex items-center justify-center starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-              <Field
-                data-invalid={Boolean(state.fieldErrors?.code) || undefined}
-                className="items-center"
-              >
-                <FieldLabel htmlFor="signup-otp-code">
-                  Verification code
-                </FieldLabel>
-                <InputOTP
-                  id="signup-otp-code"
-                  name="code"
-                  maxLength={6}
-                  pattern={REGEXP_ONLY_DIGITS}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={code}
-                  onChange={setCode}
-                  onComplete={() => {
-                    if (!pending && !cancelling && !resending) {
-                      verifyFormRef.current?.requestSubmit()
-                    }
-                  }}
-                  autoFocus
-                  required
-                  aria-invalid={Boolean(state.fieldErrors?.code) || undefined}
-                >
-                  <InputOTPGroup>
-                    <InputOTPSlot index={0} />
-                    <InputOTPSlot index={1} />
-                    <InputOTPSlot index={2} />
-                    <InputOTPSlot index={3} />
-                    <InputOTPSlot index={4} />
-                    <InputOTPSlot index={5} />
-                  </InputOTPGroup>
-                </InputOTP>
-                <FieldError className="text-center">
-                  {state.fieldErrors?.code}
-                </FieldError>
-              </Field>
+            <div className="flex items-center justify-center transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+              <AuthCodeField
+                value={code}
+                onChange={(next) => {
+                  setCode(next)
+                  setClientErrors({})
+                }}
+                onComplete={() => {
+                  if (!pending && !cancelling && !resending) {
+                    verifyFormRef.current?.requestSubmit()
+                  }
+                }}
+                errorMessage={clientErrors.code ?? state.fieldErrors?.code}
+                autoFocus
+              />
             </div>
 
-              <Button
-                mode="primary"
-                size="large"
-                type="submit"
-                loading={{ isLoading: pending }}
-                className="mt-1 w-full"
-              >
-                Verify code
-              </Button>
-          </form>
+            <LoadingButton
+              type="submit"
+              isLoading={pending}
+              className="mt-1 w-full"
+            >
+              Verify code
+            </LoadingButton>
+          </ActionForm>
 
           <div className="mt-4 flex flex-col gap-3">
             <TurnstileWidget
@@ -378,36 +356,34 @@ export function SignupForm({
               errorMessage={turnstileError}
             />
 
-            <Button
-              mode="secondary"
-              size="large"
+            <LoadingButton
+              variant="secondary"
               type="button"
               onClick={handleResend}
               disabled={cooldownSeconds > 0 || pending || cancelling}
-              loading={{ isLoading: resending }}
+              isLoading={resending}
               className="w-full tabular-nums"
             >
               {cooldownSeconds > 0
                 ? `Resend code in ${cooldownSeconds}s`
                 : "Resend code"}
-            </Button>
+            </LoadingButton>
 
-            <Button
-              mode="ghost"
-              size="large"
+            <LoadingButton
+              variant="ghost"
               type="button"
               onClick={handleCancel}
               disabled={pending || resending}
-              loading={{ isLoading: cancelling }}
+              isLoading={cancelling}
               className="w-full"
             >
               Use a different email
-            </Button>
+            </LoadingButton>
           </div>
         </>
       ) : activeStep === "password" ? (
         <>
-          <form
+          <ActionForm
             className="mt-6 flex flex-col gap-4"
             action={formAction}
             onSubmit={handleSubmit}
@@ -417,107 +393,76 @@ export function SignupForm({
               <input type="hidden" name="next" value={nextPath} />
             ) : null}
 
-            <div className="flex flex-col gap-2 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-              <Input
+            <div className="flex flex-col gap-2 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+              <PasswordField
                 label="New password"
                 name="password"
-                type={showPassword ? "text" : "password"}
-                size="large"
-                iconStart="lock"
                 autoComplete="new-password"
                 placeholder="At least 10 characters"
                 hint="Use letters and numbers for stronger protection."
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                iconEnd={showPassword ? "eye-slash" : "eye"}
-                endIconLabel={showPassword ? "Hide password" : "Show password"}
-                onEndIconClick={() => setShowPassword((prev) => !prev)}
+                onChange={(next) => {
+                  setPassword(next)
+                  setClientErrors({})
+                }}
                 autoFocus
-                required
-                error={Boolean(state.fieldErrors?.password)}
-                errorMessage={state.fieldErrors?.password}
+                isRequired
+                isInvalid={Boolean(
+                  clientErrors.password ?? state.fieldErrors?.password
+                )}
+                errorMessage={
+                  clientErrors.password ?? state.fieldErrors?.password
+                }
               />
 
-              {password.length > 0 ? (
-                <div className="flex items-center gap-3 pt-0.5 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-fill-quinary">
-                    <div
-                      style={{
-                        transform: `scaleX(${passwordStrength.scale})`,
-                      }}
-                      className={cn(
-                        "size-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
-                        passwordStrength.level === "strong"
-                          ? "bg-green-base"
-                          : passwordStrength.level === "fair"
-                            ? "bg-amber-base"
-                            : "bg-red-base"
-                      )}
-                    />
-                  </div>
-                  <span
-                    className={cn(
-                      "min-w-14 text-right text-body-mini-medium",
-                      passwordStrength.level === "strong"
-                        ? "text-green-emphasis"
-                        : passwordStrength.level === "fair"
-                          ? "text-amber-emphasis"
-                          : "text-text-tertiary"
-                    )}
-                  >
-                    {passwordStrength.label}
-                  </span>
-                </div>
-              ) : null}
+              <PasswordStrengthMeter password={password} />
             </div>
 
-            <Input
+            <PasswordField
               label="Confirm password"
               name="confirmPassword"
-              type={showConfirmPassword ? "text" : "password"}
-              size="large"
-              iconStart="lock"
               autoComplete="new-password"
               placeholder="Re-enter your password"
               value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              iconEnd={showConfirmPassword ? "eye-slash" : "eye"}
-              endIconLabel={
-                showConfirmPassword ? "Hide password" : "Show password"
+              onChange={(next) => {
+                setConfirmPassword(next)
+                setClientErrors({})
+              }}
+              isRequired
+              isInvalid={Boolean(
+                clientErrors.confirmPassword ??
+                state.fieldErrors?.confirmPassword
+              )}
+              errorMessage={
+                clientErrors.confirmPassword ??
+                state.fieldErrors?.confirmPassword
               }
-              onEndIconClick={() => setShowConfirmPassword((prev) => !prev)}
-              required
-              error={Boolean(state.fieldErrors?.confirmPassword)}
-              errorMessage={state.fieldErrors?.confirmPassword}
             />
 
-            <Button
-              mode="primary"
-              size="large"
+            <LoadingButton
               type="submit"
-              loading={{ isLoading: pending }}
+              isLoading={pending}
               className="mt-1 w-full"
             >
               Create account
-            </Button>
-          </form>
+            </LoadingButton>
+          </ActionForm>
 
           <div className="mt-3">
-            <Button
-              mode="ghost"
-              size="large"
+            <LoadingButton
+              variant="ghost"
               type="button"
               onClick={handleCancel}
               disabled={pending}
-              loading={{ isLoading: cancelling }}
+              isLoading={cancelling}
               className="w-full"
             >
               Start over
-            </Button>
+            </LoadingButton>
           </div>
         </>
       ) : (
-        <form
+        <ActionForm
           className="mt-5 flex flex-col gap-4"
           action={formAction}
           onSubmit={handleSubmit}
@@ -531,33 +476,45 @@ export function SignupForm({
             label="Full name"
             name="displayName"
             type="text"
-            size="large"
-            iconStart="user"
+            leadingIcon={RiUserLine}
+            validationBehavior="aria"
             autoComplete="name"
             placeholder="Sok Dara"
             value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            required
-            error={Boolean(state.fieldErrors?.displayName)}
-            errorMessage={state.fieldErrors?.displayName}
+            onChange={(next) => {
+              setDisplayName(next)
+              setClientErrors({})
+            }}
+            isRequired
+            isInvalid={Boolean(
+              clientErrors.displayName ?? state.fieldErrors?.displayName
+            )}
+            errorMessage={
+              clientErrors.displayName ?? state.fieldErrors?.displayName
+            }
           />
 
           <Input
             label="Work email"
             name="email"
             type="email"
-            size="large"
-            iconStart="mail"
+            leadingIcon={RiMailLine}
+            validationBehavior="aria"
             autoComplete="email"
             placeholder="name@company.com"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-            error={Boolean(
+            onChange={(next) => {
+              setEmail(next)
+              setClientErrors({})
+            }}
+            isRequired
+            isInvalid={Boolean(
+              clientErrors.email ||
               state.fieldErrors?.email ||
-                (!state.fieldErrors?.displayName && activeError)
+              (!state.fieldErrors?.displayName && activeError)
             )}
             errorMessage={
+              clientErrors.email ??
               state.fieldErrors?.email ??
               (!state.fieldErrors?.displayName ? activeError : undefined)
             }
@@ -571,39 +528,19 @@ export function SignupForm({
             errorMessage={turnstileError}
           />
 
-          <Button
-            mode="primary"
-            size="large"
-            type="submit"
-            loading={{ isLoading: pending }}
-            className="w-full"
-          >
+          <LoadingButton type="submit" isLoading={pending} className="w-full">
             Send verification code
-          </Button>
-        </form>
+          </LoadingButton>
+        </ActionForm>
       )}
 
-      {showSocial ? (
-        <>
-          <div className="my-5 flex items-center gap-3">
-            <Separator decorative className="flex-1" />
-            <span className="text-body-mini-regular text-text-tertiary">
-              or continue with
-            </span>
-            <Separator decorative className="flex-1" />
-          </div>
-          <div className="flex flex-col gap-2.5">
-            {googleEnabled ? (
-              <GoogleOAuthButton nextPath={nextPath ?? "/onboarding"} />
-            ) : null}
-            {telegramEnabled ? (
-              <TelegramOAuthButton nextPath={nextPath ?? "/onboarding"} />
-            ) : null}
-            {facebookEnabled ? (
-              <FacebookOAuthButton nextPath={nextPath ?? "/onboarding"} />
-            ) : null}
-          </div>
-        </>
+      {activeStep === "details" ? (
+        <OAuthButtons
+          nextPath={nextPath ?? "/onboarding"}
+          google={googleEnabled}
+          telegram={telegramEnabled}
+          facebook={facebookEnabled}
+        />
       ) : null}
     </AuthShell>
   )

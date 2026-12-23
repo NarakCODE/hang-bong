@@ -1,20 +1,18 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
-import { REGEXP_ONLY_DIGITS } from "input-otp"
+import { RiMailLine } from "@remixicon/react"
 import { forgotPasswordBodySchema } from "@hangbong/contracts"
-import { Button } from "@workspace/ui/components/ui/button"
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
-import { Input } from "@workspace/ui/components/ui/input"
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@workspace/ui/components/ui/input-otp"
+import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
+import { Input } from "@workspace/ui/components/base/input/input"
+import { AuthCodeField } from "@/components/auth/auth-code-field"
+import { AuthNotice } from "@/components/auth/auth-notice"
 import { AuthShell } from "@/components/auth/auth-shell"
-import { getPasswordStrength } from "@/components/auth/password-strength"
+import { PasswordField } from "@/components/auth/password-field"
+import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
+import { ActionForm } from "@/components/ui/action-form"
+import { ButtonNextLink, TextNextLink } from "@/components/ui/links"
 import {
   cancelPasswordResetOtpAction,
   forgotPasswordAction,
@@ -26,8 +24,6 @@ import {
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 
 type ForgotPasswordStep = "request" | "verify" | "password" | "success"
 
@@ -51,8 +47,6 @@ export function ForgotPasswordForm({
   const [code, setCode] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
-  const [showPassword, setShowPassword] = React.useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false)
   const [dismissedState, setDismissedState] =
     React.useState<ForgotPasswordFormState | null>(null)
   const [cooldownSeconds, setCooldownSeconds] = React.useState(0)
@@ -117,8 +111,6 @@ export function ForgotPasswordForm({
       if (nextState.step === "password" && prevState.step !== "password") {
         setPassword("")
         setConfirmPassword("")
-        setShowPassword(false)
-        setShowConfirmPassword(false)
         setCooldownSeconds(0)
         setResendNotice(null)
         setResendError(null)
@@ -147,7 +139,6 @@ export function ForgotPasswordForm({
   const activeStep: ForgotPasswordStep =
     dismissedState !== state ? (state.step ?? "request") : "request"
   const pendingEmail = state.pendingEmail ?? initialPendingEmail ?? email
-  const passwordStrength = getPasswordStrength(password)
 
   React.useEffect(() => {
     if (cooldownSeconds <= 0) return
@@ -298,8 +289,6 @@ export function ForgotPasswordForm({
       setCode("")
       setPassword("")
       setConfirmPassword("")
-      setShowPassword(false)
-      setShowConfirmPassword(false)
       setCooldownSeconds(0)
       setResendNotice(null)
       setResendError(null)
@@ -340,46 +329,35 @@ export function ForgotPasswordForm({
     !(activeStep === "verify" && Boolean(state.fieldErrors?.code)) &&
     !(
       activeStep === "password" &&
-      Boolean(
-        state.fieldErrors?.password || state.fieldErrors?.confirmPassword
-      )
+      Boolean(state.fieldErrors?.password || state.fieldErrors?.confirmPassword)
     )
 
   return (
     <AuthShell mainLabel={mainLabel} logoHref="/login">
-      <h1 className="text-center text-title-small-medium text-text-primary">{heading}</h1>
+      <h1 className="text-center text-title-1-medium text-text-primary">
+        {heading}
+      </h1>
 
       {activeStep === "success" ? (
         <>
-          <div
-            role="status"
-            className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2.5 text-body-small-regular text-green-emphasis"
-          >
-            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>
-              Your password has been updated and active sessions were signed
-              out. Sign in with your new password.
-            </span>
-          </div>
+          <AuthNotice tone="success" className="mt-4">
+            Your password has been updated and active sessions were signed out.
+            Sign in with your new password.
+          </AuthNotice>
 
           <div className="mt-6">
-            <Button
-              mode="primary"
-              size="large"
-              href="/login?reset=1"
-              className="w-full"
-            >
+            <ButtonNextLink href="/login?reset=1" className="w-full">
               Sign in
-            </Button>
+            </ButtonNextLink>
           </div>
         </>
       ) : (
         <>
-          <p className="mx-auto mt-2 max-w-prose text-center text-body-small-regular text-text-secondary">
+          <p className="mx-auto mt-2 max-w-prose text-center text-body-regular text-text-secondary">
             {activeStep === "verify" ? (
               <>
                 If an account exists for{" "}
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   {pendingEmail}
                 </span>
                 , enter the 6-digit verification code sent to your inbox.
@@ -387,7 +365,7 @@ export function ForgotPasswordForm({
             ) : activeStep === "password" ? (
               <>
                 Choose a new password for{" "}
-                <span className="text-body-small-medium text-text-primary">
+                <span className="text-body-medium text-text-primary">
                   {pendingEmail}
                 </span>
                 .
@@ -399,7 +377,7 @@ export function ForgotPasswordForm({
 
           {activeStep === "verify" ? (
             <>
-              <form
+              <ActionForm
                 ref={verifyFormRef}
                 className="mt-6 flex flex-col gap-4"
                 action={formAction}
@@ -408,61 +386,32 @@ export function ForgotPasswordForm({
               >
                 <input type="hidden" name="step" value="verify" />
 
-                <div className="flex items-center justify-center starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-                  <Field
-                    data-invalid={Boolean(resolvedCodeError) || undefined}
-                    className="items-center"
-                  >
-                    <FieldLabel htmlFor="reset-otp-code">
-                      Verification code
-                    </FieldLabel>
-                    <InputOTP
-                      id="reset-otp-code"
-                      name="code"
-                      maxLength={6}
-                      pattern={REGEXP_ONLY_DIGITS}
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      value={code}
-                      onChange={(next) => {
-                        setCode(next)
-                        setClientErrors((prev) => ({ ...prev, code: undefined }))
-                        setDirtyFields((prev) => ({ ...prev, code: true }))
-                      }}
-                      onComplete={() => {
-                        if (!pending && !cancelling && !resending) {
-                          verifyFormRef.current?.requestSubmit()
-                        }
-                      }}
-                      autoFocus
-                      required
-                      aria-invalid={Boolean(resolvedCodeError) || undefined}
-                    >
-                      <InputOTPGroup>
-                        <InputOTPSlot index={0} />
-                        <InputOTPSlot index={1} />
-                        <InputOTPSlot index={2} />
-                        <InputOTPSlot index={3} />
-                        <InputOTPSlot index={4} />
-                        <InputOTPSlot index={5} />
-                      </InputOTPGroup>
-                    </InputOTP>
-                    <FieldError className="text-center">
-                      {resolvedCodeError}
-                    </FieldError>
-                  </Field>
+                <div className="flex items-center justify-center transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+                  <AuthCodeField
+                    value={code}
+                    onChange={(next) => {
+                      setCode(next)
+                      setClientErrors((prev) => ({ ...prev, code: undefined }))
+                      setDirtyFields((prev) => ({ ...prev, code: true }))
+                    }}
+                    onComplete={() => {
+                      if (!pending && !cancelling && !resending) {
+                        verifyFormRef.current?.requestSubmit()
+                      }
+                    }}
+                    errorMessage={resolvedCodeError}
+                    autoFocus
+                  />
                 </div>
 
-                <Button
-                  mode="primary"
-                  size="large"
+                <LoadingButton
                   type="submit"
-                  loading={{ isLoading: pending }}
+                  isLoading={pending}
                   className="w-full"
                 >
                   Verify code
-                </Button>
-              </form>
+                </LoadingButton>
+              </ActionForm>
 
               <div className="mt-4 flex flex-col gap-3">
                 <TurnstileWidget
@@ -473,37 +422,34 @@ export function ForgotPasswordForm({
                   errorMessage={turnstileError}
                 />
 
-                <Button
-                  mode="secondary"
-                  secondarySurface="page"
-                  size="large"
+                <LoadingButton
+                  variant="secondary"
                   type="button"
                   onClick={handleResend}
                   disabled={cooldownSeconds > 0 || pending || cancelling}
-                  loading={{ isLoading: resending }}
+                  isLoading={resending}
                   className="w-full tabular-nums"
                 >
                   {cooldownSeconds > 0
                     ? `Resend code in ${cooldownSeconds}s`
                     : "Resend code"}
-                </Button>
+                </LoadingButton>
 
-                <Button
-                  mode="ghost"
-                  size="large"
+                <LoadingButton
+                  variant="ghost"
                   type="button"
                   onClick={handleCancel}
                   disabled={pending || resending}
-                  loading={{ isLoading: cancelling }}
+                  isLoading={cancelling}
                   className="w-full"
                 >
                   Use a different email
-                </Button>
+                </LoadingButton>
               </div>
             </>
           ) : activeStep === "password" ? (
             <>
-              <form
+              <ActionForm
                 className="mt-6 flex flex-col gap-4"
                 action={formAction}
                 onSubmit={handleSubmit}
@@ -511,88 +457,43 @@ export function ForgotPasswordForm({
               >
                 <input type="hidden" name="step" value="password" />
 
-                <div className="flex flex-col gap-2 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-                  <Input
+                <div className="flex flex-col gap-2 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+                  <PasswordField
                     label="New password"
                     name="password"
-                    type={showPassword ? "text" : "password"}
-                    size="large"
-                    iconStart="lock"
                     autoComplete="new-password"
                     placeholder="At least 10 characters"
                     hint="Use letters and numbers for stronger protection."
                     minLength={10}
                     maxLength={200}
                     value={password}
-                    onChange={(event) => {
-                      setPassword(event.target.value)
+                    onChange={(next) => {
+                      setPassword(next)
                       setClientErrors((prev) => ({
                         ...prev,
                         password: undefined,
                       }))
                       setDirtyFields((prev) => ({ ...prev, password: true }))
                     }}
-                    iconEnd={showPassword ? "eye-slash" : "eye"}
-                    endIconLabel={
-                      showPassword ? "Hide password" : "Show password"
-                    }
-                    onEndIconClick={() => setShowPassword((prev) => !prev)}
                     autoFocus
-                    required
-                    error={Boolean(resolvedPasswordError)}
+                    isRequired
+                    isInvalid={Boolean(resolvedPasswordError)}
                     errorMessage={resolvedPasswordError}
                   />
 
-                  <div
-                    aria-hidden={password.length === 0 || undefined}
-                    className={cn(
-                      "flex items-center gap-3 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                      password.length === 0 && "opacity-0"
-                    )}
-                  >
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-fill-quinary">
-                      <div
-                        style={{
-                          transform: `scaleX(${passwordStrength.scale})`,
-                        }}
-                        className={cn(
-                          "size-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
-                          passwordStrength.level === "strong"
-                            ? "bg-green-base"
-                            : passwordStrength.level === "fair"
-                              ? "bg-amber-base"
-                              : "bg-red-base"
-                        )}
-                      />
-                    </div>
-                    <span
-                      className={cn(
-                        "min-w-14 text-right text-body-mini-medium",
-                        passwordStrength.level === "strong"
-                          ? "text-green-emphasis"
-                          : passwordStrength.level === "fair"
-                            ? "text-amber-emphasis"
-                            : "text-text-tertiary"
-                      )}
-                    >
-                      {password.length > 0 ? passwordStrength.label : ""}
-                    </span>
-                  </div>
+                  <PasswordStrengthMeter password={password} />
                 </div>
 
-                <Input
+                <PasswordField
                   label="Confirm new password"
                   name="confirmPassword"
-                  type={showConfirmPassword ? "text" : "password"}
-                  size="large"
-                  iconStart="lock"
                   autoComplete="new-password"
                   placeholder="Re-enter your new password"
                   minLength={10}
                   maxLength={200}
                   value={confirmPassword}
-                  onChange={(event) => {
-                    setConfirmPassword(event.target.value)
+                  onChange={(next) => {
+                    setConfirmPassword(next)
                     setClientErrors((prev) => ({
                       ...prev,
                       confirmPassword: undefined,
@@ -602,15 +503,8 @@ export function ForgotPasswordForm({
                       confirmPassword: true,
                     }))
                   }}
-                  iconEnd={showConfirmPassword ? "eye-slash" : "eye"}
-                  endIconLabel={
-                    showConfirmPassword ? "Hide password" : "Show password"
-                  }
-                  onEndIconClick={() =>
-                    setShowConfirmPassword((prev) => !prev)
-                  }
-                  required
-                  error={Boolean(resolvedConfirmError)}
+                  isRequired
+                  isInvalid={Boolean(resolvedConfirmError)}
                   errorMessage={resolvedConfirmError}
                 />
 
@@ -622,33 +516,30 @@ export function ForgotPasswordForm({
                   errorMessage={turnstileError}
                 />
 
-                <Button
-                  mode="primary"
-                  size="large"
+                <LoadingButton
                   type="submit"
-                  loading={{ isLoading: pending }}
+                  isLoading={pending}
                   className="w-full"
                 >
                   Update password
-                </Button>
-              </form>
+                </LoadingButton>
+              </ActionForm>
 
               <div className="mt-3">
-                <Button
-                  mode="ghost"
-                  size="large"
+                <LoadingButton
+                  variant="ghost"
                   type="button"
                   onClick={handleCancel}
                   disabled={pending}
-                  loading={{ isLoading: cancelling }}
+                  isLoading={cancelling}
                   className="w-full"
                 >
                   Start over
-                </Button>
+                </LoadingButton>
               </div>
             </>
           ) : (
-            <form
+            <ActionForm
               className="mt-6 flex flex-col gap-4"
               action={formAction}
               onSubmit={handleSubmit}
@@ -660,19 +551,19 @@ export function ForgotPasswordForm({
                 label="Work email"
                 name="email"
                 type="email"
-                size="large"
-                iconStart="mail"
+                leadingIcon={RiMailLine}
+                validationBehavior="aria"
                 autoComplete="email"
                 placeholder="name@company.com"
                 value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value)
+                onChange={(next) => {
+                  setEmail(next)
                   setClientErrors((prev) => ({ ...prev, email: undefined }))
                   setDirtyFields((prev) => ({ ...prev, email: true }))
                 }}
                 autoFocus
-                required
-                error={Boolean(resolvedEmailError)}
+                isRequired
+                isInvalid={Boolean(resolvedEmailError)}
                 errorMessage={resolvedEmailError}
               />
 
@@ -684,46 +575,31 @@ export function ForgotPasswordForm({
                 errorMessage={turnstileError}
               />
 
-              <Button
-                mode="primary"
-                size="large"
+              <LoadingButton
                 type="submit"
-                loading={{ isLoading: pending }}
+                isLoading={pending}
                 className="w-full"
               >
                 Send verification code
-              </Button>
-            </form>
+              </LoadingButton>
+            </ActionForm>
           )}
 
-          <p className="mt-6 text-center text-body-small-regular text-text-secondary">
+          <p className="mt-6 text-center text-body-regular text-text-secondary">
             Remembered your password?{" "}
-            <Link
-              href="/login"
-              className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-            >
-              Back to sign in
-            </Link>
+            <TextNextLink href="/login">Back to sign in</TextNextLink>
           </p>
 
           {activeNotice && activeStep !== "request" ? (
-            <div
-              role="status"
-              className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
-            >
-              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{activeNotice}</span>
-            </div>
+            <AuthNotice tone="success" className="mt-4">
+              {activeNotice}
+            </AuthNotice>
           ) : null}
 
           {showBannerError ? (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-            >
-              <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{activeError}</span>
-            </div>
+            <AuthNotice tone="error" className="mt-4">
+              {activeError}
+            </AuthNotice>
           ) : null}
         </>
       )}

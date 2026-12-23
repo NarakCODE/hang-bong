@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { NextIntlClientProvider } from "next-intl"
 import { getLocale, getMessages } from "next-intl/server"
-import { Geist_Mono, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
+import { Geist_Mono, Inter, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
 import localFont from "next/font/local"
 
 import "@workspace/ui/globals.css"
@@ -95,6 +95,13 @@ const geistRounded = localFont({
   variable: "--font-geist-rounded",
 })
 
+// BoardUI pages (`.boardui` scope) use Inter.
+const inter = Inter({
+  subsets: ["latin"],
+  display: "optional",
+  variable: "--font-inter",
+})
+
 const geistMono = Geist_Mono({
   subsets: ["latin"],
   display: "optional",
@@ -130,6 +137,7 @@ export default async function RootLayout({
       className={cn(
         "antialiased font-sans",
         geistRounded.variable,
+        inter.variable,
         kantumruyPro.variable,
         geistMono.variable,
         plusJakartaSans.variable
