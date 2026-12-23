@@ -1,14 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="HangBong (Local)">
-  <title>HangBong (Local)</title>
-  <defs>
-    <clipPath id="hangbong-icon-clip-local">
-      <rect width="256" height="256" rx="56" />
-    </clipPath>
-  </defs>
-  <g clip-path="url(#hangbong-icon-clip-local)">
-    <rect width="256" height="256" rx="56" fill="#F59E0B" />
-    <path fill="#18181A" fill-rule="evenodd" d="M112 48H174A32 32 0 0 1 206 80V91A32 32 0 0 1 174 123H112A8 8 0 0 1 104 115V56A8 8 0 0 1 112 48ZM136 73H169A9 9 0 0 1 178 82V89A9 9 0 0 1 169 98H136A4 4 0 0 1 132 94V77A4 4 0 0 1 136 73ZM58 48H70A8 8 0 0 1 78 56V133H174A32 32 0 0 1 206 165V176A32 32 0 0 1 174 208H112A8 8 0 0 1 104 200V158H78V200A8 8 0 0 1 70 208H58A8 8 0 0 1 50 200V56A8 8 0 0 1 58 48ZM136 158H169A9 9 0 0 1 178 167V174A9 9 0 0 1 169 183H136A4 4 0 0 1 132 179V162A4 4 0 0 1 136 158Z" />
-    <circle cx="208" cy="48" r="32" fill="#F59E0B" />
-    <circle cx="208" cy="48" r="20" fill="#2563FF" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect width="128" height="128" rx="32" fill="#F59E0B"/>
+  <g fill="#18181A">
+    <path d="M27,30 H32 A4,4 0 0 1 36,34 V58 H47 V34 A4,4 0 0 1 51,30 H56 A4,4 0 0 1 60,34 V94 A4,4 0 0 1 56,98 H51 A4,4 0 0 1 47,94 V70 H36 V94 A4,4 0 0 1 32,98 H27 A4,4 0 0 1 23,94 V34 A4,4 0 0 1 27,30 Z"/>
+    <path d="M70,30 H86 A19,19 0 0 1 97.66,64 A19,19 0 0 1 86,98 H70 A4,4 0 0 1 66,94 V89 A4,4 0 0 1 70,85 H85 A7.5,7.5 0 0 0 85,70 H70 A4,4 0 0 1 66,66 V62 A4,4 0 0 1 70,58 H85 A7.5,7.5 0 0 0 85,43 H70 A4,4 0 0 1 66,39 V34 A4,4 0 0 1 70,30 Z"/>
   </g>
+  <circle cx="106" cy="22" r="16" fill="#F59E0B"/>
+  <circle cx="106" cy="22" r="10" fill="#0047FF"/>
 </svg>

@@ -6,10 +6,17 @@ import { fileURLToPath } from "node:url"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import { HangBongLogo, HangBongMark } from "@/components/brand/hangbong-logo"
 import {
-  renderBrandFaviconSvg,
-  type BrandFaviconVariant,
+  HangBongLogo,
+  HangBongMark,
+  HangBongMarkMono,
+} from "@/components/brand/hangbong-logo"
+import {
+  HANG_BONG_MARK_B_PATH,
+  HANG_BONG_MARK_H_PATH,
+  renderBrandIconSvg,
+  renderLocalIconSvg,
+  type LocalIconVariant,
 } from "@/lib/brand-icon"
 import {
   formatBrowserTabTitle,
@@ -49,8 +56,8 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
     fallback: "/icons/hangbong-local.svg",
   })
   assert.deepEqual(resolveBrowserTabIcons({ isLocal: false }), {
-    light: "/icons/hangbong-cobalt.svg",
-    dark: "/icons/hangbong-cobalt-dark.svg",
+    light: "/icon.svg",
+    dark: "/icon.svg",
     fallback: "/icon.svg",
   })
 
@@ -65,10 +72,7 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
     formatBrowserTabTitle("[Local] Sign in | HangBong", { isLocal: true }),
     "[Local] Sign in | HangBong"
   )
-  assert.equal(
-    formatBrowserTabTitle(null, { isLocal: false }),
-    "HangBong"
-  )
+  assert.equal(formatBrowserTabTitle(null, { isLocal: false }), "HangBong")
 
   assert.equal(
     resolveDashboardRouteTitle("/dashboard/orders", NAV_LABELS.en),
@@ -131,35 +135,41 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
   )
 })
 
-test("HangBongMark variants and static SVG favicons stay in sync", () => {
-  for (const variant of ["cobalt", "dark", "outline", "local"] as const) {
-    const html = renderToStaticMarkup(createElement(HangBongMark, { variant }))
-    assert.match(html, new RegExp(`data-variant="${variant}"`))
-    assert.match(html, /rx="56"/)
-    assert.match(html, /fill-rule="evenodd"/)
-    assert.match(html, /M112 48H174A32 32/)
-    if (variant === "local") {
-      assert.match(html, /cx="208" cy="48"/)
-    }
+test("The logo component and the static SVG icons draw the same mark", () => {
+  const markHtml = renderToStaticMarkup(createElement(HangBongMark))
+  const monoHtml = renderToStaticMarkup(createElement(HangBongMarkMono))
+  const logoHtml = renderToStaticMarkup(createElement(HangBongLogo))
+  for (const html of [markHtml, monoHtml, logoHtml]) {
+    assert.ok(html.includes(HANG_BONG_MARK_H_PATH))
+    assert.ok(html.includes(HANG_BONG_MARK_B_PATH))
   }
-
-  const logoHtml = renderToStaticMarkup(
-    createElement(HangBongLogo, { variant: "dark" })
-  )
-  assert.match(logoHtml, /data-variant="dark"/)
+  assert.match(monoHtml, /fill="currentColor"/)
   assert.match(logoHtml, />HangBong</)
 
-  assert.equal(
-    fs.readFileSync(path.join(webRoot, "public/icon.svg"), "utf8"),
-    renderBrandFaviconSvg("cobalt")
+  // Two logos on one page must not share gradient ids.
+  const pair = renderToStaticMarkup(
+    createElement(
+      "div",
+      null,
+      createElement(HangBongMark),
+      createElement(HangBongMark)
+    )
   )
-  for (const variant of [
-    "cobalt",
-    "cobalt-dark",
-    "local",
-    "local-dark",
-  ] satisfies BrandFaviconVariant[]) {
-    const file = path.join(webRoot, `public/icons/hangbong-${variant}.svg`)
-    assert.equal(fs.readFileSync(file, "utf8"), renderBrandFaviconSvg(variant))
+  const ids = [...pair.matchAll(/ id="([^"]+)"/g)].map((match) => match[1])
+  assert.equal(ids.length, 4)
+  assert.equal(new Set(ids).size, 4)
+
+  const readPublic = (file: string) =>
+    fs.readFileSync(path.join(webRoot, "public", file), "utf8")
+  assert.equal(readPublic("icon.svg"), renderBrandIconSvg())
+  assert.equal(
+    readPublic("brand/hangbong/hangbong-icon.svg"),
+    renderBrandIconSvg()
+  )
+  for (const variant of ["local", "local-dark"] satisfies LocalIconVariant[]) {
+    assert.equal(
+      readPublic(`icons/hangbong-${variant}.svg`),
+      renderLocalIconSvg(variant)
+    )
   }
 })

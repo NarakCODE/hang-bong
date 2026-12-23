@@ -47,8 +47,8 @@ export function resolveBrowserTabIcons(options: { isLocal: boolean }): {
     }
   }
   return {
-    light: "/icons/hangbong-cobalt.svg",
-    dark: "/icons/hangbong-cobalt-dark.svg",
+    light: "/icon.svg",
+    dark: "/icon.svg",
     fallback: "/icon.svg",
   }
 }
