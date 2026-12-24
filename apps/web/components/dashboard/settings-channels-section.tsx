@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import type {
-  AiAutoReplyConfig,
   ChannelConnectionDto,
   ChannelProvider,
   ConnectionStatus,
@@ -15,7 +14,6 @@ import {
   RiChat3Line,
   RiCheckLine,
   RiCloseLine,
-  RiFileTextLine,
   RiGroupLine,
   RiInboxArchiveLine,
   RiInboxLine,
@@ -26,8 +24,6 @@ import {
   RiRefreshLine,
   RiShieldCheckLine,
   RiShoppingBag3Line,
-  RiSparklingLine,
-  RiTimeLine,
   type RemixiconComponentType,
 } from "@remixicon/react"
 
@@ -48,9 +44,7 @@ import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { cx } from "@workspace/ui/utils/cx"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { toast } from "@/lib/toast"
-import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import { SettingsGroup } from "@/components/dashboard/settings-group"
-import { ButtonNextLink } from "@/components/ui/links"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
 import {
   runServerAction,
@@ -62,7 +56,6 @@ import {
   selectMessengerPage,
   startMessengerConnect,
 } from "@/lib/api/channels"
-import { autoReplyTabHref } from "@/lib/auto-replies"
 import type { Locale, StoreWorkspace } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
@@ -71,8 +64,7 @@ import { chipColor, type ChipTone } from "@/lib/chip-color"
 import { PersonAvatar } from "@/components/ui/person-avatar"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
-export type ChannelDirectoryCategory =
-  "all" | "messaging" | "social" | "automation"
+export type ChannelDirectoryCategory = "all" | "messaging" | "social"
 
 interface SettingsChannelsSectionProps {
   storeId: string
@@ -93,8 +85,6 @@ interface SettingsChannelsSectionProps {
   onReconnectBot: () => void
   onDisconnectBot: () => void
   fieldClass: string
-  aiAutoReplyConfig?: AiAutoReplyConfig
-  canManageAutomation?: boolean
 }
 
 export interface ChannelFeatureItem {
@@ -139,7 +129,7 @@ const INTEGRATION_GROUPS: readonly {
 ]
 
 interface DirectoryAppItem extends ChannelDetailsDialogItem {
-  id: "telegram" | "messenger" | "instagram" | "whatsapp" | "ai-auto-reply"
+  id: "telegram" | "messenger" | "instagram" | "whatsapp"
   category: Exclude<ChannelDirectoryCategory, "all">
   keywords: string
   group: IntegrationGroup
@@ -405,7 +395,6 @@ const CATEGORY_OPTIONS: readonly {
   { id: "all", labelEn: "All types", labelKm: "គ្រប់ប្រភេទ" },
   { id: "messaging", labelEn: "Messaging", labelKm: "សារ" },
   { id: "social", labelEn: "Social", labelKm: "បណ្តាញសង្គម" },
-  { id: "automation", labelEn: "Automation", labelKm: "ស្វ័យប្រវត្តិ" },
 ]
 
 function formatWebhookTimestamp(iso: string | null): string | null {
@@ -450,25 +439,6 @@ function formatMessengerOAuthError(
   }
 }
 
-function formatAiSummaryMode(
-  config: AiAutoReplyConfig | undefined,
-  isKm: boolean
-): string {
-  if (!config || !config.enabled) {
-    return isKm ? "បិទ · On-demand តាម /support" : "Off · On-demand via /support"
-  }
-  switch (config.mode) {
-    case "after_hours_only":
-      return isKm
-        ? `ក្រៅម៉ោង (${config.activeStartTime}–${config.activeEndTime})`
-        : `After hours (${config.activeStartTime}–${config.activeEndTime})`
-    case "always_when_unpaused":
-      return isKm ? "ជានិច្ចពេលមិនផ្អាកបូត" : "Always when unpaused"
-    default:
-      return isKm ? "On-demand តាម /support" : "On-demand via /support"
-  }
-}
-
 const pendingMessengerOAuthStores = new Set<string>()
 
 export function SettingsChannelsSection({
@@ -489,8 +459,6 @@ export function SettingsChannelsSection({
   onOpenBotConnect,
   onReconnectBot,
   onDisconnectBot,
-  aiAutoReplyConfig,
-  canManageAutomation = true,
 }: SettingsChannelsSectionProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -683,8 +651,6 @@ export function SettingsChannelsSection({
 
   const showOAuthErrorBanner =
     messengerParam === "error" && !dismissedOAuthError
-
-  const openAiSettings = () => router.push(autoReplyTabHref("ai"))
 
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const isFiltered = normalizedSearch.length > 0 || activeCategory !== "all"
@@ -1080,10 +1046,7 @@ export function SettingsChannelsSection({
       group: "not-available",
       icon: (
         <ChannelIconTile>
-          <ChannelProviderIcon
-            provider={"whatsapp" as ChannelProvider}
-            className="size-6"
-          />
+          <ChannelProviderIcon provider="whatsapp" className="size-6" />
         </ChannelIconTile>
       ),
       description: isKm
@@ -1128,85 +1091,6 @@ export function SettingsChannelsSection({
         ],
       },
     },
-    ...(canManageAutomation && aiAutoReplyConfig
-      ? [
-          {
-            id: "ai-auto-reply" as const,
-            name: isKm ? "AI ឆ្លើយតបស្វ័យប្រវត្តិ" : "AI auto-reply",
-            category: "automation" as const,
-            keywords: "ai auto reply assistant support faq schedule",
-            group: (aiAutoReplyConfig.enabled
-              ? "in-use"
-              : "available") as IntegrationGroup,
-            icon: (
-              <ChannelIconTile>
-                <AiBotAvatar locale={locale} size={24} />
-              </ChannelIconTile>
-            ),
-            statusBadge: aiAutoReplyConfig.enabled ? (
-              <Chip variant="caption" color="lime">
-                {isKm ? "បើក" : "Active"}
-              </Chip>
-            ) : undefined,
-            description: formatAiSummaryMode(aiAutoReplyConfig, isKm),
-            action: (
-              <ButtonNextLink
-                href={autoReplyTabHref("ai")}
-                variant="secondary"
-                size="small"
-                aria-label={
-                  isKm ? "គ្រប់គ្រង AI ឆ្លើយតបស្វ័យប្រវត្តិ" : "Manage AI auto-reply"
-                }
-              >
-                {isKm ? "គ្រប់គ្រង" : "Manage"}
-              </ButtonNextLink>
-            ),
-            details: {
-              categoryLabel: isKm ? "ស្វ័យប្រវត្តិ" : "Automation",
-              summary: isKm
-                ? "ជំនួយការ AI ឆ្លើយសំណួរអតិថិជនដោយផ្អែកលើផលិតផល ម៉ោងធ្វើការ និងគោលការណ៍ហាង។"
-                : "Automated assistant replies powered by your store catalog, active hours, and policies.",
-              statusLabel: aiAutoReplyConfig.enabled
-                ? isKm
-                  ? "បើក"
-                  : "Active"
-                : isKm
-                  ? "បិទ"
-                  : "Off",
-              statusSummary: `${formatAiSummaryMode(aiAutoReplyConfig, isKm)} · ${
-                isKm
-                  ? `ដែនកំណត់ ${aiAutoReplyConfig.dailyReplyCap}/ថ្ងៃ`
-                  : `Daily cap ${aiAutoReplyConfig.dailyReplyCap}`
-              }`,
-              features: [
-                {
-                  title: isKm ? "ឆ្លើយសំណួរពីកាតាឡុក" : "Catalog & FAQ answers",
-                  description: isKm
-                    ? "ឆ្លើយតម្លៃ ស្តុក និងព័ត៌មានហាងដោយផ្អែកលើទិន្នន័យបច្ចុប្បន្ន។"
-                    : "Answers product prices, stock, and store questions using current store data.",
-                  icon: RiSparklingLine,
-                },
-                {
-                  title: isKm ? "កំណត់ម៉ោងឆ្លើយតប" : "Schedule controls",
-                  description: isKm
-                    ? "ជ្រើសរើស On-demand (/support) ក្រៅម៉ោង (ICT) ឬជានិច្ច។"
-                    : "Run on-demand (/support), after hours (ICT), or always when unpaused.",
-                  icon: RiTimeLine,
-                },
-                {
-                  title: isKm ? "ដែនកំណត់ និងគោលការណ៍" : "Daily cap & policy note",
-                  description: isKm
-                    ? "កំណត់ចំនួនឆ្លើយតបប្រចាំថ្ងៃ និងបន្ថែមគោលការណ៍ជាក់លាក់របស់ហាង។"
-                    : "Set a daily AI reply cap and provide store-specific handoff instructions.",
-                  icon: RiFileTextLine,
-                },
-              ],
-              primaryActionLabel: isKm ? "កំណត់" : "Configure",
-              onPrimaryAction: openAiSettings,
-            },
-          },
-        ]
-      : []),
   ]
 
   const activeDetailsItem =

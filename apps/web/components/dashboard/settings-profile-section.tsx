@@ -7,6 +7,7 @@ import {
   RiUpload2Line,
 } from "@remixicon/react"
 
+import { Button } from "@workspace/ui/components/base/buttons/button"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Input } from "@workspace/ui/components/base/input/input"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
@@ -20,6 +21,7 @@ import {
   SettingsRow,
 } from "@/components/dashboard/settings-group"
 import { SettingsMfaDialog } from "@/components/dashboard/settings-mfa-dialog"
+import { SettingsPasswordDialog } from "@/components/dashboard/settings-password-dialog"
 import { useUpdateMyProfile, useUploadMyAvatar } from "@/hooks"
 import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -68,6 +70,7 @@ export function SettingsProfileSection({
     null
   )
   const [mfaSetupOpen, setMfaSetupOpen] = React.useState(false)
+  const [passwordOpen, setPasswordOpen] = React.useState(false)
   const [mfaLockMessage, setMfaLockMessage] = React.useState("")
   const busyRef = React.useRef(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -90,6 +93,7 @@ export function SettingsProfileSection({
 
   if (!user) return null
 
+  const hasPassword = user.hasPassword !== false
   const trimmedName = displayName.trim()
   const busy = busyAction !== null
   const imageAlt = trimmedName || "User profile photo"
@@ -342,6 +346,27 @@ export function SettingsProfileSection({
         }
       />
       <SettingsRow
+        title="Password"
+        description={
+          hasPassword
+            ? "Changing it signs you out on your other devices."
+            : user.email
+              ? "Create one to also sign in with your email."
+              : "Add an email address before creating a password."
+        }
+        action={
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            disabled={readOnly || (!hasPassword && !user.email)}
+            onClick={() => setPasswordOpen(true)}
+          >
+            {hasPassword ? "Reset password" : "Create password"}
+          </Button>
+        }
+      />
+      <SettingsRow
         title="Two-factor authentication"
         htmlFor="profile-mfa"
         description={
@@ -379,9 +404,15 @@ export function SettingsProfileSection({
           />
         }
       />
+      <SettingsPasswordDialog
+        open={passwordOpen}
+        hasPassword={hasPassword}
+        onOpenChange={setPasswordOpen}
+        onSaved={() => applyUpdatedUser?.({ ...user, hasPassword: true })}
+      />
       <SettingsMfaDialog
         open={mfaSetupOpen}
-        hasPassword={user.hasPassword !== false}
+        hasPassword={hasPassword}
         onOpenChange={setMfaSetupOpen}
         onEnabled={() => {
           applyUpdatedUser?.({

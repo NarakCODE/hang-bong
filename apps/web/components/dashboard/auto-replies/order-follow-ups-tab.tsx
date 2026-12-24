@@ -200,6 +200,18 @@ export function ReviewRequestSection({
         <SettingsRow
           title={isKm ? "តំណវាយតម្លៃ Google Maps" : "Google Maps review link"}
           htmlFor="review-request-url"
+          start={
+            <span className="flex size-10 items-center justify-center rounded-xl border border-border-button-default bg-background-full dark:bg-background-tertiary-default">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/google-maps.svg"
+                alt=""
+                aria-hidden="true"
+                decoding="async"
+                className="block size-6 object-contain"
+              />
+            </span>
+          }
           description={
             isKm
               ? "ផ្ញើសារអរគុណ និងប៊ូតុងវាយតម្លៃក្រោយបញ្ចប់ការបញ្ជាទិញ។ ទុកទទេដើម្បីបិទ។"

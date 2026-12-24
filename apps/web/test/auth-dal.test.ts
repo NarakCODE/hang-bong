@@ -545,7 +545,6 @@ test("auth requests attach HMAC-signed x-hangbong-client-geo header from proxy c
 
     const result = await startEmailSignup({
       email: "new@hangbong.test",
-      displayName: "New Owner",
     })
     assert.equal(result.ok, true)
     assert.ok(captured.signedHeader, "Expected x-hangbong-client-geo header")

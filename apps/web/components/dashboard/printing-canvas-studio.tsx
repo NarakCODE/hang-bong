@@ -14,16 +14,21 @@ import {
   RiCloseLine,
   RiFullscreenLine,
   RiPrinterLine,
-  RiSidebarFoldLine,
-  RiSidebarUnfoldLine,
+  RiSettings3Line,
   RiSubtractLine,
 } from "@remixicon/react"
 
+import { Button } from "@workspace/ui/components/base/buttons/button"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
 import { Radio, RadioGroup } from "@workspace/ui/components/base/radio/radio"
 import { Input } from "@workspace/ui/components/base/input/input"
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/base/segmented-control/segmented-control"
 import { cx } from "@workspace/ui/utils/cx"
+import { CanvasDotGrid } from "@/components/dashboard/bot-canvas-primitives"
 import {
   DOC_TYPE_LABELS,
   PAPER_SIZE_LABELS,
@@ -34,6 +39,7 @@ import {
   type PrintStoreIdentity,
 } from "@/components/dashboard/printing-paper-preview"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import type { Locale } from "@/lib/hangbong-types"
 
 type ArtboardId = OrderDocumentType
 
@@ -56,7 +62,6 @@ const ARTBOARD_ORDER: readonly ArtboardId[] = [
 
 const MIN_ZOOM = 0.45
 const MAX_ZOOM = 1.75
-const GRID_STEP = 24
 
 function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value))
@@ -74,6 +79,9 @@ export interface PrintingCanvasStudioProps {
   onDeviceAutoPrintChange: (checked: boolean) => void
   onTestPrint: (size: PrintPaperSize) => void
   onSave: () => void
+  /** Discards the changes that are not saved yet. */
+  onReset: () => void
+  locale?: Locale
 }
 
 export function PrintingCanvasStudio({
@@ -88,7 +96,10 @@ export function PrintingCanvasStudio({
   onDeviceAutoPrintChange,
   onTestPrint,
   onSave,
+  onReset,
+  locale = "en",
 }: PrintingCanvasStudioProps) {
+  const isKm = locale === "km"
   const viewportRef = React.useRef<HTMLDivElement | null>(null)
   const headerInputRef = React.useRef<HTMLInputElement | null>(null)
   const footerInputRef = React.useRef<HTMLInputElement | null>(null)
@@ -168,25 +179,24 @@ export function PrintingCanvasStudio({
     const el = viewportRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
-    const usableWidth = Math.max(
-      320,
-      rect.width - (inspectorOpen && rect.width >= 1024 ? 336 : 32)
-    )
-    const usableHeight = Math.max(320, rect.height - 120)
+    const usableWidth = Math.max(320, rect.width - 32)
+    // Room for the actions above and the controls below.
+    const usableHeight = Math.max(320, rect.height - 152)
     const contentWidth = 1140
     const contentHeight = 620
     const nextZoom = clampZoom(
       Math.min(usableWidth / contentWidth, usableHeight / contentHeight, 1)
     )
-    const nextX = Math.max(16, (usableWidth - contentWidth * nextZoom) / 2)
+    const nextX = Math.max(16, (rect.width - contentWidth * nextZoom) / 2)
     const nextY = Math.max(56, (usableHeight - contentHeight * nextZoom) / 2)
     setZoom(nextZoom)
     setPan({ x: nextX, y: nextY })
-  }, [inspectorOpen])
+  }, [])
 
+  // The inspector takes its width from the canvas, so fit again when it moves.
   React.useEffect(() => {
     fitAllArtboards()
-  }, [fitAllArtboards])
+  }, [fitAllArtboards, inspectorOpen])
 
   React.useEffect(() => {
     const el = viewportRef.current
@@ -334,316 +344,311 @@ export function PrintingCanvasStudio({
     return config.defaultPaperSize
   }
 
-  const patternStep = GRID_STEP * zoom
-  const patternOffsetX = ((pan.x % patternStep) + patternStep) % patternStep
-  const patternOffsetY = ((pan.y % patternStep) + patternStep) % patternStep
-
   return (
-    <div
-      ref={viewportRef}
-      onPointerDown={handleCanvasPointerDown}
-      onPointerMove={handleCanvasPointerMove}
-      onPointerUp={handleCanvasPointerUp}
-      onPointerCancel={handleCanvasPointerUp}
-      className={cx(
-        "relative flex size-full touch-none overflow-hidden bg-background-secondary-default select-none",
-        isPanning || draggingBoard ? "cursor-grabbing" : "cursor-grab"
-      )}
-    >
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 size-full text-separator-border"
-      >
-        <defs>
-          <pattern
-            id="printing-canvas-dots"
-            width={patternStep}
-            height={patternStep}
-            patternUnits="userSpaceOnUse"
-            x={patternOffsetX}
-            y={patternOffsetY}
-          >
-            <circle cx={1.5} cy={1.5} r={1.15} fill="currentColor" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#printing-canvas-dots)" />
-      </svg>
-
+    <div className="relative flex size-full overflow-hidden">
+      <h1 className="sr-only">
+        {isKm ? "ការបោះពុម្ព និងស្លាក" : "Printing & labels"}
+      </h1>
       <div
-        style={{
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-          transformOrigin: "0 0",
-        }}
-        className="absolute top-0 left-0 will-change-transform"
-      >
-        {ARTBOARD_ORDER.map((board) => {
-          const pos = positions[board]
-          const isSelected = selectedBoard === board
-          const boardPaper = paperForBoard(board)
-          const isDefault = config.defaultDocumentType === board
-
-          return (
-            <div
-              key={board}
-              data-artboard={board}
-              style={{
-                transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
-              }}
-              onPointerDown={() => setSelectedBoard(board)}
-              className="absolute top-0 left-0 flex flex-col gap-2"
-            >
-              <div
-                onPointerDown={(event) => startBoardDrag(board, event)}
-                className={cx(
-                  "flex cursor-grab items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 active:cursor-grabbing",
-                  isSelected
-                    ? "border-transparent bg-background-full text-text-primary"
-                    : "border-border-button-default bg-background-full/90 text-text-secondary hover:text-text-primary"
-                )}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-body-2-medium">
-                    {DOC_TYPE_LABELS[board]}
-                  </span>
-                  <span className="font-mono text-caption-1-regular text-text-tertiary tabular-nums">
-                    {PAPER_SIZE_LABELS[boardPaper]}
-                  </span>
-                  {isDefault ? (
-                    <span className="rounded-full bg-status-blue-background px-1.5 py-0.5 text-caption-1-medium text-accent-600">
-                      Default
-                    </span>
-                  ) : null}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={testingPrint}
-                  aria-label={`Test print ${DOC_TYPE_LABELS[board]}`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => onTestPrint(boardPaper)}
-                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none disabled:opacity-50 motion-reduce:transition-none"
-                >
-                  <RiPrinterLine aria-hidden="true" className="size-3.5" />
-                </button>
-              </div>
-
-              <div
-                className={cx(
-                  "rounded-xl p-1 transition-shadow duration-150 ease-out motion-reduce:transition-none",
-                  isSelected
-                    ? "ring-2 ring-border-focus-ring"
-                    : "ring-1 ring-border-button-default hover:ring-text-tertiary"
-                )}
-              >
-                <div
-                  className={
-                    boardPaper === "58mm"
-                      ? "w-56"
-                      : boardPaper === "80mm"
-                        ? "w-72"
-                        : boardPaper === "100x150"
-                          ? "w-80"
-                          : "w-96"
-                  }
-                >
-                  <PaperDocumentPreview
-                    config={config}
-                    store={store}
-                    docType={board}
-                    paperSize={boardPaper}
-                    scenario={scenario}
-                    highlightZone={isSelected ? highlightZone : null}
-                    onSelectZone={(zone) => handleZoneClick(board, zone)}
-                  />
-                </div>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* Top-left floating bar */}
-      <div
-        data-canvas-ui
+        ref={viewportRef}
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerUp}
+        onPointerCancel={handleCanvasPointerUp}
         className={cx(
-          "absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs",
-          inspectorOpen && "lg:max-w-[calc(100%-22rem)]"
+          "relative flex min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-background-secondary-default select-none",
+          isPanning || draggingBoard ? "cursor-grabbing" : "cursor-grab"
         )}
       >
-        <div className="flex items-center gap-2 pe-1">
-          <h1 className="text-body-medium text-text-primary">
-            Printing &amp; labels
-          </h1>
-          <span className="hidden text-caption-1-regular text-text-tertiary xl:inline">
-            Drag board to pan · Click paper zones to edit
-          </span>
-        </div>
-
-        <span
-          aria-hidden="true"
-          className="hidden h-4 w-px bg-separator-border sm:block"
+        <CanvasDotGrid
+          id="printing-canvas-dots"
+          panX={pan.x}
+          panY={pan.y}
+          zoom={zoom}
         />
 
-        <div className="flex items-center gap-1">
-          {(["paid_khqr", "cod_rider"] as const).map((id) => {
-            const active = scenario === id
+        <div
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            transformOrigin: "0 0",
+          }}
+          className="absolute top-0 left-0 will-change-transform"
+        >
+          {ARTBOARD_ORDER.map((board) => {
+            const pos = positions[board]
+            const isSelected = selectedBoard === board
+            const boardPaper = paperForBoard(board)
+            const isDefault = config.defaultDocumentType === board
+
             return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setScenario(id)}
-                className={cx(
-                  "cursor-pointer rounded-md px-2 py-1 text-body-2-medium transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
-                  active
-                    ? "bg-background-tertiary-default text-text-primary"
-                    : "text-text-secondary hover:bg-background-secondary-default hover:text-text-primary"
-                )}
+              <div
+                key={board}
+                data-artboard={board}
+                style={{
+                  transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+                }}
+                onPointerDown={() => setSelectedBoard(board)}
+                className="absolute top-0 left-0 flex flex-col gap-2"
               >
-                {id === "paid_khqr" ? "Paid (KHQR)" : "COD (Rider)"}
-              </button>
+                <div
+                  onPointerDown={(event) => startBoardDrag(board, event)}
+                  className={cx(
+                    "flex cursor-grab items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 active:cursor-grabbing",
+                    isSelected
+                      ? "border-transparent bg-background-full text-text-primary"
+                      : "border-border-button-default bg-background-full/90 text-text-secondary hover:text-text-primary"
+                  )}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-body-2-medium">
+                      {DOC_TYPE_LABELS[board]}
+                    </span>
+                    <span className="font-mono text-caption-1-regular text-text-tertiary tabular-nums">
+                      {PAPER_SIZE_LABELS[boardPaper]}
+                    </span>
+                    {isDefault ? (
+                      <span className="rounded-full bg-status-blue-background px-1.5 py-0.5 text-caption-1-medium text-accent-600">
+                        Default
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={testingPrint}
+                    aria-label={`Test print ${DOC_TYPE_LABELS[board]}`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => onTestPrint(boardPaper)}
+                    className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none disabled:opacity-50 motion-reduce:transition-none"
+                  >
+                    <RiPrinterLine aria-hidden="true" className="size-3.5" />
+                  </button>
+                </div>
+
+                <div
+                  className={cx(
+                    "rounded-xl p-1 transition-shadow duration-150 ease-out motion-reduce:transition-none",
+                    isSelected
+                      ? "ring-2 ring-border-focus-ring"
+                      : "ring-1 ring-border-button-default hover:ring-text-tertiary"
+                  )}
+                >
+                  <div
+                    className={
+                      boardPaper === "58mm"
+                        ? "w-56"
+                        : boardPaper === "80mm"
+                          ? "w-72"
+                          : boardPaper === "100x150"
+                            ? "w-80"
+                            : "w-96"
+                    }
+                  >
+                    <PaperDocumentPreview
+                      config={config}
+                      store={store}
+                      docType={board}
+                      paperSize={boardPaper}
+                      scenario={scenario}
+                      highlightZone={isSelected ? highlightZone : null}
+                      onSelectZone={(zone) => handleZoneClick(board, zone)}
+                    />
+                  </div>
+                </div>
+              </div>
             )
           })}
         </div>
 
-        {canEdit ? (
-          <LoadingButton
-            size="small"
-            isLoading={saving}
-            type="button"
-            disabled={!isDirty || saving}
-            onClick={onSave}
+        {/* Top overlay bar, laid out like the chat bot canvas */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+          <div data-canvas-ui className="pointer-events-auto">
+            <SegmentedControl
+              aria-label={isKm ? "ការបញ្ជាទិញគំរូ" : "Sample order"}
+              selectedKeys={[scenario]}
+              onSelectionChange={(keys) => {
+                const next = [...keys][0]
+                if (next) setScenario(next as PrintSampleScenarioId)
+              }}
+            >
+              <SegmentedControlItem id="paid_khqr">
+                {isKm ? "បង់រួច (KHQR)" : "Paid (KHQR)"}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="cod_rider">
+                {isKm ? "COD (អ្នកដឹក)" : "COD (Rider)"}
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </div>
+
+          <div
+            data-canvas-ui
+            className="pointer-events-auto flex flex-wrap items-center justify-end gap-2"
           >
-            Save changes
-          </LoadingButton>
-        ) : null}
+            {canEdit && isDirty ? (
+              <Button
+                variant="secondary"
+                size="small"
+                type="button"
+                disabled={saving}
+                onClick={onReset}
+              >
+                {isKm ? "បោះបង់" : "Reset"}
+              </Button>
+            ) : null}
+            <LoadingButton
+              variant="secondary"
+              size="small"
+              iconOnly
+              leadingIcon={RiPrinterLine}
+              isLoading={testingPrint}
+              type="button"
+              disabled={testingPrint}
+              aria-label={
+                isKm
+                  ? "បោះពុម្ពសាកល្បង"
+                  : `Test print ${DOC_TYPE_LABELS[selectedBoard]}`
+              }
+              onClick={() => onTestPrint(paperForBoard(selectedBoard))}
+            />
+            <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiSettings3Line}
+              type="button"
+              aria-pressed={inspectorOpen}
+              onClick={() => setInspectorOpen((prev) => !prev)}
+              className={cx(
+                inspectorOpen &&
+                  "border-transparent bg-status-blue-background text-accent-600"
+              )}
+            >
+              {isKm ? "កំណត់" : "Options"}
+            </Button>
+            {canEdit ? (
+              <LoadingButton
+                size="small"
+                isLoading={saving}
+                type="button"
+                disabled={!isDirty || saving}
+                onClick={onSave}
+              >
+                {isKm ? "រក្សាទុក" : "Save changes"}
+              </LoadingButton>
+            ) : null}
+          </div>
+        </div>
 
-        <IconButton
-          icon={inspectorOpen ? RiSidebarFoldLine : RiSidebarUnfoldLine}
-          type="button"
-          aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
-          onClick={() => setInspectorOpen((prev) => !prev)}
-        />
-      </div>
-
-      {/* Bottom-left floating zoom & fit controls */}
-      <div
-        data-canvas-ui
-        className="absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-xl border border-border-button-default bg-background-full/95 p-1 backdrop-blur-xs"
-      >
-        <IconButton
-          size="xs"
-          icon={RiSubtractLine}
-          type="button"
-          aria-label="Zoom out"
-          disabled={zoom <= MIN_ZOOM}
-          onClick={() => zoomAroundPoint(zoom - 0.12)}
-        />
-        <button
-          type="button"
-          onClick={() => zoomAroundPoint(1)}
-          className="min-w-12 cursor-pointer rounded-sm px-1.5 py-1 text-center font-mono text-caption-1-medium text-text-primary tabular-nums hover:bg-background-secondary-default"
+        {/* Floating bottom controls */}
+        <div
+          data-canvas-ui
+          role="group"
+          aria-label={isKm ? "ឧបករណ៍ផ្ទាំងរចនា" : "Canvas controls"}
+          className="absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] origin-bottom -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97]"
         >
-          {Math.round(zoom * 100)}%
-        </button>
-        <IconButton
-          size="xs"
-          icon={RiAddLine}
-          type="button"
-          aria-label="Zoom in"
-          disabled={zoom >= MAX_ZOOM}
-          onClick={() => zoomAroundPoint(zoom + 0.12)}
-        />
-        <span
-          aria-hidden="true"
-          className="mx-0.5 h-4 w-px bg-separator-border"
-        />
-        <IconButton
-          size="xs"
-          icon={RiFullscreenLine}
-          type="button"
-          aria-label="Fit all artboards"
-          onClick={fitAllArtboards}
-        />
-        <IconButton
-          size="xs"
-          icon={RiAnticlockwiseLine}
-          type="button"
-          aria-label="Reset artboard positions"
-          onClick={() => {
-            setPositions(DEFAULT_POSITIONS)
-            fitAllArtboards()
-          }}
-        />
+          <span className="max-w-36 truncate ps-1.5 text-body-medium text-text-primary max-sm:hidden">
+            {DOC_TYPE_LABELS[selectedBoard]}
+          </span>
+          <span
+            aria-hidden="true"
+            className="mx-1 h-6 w-px shrink-0 bg-separator-border max-sm:hidden"
+          />
+          <div className="flex items-center gap-1">
+            <IconButton
+              icon={RiSubtractLine}
+              type="button"
+              aria-label={isKm ? "បង្រួម" : "Zoom out"}
+              disabled={zoom <= MIN_ZOOM}
+              onClick={() => zoomAroundPoint(zoom - 0.12)}
+            />
+            <button
+              type="button"
+              aria-label={
+                isKm
+                  ? `${Math.round(zoom * 100)}%, កំណត់ពង្រីក 100%`
+                  : `${Math.round(zoom * 100)}%, reset zoom to 100%`
+              }
+              onClick={() => zoomAroundPoint(1)}
+              className="min-w-12 cursor-pointer rounded-md px-1.5 py-1.5 text-center font-mono text-body-medium text-text-primary tabular-nums hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <IconButton
+              icon={RiAddLine}
+              type="button"
+              aria-label={isKm ? "ពង្រីក" : "Zoom in"}
+              disabled={zoom >= MAX_ZOOM}
+              onClick={() => zoomAroundPoint(zoom + 0.12)}
+            />
+            <IconButton
+              icon={RiFullscreenLine}
+              type="button"
+              aria-label={isKm ? "សមល្មមផ្ទាំង" : "Fit all documents"}
+              onClick={fitAllArtboards}
+            />
+            <IconButton
+              icon={RiAnticlockwiseLine}
+              type="button"
+              aria-label={isKm ? "កំណត់ទីតាំងដើម" : "Reset document positions"}
+              onClick={() => {
+                setPositions(DEFAULT_POSITIONS)
+                fitAllArtboards()
+              }}
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Right floating Inspector */}
+      {/* Right aside: the options of the selected document */}
       {inspectorOpen ? (
         <aside
           data-canvas-ui
-          aria-label="Print template inspector"
-          className="absolute top-3 right-3 bottom-3 z-30 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl border border-border-button-default bg-background-full"
+          aria-label="Print options"
+          className="flex w-80 max-w-full shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-button-default px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-button-default px-4 py-3">
             <div className="flex min-w-0 flex-col">
               <span className="truncate text-body-medium text-text-primary">
-                {DOC_TYPE_LABELS[selectedBoard]} inspector
+                {DOC_TYPE_LABELS[selectedBoard]}
               </span>
               <span className="truncate font-mono text-caption-1-regular text-text-tertiary">
                 {PAPER_SIZE_LABELS[paperForBoard(selectedBoard)]}
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <LoadingButton
-                variant="secondary"
-                size="xs"
-                leadingIcon={RiPrinterLine}
-                isLoading={testingPrint}
-                type="button"
-                disabled={testingPrint}
-                onClick={() => onTestPrint(paperForBoard(selectedBoard))}
-              >
-                Test print
-              </LoadingButton>
-              <IconButton
-                size="xs"
-                icon={RiCloseLine}
-                type="button"
-                aria-label="Close inspector"
-                onClick={() => setInspectorOpen(false)}
-              />
-            </div>
+            <IconButton
+              icon={RiCloseLine}
+              type="button"
+              aria-label={isKm ? "បិទ" : "Close print options"}
+              onClick={() => setInspectorOpen(false)}
+            />
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
                 <span className="text-body-2-medium text-text-secondary">
-                  Artboard
+                  Document
                 </span>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-background-secondary-default p-1">
-                  {ARTBOARD_ORDER.map((board) => {
-                    const active = selectedBoard === board
-                    return (
-                      <button
-                        key={board}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setSelectedBoard(board)}
-                        className={cx(
-                          "cursor-pointer truncate rounded-md px-2 py-1 text-caption-1-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
-                          active
-                            ? "bg-background-full text-text-primary"
-                            : "text-text-secondary hover:text-text-primary"
-                        )}
-                      >
-                        {board === "parcel_label"
-                          ? "Sticker"
-                          : DOC_TYPE_LABELS[board]}
-                      </button>
-                    )
-                  })}
-                </div>
+                <SegmentedControl
+                  aria-label="Document"
+                  className="w-full"
+                  selectedKeys={[selectedBoard]}
+                  onSelectionChange={(keys) => {
+                    const next = [...keys][0]
+                    if (next) setSelectedBoard(next as ArtboardId)
+                  }}
+                >
+                  {ARTBOARD_ORDER.map((board) => (
+                    <SegmentedControlItem
+                      key={board}
+                      id={board}
+                      className="flex-1"
+                    >
+                      {board === "parcel_label"
+                        ? "Sticker"
+                        : DOC_TYPE_LABELS[board]}
+                    </SegmentedControlItem>
+                  ))}
+                </SegmentedControl>
                 <div className="flex items-center justify-between gap-2 pt-0.5">
                   <span className="text-body-2-regular text-text-secondary">
                     Default view on print

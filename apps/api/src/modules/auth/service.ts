@@ -511,7 +511,7 @@ export async function registerUser(
 export async function startEmailRegistration(
   input: {
     email: string
-    displayName: string
+    displayName?: string
     geoVerificationToken?: string
   },
   deps?: {
@@ -521,7 +521,7 @@ export async function startEmailRegistration(
   }
 ) {
   const email = input.email.trim().toLowerCase()
-  const displayName = input.displayName.trim()
+  const displayName = input.displayName?.trim() ?? ""
   const emailTransport = deps?.emailTransport ?? defaultEmailTransport
   const logger = deps?.logger
 
@@ -1124,6 +1124,7 @@ export async function verifyBindEmailOtp(
 export async function completeEmailRegistration(
   input: {
     completionToken: string
+    displayName?: string
     password: string
     geoVerificationToken?: string
   },
@@ -1141,6 +1142,15 @@ export async function completeEmailRegistration(
       ERROR_CODES.VALIDATION_ERROR,
       400,
       "Verification session expired. Start signup again."
+    )
+  }
+
+  const displayName = input.displayName?.trim() || record.displayName
+  if (!displayName) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Enter your full name"
     )
   }
 
@@ -1173,7 +1183,7 @@ export async function completeEmailRegistration(
       .values({
         email: record.email,
         passwordHash,
-        displayName: record.displayName,
+        displayName,
         platformRole: "user",
         approvalStatus,
         mfaEnabled: false,
@@ -2459,6 +2469,105 @@ export async function verifyPasswordResetOtp(input: {
   }
 }
 
+async function sendPasswordChangedAlert(
+  user: { id: string; email: string | null; displayName: string },
+  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+): Promise<void> {
+  if (!user.email) return
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  const logger = deps?.logger
+  if (!emailTransport.isEmailConfigured()) {
+    if (env.NODE_ENV !== "production") {
+      logger?.info(
+        { userId: user.id },
+        "Email not configured; skipping password changed alert email in non-production"
+      )
+    }
+    return
+  }
+  const changedAt = new Date()
+  try {
+    await emailTransport.sendEmail({
+      to: user.email,
+      subject: PASSWORD_CHANGED_EMAIL_SUBJECT,
+      html: buildPasswordChangedEmailHtml(user.displayName, changedAt),
+      text: buildPasswordChangedEmailText(user.displayName, changedAt),
+    })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Unknown error"
+    logger?.error(
+      { userId: user.id, error: detail },
+      "Failed to send password changed alert email"
+    )
+  }
+}
+
+/** Changes the password of the signed-in user and signs out their other sessions. */
+export async function changePassword(
+  auth: { userId: string; amr: AuthMethod[] },
+  input: { currentPassword: string; newPassword: string },
+  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+) {
+  const [existing] = await db
+    .select({ id: users.id, passwordHash: users.passwordHash })
+    .from(users)
+    .where(eq(users.id, auth.userId))
+    .limit(1)
+  if (!existing) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Session is invalid")
+  }
+  if (!existing.passwordHash) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "This account has no password yet. Create one first."
+    )
+  }
+  // 400, not 401: the session is still good, only the typed password is wrong.
+  if (!(await argon2.verify(existing.passwordHash, input.currentPassword))) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Current password is incorrect"
+    )
+  }
+  if (input.newPassword === input.currentPassword) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Choose a password that is different from the current one"
+    )
+  }
+
+  const passwordHash = await argon2.hash(input.newPassword)
+  const [updated] = await db
+    .update(users)
+    .set({
+      passwordHash,
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+      updatedAt: sql`NOW()`,
+    })
+    .where(
+      and(
+        eq(users.id, existing.id),
+        eq(users.passwordHash, existing.passwordHash)
+      )
+    )
+    .returning()
+  if (!updated) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Your password was just changed somewhere else. Try again."
+    )
+  }
+
+  invalidateUserAuthCache(updated.id)
+  publishSessionRevoked(updated.id, updated.sessionVersion)
+  await sendPasswordChangedAlert(updated, deps)
+  return issueAccessForUser(updated, auth.amr)
+}
+
 export async function resetPassword(
   input: {
     token: string
@@ -2466,8 +2575,6 @@ export async function resetPassword(
   },
   deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
 ) {
-  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
-  const logger = deps?.logger
   const rawToken = input.token.trim()
   const tokenHash = sha256Hex(rawToken)
 
@@ -2523,38 +2630,7 @@ export async function resetPassword(
   invalidateUserAuthCache(resetResult.id)
   publishSessionRevoked(resetResult.id, resetResult.sessionVersion)
 
-  if (resetResult.email) {
-    const changedAt = new Date()
-    if (!emailTransport.isEmailConfigured()) {
-      if (env.NODE_ENV !== "production") {
-        logger?.info(
-          { userId: resetResult.id },
-          "Email not configured; skipping password changed alert email in non-production"
-        )
-      }
-    } else {
-      try {
-        await emailTransport.sendEmail({
-          to: resetResult.email,
-          subject: PASSWORD_CHANGED_EMAIL_SUBJECT,
-          html: buildPasswordChangedEmailHtml(
-            resetResult.displayName,
-            changedAt
-          ),
-          text: buildPasswordChangedEmailText(
-            resetResult.displayName,
-            changedAt
-          ),
-        })
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : "Unknown error"
-        logger?.error(
-          { userId: resetResult.id, error: detail },
-          "Failed to send password changed alert email"
-        )
-      }
-    }
-  }
+  await sendPasswordChangedAlert(resetResult, deps)
 
   return { ok: true as const }
 }

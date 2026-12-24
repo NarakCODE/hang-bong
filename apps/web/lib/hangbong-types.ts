@@ -240,25 +240,20 @@ export interface StaffMember {
 
 export type PaymentMode = "static_qr" | "emvco_khqr" | "dynamic_khqr_pro"
 
-export const PAYMENT_MODE_LABELS: Record<
-  PaymentMode,
-  { title: string; description: string }
-> = {
-  static_qr: {
-    title: "Static QR image",
-    description:
-      "Upload your bank QR image. Shoppers upload a transfer slip for 1-tap Telegram approval.",
-  },
-  emvco_khqr: {
-    title: "EMVCo KHQR (Bakong ID)",
-    description:
-      "Generates an exact-amount KHQR code per order from your Bakong account ID.",
-  },
-  dynamic_khqr_pro: {
-    title: "Automated dynamic KHQR",
-    description:
-      "Instant Bakong payment confirmation with zero manual slip verification (Pro + KYC).",
-  },
+/**
+ * True when checkout can show a KHQR. Shops upload their own QR image; a store
+ * set up before that keeps the codes made from its Bakong account until then.
+ */
+export function hasPaymentQr(store: {
+  paymentMode: string
+  staticQrImageUrl?: string | null
+  bakongAccountId: string
+}): boolean {
+  return (
+    (store.paymentMode === "static_qr" &&
+      Boolean(store.staticQrImageUrl?.trim())) ||
+    store.bakongAccountId.trim().length > 0
+  )
 }
 
 export type OnboardingStepId =

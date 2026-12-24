@@ -874,12 +874,28 @@ export function NotificationsProvider({
             break
           }
           case "session.revoked": {
-            stoppedRef.current = true
             clearTimers()
             es.close()
             if (esRef.current === es) esRef.current = null
-            resetPrivateQueries(getBrowserQueryClient())
-            router.replace("/session/end")
+            activeStreamKeyRef.current = null
+            // This also arrives in the browser that just changed the password,
+            // moments before its new cookie. Check before signing out.
+            reconnectTimerRef.current = window.setTimeout(() => {
+              reconnectTimerRef.current = null
+              void runServerAction(() =>
+                clientReads.listNotifications({ limit: 1 })
+              ).then((res) => {
+                if (unmountedRef.current || stoppedRef.current) return
+                if (!res.ok && res.code === "UNAUTHENTICATED") {
+                  stoppedRef.current = true
+                  clearTimers()
+                  resetPrivateQueries(getBrowserQueryClient())
+                  router.replace("/session/end")
+                  return
+                }
+                scheduleReconnect()
+              })
+            }, 1500)
             break
           }
           case "store.subscribed":

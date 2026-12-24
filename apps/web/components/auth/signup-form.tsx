@@ -12,6 +12,7 @@ import { OAuthButtons } from "@/components/auth/oauth-buttons"
 import { PasswordField } from "@/components/auth/password-field"
 import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
+import { TextNextLink } from "@/components/ui/links"
 import { ActionForm } from "@/components/ui/action-form"
 import {
   cancelSignupOtpAction,
@@ -155,13 +156,13 @@ export function SignupForm({
     }
     const nextErrors: ClientErrors = {}
     if (activeStep === "details") {
-      if (!displayName.trim()) nextErrors.displayName = "Enter your full name."
       if (!email.trim()) nextErrors.email = "Enter your work email."
     } else if (activeStep === "verify") {
       if (!/^\d{6}$/.test(code)) {
         nextErrors.code = "Enter the 6-digit verification code."
       }
     } else {
+      if (!displayName.trim()) nextErrors.displayName = "Enter your full name."
       if (!password) nextErrors.password = "Enter a password."
       if (!confirmPassword) {
         nextErrors.confirmPassword = "Re-enter your password."
@@ -239,18 +240,23 @@ export function SignupForm({
   const activeNotice =
     resendNotice ?? (dismissedState !== state ? state.notice : undefined)
 
+  const emailTaken = dismissedState !== state && Boolean(state.emailTaken)
+  const signInHref = nextPath
+    ? `/login?next=${encodeURIComponent(nextPath)}`
+    : "/login"
+
   const mainLabel =
     activeStep === "verify"
       ? "Verify email"
       : activeStep === "password"
-        ? "Create password"
+        ? "Finish your account"
         : "Create account"
 
   const heading =
     activeStep === "verify"
       ? "Verify your email"
       : activeStep === "password"
-        ? "Create your password"
+        ? "Finish your account"
         : "Create your account"
 
   return (
@@ -273,11 +279,11 @@ export function SignupForm({
           </>
         ) : activeStep === "password" ? (
           <>
-            Set a new password for{" "}
+            Add your name and a password for{" "}
             <span className="font-medium text-text-primary">
               {pendingEmail}
-            </span>{" "}
-            to finish creating your account.
+            </span>
+            .
           </>
         ) : invite ? (
           <span className="wrap-anywhere">
@@ -300,8 +306,7 @@ export function SignupForm({
         </AuthNotice>
       ) : null}
 
-      {activeError &&
-      (activeStep !== "details" || Boolean(state.fieldErrors?.displayName)) ? (
+      {activeError && activeStep !== "details" ? (
         <AuthNotice tone="error" className="mt-4">
           {activeError}
         </AuthNotice>
@@ -393,9 +398,33 @@ export function SignupForm({
               <input type="hidden" name="next" value={nextPath} />
             ) : null}
 
-            <div className="flex flex-col gap-2 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+            <Input
+              label="Full name"
+              name="displayName"
+              type="text"
+              leadingIcon={RiUserLine}
+              validationBehavior="aria"
+              autoComplete="name"
+              placeholder="Sok Dara"
+              maxLength={80}
+              value={displayName}
+              onChange={(next) => {
+                setDisplayName(next)
+                setClientErrors({})
+              }}
+              autoFocus
+              isRequired
+              isInvalid={Boolean(
+                clientErrors.displayName ?? state.fieldErrors?.displayName
+              )}
+              errorMessage={
+                clientErrors.displayName ?? state.fieldErrors?.displayName
+              }
+            />
+
+            <div className="flex flex-col gap-2">
               <PasswordField
-                label="New password"
+                label="Password"
                 name="password"
                 autoComplete="new-password"
                 placeholder="At least 10 characters"
@@ -405,7 +434,6 @@ export function SignupForm({
                   setPassword(next)
                   setClientErrors({})
                 }}
-                autoFocus
                 isRequired
                 isInvalid={Boolean(
                   clientErrors.password ?? state.fieldErrors?.password
@@ -473,28 +501,6 @@ export function SignupForm({
           ) : null}
 
           <Input
-            label="Full name"
-            name="displayName"
-            type="text"
-            leadingIcon={RiUserLine}
-            validationBehavior="aria"
-            autoComplete="name"
-            placeholder="Sok Dara"
-            value={displayName}
-            onChange={(next) => {
-              setDisplayName(next)
-              setClientErrors({})
-            }}
-            isRequired
-            isInvalid={Boolean(
-              clientErrors.displayName ?? state.fieldErrors?.displayName
-            )}
-            errorMessage={
-              clientErrors.displayName ?? state.fieldErrors?.displayName
-            }
-          />
-
-          <Input
             label="Work email"
             name="email"
             type="email"
@@ -509,16 +515,19 @@ export function SignupForm({
             }}
             isRequired
             isInvalid={Boolean(
-              clientErrors.email ||
-              state.fieldErrors?.email ||
-              (!state.fieldErrors?.displayName && activeError)
+              clientErrors.email || state.fieldErrors?.email || activeError
             )}
             errorMessage={
-              clientErrors.email ??
-              state.fieldErrors?.email ??
-              (!state.fieldErrors?.displayName ? activeError : undefined)
+              clientErrors.email ?? state.fieldErrors?.email ?? activeError
             }
           />
+
+          {emailTaken ? (
+            <AuthNotice>
+              Is it yours?{" "}
+              <TextNextLink href={signInHref}>Sign in instead</TextNextLink>
+            </AuthNotice>
+          ) : null}
 
           <TurnstileWidget
             key="signup-details"
@@ -529,7 +538,7 @@ export function SignupForm({
           />
 
           <LoadingButton type="submit" isLoading={pending} className="w-full">
-            Send verification code
+            Continue with email
           </LoadingButton>
         </ActionForm>
       )}

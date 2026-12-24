@@ -14,7 +14,6 @@ function SettingsChannelsContent() {
     activeStore,
     locale,
     impersonation,
-    canManageBot,
     canManageChannels,
     storeUnavailable,
     botHealthy,
@@ -30,7 +29,6 @@ function SettingsChannelsContent() {
     botConnecting,
     openConnectBotModal,
     runSettingsAction,
-    aiAutoReplyConfig,
   } = useSettingsWorkspace()
 
   if (storeUnavailable || !canManageChannels) return null
@@ -76,8 +74,6 @@ function SettingsChannelsContent() {
           })
         }
         fieldClass={SETTINGS_CONTROL_CLASS}
-        aiAutoReplyConfig={aiAutoReplyConfig}
-        canManageAutomation={canManageBot}
       />
     </div>
   )

@@ -302,6 +302,108 @@ describe("Auth forgot-password OTP & reset-password API + session revocation", (
     )
   }
 
+  it("asks for the name after the email is verified at sign-up", async () => {
+    const email = nextEmail("late-name")
+    const start = await injectJson<{ data: { verificationToken: string } }>(
+      "POST",
+      "/api/v1/auth/register/start",
+      { email }
+    )
+    assert.equal(start.statusCode, 200)
+    const mail = sentEmails.at(-1)
+    assert.ok(mail)
+    assert.match(mail.text ?? "", /^Hi there,/)
+
+    const verify = await injectJson<{ data: { completionToken: string } }>(
+      "POST",
+      "/api/v1/auth/register/verify",
+      {
+        verificationToken: start.body.data.verificationToken,
+        code: extractOtpFromEmail(mail),
+      }
+    )
+    assert.equal(verify.statusCode, 200)
+    const { completionToken } = verify.body.data
+
+    // Without a name the request fails, and the verified session survives.
+    const nameless = await injectJson(
+      "POST",
+      "/api/v1/auth/register/complete",
+      { completionToken, password: "InitialPass#1234" }
+    )
+    assert.equal(nameless.statusCode, 400)
+
+    const complete = await injectJson<{
+      data: { user: { id: string; displayName: string } }
+    }>("POST", "/api/v1/auth/register/complete", {
+      completionToken,
+      password: "InitialPass#1234",
+      displayName: "Sok Dara",
+    })
+    assert.equal(complete.statusCode, 201)
+    createdUserIds.add(complete.body.data.user.id)
+    assert.equal(complete.body.data.user.displayName, "Sok Dara")
+
+    const taken = await injectJson("POST", "/api/v1/auth/register/start", {
+      email,
+    })
+    assert.equal(taken.statusCode, 409)
+  })
+
+  it("changes the password of a signed-in user and signs out other sessions", async () => {
+    const user = await registerTestUser()
+    const change = (body: Record<string, string>, token = user.accessToken) =>
+      injectJson<{ data: { accessToken: string } }>(
+        "POST",
+        "/api/v1/auth/password/change",
+        body,
+        { headers: { authorization: `Bearer ${token}` } }
+      )
+    const newPassword = "ChangedPass#5678"
+
+    const signedOut = await injectJson("POST", "/api/v1/auth/password/change", {
+      currentPassword: user.password,
+      newPassword,
+    })
+    assert.equal(signedOut.statusCode, 401)
+    const wrong = await change({
+      currentPassword: "WrongPass#0000",
+      newPassword,
+    })
+    assert.equal(wrong.statusCode, 400)
+    const same = await change({
+      currentPassword: user.password,
+      newPassword: user.password,
+    })
+    assert.equal(same.statusCode, 400)
+
+    sentEmails.length = 0
+    const changed = await change({
+      currentPassword: user.password,
+      newPassword,
+    })
+    assert.equal(changed.statusCode, 200)
+    assert.equal(sentEmails.at(-1)?.subject, PASSWORD_CHANGED_EMAIL_SUBJECT)
+
+    const me = (token: string) =>
+      injectJson("GET", "/api/v1/auth/me", undefined, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+    assert.equal((await me(user.accessToken)).statusCode, 401)
+    assert.equal((await me(changed.body.data.accessToken)).statusCode, 200)
+
+    const oldLogin = await injectJson("POST", "/api/v1/auth/login", {
+      email: user.email,
+      password: user.password,
+    })
+    assert.equal(oldLogin.statusCode, 401)
+    const newLogin = await injectJson("POST", "/api/v1/auth/login", {
+      email: user.email,
+      password: newPassword,
+    })
+    assert.equal(newLogin.statusCode, 200)
+  })
+
   it("completes the full 4-step OTP password reset flow and sends password-changed alert", async () => {
     const user = await registerTestUser({
       displayName: 'Bob <Admin> & "Co"',

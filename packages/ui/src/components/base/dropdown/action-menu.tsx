@@ -13,6 +13,7 @@ import {
   ContextMenuItem,
   ContextMenuSection,
   ContextMenuSeparator,
+  ContextMenuSubmenu,
 } from "@workspace/ui/components/base/context-menu/context-menu"
 import {
   MENU_POPOVER_COMPACT,
@@ -81,4 +82,5 @@ export {
   ContextMenuItem as ActionMenuItem,
   ContextMenuSection as ActionMenuSection,
   ContextMenuSeparator as ActionMenuSeparator,
+  ContextMenuSubmenu as ActionMenuSubmenu,
 }
