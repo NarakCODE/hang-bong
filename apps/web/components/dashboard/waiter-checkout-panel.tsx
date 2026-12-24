@@ -22,6 +22,7 @@ import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 export function WaiterCheckoutPanel({ isKm = false }: { isKm?: boolean }) {
   const {
+    activeStore,
     role,
     currency,
     botUiConfig,
@@ -63,10 +64,10 @@ export function WaiterCheckoutPanel({ isKm = false }: { isKm?: boolean }) {
       products.flatMap((product) =>
         product.variants.map((variant) => ({
           id: variant.id,
-          label: `${product.name} (${variant.title}) · ${formatMoney(variant.priceMinor, currency)}`,
+          label: `${product.name} (${variant.title}) · ${formatMoney(variant.priceMinor, currency, activeStore.currency)}`,
         }))
       ),
-    [currency, products]
+    [activeStore.currency, currency, products]
   )
   const variantLabelById = React.useMemo(
     () => new Map(allVariants.map((v) => [v.id, v.label])),
@@ -238,7 +239,11 @@ export function WaiterCheckoutPanel({ isKm = false }: { isKm?: boolean }) {
               draft handoff.
             </p>
           </div>
-          <Chip variant="caption" color="neutral" className="shrink-0 tabular-nums">
+          <Chip
+            variant="caption"
+            color="neutral"
+            className="shrink-0 tabular-nums"
+          >
             {upsellCountText}
           </Chip>
         </div>
@@ -335,7 +340,11 @@ export function WaiterCheckoutPanel({ isKm = false }: { isKm?: boolean }) {
                   onSelectionChange={(key) => setNewTriggerId(String(key))}
                 >
                   {products.map((prod) => (
-                    <SelectItem key={prod.id} id={prod.id} textValue={prod.name}>
+                    <SelectItem
+                      key={prod.id}
+                      id={prod.id}
+                      textValue={prod.name}
+                    >
                       {prod.name}
                     </SelectItem>
                   ))}

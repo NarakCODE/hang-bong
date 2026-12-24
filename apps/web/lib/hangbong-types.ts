@@ -4,6 +4,7 @@ export type Locale = AppLocale
 export type Currency = "USD" | "KHR"
 
 import {
+  convertMinorWithRate,
   hasStorePermission,
   type AiAutoReplyConfig,
   type BusinessType,
@@ -98,6 +99,7 @@ export interface OrderRecord {
   paymentStatus?: string
   fulfillmentStatus?: string
   origin?: string
+  currency: Currency
   customerName: string
   telegramHandle: string
   telegramUserId?: number | null
@@ -256,11 +258,7 @@ export function hasPaymentQr(store: {
   )
 }
 
-export type OnboardingStepId =
-  | "password"
-  | "store"
-  | "business_type"
-  | "bot"
+export type OnboardingStepId = "password" | "store" | "business_type" | "bot"
 
 export interface OwnerProfile {
   name: string
@@ -322,37 +320,36 @@ export function resolveUserAvatarUrl(
   return toSafeMediaUrl(url) ?? getUserAvatarUrl(seed)
 }
 
-/** KHR conversion rate used for client preview formatting (4,000 KHR = $1.00). */
+/** Rate for the dashboard's display-currency toggle (4,000 KHR = $1.00). */
 const USD_TO_KHR_RATE = 4000
 
-/** Formats USD minor cents into USD ($4.50) or KHR (18,000 ៛) per Section 1.3. */
-export function formatMoney(
-  amountMinorUsd: number,
-  currency: Currency
-): string {
-  const safe = Number.isFinite(amountMinorUsd) ? amountMinorUsd : 0
-  if (currency === "KHR") {
-    const riels = Math.round((safe / 100) * USD_TO_KHR_RATE)
-    return `${riels.toLocaleString("en-US")}\u2009៛`
-  }
-  const dollars = safe / 100
-  return `$${dollars.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+/** Converts minor units between USD cents and riels at the display rate. */
+export function convertDisplayMinor(
+  amountMinor: number,
+  to: Currency,
+  from: Currency
+): number {
+  return from === to
+    ? amountMinor
+    : convertMinorWithRate(amountMinor, from, USD_TO_KHR_RATE).amountMinor
 }
 
-/** Formats minor units already denominated in the store's currency (USD cents or KHR riels). */
-export function formatStoreMinor(
+/**
+ * Formats minor units (USD cents or whole riels). Amounts are taken to be in
+ * `currency` already; pass `sourceCurrency` when `currency` is only the
+ * dashboard's display currency, so the amount is converted first.
+ */
+export function formatMoney(
   amountMinor: number,
-  currency: Currency
+  currency: Currency,
+  sourceCurrency: Currency = currency
 ): string {
   const safe = Number.isFinite(amountMinor) ? Math.round(amountMinor) : 0
+  const minor = convertDisplayMinor(safe, currency, sourceCurrency)
   if (currency === "KHR") {
-    return `${safe.toLocaleString("en-US")}\u2009៛`
+    return `${minor.toLocaleString("en-US")}\u2009៛`
   }
-  const dollars = safe / 100
-  return `$${dollars.toLocaleString("en-US", {
+  return `$${(minor / 100).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`

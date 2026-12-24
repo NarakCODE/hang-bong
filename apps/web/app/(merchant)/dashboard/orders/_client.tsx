@@ -80,6 +80,7 @@ import {
   type ResourceIndexKpiItemProps,
 } from "@/components/dashboard/resource-index-layout"
 import {
+  convertDisplayMinor,
   formatMoney,
   hasStorePermission,
   type OrderRecord,
@@ -139,10 +140,7 @@ function escapeCsvField(value: string): string {
   return value
 }
 
-function buildOrdersCsv(
-  rows: readonly OrderRecord[],
-  currency: "USD" | "KHR"
-): string {
+function buildOrdersCsv(rows: readonly OrderRecord[]): string {
   const header = [
     "Order number",
     "Customer",
@@ -168,7 +166,7 @@ function buildOrdersCsv(
       PAYMENT_METHOD_LABELS[order.paymentMethod],
       order.fulfillmentMode === "pickup" ? "Pickup" : "Delivery",
       itemSummary,
-      formatMoney(order.totalMinor, currency),
+      formatMoney(order.totalMinor, order.currency),
       order.createdAt,
     ]
       .map((cell) => escapeCsvField(String(cell ?? "")))
@@ -347,18 +345,22 @@ function OrdersPageContent() {
         if (order.status === "rejected" || order.status === "expired") {
           return sum
         }
-        return sum + order.totalMinor
+        return (
+          sum + convertDisplayMinor(order.totalMinor, currency, order.currency)
+        )
       }, 0),
-    [scopedOrders]
+    [currency, scopedOrders]
   )
 
   const awaitingVolumeMinor = React.useMemo(
     () =>
       scopedOrders.reduce((sum, order) => {
         if (order.status !== "awaiting_verification") return sum
-        return sum + order.totalMinor
+        return (
+          sum + convertDisplayMinor(order.totalMinor, currency, order.currency)
+        )
       }, 0),
-    [scopedOrders]
+    [currency, scopedOrders]
   )
 
   const orderSparkline = React.useMemo(
@@ -472,7 +474,7 @@ function OrdersPageContent() {
           }
         }
         const printableList = selectedVisibleOrders.map((o) =>
-          buildPrintableOrderData(o, activeStore, currency)
+          buildPrintableOrderData(o, activeStore)
         )
         const html = buildBatchParcelLabelsHtml(
           printableList,
@@ -501,7 +503,6 @@ function OrdersPageContent() {
       batchPrinting,
       canBulkPrint,
       clearSelection,
-      currency,
       markOrdersPrinted,
       printSettingsQuery.data,
       selectedVisibleOrders,
@@ -546,7 +547,7 @@ function OrdersPageContent() {
 
   const handleExportCsv = React.useCallback(() => {
     if (filteredOrders.length === 0) return
-    const csv = buildOrdersCsv(filteredOrders, currency)
+    const csv = buildOrdersCsv(filteredOrders)
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
     const url = URL.createObjectURL(blob)
     const link = document.createElement("a")
@@ -559,7 +560,7 @@ function OrdersPageContent() {
     toast.success(
       `Exported ${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"}`
     )
-  }, [currency, filteredOrders])
+  }, [filteredOrders])
 
   const handleCopyOrderNumber = React.useCallback((orderNumber: string) => {
     void navigator.clipboard.writeText(`#${orderNumber}`).then(() => {
@@ -1058,7 +1059,11 @@ function OrdersPageContent() {
                                   : "text-text-primary"
                               )}
                             >
-                              {formatMoney(order.totalMinor, currency)}
+                              {formatMoney(
+                                order.totalMinor,
+                                currency,
+                                order.currency
+                              )}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2 text-body-2-regular text-text-tertiary">
@@ -1245,7 +1250,11 @@ function OrdersPageContent() {
                                   isFulfillmentOnly && "text-text-tertiary"
                                 )}
                               >
-                                {formatMoney(order.totalMinor, currency)}
+                                {formatMoney(
+                                  order.totalMinor,
+                                  currency,
+                                  order.currency
+                                )}
                               </Chip>
                             </TableCell>
                             <TableCell className="text-end whitespace-nowrap tabular-nums">
@@ -1402,11 +1411,7 @@ function OrdersPageContent() {
         }}
         order={
           quickPrintTarget
-            ? buildPrintableOrderData(
-                quickPrintTarget.order,
-                activeStore,
-                currency
-              )
+            ? buildPrintableOrderData(quickPrintTarget.order, activeStore)
             : null
         }
         storeId={activeStore.id}

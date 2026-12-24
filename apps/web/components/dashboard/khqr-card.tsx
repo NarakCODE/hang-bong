@@ -10,7 +10,7 @@ import { formatMoney, type Currency } from "@/lib/hangbong-types"
 interface KhqrCardProps {
   merchantName: string
   bakongAccountId: string
-  amountMinorUsd: number
+  amountMinor: number
   currency: Currency
   orderNumber?: string
   compact?: boolean
@@ -62,7 +62,7 @@ function buildQrCells(seed: string): boolean[] {
 export function KhqrCard({
   merchantName,
   bakongAccountId,
-  amountMinorUsd,
+  amountMinor,
   currency,
   orderNumber,
   compact = false,
@@ -78,13 +78,13 @@ export function KhqrCard({
       }
     }
   }, [])
-  const formattedAmount = formatMoney(amountMinorUsd, currency)
+  const formattedAmount = formatMoney(amountMinor, currency)
   const cells = React.useMemo(
     () =>
       buildQrCells(
-        `${merchantName}|${bakongAccountId}|${amountMinorUsd}|${orderNumber ?? ""}`
+        `${merchantName}|${bakongAccountId}|${amountMinor}|${orderNumber ?? ""}`
       ),
-    [merchantName, bakongAccountId, amountMinorUsd, orderNumber]
+    [merchantName, bakongAccountId, amountMinor, orderNumber]
   )
 
   const handleCopyAmount = () => {

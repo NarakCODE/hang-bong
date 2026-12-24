@@ -46,7 +46,7 @@ import { MediaPickerDialog } from "@/components/media/media-picker-dialog"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import { useUploadProductImage } from "@/hooks"
 import {
-  formatStoreMinor,
+  formatMoney,
   hasStorePermission,
   type ProductRecord,
   type ProductVariant,
@@ -1106,7 +1106,7 @@ export function ProductFormPage({
       if (variant.priceMinor > MAX_PRICE_MINOR) {
         focusInvalid()
         toast.warning("Price exceeds maximum allowed", {
-          description: `Maximum price is ${formatStoreMinor(MAX_PRICE_MINOR, activeStore.currency)}.`,
+          description: `Maximum price is ${formatMoney(MAX_PRICE_MINOR, activeStore.currency)}.`,
         })
         return
       }
@@ -1226,12 +1226,12 @@ export function ProductFormPage({
     const prices = displayedDrafts.map((d) =>
       parsePriceInput(d.priceInput, activeStore.currency)
     )
-    if (prices.length === 0) return formatStoreMinor(0, activeStore.currency)
+    if (prices.length === 0) return formatMoney(0, activeStore.currency)
     const min = Math.min(...prices)
     const max = Math.max(...prices)
     return min === max
-      ? formatStoreMinor(min, activeStore.currency)
-      : `${formatStoreMinor(min, activeStore.currency)} – ${formatStoreMinor(max, activeStore.currency)}`
+      ? formatMoney(min, activeStore.currency)
+      : `${formatMoney(min, activeStore.currency)} – ${formatMoney(max, activeStore.currency)}`
   }, [activeStore.currency, displayedDrafts])
 
   const totalStock = React.useMemo(
@@ -1843,7 +1843,7 @@ export function ProductFormPage({
                         (draft.isNew
                           ? `Option ${idx + 1}`
                           : `Variant ${idx + 1}`)
-                      const formattedVariantPrice = formatStoreMinor(
+                      const formattedVariantPrice = formatMoney(
                         parsePriceInput(draft.priceInput, activeStore.currency),
                         activeStore.currency
                       )
