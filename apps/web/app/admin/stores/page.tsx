@@ -581,7 +581,7 @@ function StoreExpiryAlertsSection({
   return (
     <section
       aria-labelledby="store-expiry-alerts-heading"
-      className="flex flex-col rounded-3xl border border-border-button-default bg-background-full"
+      className="flex flex-col rounded-2xl surface-card"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

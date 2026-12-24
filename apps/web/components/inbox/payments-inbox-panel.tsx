@@ -371,7 +371,7 @@ export function PaymentsInboxPanel({
         {/* Strict USD vs KHR totals strip — never combined or cross-converted */}
         <section
           aria-label="Payment totals by currency"
-          className="grid divide-y divide-separator-border rounded-xl border border-border-button-default bg-background-full sm:grid-cols-2 sm:divide-x sm:divide-y-0"
+          className="grid divide-y divide-separator-border rounded-2xl surface-card sm:grid-cols-2 sm:divide-x sm:divide-y-0"
         >
           <div className="flex flex-col gap-2 p-4">
             <div className="flex items-baseline justify-between gap-2">

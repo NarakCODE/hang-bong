@@ -39,7 +39,7 @@ function SkeletonListCard({
   rowMedia: "none" | "square" | "circle"
 }) {
   return (
-    <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
+    <div className="divide-y divide-separator-border overflow-hidden rounded-2xl surface-card">
       {Array.from({ length: rows }).map((_, index) => {
         const primaryWidth =
           ROW_PRIMARY_WIDTHS[index % ROW_PRIMARY_WIDTHS.length]
@@ -213,7 +213,7 @@ export function PageSkeleton({
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={index}
-                className="flex flex-col gap-2 rounded-xl border border-border-button-default bg-background-full p-4"
+                className="flex flex-col gap-2 rounded-2xl surface-card p-4"
               >
                 <Skeleton
                   shape="text"
@@ -234,7 +234,7 @@ export function PageSkeleton({
             ))}
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-border-button-default bg-background-full">
+          <div className="overflow-hidden rounded-2xl surface-card">
             <div className="border-b border-border-button-default px-4 py-3">
               <Skeleton
                 shape="text"
@@ -271,7 +271,7 @@ export function PageSkeleton({
         <div className="grid items-start gap-6 lg:grid-cols-12">
           {splitRatio === "5-7" ? (
             <>
-              <div className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full lg:col-span-5">
+              <div className="divide-y divide-separator-border overflow-hidden rounded-2xl surface-card lg:col-span-5">
                 {Array.from({ length: rows }).map((_, index) => (
                   <div key={index} className="flex flex-col gap-1 px-4 py-3">
                     <Skeleton
@@ -295,7 +295,7 @@ export function PageSkeleton({
                   </div>
                 ))}
               </div>
-              <div className="flex flex-col gap-5 rounded-xl border border-border-button-default bg-background-full p-5 lg:col-span-7">
+              <div className="flex flex-col gap-5 rounded-2xl surface-card p-5 lg:col-span-7">
                 <div className="flex items-center gap-3">
                   <Skeleton
                     className="shrink-0 rounded-full"
@@ -328,7 +328,7 @@ export function PageSkeleton({
                 {Array.from({ length: 2 }).map((_, index) => (
                   <div
                     key={index}
-                    className="flex flex-col gap-4 rounded-xl border border-border-button-default bg-background-full p-5"
+                    className="flex flex-col gap-4 rounded-2xl surface-card p-5"
                   >
                     <Skeleton
                       shape="text"
@@ -353,7 +353,7 @@ export function PageSkeleton({
                 ))}
               </div>
               <div className="flex flex-col gap-3 lg:col-span-5">
-                <div className="flex flex-col gap-4 rounded-xl border border-border-button-default bg-background-full p-5">
+                <div className="flex flex-col gap-4 rounded-2xl surface-card p-5">
                   <Skeleton
                     shape="text"
                     className="h-3.5"

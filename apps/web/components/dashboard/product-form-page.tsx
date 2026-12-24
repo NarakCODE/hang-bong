@@ -1270,7 +1270,7 @@ export function ProductFormPage({
   if (isCreate && !canEditCatalog) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
+        <div className="rounded-2xl surface-card p-6">
           <EmptyState
             figure="no-files"
             size="section"
@@ -1384,7 +1384,7 @@ export function ProductFormPage({
           {/* Primary column */}
           <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
             {/* Details */}
-            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <section className="flex flex-col gap-4 rounded-2xl surface-card p-5">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-headline-medium text-text-primary">
                   Product details
@@ -1467,10 +1467,10 @@ export function ProductFormPage({
               onDragLeave={handleMediaDragLeave}
               onDrop={handleMediaDrop}
               className={cx(
-                "relative flex flex-col gap-4 rounded-xl border bg-background-full p-5 transition-[border-color] duration-150 ease-out motion-reduce:transition-none",
+                "relative flex flex-col gap-4 rounded-2xl border surface-card p-5 transition-[border-color] duration-150 ease-out motion-reduce:transition-none",
                 isDraggingMedia && images.length > 0
                   ? "border-accent-500"
-                  : "border-border-button-default"
+                  : "border-transparent"
               )}
             >
               <div role="status" className="sr-only">
@@ -1700,7 +1700,7 @@ export function ProductFormPage({
               ) : null}
             </section>
             {/* Pricing, variants & inventory */}
-            <section className="@container flex flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <section className="@container flex flex-col gap-5 rounded-2xl surface-card p-5">
               <div className="flex flex-col gap-3 @sm:flex-row @sm:items-center @sm:justify-between">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex items-baseline gap-2">
@@ -2173,7 +2173,7 @@ export function ProductFormPage({
           {/* Sidebar column */}
           <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-20 lg:col-span-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-x-hidden lg:overflow-y-auto">
             {/* Telegram */}
-            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <section className="flex flex-col gap-4 rounded-2xl surface-card p-5">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-headline-medium text-text-primary">
                   Telegram
@@ -2290,7 +2290,7 @@ export function ProductFormPage({
             </section>
 
             {/* Summary & Danger zone */}
-            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <section className="flex flex-col gap-4 rounded-2xl surface-card p-5">
               <h2 className="text-headline-medium text-text-primary">
                 Summary
               </h2>

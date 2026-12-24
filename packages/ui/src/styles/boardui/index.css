@@ -47,6 +47,34 @@
   }
 }
 
+/* The gray, borderless card of Settings, used for every card in the dashboard
+ * and admin. Quiet fills inside it (chips, nested boxes, row hovers, disabled
+ * fields) use the same gray as the card, so they go one step darker here. */
+@utility surface-card {
+  --surface-card-background: var(--color-background-secondary-default);
+  background-color: var(--surface-card-background);
+  & > * {
+    --color-background-secondary-default: var(
+      --color-background-tertiary-default
+    );
+    --color-input-disabled-background: color-mix(
+      in srgb,
+      var(--color-background-tertiary-default) 60%,
+      transparent
+    );
+  }
+}
+
+/* A card inside a card, such as a table, stays flat on the outer one. */
+.surface-card .surface-card {
+  --surface-card-background: inherit;
+}
+
+/* In a card, headings sit on the card's own gray instead of a second one. */
+.surface-card :is(.bui-table th, [data-slot="data-table-skeleton-head"]) {
+  background-color: var(--surface-card-background);
+}
+
 /* BoardUI's table rule sets every heading to start; numbers align right. */
 .bui-table th.text-end {
   text-align: end;

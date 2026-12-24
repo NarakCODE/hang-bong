@@ -351,7 +351,7 @@ export function BillingWorkspace() {
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="flex flex-col justify-between gap-4 rounded-2xl surface-card p-5">
           <div className="flex flex-col gap-1">
             <span className="text-body-2-medium text-text-secondary">
               Current plan
@@ -386,7 +386,7 @@ export function BillingWorkspace() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5 lg:col-span-2">
+        <div className="flex flex-col gap-3 rounded-2xl surface-card p-5 lg:col-span-2">
           <span className="text-body-2-medium text-text-secondary">
             Plan usage & entitlements
           </span>

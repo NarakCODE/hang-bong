@@ -161,7 +161,7 @@ export function OrderDetailSkeleton() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-8">
-          <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-4 rounded-2xl surface-card p-5">
             <Skeleton style={{ width: "64px", height: "16px" }} />
             {[0, 1].map((row) => (
               <div key={row} className="flex items-center gap-3 py-1">
@@ -191,7 +191,7 @@ export function OrderDetailSkeleton() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-4 rounded-2xl surface-card p-5">
             <Skeleton style={{ width: "72px", height: "16px" }} />
             <Skeleton
               className="rounded-xl"
@@ -201,7 +201,7 @@ export function OrderDetailSkeleton() {
         </div>
 
         <div className="flex flex-col gap-6 lg:col-span-4">
-          <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-3 rounded-2xl surface-card p-5">
             <Skeleton style={{ width: "72px", height: "16px" }} />
             <Skeleton
               className="rounded-md"
@@ -212,7 +212,7 @@ export function OrderDetailSkeleton() {
               style={{ width: "100%", height: "36px" }}
             />
           </div>
-          <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-3 rounded-2xl surface-card p-5">
             <Skeleton style={{ width: "128px", height: "16px" }} />
             <div className="flex items-center gap-3">
               <Skeleton
@@ -736,7 +736,7 @@ export function OrderDetailView({
               </section>
             ) : null}
 
-            <section className="flex flex-col rounded-3xl border border-border-button-default bg-background-full">
+            <section className="flex flex-col rounded-2xl surface-card">
               <div className="flex items-baseline justify-between gap-2 px-5 pt-4 pb-3">
                 <h2 className="text-headline-medium text-text-primary">
                   Items
@@ -861,7 +861,7 @@ export function OrderDetailView({
               </div>
             </section>
 
-            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <section className="flex flex-col gap-4 rounded-2xl surface-card p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-headline-medium text-text-primary">
                   Payment
@@ -1097,7 +1097,7 @@ export function OrderDetailView({
 
           <aside className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-18 lg:col-span-4 lg:self-start">
             {hasAnyAction ? (
-              <section className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+              <section className="flex flex-col gap-3 rounded-2xl surface-card p-5">
                 <h2 className="text-headline-medium text-text-primary">
                   Actions
                 </h2>
@@ -1282,7 +1282,7 @@ export function OrderDetailView({
               </section>
             ) : null}
 
-            <section className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <section className="flex flex-col gap-3 rounded-2xl surface-card p-5">
               <h2 className="text-headline-medium text-text-primary">
                 Customer and delivery
               </h2>

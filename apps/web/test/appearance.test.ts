@@ -171,7 +171,7 @@ test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens,
   )
   assert.match(khmerLongHtml, /wrap-anywhere/)
   // Settings use BoardUI's gray groups, not the dashboard's bordered card.
-  assert.match(khmerLongHtml, /rounded-2xl bg-background-secondary-default/)
+  assert.match(khmerLongHtml, /surface-card/)
   assert.doesNotMatch(khmerLongHtml, /border-border-button-default/)
   assert.match(khmerLongHtml, /leading-relaxed/)
 

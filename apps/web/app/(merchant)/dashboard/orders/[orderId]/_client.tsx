@@ -127,7 +127,7 @@ export default function OrderDetailPageClient() {
   if (!order) {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 pb-12 sm:px-6 md:pt-8">
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
+        <div className="rounded-2xl surface-card p-6">
           <EmptyState
             figure="no-results"
             size="section"

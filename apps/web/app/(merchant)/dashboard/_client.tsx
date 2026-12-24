@@ -522,7 +522,7 @@ function DashboardOverviewContent() {
 
   const overviewSection = (
     <div className="flex flex-col gap-6">
-      <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+      <div className="min-w-0 rounded-2xl surface-card p-5">
         <div className="flex items-center justify-between gap-4 sm:gap-6">
           <div className="min-w-0 flex-1 space-y-1.5">
             <h2
@@ -678,9 +678,7 @@ function DashboardOverviewContent() {
                   },
                   {
                     icon: RiTimeFill,
-                    label: isKm
-                      ? "រង់ចាំការផ្ទៀងផ្ទាត់"
-                      : "Awaiting verification",
+                    label: isKm ? "រង់ចាំការផ្ទៀងផ្ទាត់" : "Awaiting verification",
                     value:
                       analyticsQuery.error && visibleAnalytics === undefined
                         ? "—"
@@ -763,7 +761,7 @@ function DashboardOverviewContent() {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col overflow-clip rounded-3xl border border-border-button-default bg-background-full">
+        <div className="flex min-w-0 flex-col overflow-clip rounded-2xl surface-card">
           <div className="flex items-center justify-between gap-3 px-5 py-4">
             <h2
               className={cx(
@@ -787,11 +785,7 @@ function DashboardOverviewContent() {
           <div className="min-h-40 flex-1 border-t border-separator-border px-5 py-3">
             {ordersStatus.loading ? (
               <DashboardInlineListSkeleton
-                label={
-                  isKm
-                    ? "កំពុងផ្ទុកការបញ្ជាទិញរង់ចាំ"
-                    : "Loading pending orders"
-                }
+                label={isKm ? "កំពុងផ្ទុកការបញ្ជាទិញរង់ចាំ" : "Loading pending orders"}
                 rows={3}
               />
             ) : ordersStatus.error && orders.length === 0 ? (
@@ -863,7 +857,7 @@ function DashboardOverviewContent() {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col overflow-clip rounded-3xl border border-border-button-default bg-background-full">
+        <div className="flex min-w-0 flex-col overflow-clip rounded-2xl surface-card">
           <div className="flex items-center justify-between gap-3 px-5 py-4">
             <h2
               className={cx(
@@ -885,17 +879,13 @@ function DashboardOverviewContent() {
           <div className="min-h-40 flex-1 border-t border-separator-border px-5 py-3">
             {productsStatus.loading ? (
               <DashboardInlineListSkeleton
-                label={
-                  isKm ? "កំពុងផ្ទុកស្តុកទំនិញតិច" : "Loading low-stock alerts"
-                }
+                label={isKm ? "កំពុងផ្ទុកស្តុកទំនិញតិច" : "Loading low-stock alerts"}
                 rows={3}
               />
             ) : productsStatus.error && products.length === 0 ? (
               <DashboardQueryError
                 title={
-                  isKm
-                    ? "មិនអាចផ្ទុកស្តុកទំនិញបានទេ"
-                    : "Could not load inventory"
+                  isKm ? "មិនអាចផ្ទុកស្តុកទំនិញបានទេ" : "Could not load inventory"
                 }
                 message={productsStatus.error}
                 onRetry={() => void productsStatus.retry()}
@@ -971,7 +961,7 @@ function DashboardOverviewContent() {
       </section>
 
       {!ordersStatus.loading && orders.length > 0 ? (
-        <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="min-w-0 rounded-2xl surface-card p-5">
           <div className="flex items-center justify-between gap-3">
             <h2
               className={cx(

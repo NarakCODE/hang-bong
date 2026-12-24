@@ -24,8 +24,12 @@ Project-specific UI taste rules. Read alongside `AGENTS.md` and `.agents/skills/
   Why (*inferred*): separates notifications into discrete cards with clear hierarchy inside the standard `Popover` frame.
   <!-- 2026-12-23: "Install this component and replace the notication popover design follow this pnpm dlx boardui@latest add notification-center" -->
 
-- **Settings sections are BoardUI's borderless gray groups (`SettingsGroup`: `rounded-2xl bg-background-secondary-default`), never a bordered `rounded-3xl` card. Nested content inside a group is plain divided rows, never another box; use `bg-background-tertiary-default` only where a fill is needed.**
-  Why: matches the settings rows in BoardUI's `settings-modal`; bordered cards stay for dashboard pages.
+- **Every card in the dashboard and admin is the borderless gray surface of Settings (`rounded-2xl surface-card`), never a bordered `rounded-3xl` card. This includes tables, KPI strips and loading states; Settings sections use it through `SettingsGroup`.**
+  Why: one card style across Settings and the dashboard. Floating bars, canvas nodes and public pages keep their border.
+  <!-- 2026-12-24: "Update all the app dashboard surface card the same design as Settings." -->
+
+- **Settings sections are BoardUI's borderless gray groups (`SettingsGroup`), never a bordered card. Nested content inside a group is plain divided rows, never another box; use `bg-background-tertiary-default` only where a fill is needed.**
+  Why: matches the settings rows in BoardUI's `settings-modal`.
   <!-- 2026-12-23: "What about settings content section layout? I see the border and round feel like out of the boardui design system" -->
 
 - **Always install and wire the real BoardUI component instead of hand-building lookalikes: KPI rows use `StatCards`, color pickers use `ColorPicker`, numeric quantity steppers use `NumberField`, and drag-and-drop uploads use `FileUpload` wired to the real `onUpload` handler (never hardcoded/demo metrics or fake upload delays).**

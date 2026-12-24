@@ -97,7 +97,7 @@ function FormSection({
   children: React.ReactNode
 }) {
   return (
-    <section className="@container flex min-w-0 flex-col gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+    <section className="@container flex min-w-0 flex-col gap-4 rounded-2xl surface-card p-5">
       <div className="flex flex-col gap-0.5">
         <h2
           id={id}
@@ -1099,7 +1099,7 @@ export function BroadcastFormPage({
             </FormSection>
           </div>
 
-          <aside className="flex min-w-0 flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-5 lg:sticky lg:top-6">
+          <aside className="flex min-w-0 flex-col gap-5 rounded-2xl surface-card p-5 lg:sticky lg:top-6">
             <div className="flex min-w-0 flex-col gap-3">
               <div className="flex items-baseline justify-between gap-2">
                 <h2
