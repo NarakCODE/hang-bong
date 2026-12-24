@@ -8,6 +8,7 @@ import {
 import { cx } from "@workspace/ui/utils/cx"
 import { LANDING_COPY } from "@/components/marketing/landing-copy"
 
+import { useLeave, type VariantProps } from "../harness/harness"
 import { QR_PATH, QR_SIZE } from "./qr"
 
 export interface Product {
@@ -70,16 +71,7 @@ export const photo = (id: string) => `img/${id}.jpg`
 export const usd = (n: number) => `$${n.toFixed(2)}`
 export const khr = (n: number) => `${(n * 4100).toLocaleString("en-US")} riel`
 
-/** Links that leave the landing page. The prototype says where they go. */
-export const LeaveContext = React.createContext<(where: string) => void>(
-  () => {}
-)
-export const useLeave = () => React.useContext(LeaveContext)
-
-export interface VariantProps {
-  dark: boolean
-  onToggleTheme: () => void
-}
+export { useLeave, type VariantProps }
 
 export function jump(id: string) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
