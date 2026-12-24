@@ -4,7 +4,7 @@ import * as React from "react"
 import { resetPasswordBodySchema } from "@hangbong/contracts"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { AuthNotice } from "@/components/auth/auth-notice"
-import { AuthShell } from "@/components/auth/auth-shell"
+import { AuthHeading, AuthShell } from "@/components/auth/auth-shell"
 import { PasswordField } from "@/components/auth/password-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { ActionForm } from "@/components/ui/action-form"
@@ -62,10 +62,12 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
   if (!token) {
     return (
-      <AuthShell mainLabel="Reset password" logoHref="/login">
-        <h1 className="text-center text-title-1-medium text-text-primary">
-          Reset link invalid or expired
-        </h1>
+      <AuthShell
+        mainLabel="Reset password"
+        logoHref="/login"
+        headline="Lost the key? We'll cut you a new one."
+      >
+        <AuthHeading title="Reset link invalid or expired" />
 
         <AuthNotice tone="error" className="mt-4">
           This password reset link is missing or invalid. Request a new link to
@@ -76,7 +78,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           <ButtonNextLink href="/forgot-password" className="w-full">
             Request a new reset code
           </ButtonNextLink>
-          <p className="text-center text-body-regular text-text-secondary">
+          <p className="text-body-regular text-text-secondary">
             <TextNextLink href="/login">Back to sign in</TextNextLink>
           </p>
         </div>
@@ -86,10 +88,12 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
   if (state.succeeded) {
     return (
-      <AuthShell mainLabel="Reset password" logoHref="/login">
-        <h1 className="text-center text-title-1-medium text-text-primary">
-          Password updated
-        </h1>
+      <AuthShell
+        mainLabel="Reset password"
+        logoHref="/login"
+        headline="Lost the key? We'll cut you a new one."
+      >
+        <AuthHeading title="Password updated" />
 
         <AuthNotice tone="success" className="mt-4">
           Your password has been updated. Sign in with your new password.
@@ -158,13 +162,14 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   }
 
   return (
-    <AuthShell mainLabel="Reset password" logoHref="/login">
-      <h1 className="text-center text-title-1-medium text-text-primary">
-        Create a new password
-      </h1>
-      <p className="mx-auto mt-2 max-w-prose text-center text-body-regular text-text-secondary">
+    <AuthShell
+      mainLabel="Reset password"
+      logoHref="/login"
+      headline="Lost the key? We'll cut you a new one."
+    >
+      <AuthHeading title="Create a new password">
         Enter a new password for your HangBong account.
-      </p>
+      </AuthHeading>
 
       <ActionForm
         className="mt-6 flex flex-col gap-4"
@@ -238,7 +243,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         ) : null}
       </ActionForm>
 
-      <p className="mt-6 text-center text-body-regular text-text-secondary">
+      <p className="mt-6 text-body-regular text-text-secondary">
         <TextNextLink href="/login">Back to sign in</TextNextLink>
       </p>
     </AuthShell>

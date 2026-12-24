@@ -3,13 +3,6 @@ import test from "node:test"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import { BUSINESS_TYPES } from "@hangbong/contracts"
-import {
-  AUTH_ASIDE_BANNERS,
-  AUTH_ASIDE_BANNERS_BY_BUSINESS_TYPE,
-  AuthAside,
-  pickRandomAuthAsideBannerIndex,
-} from "@/components/auth/auth-aside"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { CambodiaDotMap } from "@/components/brand/cambodia-dot-map"
 import {
@@ -104,7 +97,7 @@ test("CambodiaDotMap animates dots and targets multiple cities cleanly", () => {
   assert.doesNotMatch(backdropHtml, /<div[^>]*style="transform:/)
 })
 
-test("CambodiaCoverage renders Cambodia map integration and AuthAside renders background panel", () => {
+test("CambodiaCoverage renders Cambodia map integration and AuthShell renders its photo and panel", () => {
   const coverageHtml = renderToStaticMarkup(createElement(CambodiaCoverage))
   assert.match(coverageHtml, />Built for Cambodia commerce</)
   assert.match(coverageHtml, /Roast &amp; Co\. BKK1/)
@@ -114,25 +107,6 @@ test("CambodiaCoverage renders Cambodia map integration and AuthAside renders ba
   assert.match(coverageHtml, /Kampot/)
   assert.match(coverageHtml, /Sihanoukville/)
 
-  const asideHtml = renderToStaticMarkup(
-    createElement(AuthAside, { logoHref: "/login" })
-  )
-  assert.match(asideHtml, /aria-label="Workspace overview"/)
-  assert.match(asideHtml, /aria-label="HangBong home"/)
-  assert.match(asideHtml, /href="\/login"/)
-  assert.match(asideHtml, /M27,30 H32 A4,4/)
-  assert.match(asideHtml, /rx="32"/)
-  assert.doesNotMatch(asideHtml, /auth-marquee-mask/)
-  assert.doesNotMatch(asideHtml, /auth-marquee-track/)
-  assert.doesNotMatch(asideHtml, /New order #3531/)
-  assert.doesNotMatch(asideHtml, /cambodia-dot-pulse/)
-  assert.doesNotMatch(asideHtml, /stroke-dasharray="2 4"/)
-  assert.doesNotMatch(asideHtml, /<img\b/)
-  assert.match(asideHtml, /\/editorial\/auth-aside-[a-z-]+\.jpg/)
-  assert.doesNotMatch(asideHtml, /bg-bg-black/)
-  assert.doesNotMatch(asideHtml, /<aside[^>]*class="[^"]*\bdark\b/)
-  assert.match(asideHtml, /Switch to dark mode/)
-
   const shellHtml = renderToStaticMarkup(
     createElement(AuthShell, {
       mainLabel: "Sign in",
@@ -140,23 +114,12 @@ test("CambodiaCoverage renders Cambodia map integration and AuthAside renders ba
       children: createElement("div", null, "Form content"),
     })
   )
-  assert.doesNotMatch(shellHtml, /class="dark min-h-screen/)
-  assert.match(shellHtml, /lg:grid-cols-12/)
-  assert.match(shellHtml, /lg:col-span-7/)
-  assert.match(shellHtml, /xl:col-span-8/)
-  assert.match(shellHtml, /lg:col-span-5/)
-  assert.match(shellHtml, /xl:col-span-4/)
-
-  assert.equal(AUTH_ASIDE_BANNERS.length, BUSINESS_TYPES.length)
-  for (const type of BUSINESS_TYPES) {
-    assert.match(
-      AUTH_ASIDE_BANNERS_BY_BUSINESS_TYPE[type],
-      /^\/editorial\/auth-aside-[a-z-]+\.jpg$/
-    )
-  }
-  for (let prev = 0; prev < AUTH_ASIDE_BANNERS.length; prev += 1) {
-    const picked = pickRandomAuthAsideBannerIndex(prev, () => 0.5)
-    assert.notEqual(picked, prev)
-    assert.ok(picked >= 0 && picked < AUTH_ASIDE_BANNERS.length)
-  }
+  assert.match(shellHtml, /<main[^>]*aria-label="Sign in"/)
+  assert.match(shellHtml, /aria-label="HangBong home"/)
+  assert.match(shellHtml, /href="\/login"/)
+  assert.match(shellHtml, /M27,30 H32 A4,4/)
+  assert.match(shellHtml, /rx="32"/)
+  assert.match(shellHtml, /\/editorial\/auth-shophouse-dusk\.jpg/)
+  assert.match(shellHtml, /Switch to dark mode/)
+  assert.match(shellHtml, /Form content/)
 })

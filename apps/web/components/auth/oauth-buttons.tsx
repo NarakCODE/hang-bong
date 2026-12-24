@@ -2,17 +2,25 @@
 
 import * as React from "react"
 
-import { Divider } from "@workspace/ui/components/base/divider/divider"
 import { SocialButton } from "@workspace/ui/components/base/social-button/social-button"
+import { cx } from "@workspace/ui/utils/cx"
 
 type Provider = "google" | "telegram" | "facebook"
+
+const PROVIDER_NAMES: Record<Provider, string> = {
+  telegram: "Telegram",
+  google: "Google",
+  facebook: "Facebook",
+}
 
 function OAuthButton({
   provider,
   nextPath,
+  short,
 }: {
   provider: Provider
   nextPath?: string | null
+  short: boolean
 }) {
   const [pending, setPending] = React.useState(false)
   const clickedRef = React.useRef(false)
@@ -42,14 +50,17 @@ function OAuthButton({
       brand={provider}
       appearance="white"
       fullWidth
+      aria-label={`Continue with ${PROVIDER_NAMES[provider]}`}
       aria-busy={pending || undefined}
       aria-disabled={pending || undefined}
       onClick={handleClick}
-    />
+    >
+      {short ? PROVIDER_NAMES[provider] : undefined}
+    </SocialButton>
   )
 }
 
-/** "or continue with" divider plus one button per enabled provider. */
+/** One button per enabled provider. Two sit side by side, a third goes below. */
 export function OAuthButtons({
   nextPath,
   google = false,
@@ -61,19 +72,30 @@ export function OAuthButtons({
   telegram?: boolean
   facebook?: boolean
 }) {
-  if (!google && !telegram && !facebook) return null
+  const providers = (
+    [
+      telegram && "telegram",
+      google && "google",
+      facebook && "facebook",
+    ] as const
+  ).filter((provider) => provider !== false)
+  if (providers.length === 0) return null
+
   return (
-    <div className="mt-5 flex flex-col gap-5">
-      <Divider contentClassName="text-body-regular">or continue with</Divider>
-      <div className="flex flex-col gap-2.5">
-        {google ? <OAuthButton provider="google" nextPath={nextPath} /> : null}
-        {telegram ? (
-          <OAuthButton provider="telegram" nextPath={nextPath} />
-        ) : null}
-        {facebook ? (
-          <OAuthButton provider="facebook" nextPath={nextPath} />
-        ) : null}
-      </div>
+    <div
+      className={cx(
+        "mt-5 grid gap-2.5",
+        providers.length > 1 && "grid-cols-2 [&>:nth-child(3)]:col-span-2"
+      )}
+    >
+      {providers.map((provider) => (
+        <OAuthButton
+          key={provider}
+          provider={provider}
+          nextPath={nextPath}
+          short={providers.length > 1}
+        />
+      ))}
     </div>
   )
 }

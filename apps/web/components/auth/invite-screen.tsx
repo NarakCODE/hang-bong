@@ -5,7 +5,7 @@ import * as React from "react"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { cx } from "@workspace/ui/utils/cx"
 import { AuthNotice } from "@/components/auth/auth-notice"
-import { AuthShell } from "@/components/auth/auth-shell"
+import { AuthHeading, AuthShell } from "@/components/auth/auth-shell"
 import { ButtonNextLink } from "@/components/ui/links"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import type { InvitationPreview } from "@/lib/api/schemas"
@@ -28,17 +28,15 @@ function InviteMessage({
 }) {
   return (
     <>
-      <h1
-        className={cx(
-          "text-center text-title-1-medium wrap-anywhere text-text-primary",
-          containsKhmer(title) && "leading-relaxed"
-        )}
+      <AuthHeading
+        title={
+          <span className={cx(containsKhmer(title) && "leading-relaxed")}>
+            {title}
+          </span>
+        }
       >
-        {title}
-      </h1>
-      <p className="mx-auto mt-1.5 max-w-prose text-center text-body-regular wrap-anywhere text-text-secondary">
         {children}
-      </p>
+      </AuthHeading>
       {action ? <div className="mt-6 flex flex-col gap-3">{action}</div> : null}
     </>
   )
@@ -72,7 +70,10 @@ export function InviteScreen({
   if (!invitation || invitation.status !== "pending") {
     const accepted = invitation?.status === "accepted"
     return (
-      <AuthShell mainLabel="Invitation">
+      <AuthShell
+        mainLabel="Invitation"
+        headline="There is a place for you behind the counter."
+      >
         <InviteMessage
           title={
             accepted
@@ -98,7 +99,10 @@ export function InviteScreen({
     account?.email?.toLowerCase() === invitation.email.toLowerCase()
 
   return (
-    <AuthShell mainLabel="Invitation">
+    <AuthShell
+      mainLabel="Invitation"
+      headline="There is a place for you behind the counter."
+    >
       <InviteMessage title={`Join ${invitation.storeName}`}>
         {invitation.inviterName} invited {invitation.email} to join with the{" "}
         {role.label.toLowerCase()} role.
@@ -138,7 +142,7 @@ export function InviteScreen({
           </form>
         ) : (
           <>
-            <p className="text-center text-body-regular wrap-anywhere text-text-secondary">
+            <p className="text-body-regular wrap-anywhere text-text-secondary">
               You are signed in as {account.email ?? account.displayName}. Sign
               in with {invitation.email} to accept.
             </p>
