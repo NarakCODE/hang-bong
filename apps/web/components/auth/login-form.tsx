@@ -5,9 +5,9 @@ import { RiMailLine } from "@remixicon/react"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Input } from "@workspace/ui/components/base/input/input"
 import { AuthCodeField } from "@/components/auth/auth-code-field"
-import { AuthModeSwitcher } from "@/components/auth/auth-mode-switcher"
 import { AuthNotice } from "@/components/auth/auth-notice"
-import { AuthShell } from "@/components/auth/auth-shell"
+import { AuthHeading, AuthShell } from "@/components/auth/auth-shell"
+import { AuthSwitchLine } from "@/components/auth/auth-switch-line"
 import { OAuthButtons } from "@/components/auth/oauth-buttons"
 import { PasswordField } from "@/components/auth/password-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
@@ -151,23 +151,16 @@ export function LoginForm({
     <AuthShell
       mainLabel={state.mfaRequired ? "Two-factor verification" : "Sign in"}
     >
-      <h1 className="text-center text-title-1-medium text-text-primary">
-        {state.mfaRequired ? "Verification code" : "Sign in to HangBong"}
-      </h1>
-      <p
-        id={state.mfaRequired ? "login-mfa-hint" : undefined}
-        className="mx-auto mt-1.5 max-w-prose text-center text-body-regular wrap-anywhere text-text-secondary"
+      <AuthHeading
+        title={state.mfaRequired ? "Verification code" : "Sign in to HangBong"}
+        hintId={state.mfaRequired ? "login-mfa-hint" : undefined}
       >
         {state.mfaRequired
           ? "Enter the 6-digit code from your authenticator app."
           : invite
             ? `Sign in with ${invite.email} to join ${invite.storeName}.`
-            : "Access your stores, orders, and Telegram inbox."}
-      </p>
-
-      {!state.mfaRequired ? (
-        <AuthModeSwitcher mode="signin" nextPath={nextPath} className="mt-6" />
-      ) : null}
+            : "Your orders, stock and chats are waiting."}
+      </AuthHeading>
 
       {expired ? (
         <AuthNotice className="mt-4">
@@ -193,11 +186,7 @@ export function LoginForm({
 
       <ActionForm
         ref={formRef}
-        className={
-          state.mfaRequired
-            ? "mt-6 flex flex-col gap-4"
-            : "mt-5 flex flex-col gap-4"
-        }
+        className="mt-6 flex flex-col gap-4"
         action={formAction}
         noValidate={Boolean(state.mfaRequired)}
         onSubmit={handleSubmit}
@@ -205,13 +194,14 @@ export function LoginForm({
         {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
 
         {state.mfaRequired ? (
-          <div className="flex items-center justify-center transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+          <div className="transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
             <input
               type="hidden"
               name="challengeToken"
               value={state.challengeToken ?? ""}
             />
             <AuthCodeField
+              align="start"
               value={mfaCode}
               onChange={(next) => {
                 setMfaCode(next)
@@ -285,12 +275,15 @@ export function LoginForm({
       </ActionForm>
 
       {state.mfaRequired ? null : (
-        <OAuthButtons
-          nextPath={nextPath}
-          google={googleEnabled}
-          telegram={telegramEnabled}
-          facebook={facebookEnabled}
-        />
+        <>
+          <OAuthButtons
+            nextPath={nextPath}
+            google={googleEnabled}
+            telegram={telegramEnabled}
+            facebook={facebookEnabled}
+          />
+          <AuthSwitchLine mode="signin" nextPath={nextPath} />
+        </>
       )}
     </AuthShell>
   )
