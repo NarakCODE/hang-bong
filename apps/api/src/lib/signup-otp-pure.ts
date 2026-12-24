@@ -22,6 +22,7 @@ export const SIGNUP_OTP_EMAIL_SUBJECT = "Your HangBong verification code"
 
 export interface PendingSignupRecord {
   email: string
+  /** Empty when the name is still to be asked for, after the email is verified. */
   displayName: string
   otpHash: string
   attempts: number
@@ -65,7 +66,6 @@ export function parsePendingSignupRecord(
       typeof candidate.email !== "string" ||
       candidate.email.length === 0 ||
       typeof candidate.displayName !== "string" ||
-      candidate.displayName.length === 0 ||
       typeof candidate.otpHash !== "string" ||
       candidate.otpHash.length === 0 ||
       typeof candidate.attempts !== "number" ||
@@ -104,8 +104,7 @@ export function parseVerifiedSignupRecord(
     if (
       typeof candidate.email !== "string" ||
       candidate.email.length === 0 ||
-      typeof candidate.displayName !== "string" ||
-      candidate.displayName.length === 0
+      typeof candidate.displayName !== "string"
     ) {
       return null
     }
@@ -159,7 +158,7 @@ export function buildSignupOtpEmailText(
   code: string
 ): string {
   return [
-    `Hi ${displayName},`,
+    `Hi ${displayName.trim() || "there"},`,
     "",
     "Use this 6-digit verification code to finish creating your HangBong account. This code expires in 10 minutes.",
     "",

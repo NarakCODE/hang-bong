@@ -107,7 +107,7 @@ export async function createWalletTopup(input: {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Upload a store KHQR image or add a Bakong account before taking KHQR payments"
+      "Upload a payment QR before taking KHQR payments"
     )
   }
   const wallet = await db.transaction((tx) =>

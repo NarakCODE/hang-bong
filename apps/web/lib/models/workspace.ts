@@ -13,6 +13,7 @@ import {
   getStoreLogoUrl,
   type PaymentMode,
   type StoreWorkspace,
+  hasPaymentQr,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
@@ -80,10 +81,7 @@ export function membershipToWorkspace(
     onboarding: {
       basicsDone: true,
       botDone: membership.botConnected,
-      khqrDone:
-        membership.paymentMode === "static_qr"
-          ? Boolean(membership.staticQrImageUrl?.trim())
-          : membership.bakongAccountId.trim().length > 0,
+      khqrDone: hasPaymentQr(membership),
       dismissed:
         dismissed || Boolean(membership.onboardingMeta?.dismissedAt),
     },

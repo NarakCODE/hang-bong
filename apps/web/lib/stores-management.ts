@@ -1,7 +1,7 @@
 import { getBusinessPreset, type StoreRole } from "@hangbong/contracts"
 
 import type { StoreRecord as ApiStoreRecord } from "@/lib/api/schemas"
-import { hasStorePermission } from "@/lib/hangbong-types"
+import { hasPaymentQr, hasStorePermission } from "@/lib/hangbong-types"
 import type { StoreMembership } from "@/lib/models/workspace"
 
 export type StoreStatusFilter = "all" | "needs_setup" | "active" | "draft"
@@ -22,10 +22,7 @@ export function isStorePaymentConfigured(
     "paymentMode" | "staticQrImageUrl" | "bakongAccountId"
   >
 ): boolean {
-  if (store.paymentMode === "static_qr") {
-    return Boolean(store.staticQrImageUrl?.trim())
-  }
-  return store.bakongAccountId.trim().length > 0
+  return hasPaymentQr(store)
 }
 
 export function isStoreNeedsSetup(
@@ -90,7 +87,9 @@ export function filterManagedStores(
       return false
     }
     if (!needle) return true
-    const presetLabel = getBusinessPreset(store.businessType).label.toLowerCase()
+    const presetLabel = getBusinessPreset(
+      store.businessType
+    ).label.toLowerCase()
     const haystacks = [
       store.name.toLowerCase(),
       store.slug.toLowerCase(),

@@ -231,7 +231,10 @@ test("forgotPasswordAction drives request -> verify OTP -> create password -> su
     shortPasswordForm.set("step", "password")
     shortPasswordForm.set("password", "short")
     shortPasswordForm.set("confirmPassword", "different")
-    const shortPasswordResult = await forgotPasswordAction({}, shortPasswordForm)
+    const shortPasswordResult = await forgotPasswordAction(
+      {},
+      shortPasswordForm
+    )
     assert.deepEqual(shortPasswordResult, {
       step: "password",
       pendingEmail: "merchant@hangbong.test",
@@ -555,15 +558,28 @@ test("signUpAction enforces details -> email OTP verify -> create password -> re
     __resetCookies()
 
     const invalidForm = new FormData()
-    invalidForm.set("displayName", "")
     invalidForm.set("email", "bad-email")
     const invalidResult = await signUpAction({}, invalidForm)
     assert.deepEqual(invalidResult, {
       step: "details",
       fieldErrors: {
-        displayName: "Enter your full name.",
         email: "Enter a valid work email address.",
       },
+    })
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: "CONFLICT", message: "Email is already registered" },
+        }),
+        { status: 409, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+    const takenForm = new FormData()
+    takenForm.set("email", "taken@hangbong.test")
+    assert.deepEqual(await signUpAction({}, takenForm), {
+      step: "details",
+      emailTaken: true,
+      fieldErrors: { email: "This email already has an account." },
     })
 
     let startBody: Record<string, unknown> | null = null
@@ -590,11 +606,9 @@ test("signUpAction enforces details -> email OTP verify -> create password -> re
     }) as typeof fetch
 
     const startForm = new FormData()
-    startForm.set("displayName", "Sok Dara")
     startForm.set("email", "  owner@hangbong.test  ")
     const startResult = await signUpAction({}, startForm)
     assert.deepEqual(startBody, {
-      displayName: "Sok Dara",
       email: "owner@hangbong.test",
     })
     assert.deepEqual(startResult, {
@@ -681,8 +695,7 @@ test("signUpAction enforces details -> email OTP verify -> create password -> re
     assert.deepEqual(verifyResult, {
       step: "password",
       pendingEmail: "owner@hangbong.test",
-      notice:
-        "Email verified. Create a password to finish setting up your account.",
+      notice: "Email verified. Add your name and a password to finish.",
     })
     assert.equal(__getCookie(SESSION_COOKIE), undefined)
     assert.deepEqual(await readSignupOtpCookie(), {
@@ -701,6 +714,7 @@ test("signUpAction enforces details -> email OTP verify -> create password -> re
       step: "password",
       pendingEmail: "owner@hangbong.test",
       fieldErrors: {
+        displayName: "Enter your full name.",
         password: "Password must be at least 10 characters.",
         confirmPassword: "Passwords do not match.",
       },
@@ -708,6 +722,7 @@ test("signUpAction enforces details -> email OTP verify -> create password -> re
 
     const mismatchForm = new FormData()
     mismatchForm.set("step", "password")
+    mismatchForm.set("displayName", "Sok Dara")
     mismatchForm.set("password", "valid-password-123")
     mismatchForm.set("confirmPassword", "valid-password-456")
     const mismatchResult = await signUpAction({}, mismatchForm)
@@ -750,6 +765,7 @@ test("signUpAction enforces details -> email OTP verify -> create password -> re
 
     const completeForm = new FormData()
     completeForm.set("step", "password")
+    completeForm.set("displayName", "  Sok Dara  ")
     completeForm.set("password", "valid-password-123")
     completeForm.set("confirmPassword", "valid-password-123")
     completeForm.set("next", "/dashboard")
@@ -760,6 +776,7 @@ test("signUpAction enforces details -> email OTP verify -> create password -> re
     )
     assert.deepEqual(completeBody, {
       completionToken,
+      displayName: "Sok Dara",
       password: "valid-password-123",
     })
     assert.equal(__getCookie(SIGNUP_OTP_COOKIE), undefined)

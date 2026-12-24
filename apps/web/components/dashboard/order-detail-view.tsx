@@ -6,6 +6,7 @@ import { buildGoogleMapsUrl } from "@hangbong/location"
 import {
   RiAnticlockwiseLine,
   RiArrowDownSLine,
+  RiArrowLeftLine,
   RiArrowLeftSLine,
   RiArrowRightLine,
   RiArrowRightSLine,
@@ -48,6 +49,7 @@ import {
   formatFinanceMethodLabel,
 } from "@/lib/finance-helpers"
 import {
+  NAV_LABELS,
   formatMoney,
   getUserAvatarUrl,
   hasStorePermission,
@@ -248,6 +250,7 @@ export function OrderDetailView({
     activeStore,
     products,
     currency,
+    locale,
     role,
     approveOrderPayment,
     advanceOrderStatus,
@@ -516,177 +519,194 @@ export function OrderDetailView({
   return (
     <>
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 pb-12 sm:px-6 md:pt-8">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="min-w-0 text-title-1-medium wrap-anywhere text-text-primary tabular-nums">
-                Order #{order.orderNumber}
-              </h1>
-              <Hint label="Copy order number" placement="bottom">
-                <Button
-                  variant="secondary"
-                  size="small"
-                  type="button"
-                  aria-label="Copy order number"
-                  onClick={handleCopyOrderNumber}
-                  className="text-text-secondary hover:text-text-primary"
-                >
-                  <span
-                    key={copiedRef ? "copied" : "copy"}
-                    className="inline-flex items-center transition-[opacity,transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:scale-95 starting:opacity-0 starting:blur-xs"
+        <div className="flex flex-col gap-2">
+          <ButtonNextLink
+            variant="ghost"
+            size="small"
+            leadingIcon={RiArrowLeftLine}
+            href="/dashboard/orders"
+            className={cx(
+              "-ml-2 self-start",
+              locale === "km" && "leading-relaxed"
+            )}
+          >
+            {NAV_LABELS[locale].orders}
+          </ButtonNextLink>
+          <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="min-w-0 text-title-1-medium wrap-anywhere text-text-primary tabular-nums">
+                  Order #{order.orderNumber}
+                </h1>
+                <Hint label="Copy order number" placement="bottom">
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    type="button"
+                    aria-label="Copy order number"
+                    onClick={handleCopyOrderNumber}
+                    className="text-text-secondary hover:text-text-primary"
                   >
-                    {copiedRef ? (
-                      <RiCheckLine
-                        aria-hidden="true"
-                        className="size-3.5 text-status-lime-text"
-                      />
-                    ) : (
-                      <RiFileCopyLine aria-hidden="true" className="size-3.5" />
-                    )}
-                  </span>
-                </Button>
-              </Hint>
-              <Chip variant="caption" color={chipColor(statusMeta.type)}>
-                {statusMeta.label}
-              </Chip>
-              {(order.printCount ?? 0) > 0 ? (
-                <Chip
-                  variant="caption"
-                  color="soft"
-                >{`Printed ×${order.printCount}`}</Chip>
-              ) : order.status === "paid" || order.status === "preparing" ? (
-                <Chip variant="caption" color="yellow">
-                  Unprinted
+                    <span
+                      key={copiedRef ? "copied" : "copy"}
+                      className="inline-flex items-center transition-[opacity,transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:scale-95 starting:opacity-0 starting:blur-xs"
+                    >
+                      {copiedRef ? (
+                        <RiCheckLine
+                          aria-hidden="true"
+                          className="size-3.5 text-status-lime-text"
+                        />
+                      ) : (
+                        <RiFileCopyLine
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
+                      )}
+                    </span>
+                  </Button>
+                </Hint>
+                <Chip variant="caption" color={chipColor(statusMeta.type)}>
+                  {statusMeta.label}
                 </Chip>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-body-2-regular text-text-secondary tabular-nums">
-              <span>Placed {order.createdAt}</span>
-              {order.paidAt ? (
-                <>
-                  <span aria-hidden="true" className="text-text-tertiary">
-                    ·
-                  </span>
-                  <span>Paid {order.paidAt}</span>
-                </>
-              ) : null}
-              <span aria-hidden="true" className="text-text-tertiary">
-                ·
-              </span>
-              <span>
-                {new Intl.PluralRules("en-US").select(totalUnits) === "one"
-                  ? `${totalUnits} item`
-                  : `${totalUnits} items`}
-              </span>
-              <span aria-hidden="true" className="text-text-tertiary">
-                ·
-              </span>
-              <span>{paymentMethodLabel(order.paymentMethod)}</span>
-              {order.exchangeRateKhr ? (
-                <>
-                  <span aria-hidden="true" className="text-text-tertiary">
-                    ·
-                  </span>
-                  <span>
-                    FX {order.exchangeRateKhr.toLocaleString("en-US")}៛
-                  </span>
-                </>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 sm:justify-end sm:pt-0.5">
-            {showStepper ? (
-              <div
-                className="inline-flex items-center gap-0.5"
-                role="group"
-                aria-label="Adjacent orders"
-              >
-                <Hint
-                  label={
-                    prevOrder
-                      ? `Previous (#${prevOrder.orderNumber})`
-                      : "First order"
-                  }
-                  placement="bottom"
-                >
-                  <ButtonNextLink
-                    variant="secondary"
-                    size="small"
-                    iconOnly
-                    leadingIcon={RiArrowLeftSLine}
-                    disabled={!prevOrder}
-                    href={
-                      prevOrder
-                        ? `/dashboard/orders/${encodeURIComponent(prevOrder.id)}`
-                        : "/dashboard/orders"
-                    }
-                    aria-label={
-                      prevOrder
-                        ? `Previous order #${prevOrder.orderNumber}`
-                        : "Previous order"
-                    }
-                  />
-                </Hint>
-                <Hint
-                  label={
-                    nextOrder
-                      ? `Next (#${nextOrder.orderNumber})`
-                      : "Last order"
-                  }
-                  placement="bottom"
-                >
-                  <ButtonNextLink
-                    variant="secondary"
-                    size="small"
-                    iconOnly
-                    leadingIcon={RiArrowRightSLine}
-                    disabled={!nextOrder}
-                    href={
-                      nextOrder
-                        ? `/dashboard/orders/${encodeURIComponent(nextOrder.id)}`
-                        : "/dashboard/orders"
-                    }
-                    aria-label={
-                      nextOrder
-                        ? `Next order #${nextOrder.orderNumber}`
-                        : "Next order"
-                    }
-                  />
-                </Hint>
+                {(order.printCount ?? 0) > 0 ? (
+                  <Chip
+                    variant="caption"
+                    color="soft"
+                  >{`Printed ×${order.printCount}`}</Chip>
+                ) : order.status === "paid" || order.status === "preparing" ? (
+                  <Chip variant="caption" color="yellow">
+                    Unprinted
+                  </Chip>
+                ) : null}
               </div>
-            ) : null}
 
-            <ActionMenu
-              aria-label="Print order"
-              trigger={
-                <Button
-                  variant="secondary"
-                  size="small"
-                  leadingIcon={RiPrinterLine}
-                  trailingIcon={RiArrowDownSLine}
-                  aria-label="Print order"
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-body-2-regular text-text-secondary tabular-nums">
+                <span>Placed {order.createdAt}</span>
+                {order.paidAt ? (
+                  <>
+                    <span aria-hidden="true" className="text-text-tertiary">
+                      ·
+                    </span>
+                    <span>Paid {order.paidAt}</span>
+                  </>
+                ) : null}
+                <span aria-hidden="true" className="text-text-tertiary">
+                  ·
+                </span>
+                <span>
+                  {new Intl.PluralRules("en-US").select(totalUnits) === "one"
+                    ? `${totalUnits} item`
+                    : `${totalUnits} items`}
+                </span>
+                <span aria-hidden="true" className="text-text-tertiary">
+                  ·
+                </span>
+                <span>{paymentMethodLabel(order.paymentMethod)}</span>
+                {order.exchangeRateKhr ? (
+                  <>
+                    <span aria-hidden="true" className="text-text-tertiary">
+                      ·
+                    </span>
+                    <span>
+                      FX {order.exchangeRateKhr.toLocaleString("en-US")}៛
+                    </span>
+                  </>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 sm:justify-end sm:pt-0.5">
+              {showStepper ? (
+                <div
+                  className="inline-flex items-center gap-0.5"
+                  role="group"
+                  aria-label="Adjacent orders"
                 >
-                  Print
-                </Button>
-              }
-            >
-              {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
-                <ActionMenuItem
-                  key={tpl.id}
-                  onAction={() => {
-                    setPrintTemplate(tpl.id)
-                    setPrintOpen(true)
-                  }}
-                  textValue={tpl.label}
-                >
-                  {tpl.label}
-                </ActionMenuItem>
-              ))}
-            </ActionMenu>
-          </div>
-        </header>
+                  <Hint
+                    label={
+                      prevOrder
+                        ? `Previous (#${prevOrder.orderNumber})`
+                        : "First order"
+                    }
+                    placement="bottom"
+                  >
+                    <ButtonNextLink
+                      variant="secondary"
+                      size="small"
+                      iconOnly
+                      leadingIcon={RiArrowLeftSLine}
+                      disabled={!prevOrder}
+                      href={
+                        prevOrder
+                          ? `/dashboard/orders/${encodeURIComponent(prevOrder.id)}`
+                          : "/dashboard/orders"
+                      }
+                      aria-label={
+                        prevOrder
+                          ? `Previous order #${prevOrder.orderNumber}`
+                          : "Previous order"
+                      }
+                    />
+                  </Hint>
+                  <Hint
+                    label={
+                      nextOrder
+                        ? `Next (#${nextOrder.orderNumber})`
+                        : "Last order"
+                    }
+                    placement="bottom"
+                  >
+                    <ButtonNextLink
+                      variant="secondary"
+                      size="small"
+                      iconOnly
+                      leadingIcon={RiArrowRightSLine}
+                      disabled={!nextOrder}
+                      href={
+                        nextOrder
+                          ? `/dashboard/orders/${encodeURIComponent(nextOrder.id)}`
+                          : "/dashboard/orders"
+                      }
+                      aria-label={
+                        nextOrder
+                          ? `Next order #${nextOrder.orderNumber}`
+                          : "Next order"
+                      }
+                    />
+                  </Hint>
+                </div>
+              ) : null}
+
+              <ActionMenu
+                aria-label="Print order"
+                trigger={
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiPrinterLine}
+                    trailingIcon={RiArrowDownSLine}
+                    aria-label="Print order"
+                  >
+                    Print
+                  </Button>
+                }
+              >
+                {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
+                  <ActionMenuItem
+                    key={tpl.id}
+                    onAction={() => {
+                      setPrintTemplate(tpl.id)
+                      setPrintOpen(true)
+                    }}
+                    textValue={tpl.label}
+                  >
+                    {tpl.label}
+                  </ActionMenuItem>
+                ))}
+              </ActionMenu>
+            </div>
+          </header>
+        </div>
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">

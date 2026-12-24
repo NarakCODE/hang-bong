@@ -46,7 +46,6 @@ import {
   type StockAdjustTarget,
 } from "@/components/dashboard/adjust-stock-dialog"
 import {
-  BatchEditDialog,
   ExportCatalogCsvDialog,
   ImportCatalogCsvDialog,
 } from "@/components/dashboard/catalog-bulk-dialogs"
@@ -56,6 +55,7 @@ import {
   DashboardListSkeleton,
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
+import { BatchEditDialog } from "@/components/dashboard/batch-edit-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   ProductGrid,
@@ -84,14 +84,11 @@ import { ButtonNextLink } from "@/components/ui/links"
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
 type ProductViewMode = "table" | "grid"
-type ProductSortDescriptor = React.ComponentProps<typeof Table>["sortDescriptor"]
+type ProductSortDescriptor = React.ComponentProps<
+  typeof Table
+>["sortDescriptor"]
 type ProductSortColumn =
-  | "product"
-  | "status"
-  | "sku"
-  | "price"
-  | "stock_status"
-  | "available"
+  "product" | "status" | "sku" | "price" | "stock_status" | "available"
 
 const SORTABLE_COLUMN_CLASS =
   "cursor-pointer select-none transition-colors duration-150 ease-out hover:text-text-primary data-[focus-visible]:ring-2 data-[focus-visible]:ring-inset data-[focus-visible]:ring-border-focus-ring"
@@ -549,7 +546,7 @@ export default function ProductsPage() {
                 locale === "km" && "leading-relaxed"
               )}
             >
-              {locale === "km" ? "ផលិតផល និងស្តុក" : "Products & inventory"}
+              {locale === "km" ? "ផលិតផល" : "Products"}
             </h1>
             {!canEditCatalog ? (
               <p className="text-body-regular text-text-secondary">
@@ -1195,6 +1192,7 @@ export default function ProductsPage() {
         open={batchEditOpen}
         onOpenChange={setBatchEditOpen}
         products={bulkCatalogProducts}
+        categories={categories}
         currency={activeStore.currency}
         canEditCatalog={canEditCatalog}
         canAdjustStock={canAdjustStock}

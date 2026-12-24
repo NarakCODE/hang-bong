@@ -67,8 +67,6 @@ function renderDirectory(overrides: Partial<StoreWorkspace> = {}): string {
           onReconnectBot: () => {},
           onDisconnectBot: () => {},
           fieldClass: "w-full sm:w-72",
-          aiAutoReplyConfig: store.aiAutoReplyConfig,
-          canManageAutomation: true,
         })
       )
     )
@@ -96,26 +94,20 @@ test("SettingsChannelsSection lists apps by whether they are in use, available o
   const available = groupHtml(disconnectedHtml, "Available")
   assert.match(available, /Telegram/)
   assert.match(available, /aria-label="Connect Telegram"/)
-  assert.match(available, /AI auto-reply/)
-  assert.match(available, /Off · On-demand via \/support/)
-  assert.match(available, /aria-label="Manage AI auto-reply"/)
+  // AI auto-reply is set up under Auto-replies, not here.
+  assert.doesNotMatch(disconnectedHtml, /AI auto-reply/)
 
   const notAvailable = groupHtml(disconnectedHtml, "Not available yet")
   assert.match(notAvailable, /Messenger/)
   assert.match(notAvailable, /Instagram/)
   assert.match(notAvailable, /WhatsApp/)
+  assert.match(notAvailable, /src="\/brand\/whatsapp\.svg"/)
   assert.match(notAvailable, /Coming soon/)
   assert.doesNotMatch(notAvailable, />Connect</)
 
   assert.match(disconnectedHtml, /role="status" aria-live="polite"/)
   assert.match(disconnectedHtml, /data-slot="channel-icon-tile"/)
-  for (const name of [
-    "Telegram",
-    "Messenger",
-    "Instagram",
-    "WhatsApp",
-    "AI auto-reply",
-  ]) {
+  for (const name of ["Telegram", "Messenger", "Instagram", "WhatsApp"]) {
     assert.ok(disconnectedHtml.includes(`aria-label="${name} — view details"`))
   }
 
@@ -144,8 +136,6 @@ test("SettingsChannelsSection lists apps by whether they are in use, available o
             onDisconnectBot: () => {},
             readOnly: true,
             fieldClass: "w-full sm:w-72",
-            aiAutoReplyConfig: store.aiAutoReplyConfig,
-            canManageAutomation: false,
           })
         )
       )
@@ -171,12 +161,10 @@ test("SettingsChannelsSection lists apps by whether they are in use, available o
 
   const inUse = groupHtml(connectedHtml, "In use")
   assert.match(inUse, />Connected</)
-  assert.match(inUse, />Active</)
   assert.match(inUse, /@roastco_bot/)
   assert.match(inUse, /@roastco_updates/)
   assert.match(inUse, /aria-label="Manage Telegram"/)
-  assert.match(inUse, /aria-label="Manage AI auto-reply"/)
-  assert.match(inUse, /After hours \(18:00–08:00\)/)
+  assert.doesNotMatch(connectedHtml, /AI auto-reply/)
   assert.equal(groupHtml(connectedHtml, "Available"), "")
   assert.doesNotMatch(connectedHtml, /settings-ai-enabled/)
   assert.doesNotMatch(connectedHtml, /settings-ai-daily-cap/)

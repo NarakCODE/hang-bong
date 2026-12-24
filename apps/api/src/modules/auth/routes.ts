@@ -23,6 +23,7 @@ import {
   registerStartBodySchema,
   registerVerifyBodySchema,
   resetPasswordBodySchema,
+  changePasswordBodySchema,
   setupPasswordBodySchema,
   slipBodySchema,
   telegramOAuthCallbackBodySchema,
@@ -59,6 +60,7 @@ import {
   resendEmailRegistrationOtp,
   resendPasswordResetOtp,
   resetPassword,
+  changePassword,
   setupInitialPassword,
   startBindEmail,
   startEmailRegistration,
@@ -485,6 +487,23 @@ export async function registerAuthRoutes(
         request.auth!.userId,
         request.body
       )
+      reply.setCookie("hb_session", session.accessToken, cookie)
+      return { data: session }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/password/change",
+    {
+      preHandler: [requireUser],
+      config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+      schema: { body: changePasswordBodySchema },
+    },
+    async (request, reply) => {
+      const session = await changePassword(request.auth!, request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      })
       reply.setCookie("hb_session", session.accessToken, cookie)
       return { data: session }
     }

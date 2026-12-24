@@ -89,7 +89,7 @@ import {
   uploadInboxAttachment,
 } from "@/lib/api/inbox"
 import { countActionablePaymentRequests } from "@/lib/chat-commerce-state"
-import { hasStorePermission } from "@/lib/hangbong-types"
+import { hasPaymentQr, hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
   createOptimisticOutboundMessage,
@@ -1219,10 +1219,7 @@ function InboxWorkspace() {
     () => countActionablePaymentRequests(paymentRequests),
     [paymentRequests]
   )
-  const khqrAvailable =
-    activeStore.paymentMode === "static_qr"
-      ? Boolean(activeStore.staticQrImageUrl?.trim())
-      : activeStore.bakongAccountId.trim().length > 0
+  const khqrAvailable = hasPaymentQr(activeStore)
 
   if (!canViewInbox) {
     return (
@@ -1383,30 +1380,33 @@ function InboxWorkspace() {
         onSelectionChange={(next) => handleTabChange(next as InboxTab)}
       >
         <div className="flex min-h-11 shrink-0 items-end justify-between gap-2 border-b border-separator-border bg-background-full px-3 sm:px-4">
-          <TabList aria-label="Inbox sections" className="border-b-0">
-            <Tab id="conversations">
-              <span>{locale === "km" ? "ការសន្ទនា" : "Conversations"}</span>
-              {listMeta.unreadTotal > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-status-blue-background px-1.5 py-0.5 text-caption-1-medium text-accent-600 tabular-nums">
-                  {listMeta.unreadTotal > 99 ? "99+" : listMeta.unreadTotal}
-                </span>
-              ) : null}
-            </Tab>
-            <Tab id="payments">
-              <span>{locale === "km" ? "ការទូទាត់" : "Payments"}</span>
-              {actionablePaymentCount > 0 ? (
-                <Chip
-                  variant="caption"
-                  color="yellow"
-                  className="min-w-5 tabular-nums"
-                >
-                  {actionablePaymentCount > 99
-                    ? "99+"
-                    : String(actionablePaymentCount)}
-                </Chip>
-              ) : null}
-            </Tab>
-          </TabList>
+          {/* The tab strip is full width, so it needs a box that can shrink. */}
+          <div className="min-w-0 flex-1">
+            <TabList aria-label="Inbox sections" className="border-b-0">
+              <Tab id="conversations">
+                <span>{locale === "km" ? "ការសន្ទនា" : "Conversations"}</span>
+                {listMeta.unreadTotal > 0 ? (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-status-blue-background px-1.5 py-0.5 text-caption-1-medium text-accent-600 tabular-nums">
+                    {listMeta.unreadTotal > 99 ? "99+" : listMeta.unreadTotal}
+                  </span>
+                ) : null}
+              </Tab>
+              <Tab id="payments">
+                <span>{locale === "km" ? "ការទូទាត់" : "Payments"}</span>
+                {actionablePaymentCount > 0 ? (
+                  <Chip
+                    variant="caption"
+                    color="yellow"
+                    className="min-w-5 tabular-nums"
+                  >
+                    {actionablePaymentCount > 99
+                      ? "99+"
+                      : String(actionablePaymentCount)}
+                  </Chip>
+                ) : null}
+              </Tab>
+            </TabList>
+          </div>
 
           <div className="flex shrink-0 items-center gap-1.5 py-1.5">
             <Button

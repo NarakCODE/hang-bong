@@ -47,9 +47,10 @@ export const registerBodySchema = z.object({
   turnstileToken: optionalTurnstileToken,
 })
 
+/** The name is asked for after the email is verified. Older clients still send it here. */
 export const registerStartBodySchema = z.object({
   email: z.email().max(254),
-  displayName: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1).max(80).optional(),
   geoVerificationToken: optionalGeoVerificationToken,
   turnstileToken: optionalTurnstileToken,
 })
@@ -66,6 +67,7 @@ export const registerResendBodySchema = z.object({
 
 export const registerCompleteBodySchema = z.object({
   completionToken: z.string().trim().min(16).max(512),
+  displayName: z.string().trim().min(1).max(80).optional(),
   password: z.string().min(10).max(200),
   geoVerificationToken: optionalGeoVerificationToken,
 })
@@ -95,6 +97,11 @@ export const resetPasswordBodySchema = z.object({
   token: z.string().trim().min(20).max(512),
   password: z.string().min(10).max(200),
   turnstileToken: optionalTurnstileToken,
+})
+
+export const changePasswordBodySchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(10).max(200),
 })
 
 export const mfaVerifyBodySchema = z.object({

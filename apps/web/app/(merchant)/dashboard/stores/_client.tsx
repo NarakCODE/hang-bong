@@ -156,16 +156,6 @@ export default function StoresPageClient() {
     }
   }
 
-  const handleSwitchStore = (store: StoreMembership) => {
-    if (store.id === activeStore.id) return
-    if (access && !access.memberships.some((item) => item.id === store.id)) {
-      access.upsertStore(store, { activate: true, notify: true })
-    } else {
-      setActiveStoreId(store.id)
-    }
-    router.refresh()
-  }
-
   const handleQuickNavigate = (storeId: string, href: string) => {
     if (storeId !== activeStore.id) {
       if (access && !access.memberships.some((item) => item.id === storeId)) {
@@ -545,16 +535,6 @@ export default function StoresPageClient() {
                           </Link>
 
                           <div className="flex shrink-0 items-center gap-1">
-                            {!isActive ? (
-                              <Button
-                                variant="secondary"
-                                size="small"
-                                type="button"
-                                onClick={() => handleSwitchStore(store)}
-                              >
-                                {isKm ? "ប្តូរ" : "Switch"}
-                              </Button>
-                            ) : null}
                             <StoreRowActionMenu
                               store={store}
                               canManage={canManage}
@@ -732,20 +712,6 @@ export default function StoresPageClient() {
                             </TableCell>
                             <TableCell className="text-end whitespace-nowrap">
                               <div className="inline-flex items-center justify-end gap-1.5">
-                                {isActive ? (
-                                  <span className="px-2 text-body-2-medium text-accent-600">
-                                    {isKm ? "កំពុងប្រើ" : "Current"}
-                                  </span>
-                                ) : (
-                                  <Button
-                                    variant="secondary"
-                                    size="small"
-                                    type="button"
-                                    onClick={() => handleSwitchStore(store)}
-                                  >
-                                    {isKm ? "ប្តូរ" : "Switch"}
-                                  </Button>
-                                )}
                                 <StoreRowActionMenu
                                   store={store}
                                   canManage={canManage}

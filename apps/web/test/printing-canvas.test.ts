@@ -34,6 +34,7 @@ test("PrintingCanvasStudio and PaperDocumentPreview render all 3 artboards, priv
       onDeviceAutoPrintChange: () => {},
       onTestPrint: () => {},
       onSave: () => {},
+      onReset: () => {},
     })
   )
 
@@ -42,6 +43,8 @@ test("PrintingCanvasStudio and PaperDocumentPreview render all 3 artboards, priv
   assert.match(studioHtml, /data-artboard="invoice"/)
   assert.match(studioHtml, /Open daily 7AM – 9PM/)
   assert.match(studioHtml, /Save changes/)
+  assert.match(studioHtml, />Reset</)
+  assert.match(studioHtml, /role="group" aria-label="Canvas controls"/)
   assert.match(studioHtml, /Sokha Specialty Coffee/)
 
   const giftStickerHtml = renderToStaticMarkup(

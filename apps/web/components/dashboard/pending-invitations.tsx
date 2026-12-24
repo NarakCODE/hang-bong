@@ -1,10 +1,14 @@
 "use client"
 
 import * as React from "react"
+import { RiCloseCircleLine, RiMailSendLine } from "@remixicon/react"
 
 import { Chip } from "@workspace/ui/components/base/badges/chip"
-import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
-import { Button } from "@workspace/ui/components/base/buttons/button"
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSection,
+} from "@workspace/ui/components/base/dropdown/action-menu"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import {
   Modal,
@@ -12,6 +16,7 @@ import {
   ModalHeader,
 } from "@workspace/ui/components/base/modal/modal"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
+import { RowMenuButton } from "@/components/ui/data-table"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { InviteLinkField } from "@/components/dashboard/invite-link-field"
 import { ROLE_BADGE_TYPES } from "@/components/dashboard/role-badges"
@@ -79,7 +84,7 @@ export function PendingInvitations({
               return (
                 <li
                   key={invitation.id}
-                  className="flex flex-col gap-3 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4"
+                  className="flex items-center justify-between gap-3 px-3.5 py-3 sm:px-4"
                 >
                   <div className="flex min-w-0 flex-1 items-center justify-between gap-3 sm:justify-start">
                     <div className="flex min-w-0 flex-col gap-0.5 sm:w-1/2">
@@ -98,29 +103,36 @@ export function PendingInvitations({
                     </Chip>
                   </div>
                   {canManage ? (
-                    <div className="flex shrink-0 items-center gap-2">
-                      <LoadingButton
-                        variant="secondary"
-                        size="small"
-                        isLoading={pending && !cancelOpen}
-                        disabled={pending}
-                        aria-label={`Resend invitation to ${invitation.email}`}
-                        onClick={() => void handleResend(invitation)}
+                    <div className="shrink-0">
+                      <ActionMenu
+                        aria-label={`Actions for ${invitation.email}`}
+                        trigger={
+                          <RowMenuButton
+                            isLoading={pending && !cancelOpen}
+                            disabled={pending}
+                            aria-label={`Actions for ${invitation.email}`}
+                          />
+                        }
                       >
-                        Resend
-                      </LoadingButton>
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        disabled={pending}
-                        aria-label={`Cancel invitation to ${invitation.email}`}
-                        onClick={() => {
-                          setCancelling(invitation)
-                          setCancelOpen(true)
-                        }}
-                      >
-                        Cancel
-                      </Button>
+                        <ActionMenuSection>
+                          <ActionMenuItem
+                            icon={RiMailSendLine}
+                            onAction={() => void handleResend(invitation)}
+                          >
+                            Resend invitation
+                          </ActionMenuItem>
+                          <ActionMenuItem
+                            icon={RiCloseCircleLine}
+                            variant="danger"
+                            onAction={() => {
+                              setCancelling(invitation)
+                              setCancelOpen(true)
+                            }}
+                          >
+                            Cancel invitation
+                          </ActionMenuItem>
+                        </ActionMenuSection>
+                      </ActionMenu>
                     </div>
                   ) : null}
                 </li>
