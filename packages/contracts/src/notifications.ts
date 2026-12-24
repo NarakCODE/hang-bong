@@ -21,6 +21,7 @@ export const NOTIFICATION_TYPES = [
   "kyc.approved",
   "kyc.rejected",
   "subscription.payment_submitted",
+  "subscription.upgrade_requested",
   "subscription.approved",
   "subscription.rejected",
   "subscription.expiring_soon",

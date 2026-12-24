@@ -1,11 +1,7 @@
 "use client"
 
 import * as React from "react"
-import {
-  RiCheckLine,
-  RiFileTextLine,
-  RiRefreshLine,
-} from "@remixicon/react"
+import { RiCheckLine, RiFileTextLine, RiRefreshLine } from "@remixicon/react"
 
 import {
   SegmentedControl,
@@ -163,7 +159,7 @@ export default function AdminKycPage() {
             aria-label="Loading KYC verification queue"
             className="grid items-start gap-6 lg:grid-cols-12"
           >
-            <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full p-2 lg:col-span-5">
+            <div className="divide-y divide-separator-border rounded-2xl surface-card p-2 lg:col-span-5">
               {Array.from({ length: 4 }).map((_, index) => (
                 <div key={index} className="flex flex-col gap-1.5 px-3 py-3">
                   <Skeleton style={{ width: "150px", height: "16px" }} />
@@ -171,7 +167,7 @@ export default function AdminKycPage() {
                 </div>
               ))}
             </div>
-            <div className="flex flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-6 lg:col-span-7">
+            <div className="flex flex-col gap-5 rounded-2xl surface-card p-6 lg:col-span-7">
               <div className="flex items-center gap-3">
                 <Skeleton
                   className="rounded-full"
@@ -221,7 +217,7 @@ export default function AdminKycPage() {
           <div className="grid items-start gap-6 lg:grid-cols-12">
             <ul
               key={filter}
-              className="flex flex-col gap-0.5 rounded-3xl border border-border-button-default bg-background-full p-2 lg:col-span-5"
+              className="flex flex-col gap-0.5 rounded-2xl surface-card p-2 lg:col-span-5"
             >
               {filtered.map((item) => {
                 const isSelected = activeSubmission?.id === item.id
@@ -271,7 +267,7 @@ export default function AdminKycPage() {
               <section
                 key={activeSubmission.id}
                 aria-label="KYC submission details"
-                className="flex min-w-0 flex-col gap-6 rounded-3xl border border-border-button-default bg-background-full p-5 transition-[opacity,filter] duration-200 ease-out motion-reduce:transition-none md:p-6 lg:col-span-7 starting:opacity-0 starting:blur-xs"
+                className="flex min-w-0 flex-col gap-6 rounded-2xl surface-card p-5 transition-[opacity,filter] duration-200 ease-out motion-reduce:transition-none md:p-6 lg:col-span-7 starting:opacity-0 starting:blur-xs"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">

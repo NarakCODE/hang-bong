@@ -9,8 +9,7 @@ export const SETTINGS_DROPDOWN_CLASS = "w-full sm:w-72"
 /**
  * A settings section laid out like BoardUI's settings: a small gray heading
  * above a borderless gray card. The start padding is on the card, so dividers
- * line up with the text. Rows bring their own end padding (`pe-2.5`). Disabled
- * fields get a darker fill, because their usual one matches the card.
+ * line up with the text. Rows bring their own end padding (`pe-2.5`).
  */
 export function SettingsGroup({
   id,
@@ -70,7 +69,7 @@ export function SettingsGroup({
           ) : null}
         </div>
       ) : null}
-      <div className="divide-y divide-separator-border overflow-hidden rounded-2xl bg-background-secondary-default ps-3 [--color-input-disabled-background:color-mix(in_srgb,var(--color-background-tertiary-default)_60%,transparent)]">
+      <div className="divide-y divide-separator-border overflow-hidden rounded-2xl surface-card ps-3">
         {children}
       </div>
       {footer ? (

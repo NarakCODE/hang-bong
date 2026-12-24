@@ -43,6 +43,7 @@ describe("notification contracts", () => {
       "kyc.approved",
       "kyc.rejected",
       "subscription.payment_submitted",
+      "subscription.upgrade_requested",
       "subscription.approved",
       "subscription.rejected",
       "subscription.expiring_soon",
@@ -264,6 +265,7 @@ describe("notification db helpers & migration", () => {
     assert.deepEqual(PLATFORM_NOTIFICATION_TYPES, [
       "kyc.submitted",
       "subscription.payment_submitted",
+      "subscription.upgrade_requested",
       "user.registration_pending",
       "system.announcement",
     ])

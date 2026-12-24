@@ -55,7 +55,7 @@ function NotificationListSkeleton({ label }: { label: string }) {
       className="flex flex-col gap-2"
     >
       <Skeleton shape="text" className="h-3.5" style={{ width: "48px" }} />
-      <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
+      <div className="divide-y divide-separator-border rounded-2xl surface-card">
         {["44%", "58%", "38%", "52%", "46%", "34%"].map((width) => (
           <div key={width} className="flex items-start gap-3 px-4 py-3">
             <Skeleton
@@ -229,7 +229,7 @@ export default function NotificationsPageClient() {
       ) : nowMs === null || (feed.loading && items.length === 0) ? (
         <NotificationListSkeleton label={loadingLabel} />
       ) : items.length === 0 ? (
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
+        <div className="rounded-2xl surface-card p-6">
           <EmptyState
             figure="no-prompts"
             size="section"
@@ -269,7 +269,7 @@ export default function NotificationsPageClient() {
                 >
                   {isKm ? PERIOD_LABELS[period].km : PERIOD_LABELS[period].en}
                 </h2>
-                <ul className="divide-y divide-separator-border overflow-hidden rounded-3xl border border-border-button-default bg-background-full">
+                <ul className="divide-y divide-separator-border overflow-hidden rounded-2xl surface-card">
                   {groupItems.map((item) => (
                     <li key={item.id}>
                       <NotificationRow

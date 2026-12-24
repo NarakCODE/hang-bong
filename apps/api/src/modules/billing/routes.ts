@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   ERROR_CODES,
   adminBillingSubmissionsQuerySchema,
+  createPlanUpgradeRequestBodySchema,
   createPlatformQrAccountBodySchema,
   createSubscriptionInvoiceBodySchema,
   patchPlatformQrAccountBodySchema,
@@ -26,6 +27,7 @@ import type { ZodApp } from "../../types.js"
 import {
   createAdminPlatformQr,
   createMerchantBillingInvoice,
+  createMerchantPlanUpgradeRequest,
   deleteAdminPlatformQr,
   exportAdminPlatformRevenueCsv,
   getAdminPlatformRevenue,
@@ -90,6 +92,33 @@ export async function registerBillingRoutes(app: ZodApp): Promise<void> {
         actorUserId: request.auth!.userId,
         body: request.body,
       })
+      return reply.code(201).send({ data: created })
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/billing/upgrade-requests",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("settings:billing", { isWrite: true }),
+        requireIdempotency,
+      ],
+      schema: {
+        params: storeParams,
+        body: createPlanUpgradeRequestBodySchema,
+      },
+    },
+    async (request, reply) => {
+      const created = await createMerchantPlanUpgradeRequest(
+        {
+          storeId: request.params.storeId,
+          actorUserId: request.auth!.userId,
+          requestId: request.id,
+          body: request.body,
+        },
+        { logger: request.log }
+      )
       return reply.code(201).send({ data: created })
     }
   )

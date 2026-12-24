@@ -170,7 +170,7 @@ function PolicyOverrideForm({
 
   return (
     <>
-      <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+      <div className="rounded-2xl surface-card p-5">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-headline-medium text-text-primary">
             Runtime policy override
@@ -443,7 +443,7 @@ export default function AdminCountryAccessPage() {
           aria-label="Loading country access policy"
           className="flex flex-col gap-4"
         >
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="rounded-2xl surface-card p-5">
             <div className="grid gap-4 sm:grid-cols-4">
               {Array.from({ length: 4 }).map((_, idx) => (
                 <div key={idx} className="flex flex-col gap-1.5">
@@ -487,7 +487,7 @@ export default function AdminCountryAccessPage() {
         />
       ) : (
         <>
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="rounded-2xl surface-card p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-headline-medium text-text-primary">
                 Effective geo-access policy
@@ -667,7 +667,7 @@ export default function AdminCountryAccessPage() {
                 onUpdated={invalidatePolicyQueries}
               />
 
-              <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+              <div className="rounded-2xl surface-card p-5">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="text-headline-medium text-text-primary">
                     Geo verification bypass token

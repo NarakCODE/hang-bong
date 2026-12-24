@@ -41,7 +41,8 @@ function getVariantSummary(variants: readonly ProductVariant[]): string {
     const only = variants[0]!
     return only.sku ? `${only.title} · ${only.sku}` : only.title
   }
-  const noun = PLURAL_EN.select(variants.length) === "one" ? "variant" : "variants"
+  const noun =
+    PLURAL_EN.select(variants.length) === "one" ? "variant" : "variants"
   return `${variants.length} ${noun}`
 }
 
@@ -101,10 +102,7 @@ function ProductGridCard({
   onTogglePublish,
   onPostToChannel,
   onDelete,
-}: Omit<
-  ProductGridProps,
-  "products" | "switchingPage" | "isActionPending"
-> & {
+}: Omit<ProductGridProps, "products" | "switchingPage" | "isActionPending"> & {
   product: ProductRecord
   isTogglingPublish: boolean
 }) {
@@ -117,11 +115,12 @@ function ProductGridCard({
   const metaLine = getVariantSummary(product.variants)
   const stock = getStockSummary(product.variants)
   const showActions =
-    primaryVariant !== undefined && (canEditCatalog || canAdjustStock || Boolean(botUsername?.trim()))
+    primaryVariant !== undefined &&
+    (canEditCatalog || canAdjustStock || Boolean(botUsername?.trim()))
 
   return (
     <li className="min-w-0">
-      <article className="flex h-full min-w-0 flex-col overflow-clip rounded-xl border border-border-button-default bg-background-full transition-colors duration-150 ease-out hover:border-border-button-hover">
+      <article className="flex h-full min-w-0 flex-col overflow-clip rounded-2xl surface-card transition-colors duration-150 ease-out hover:bg-background-secondary-hover">
         <Link
           href={`/dashboard/products/${product.id}`}
           className="flex min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
@@ -247,7 +246,7 @@ export function ProductGridSkeleton({
       {Array.from({ length: count }).map((_, index) => (
         <div
           key={index}
-          className="flex min-w-0 flex-col overflow-clip rounded-xl border border-border-button-default bg-background-full"
+          className="flex min-w-0 flex-col overflow-clip rounded-2xl surface-card"
         >
           <div className="relative">
             <Skeleton shape="rect" className="aspect-4/3 w-full rounded-none" />

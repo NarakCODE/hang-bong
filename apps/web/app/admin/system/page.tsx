@@ -248,7 +248,7 @@ export default function AdminSystemPage() {
           aria-label="Service and worker readiness"
           className="grid gap-4 lg:grid-cols-2"
         >
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="rounded-2xl surface-card p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-headline-medium text-text-primary">
                 API readiness
@@ -408,7 +408,7 @@ export default function AdminSystemPage() {
             </div>
           </div>
 
-          <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="rounded-2xl surface-card p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-headline-medium text-text-primary">
                 Worker readiness
@@ -551,7 +551,7 @@ export default function AdminSystemPage() {
           </div>
         </section>
 
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="rounded-2xl surface-card p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2">
               <h2 className="text-headline-medium text-text-primary">

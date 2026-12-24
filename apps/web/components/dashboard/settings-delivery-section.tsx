@@ -7,7 +7,6 @@ import {
   type Currency,
   type DeliveryFeeCollectionMode,
   type DeliveryProviderDto,
-  type DeliveryProviderPreset,
   type DeliveryRateDto,
   type DeliveryZoneDto,
 } from "@hangbong/contracts"
@@ -36,13 +35,17 @@ import {
 } from "@workspace/ui/components/base/modal/modal"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
-import { Radio, RadioGroup } from "@workspace/ui/components/base/radio/radio"
 import {
   SearchSelect,
   type SearchSelectOption,
 } from "@/components/ui/search-select"
+import { parseMinorInput } from "@/lib/delivery-money"
 import { toast } from "@/lib/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
+import {
+  DeliveryProviderDialog,
+  type DeliveryProviderDraft,
+} from "@/components/dashboard/delivery-provider-dialog"
 import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
 import { SettingsDeliveryZonesSection } from "@/components/dashboard/settings-delivery-zones-section"
 import {
@@ -68,7 +71,6 @@ import {
   patchStoreDeliverySettings,
 } from "@/lib/api/delivery"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
-import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 
 /** The option for charging the flat fee instead of a carrier rate. */
 const FALLBACK_RATE_ID = "none"
@@ -77,14 +79,6 @@ function formatMinorInput(minor: number | null, currency: Currency): string {
   if (minor === null) return ""
   if (currency === "KHR") return String(minor)
   return (minor / 100).toFixed(2)
-}
-
-function parseMinorInput(raw: string, currency: Currency): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const num = Number(trimmed)
-  if (!Number.isFinite(num) || num < 0) return Number.NaN
-  return currency === "KHR" ? Math.round(num) : Math.round(num * 100)
 }
 
 function formatRateSummary(rate: DeliveryRateDto): string {
@@ -102,54 +96,6 @@ function formatRateSummary(rate: DeliveryRateDto): string {
   if (rate.estimatedEta) parts.push(rate.estimatedEta)
   if (freeLabel) parts.push(freeLabel)
   return parts.join(" · ")
-}
-
-interface DraftRateRow {
-  localId: string
-  name: string
-  nameKm: string
-  currency: Currency
-  feeInput: string
-  thresholdInput: string
-  feeCollectionMode: DeliveryFeeCollectionMode
-  estimatedEta: string
-  zoneId: string | null
-  active: boolean
-}
-
-function buildStarterRateRows(
-  preset: DeliveryProviderPreset,
-  currency: Currency
-): DraftRateRow[] {
-  const defaultFee = currency === "KHR" ? "6000" : "1.50"
-  if (preset.suggestedRates.length === 0) {
-    return [
-      {
-        localId: crypto.randomUUID(),
-        name: "Standard delivery",
-        nameKm: "ដឹកជញ្ជូនស្តង់ដារ",
-        currency,
-        feeInput: defaultFee,
-        thresholdInput: "",
-        feeCollectionMode: preset.defaultCollectionMode,
-        estimatedEta: "Same day – 1 day",
-        zoneId: null,
-        active: true,
-      },
-    ]
-  }
-  return preset.suggestedRates.map((item, idx) => ({
-    localId: `${preset.code}-${idx}`,
-    name: item.name,
-    nameKm: item.nameKm,
-    currency,
-    feeInput: idx === 0 ? defaultFee : currency === "KHR" ? "10000" : "2.50",
-    thresholdInput: "",
-    feeCollectionMode: preset.defaultCollectionMode,
-    estimatedEta: item.estimatedEta,
-    zoneId: null,
-    active: true,
-  }))
 }
 
 export function SettingsDeliverySection({
@@ -331,174 +277,53 @@ export function SettingsDeliverySection({
   const [providerDialogOpen, setProviderDialogOpen] = React.useState(false)
   const [editingProvider, setEditingProvider] =
     React.useState<DeliveryProviderDto | null>(null)
-  const [selectedPresetCode, setSelectedPresetCode] =
-    React.useState<string>("vireak_buntham")
-  const [providerName, setProviderName] = React.useState("")
-  const [providerNameKm, setProviderNameKm] = React.useState("")
-  const [providerDesc, setProviderDesc] = React.useState("")
-  const [providerTrackingTemplate, setProviderTrackingTemplate] =
-    React.useState("")
-  const [providerSupportsCod, setProviderSupportsCod] = React.useState(true)
-  const [providerActive, setProviderActive] = React.useState(true)
-  const [providerSetDefault, setProviderSetDefault] = React.useState(false)
-  const [starterRates, setStarterRates] = React.useState<DraftRateRow[]>([])
-  const [savingProvider, setSavingProvider] = React.useState(false)
-  const savingProviderRef = React.useRef(false)
-
-  const applyPreset = (code: string) => {
-    const preset = presets.find((item) => item.code === code) ?? presets[0]!
-    setSelectedPresetCode(preset.code)
-    setProviderName(preset.isCustom ? "" : preset.name)
-    setProviderNameKm(preset.isCustom ? "" : preset.nameKm)
-    setProviderDesc(preset.description)
-    setProviderTrackingTemplate(preset.trackingUrlTemplate ?? "")
-    setProviderSupportsCod(preset.supportsCodDefault)
-    setStarterRates(buildStarterRateRows(preset, currency))
-  }
-
-  const selectedPreset = React.useMemo(
-    () => presets.find((item) => item.code === selectedPresetCode) ?? null,
-    [presets, selectedPresetCode]
-  )
 
   const openAddProviderDialog = () => {
     setEditingProvider(null)
-    applyPreset(presets[0]?.code ?? "custom")
-    setProviderActive(true)
-    setProviderSetDefault(providers.length === 0)
     setProviderDialogOpen(true)
   }
 
   const openEditProviderDialog = (provider: DeliveryProviderDto) => {
     setEditingProvider(provider)
-    setSelectedPresetCode(provider.code)
-    setProviderName(provider.name)
-    setProviderNameKm(provider.nameKm)
-    setProviderDesc(provider.description)
-    setProviderTrackingTemplate(provider.trackingUrlTemplate ?? "")
-    setProviderSupportsCod(provider.supportsCod)
-    setProviderActive(provider.active)
-    setProviderSetDefault(provider.isDefault)
-    setStarterRates([])
     setProviderDialogOpen(true)
   }
 
-  const handleSaveProvider = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (readOnly || savingProviderRef.current) return
-    const trimmedName = providerName.trim()
-    if (!trimmedName) {
-      toast.warning("Provider name is required")
-      return
-    }
-    const trimmedTemplate = providerTrackingTemplate.trim()
-    if (
-      trimmedTemplate &&
-      !trimmedTemplate.startsWith("https://") &&
-      !trimmedTemplate.startsWith("http://")
-    ) {
-      toast.warning("Tracking URL template must start with http:// or https://")
-      return
-    }
-
-    const parsedRates: Array<{
-      zoneId?: string | null
-      name: string
-      nameKm: string
-      currency: Currency
-      feeMinor: number
-      freeShippingThresholdMinor: number | null
-      feeCollectionMode: DeliveryFeeCollectionMode
-      estimatedEta: string
-      sortOrder: number
-      active: boolean
-    }> = []
-
-    if (!editingProvider) {
-      for (const [idx, row] of starterRates.entries()) {
-        const rateName = row.name.trim()
-        if (!rateName) {
-          toast.warning(`Rate #${idx + 1} needs a name`)
-          return
-        }
-        const feeMinor = parseMinorInput(row.feeInput, row.currency)
-        if (feeMinor === null || !Number.isFinite(feeMinor) || feeMinor < 0) {
-          toast.warning(`Enter a valid fee for "${rateName}"`)
-          return
-        }
-        const thresholdMinor = parseMinorInput(row.thresholdInput, row.currency)
-        if (thresholdMinor !== null && !Number.isFinite(thresholdMinor)) {
-          toast.warning(
-            `Enter a valid free-shipping threshold for "${rateName}"`
+  const handleSaveProvider = async ({
+    code,
+    rates,
+    setAsDefault,
+    ...details
+  }: DeliveryProviderDraft): Promise<boolean> => {
+    if (readOnly) return false
+    const result = await runServerAction(() =>
+      editingProvider
+        ? patchDeliveryProvider(
+            storeId,
+            editingProvider.id,
+            { ...details, setAsDefault: setAsDefault || undefined },
+            impersonationCall(impersonationSessionId)
           )
-          return
-        }
-        parsedRates.push({
-          zoneId: row.zoneId,
-          name: rateName,
-          nameKm: row.nameKm.trim(),
-          currency: row.currency,
-          feeMinor,
-          freeShippingThresholdMinor: thresholdMinor,
-          feeCollectionMode: row.feeCollectionMode,
-          estimatedEta: row.estimatedEta.trim(),
-          sortOrder: idx,
-          active: row.active,
-        })
-      }
+        : createDeliveryProvider(
+            storeId,
+            {
+              ...details,
+              code,
+              sortOrder: providers.length,
+              setAsDefault: setAsDefault || undefined,
+              rates,
+            },
+            impersonationCall(impersonationSessionId)
+          )
+    )
+    if (!result.ok) {
+      toast.warning(result.message)
+      return false
     }
-
-    savingProviderRef.current = true
-    setSavingProvider(true)
-    try {
-      const result = await runServerAction(() =>
-        editingProvider
-          ? patchDeliveryProvider(
-              storeId,
-              editingProvider.id,
-              {
-                name: trimmedName,
-                nameKm: providerNameKm.trim(),
-                description: providerDesc.trim(),
-                supportsCod: providerSupportsCod,
-                trackingUrlTemplate: trimmedTemplate || null,
-                active: providerActive,
-                setAsDefault: providerSetDefault || undefined,
-              },
-              impersonationCall(impersonationSessionId)
-            )
-          : createDeliveryProvider(
-              storeId,
-              {
-                code: selectedPresetCode,
-                name: trimmedName,
-                nameKm: providerNameKm.trim(),
-                description: providerDesc.trim(),
-                supportsCod: providerSupportsCod,
-                trackingUrlTemplate: trimmedTemplate || null,
-                sortOrder: providers.length,
-                active: providerActive,
-                setAsDefault: providerSetDefault || undefined,
-                rates: parsedRates,
-              },
-              impersonationCall(impersonationSessionId)
-            )
-      )
-      if (!result.ok) {
-        toast.warning(result.message)
-        return
-      }
-      setProviderDialogOpen(false)
-      await invalidateDelivery()
-      toast.success(
-        editingProvider
-          ? "Delivery provider updated"
-          : "Delivery provider added"
-      )
-    } finally {
-      savingProviderRef.current = false
-      setSavingProvider(false)
-    }
+    toast.success(
+      editingProvider ? "Delivery provider updated" : "Delivery provider added"
+    )
+    void invalidateDelivery()
+    return true
   }
 
   // Add / Edit Rate dialog state
@@ -1195,416 +1020,15 @@ export function SettingsDeliverySection({
         readOnly={readOnly}
       />
 
-      {/* Add / Edit Provider Dialog */}
-      <Modal
+      <DeliveryProviderDialog
         isOpen={providerDialogOpen}
-        onOpenChange={(nextOpen) => {
-          if (!savingProviderRef.current) setProviderDialogOpen(nextOpen)
-        }}
-      >
-        <ModalHeader
-          title={
-            editingProvider ? "Edit delivery provider" : "Add delivery provider"
-          }
-          description={
-            editingProvider
-              ? "Update courier details, COD availability, and tracking template."
-              : "Select a Cambodian carrier preset or configure a custom delivery fleet with starter rates."
-          }
-        />
-        <ModalBody>
-          <form
-            id="delivery-provider-form"
-            onSubmit={(event) => void handleSaveProvider(event)}
-            className="flex flex-col gap-6"
-          >
-            <div className="flex flex-col gap-4">
-              <h3 className="text-headline-medium text-text-primary">
-                Provider details
-              </h3>
-
-              {!editingProvider ? (
-                <SearchSelect
-                  label="Carrier preset"
-                  placeholder="Search carrier presets"
-                  emptyMessage="No carrier presets found"
-                  options={presets.map((preset) => ({
-                    id: preset.code,
-                    label: preset.name,
-                    keywords: [preset.nameKm, preset.code],
-                    content: (
-                      <span className="flex min-w-0 items-center gap-2">
-                        <DeliveryProviderLogo
-                          code={preset.code}
-                          name={preset.name}
-                          size="sm"
-                        />
-                        <span className="flex min-w-0 flex-col gap-0.5">
-                          <span className="truncate">{preset.name}</span>
-                          {preset.nameKm ? (
-                            <span className="truncate text-body-2-regular leading-relaxed text-text-secondary">
-                              {preset.nameKm}
-                            </span>
-                          ) : null}
-                        </span>
-                      </span>
-                    ),
-                  }))}
-                  value={selectedPresetCode}
-                  onChange={applyPreset}
-                />
-              ) : null}
-
-              <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-2">
-                <Input
-                  id="provider-name"
-                  label="Display name"
-                  placeholder="Vireak Buntham (VET Express)"
-                  value={providerName}
-                  isRequired
-                  autoFocus={Boolean(editingProvider)}
-                  onChange={(value) => setProviderName(value)}
-                />
-                <Input
-                  id="provider-name-km"
-                  label="Khmer name"
-                  placeholder="វីរៈ ប៊ុនថាំ"
-                  value={providerNameKm}
-                  onChange={(value) => setProviderNameKm(value)}
-                  hint="Optional"
-                />
-              </div>
-
-              <Input
-                id="provider-description"
-                label="Description"
-                placeholder="Nationwide express parcel courier"
-                value={providerDesc}
-                onChange={(value) => setProviderDesc(value)}
-                hint="Optional"
-              />
-
-              <Input
-                id="provider-tracking-template"
-                label="Tracking URL template"
-                placeholder="https://courier.example/track?id={tracking_number}"
-                hint="Include {tracking_number} where the parcel tracking code should be inserted."
-                value={providerTrackingTemplate}
-                onChange={(value) => setProviderTrackingTemplate(value)}
-                inputClassName="font-mono"
-              />
-            </div>
-
-            <div
-              role="separator"
-              className="h-px w-full shrink-0 bg-separator-border"
-            />
-
-            <div className="flex flex-col gap-3">
-              <h3 className="text-headline-medium text-text-primary">
-                Checkout options
-              </h3>
-
-              <div className="divide-y divide-separator-border rounded-xl bg-background-secondary-default">
-                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-body-medium text-text-primary">
-                      Supports Cash on Delivery (COD)
-                    </span>
-                    <span className="text-body-2-regular text-text-secondary">
-                      Allow COD checkout when customers select this carrier.
-                    </span>
-                  </div>
-                  <Switch
-                    aria-label="Supports Cash on Delivery"
-                    isSelected={providerSupportsCod}
-                    onChange={setProviderSupportsCod}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-body-medium text-text-primary">
-                      Set as default provider
-                    </span>
-                    <span className="text-body-2-regular text-text-secondary">
-                      Pre-select this carrier for new orders when available.
-                    </span>
-                  </div>
-                  <Switch
-                    aria-label="Set as default provider"
-                    isSelected={providerSetDefault}
-                    onChange={setProviderSetDefault}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-body-medium text-text-primary">
-                      Active at checkout
-                    </span>
-                    <span className="text-body-2-regular text-text-secondary">
-                      Make this carrier visible in storefront and chat checkout.
-                    </span>
-                  </div>
-                  <Switch
-                    aria-label="Active at checkout"
-                    isSelected={providerActive}
-                    onChange={setProviderActive}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {!editingProvider ? (
-              <>
-                <div
-                  role="separator"
-                  className="h-px w-full shrink-0 bg-separator-border"
-                />
-
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <h3 className="text-headline-medium text-text-primary">
-                        Initial rates
-                      </h3>
-                      <p className="text-body-2-regular text-text-secondary">
-                        Created alongside this provider. You can edit or add
-                        more anytime.
-                      </p>
-                    </div>
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      leadingIcon={RiAddLine}
-                      type="button"
-                      onClick={() =>
-                        setStarterRates((prev) => [
-                          ...prev,
-                          {
-                            localId: crypto.randomUUID(),
-                            name: "",
-                            nameKm: "",
-                            currency,
-                            feeInput: currency === "KHR" ? "6000" : "1.50",
-                            thresholdInput: "",
-                            feeCollectionMode: "included_in_order",
-                            estimatedEta: "",
-                            zoneId: null,
-                            active: true,
-                          },
-                        ])
-                      }
-                    >
-                      Add rate
-                    </Button>
-                  </div>
-
-                  <div className="flex flex-col gap-4">
-                    {starterRates.map((row, idx) => (
-                      <div
-                        key={row.localId}
-                        className="flex flex-col gap-4 rounded-xl bg-background-secondary-default p-5"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-medium text-text-primary tabular-nums">
-                            Rate #{idx + 1}
-                          </span>
-                          {starterRates.length > 1 ? (
-                            <Button
-                              variant="secondary"
-                              size="small"
-                              type="button"
-                              onClick={() =>
-                                setStarterRates((prev) =>
-                                  prev.filter(
-                                    (item) => item.localId !== row.localId
-                                  )
-                                )
-                              }
-                              className="text-text-error-primary"
-                            >
-                              Remove
-                            </Button>
-                          ) : null}
-                        </div>
-
-                        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-2">
-                          <Input
-                            label="Name"
-                            placeholder="Phnom Penh"
-                            value={row.name}
-                            isRequired
-                            onChange={(nextValue) => {
-                              const value = nextValue
-                              setStarterRates((prev) =>
-                                prev.map((item) =>
-                                  item.localId === row.localId
-                                    ? { ...item, name: value }
-                                    : item
-                                )
-                              )
-                            }}
-                          />
-                          <Input
-                            label="Khmer name"
-                            placeholder="ភ្នំពេញ"
-                            value={row.nameKm}
-                            onChange={(nextValue) => {
-                              const value = nextValue
-                              setStarterRates((prev) =>
-                                prev.map((item) =>
-                                  item.localId === row.localId
-                                    ? { ...item, nameKm: value }
-                                    : item
-                                )
-                              )
-                            }}
-                            hint="Optional"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-2">
-                          <LabeledField label="Currency">
-                            {(labelId) => (
-                              <RadioGroup
-                                orientation="horizontal"
-                                aria-labelledby={labelId}
-                                value={row.currency}
-                                className="min-h-9 flex-row items-center gap-4"
-                                onChange={(nextValue) =>
-                                  setStarterRates((prev) =>
-                                    prev.map((item) =>
-                                      item.localId === row.localId
-                                        ? {
-                                            ...item,
-                                            currency: nextValue as Currency,
-                                          }
-                                        : item
-                                    )
-                                  )
-                                }
-                              >
-                                <Radio value="USD">USD ($)</Radio>
-                                <Radio value="KHR">KHR (៛)</Radio>
-                              </RadioGroup>
-                            )}
-                          </LabeledField>
-
-                          <Select
-                            label="Fee collection"
-
-                            className="w-full"
-                            selectedKey={row.feeCollectionMode}
-                            onSelectionChange={(key) => {
-                              const nextValue = String(key)
-                              setStarterRates((prev) =>
-                                prev.map((item) =>
-                                  item.localId === row.localId
-                                    ? {
-                                        ...item,
-                                        feeCollectionMode:
-                                          nextValue as DeliveryFeeCollectionMode,
-                                      }
-                                    : item
-                                )
-                              )
-                            }}
-                          >
-                            <SelectItem id="included_in_order">
-                              Included in order total
-                            </SelectItem>
-                            <SelectItem id="pay_to_courier">
-                              Pay directly to courier
-                            </SelectItem>
-                          </Select>
-                        </div>
-
-                        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-4 sm:grid-cols-3">
-                          <NumberInput
-                            label={`Fee (${row.currency})`}
-                            min={0}
-                            step={row.currency === "KHR" ? "100" : "0.01"}
-                            value={row.feeInput}
-                            isRequired
-                            onChange={(nextValue) => {
-                              const value = nextValue
-                              setStarterRates((prev) =>
-                                prev.map((item) =>
-                                  item.localId === row.localId
-                                    ? { ...item, feeInput: value }
-                                    : item
-                                )
-                              )
-                            }}
-                            inputClassName="font-mono tabular-nums"
-                          />
-
-                          <NumberInput
-                            label={`Free over (${row.currency})`}
-                            min={0}
-                            step={row.currency === "KHR" ? "100" : "0.01"}
-                            value={row.thresholdInput}
-                            onChange={(nextValue) => {
-                              const value = nextValue
-                              setStarterRates((prev) =>
-                                prev.map((item) =>
-                                  item.localId === row.localId
-                                    ? { ...item, thresholdInput: value }
-                                    : item
-                                )
-                              )
-                            }}
-                            hint="Optional"
-                            inputClassName="font-mono tabular-nums"
-                          />
-
-                          <Input
-                            label="Estimated ETA"
-                            placeholder="1 – 2 days"
-                            value={row.estimatedEta}
-                            onChange={(nextValue) => {
-                              const value = nextValue
-                              setStarterRates((prev) =>
-                                prev.map((item) =>
-                                  item.localId === row.localId
-                                    ? { ...item, estimatedEta: value }
-                                    : item
-                                )
-                              )
-                            }}
-                            hint="Optional"
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : null}
-          </form>
-        </ModalBody>
-        <ModalFooter className="gap-3 px-6 py-4">
-          <Button
-            variant="secondary"
-            size="small"
-            type="button"
-            disabled={savingProvider}
-            onClick={() => setProviderDialogOpen(false)}
-          >
-            Cancel
-          </Button>
-          <LoadingButton
-            size="small"
-            isLoading={savingProvider}
-            type="submit"
-            form="delivery-provider-form"
-          >
-            {editingProvider ? "Save provider" : "Add provider"}
-          </LoadingButton>
-        </ModalFooter>
-      </Modal>
+        onOpenChange={setProviderDialogOpen}
+        provider={editingProvider}
+        presets={presets}
+        currency={currency}
+        defaultSelected={providers.length === 0}
+        onSave={handleSaveProvider}
+      />
 
       {/* Add / Edit Rate Dialog */}
       <Modal

@@ -509,7 +509,7 @@ function VerificationQueueTab({
           aria-label="Loading subscription submissions"
           className="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]"
         >
-          <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
+          <div className="divide-y divide-separator-border rounded-2xl surface-card">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div key={idx} className="flex flex-col gap-1.5 px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
@@ -543,7 +543,7 @@ function VerificationQueueTab({
               </div>
             ))}
           </div>
-          <div className="flex min-w-0 flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex min-w-0 flex-col gap-5 rounded-2xl surface-card p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <Skeleton
@@ -577,7 +577,7 @@ function VerificationQueueTab({
           </div>
         </div>
       ) : submissions.length === 0 ? (
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
+        <div className="rounded-2xl surface-card p-6">
           <EmptyState
             figure="no-usage"
             size="page"
@@ -594,7 +594,7 @@ function VerificationQueueTab({
           )}
         >
           <div className="flex min-w-0 flex-col gap-3">
-            <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
+            <div className="divide-y divide-separator-border rounded-2xl surface-card">
               {submissions.map((item) => {
                 const isSelected = selected?.id === item.id
                 const meta = SUBMISSION_STATUS_META[item.status]
@@ -657,7 +657,7 @@ function VerificationQueueTab({
           </div>
 
           {selected ? (
-            <div className="flex min-w-0 flex-col gap-5 rounded-3xl border border-border-button-default bg-background-full p-5">
+            <div className="flex min-w-0 flex-col gap-5 rounded-2xl surface-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -959,7 +959,7 @@ function PlatformQrsTab({
           role="status"
           aria-busy="true"
           aria-label="Loading platform QR accounts"
-          className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full"
+          className="divide-y divide-separator-border rounded-2xl surface-card"
         >
           {Array.from({ length: 2 }).map((_, idx) => (
             <div key={idx} className="flex items-center gap-3 p-4">
@@ -975,7 +975,7 @@ function PlatformQrsTab({
           ))}
         </div>
       ) : accounts.length === 0 ? (
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-6">
+        <div className="rounded-2xl surface-card p-6">
           <EmptyState
             figure="drop-files"
             size="page"
@@ -984,7 +984,7 @@ function PlatformQrsTab({
           />
         </div>
       ) : (
-        <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
+        <div className="divide-y divide-separator-border rounded-2xl surface-card">
           {accounts.map((account) => {
             const safeUrl = toSafeMediaUrl(account.qrImageUrl)
             const isBusy = busyId === account.id
@@ -1493,7 +1493,7 @@ function RevenueAndPlansTab({
           {Array.from({ length: 4 }).map((_, idx) => (
             <div
               key={idx}
-              className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5"
+              className="flex flex-col gap-1 rounded-2xl surface-card p-5"
             >
               <Skeleton
                 shape="text"
@@ -1521,7 +1521,7 @@ function RevenueAndPlansTab({
             revenueSwitching && "opacity-60"
           )}
         >
-          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-1 rounded-2xl surface-card p-5">
             <span className="text-body-2-medium text-text-secondary">
               Subscription revenue (USD)
             </span>
@@ -1533,7 +1533,7 @@ function RevenueAndPlansTab({
             </span>
           </div>
 
-          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-1 rounded-2xl surface-card p-5">
             <span className="text-body-2-medium text-text-secondary">
               Subscription revenue (KHR)
             </span>
@@ -1545,7 +1545,7 @@ function RevenueAndPlansTab({
             </span>
           </div>
 
-          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-1 rounded-2xl surface-card p-5">
             <span className="text-body-2-medium text-text-secondary">
               Estimated MRR (USD)
             </span>
@@ -1559,7 +1559,7 @@ function RevenueAndPlansTab({
             </span>
           </div>
 
-          <div className="flex flex-col gap-1 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="flex flex-col gap-1 rounded-2xl surface-card p-5">
             <span className="text-body-2-medium text-text-secondary">
               Attention required
             </span>

@@ -38,6 +38,7 @@ import {
 export const PLATFORM_NOTIFICATION_TYPES = [
   "kyc.submitted",
   "subscription.payment_submitted",
+  "subscription.upgrade_requested",
   "user.registration_pending",
   "system.announcement",
 ] as const satisfies readonly NotificationType[]

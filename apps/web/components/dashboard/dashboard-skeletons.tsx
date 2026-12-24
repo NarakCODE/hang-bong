@@ -19,7 +19,7 @@ export function DashboardListSkeleton({
       role="status"
       aria-busy="true"
       aria-label={label}
-      className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full"
+      className="divide-y divide-separator-border overflow-hidden rounded-2xl surface-card"
     >
       {Array.from({ length: rows }).map((_, index) => (
         <div
@@ -127,16 +127,14 @@ export function DashboardQueryError({
   message: string
   onRetry: () => void
   retrying?: boolean
-  /** Off inside a card that already has a border. */
+  /** Off inside a card that is already a card. */
   framed?: boolean
 }) {
   return (
     <div
       className={cx(
         "p-6",
-        framed
-          ? "rounded-3xl border border-border-button-default bg-background-full"
-          : "border-t border-separator-border"
+        framed ? "rounded-2xl surface-card" : "border-t border-separator-border"
       )}
     >
       <EmptyState

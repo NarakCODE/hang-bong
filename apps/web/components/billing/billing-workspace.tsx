@@ -12,6 +12,7 @@ import {
 } from "@hangbong/contracts"
 import {
   RiFileTextLine,
+  RiMessage3Line,
   RiQrCodeLine,
   RiRefreshLine,
   RiUpload2Line,
@@ -41,6 +42,7 @@ import {
 import { cx } from "@workspace/ui/utils/cx"
 import { ProgressBar } from "@workspace/ui/components/base/progress/progress"
 import { toast } from "@/lib/toast"
+import { PlanUpgradeRequestDialog } from "@/components/billing/plan-upgrade-request-dialog"
 import { SubscriptionPlanMatrix } from "@/components/billing/subscription-plan-matrix"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { LightboxImage } from "@/components/ui/image-lightbox"
@@ -119,7 +121,7 @@ function readFileBase64(file: File): Promise<string> {
 }
 
 export function BillingWorkspace() {
-  const { activeStore, role } = useHangBong()
+  const { activeStore, ownerProfile, role } = useHangBong()
   const impersonation = useImpersonationSession()
   const canManageBilling =
     !impersonation && hasStorePermission(role, "settings:billing")
@@ -139,6 +141,9 @@ export function BillingWorkspace() {
     React.useState<PaidSubscriptionPlanCode | null>(null)
   const [activeInvoice, setActiveInvoice] =
     React.useState<SubscriptionInvoiceDto | null>(null)
+
+  const [requestPlan, setRequestPlan] =
+    React.useState<PaidSubscriptionPlanCode | null>(null)
 
   const overview = billingQuery.data ?? null
 
@@ -165,6 +170,11 @@ export function BillingWorkspace() {
 
   const handleSelectPlan = async (planCode: PaidSubscriptionPlanCode) => {
     if (!activeStore.id || !canManageBilling || creatingPlan) return
+    // With no HangBong QR to pay to, the shop asks the super admin instead.
+    if (overview && overview.platformQrAccounts.length === 0) {
+      setRequestPlan(planCode)
+      return
+    }
     setCreatingPlan(planCode)
     try {
       const matchingQr = overview?.platformQrAccounts.find(
@@ -179,6 +189,11 @@ export function BillingWorkspace() {
         })
       )
       if (!res.ok) {
+        if (res.code === "PAYMENT_NOT_CONFIGURED") {
+          setRequestPlan(planCode)
+          void invalidateBilling()
+          return
+        }
         toast.error(res.message)
         return
       }
@@ -252,6 +267,18 @@ export function BillingWorkspace() {
     type: "gray" as ChipTone,
   }
   const usdRate = overview.usdToKhrRate
+  const paidPlans = overview.plans
+    .filter((plan) => plan.active && plan.code !== "free")
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+  const currentSort = currentPlan?.sortOrder ?? 0
+  const suggestedPlan = (
+    paidPlans.find((plan) => plan.sortOrder > currentSort) ?? paidPlans.at(-1)
+  )?.code as PaidSubscriptionPlanCode | undefined
+  const pendingRequest = overview.pendingUpgradeRequest
+  const pendingRequestPlanName = pendingRequest
+    ? (overview.plans.find((plan) => plan.code === pendingRequest.planCode)
+        ?.name ?? pendingRequest.planCode)
+    : null
   const yearlySavingsPercent = computeYearlySavingsPercent(overview.plans)
   const yearlyLabel =
     yearlySavingsPercent > 0
@@ -290,6 +317,18 @@ export function BillingWorkspace() {
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canManageBilling && suggestedPlan ? (
+            <Button
+              variant="secondary"
+              leadingIcon={RiMessage3Line}
+              type="button"
+              onClick={() =>
+                setRequestPlan(pendingRequest?.planCode ?? suggestedPlan)
+              }
+            >
+              Contact HangBong
+            </Button>
+          ) : null}
           <Select
             aria-label={`${billingCycle === "yearly" ? yearlyLabel : "Monthly"} — Billing cycle`}
             className="min-w-36 justify-between"
@@ -319,6 +358,21 @@ export function BillingWorkspace() {
           </Select>
         </div>
       </div>
+
+      {pendingRequest ? (
+        <div
+          role="status"
+          className="flex flex-col gap-0.5 rounded-xl border border-transparent bg-status-blue-background px-4 py-3"
+        >
+          <span className="text-body-medium text-status-blue-text">
+            {`You asked HangBong for the ${pendingRequestPlanName} plan (${pendingRequest.billingCycle})`}
+          </span>
+          <span className="text-body-2-regular break-words text-status-blue-text">
+            Sent {formatDateShort(pendingRequest.createdAt)}. We will contact
+            you at {pendingRequest.contact}.
+          </span>
+        </div>
+      ) : null}
 
       {openInvoice ? (
         <div className="flex flex-col gap-3 rounded-xl border border-transparent bg-status-yellow-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -351,7 +405,7 @@ export function BillingWorkspace() {
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="flex flex-col justify-between gap-4 rounded-2xl surface-card p-5">
           <div className="flex flex-col gap-1">
             <span className="text-body-2-medium text-text-secondary">
               Current plan
@@ -386,7 +440,7 @@ export function BillingWorkspace() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-full p-5 lg:col-span-2">
+        <div className="flex flex-col gap-3 rounded-2xl surface-card p-5 lg:col-span-2">
           <span className="text-body-2-medium text-text-secondary">
             Plan usage & entitlements
           </span>
@@ -451,7 +505,11 @@ export function BillingWorkspace() {
                 figure="no-usage"
                 size="inline"
                 title="No subscription invoices yet"
-                description="Select a paid plan above to generate a HangBong QR invoice and submit your bank transfer proof."
+                description={
+                  overview.platformQrAccounts.length > 0
+                    ? "Select a paid plan above to generate a HangBong QR invoice and submit your bank transfer proof."
+                    : "Choose a paid plan above and HangBong will contact you to set it up."
+                }
               />
             </DataTableMessage>
           ) : (
@@ -594,6 +652,19 @@ export function BillingWorkspace() {
           )}
         </DataTableCard>
       </section>
+
+      <PlanUpgradeRequestDialog
+        planCode={requestPlan}
+        plans={paidPlans}
+        billingCycle={billingCycle}
+        defaultContact={
+          pendingRequest?.contact ??
+          (/[@\d]/.test(ownerProfile.contact) ? ownerProfile.contact : "")
+        }
+        storeId={activeStore.id}
+        onClose={() => setRequestPlan(null)}
+        onSent={invalidateBilling}
+      />
 
       <BillingInvoiceDialog
         invoice={activeInvoice}

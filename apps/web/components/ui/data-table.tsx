@@ -54,7 +54,7 @@ export function DataTableCard({
       data-plain={hasToolbar ? undefined : ""}
       aria-busy={isBusy || undefined}
       className={cx(
-        "flex w-full min-w-0 flex-col overflow-clip rounded-2xl border border-border-table bg-background-full",
+        "flex w-full min-w-0 flex-col overflow-clip rounded-2xl surface-card",
         hasToolbar && "pt-2",
         footer && "pb-3",
         className

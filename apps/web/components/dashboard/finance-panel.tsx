@@ -541,7 +541,7 @@ export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
         />
 
         {methodSegments.length > 0 ? (
-          <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+          <div className="min-w-0 rounded-2xl surface-card p-5">
             <div className="flex items-center justify-between gap-3">
               <h3 className="min-w-0 truncate text-headline-medium text-text-primary">
                 Settlement mix by method

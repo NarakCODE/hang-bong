@@ -513,6 +513,35 @@ export type CreateSubscriptionInvoiceBody = z.infer<
   typeof createSubscriptionInvoiceBodySchema
 >
 
+export const createPlanUpgradeRequestBodySchema = z.object({
+  planCode: paidSubscriptionPlanCodeSchema,
+  billingCycle: subscriptionBillingCycleSchema.default("monthly"),
+  contact: z
+    .string()
+    .trim()
+    .min(3, "Enter a Telegram username, phone number or email.")
+    .max(120, "Contact must be 120 characters or fewer."),
+  message: z
+    .string()
+    .trim()
+    .max(500, "Message must be 500 characters or fewer.")
+    .optional(),
+})
+export type CreatePlanUpgradeRequestBody = z.infer<
+  typeof createPlanUpgradeRequestBodySchema
+>
+
+/** A plan change that a store asked the super admin for and that is still open. */
+export const planUpgradeRequestSchema = z.object({
+  id: z.uuid(),
+  planCode: paidSubscriptionPlanCodeSchema,
+  billingCycle: subscriptionBillingCycleSchema,
+  contact: z.string(),
+  message: z.string().nullable(),
+  createdAt: z.string(),
+})
+export type PlanUpgradeRequestDto = z.infer<typeof planUpgradeRequestSchema>
+
 export const submitSubscriptionPaymentProofBodySchema = z
   .object({
     platformQrAccountId: z.uuid().optional(),
@@ -620,6 +649,7 @@ export const storeBillingOverviewSchema = z.object({
   plans: z.array(subscriptionPlanSchema),
   invoices: z.array(subscriptionInvoiceSchema),
   platformQrAccounts: z.array(platformQrAccountSchema),
+  pendingUpgradeRequest: planUpgradeRequestSchema.nullable().default(null),
   usdToKhrRate: z.number().int().positive(),
 })
 export type StoreBillingOverviewDto = z.infer<typeof storeBillingOverviewSchema>
