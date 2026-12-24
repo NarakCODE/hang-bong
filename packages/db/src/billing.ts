@@ -22,6 +22,7 @@ import {
   computeNextSubscriptionPeriod,
   convertMinorWithRate,
   normalizeTransactionRef,
+  planUpgradeRequestSchema,
   type AdminAssignedUserPlanDto,
   type AdminBillingSubmissionsQuery,
   type AdminPlanActivationStatus,
@@ -32,6 +33,7 @@ import {
   type Currency,
   type PatchPlatformQrAccountBody,
   type PatchSubscriptionPlanBody,
+  type PlanUpgradeRequestDto,
   type PlatformQrAccountDto,
   type PlatformRevenueQuery,
   type PlatformRevenueResponse,
@@ -47,6 +49,7 @@ import {
 import { getDb, type Database, type Transaction } from "./client.js"
 import { CommerceError } from "./commerce.js"
 import {
+  platformAuditLogs,
   platformQrAccounts,
   products,
   storeEntitlements,
@@ -69,6 +72,15 @@ import {
 const INVOICE_DUE_DAYS = 7
 const EXPIRING_SOON_DAYS = 7
 const GRACE_PERIOD_DAYS = 3
+const UPGRADE_REQUEST_OPEN_DAYS = 30
+
+export const PLAN_UPGRADE_REQUESTED_ACTION = "subscription.upgrade_requested"
+
+/** Either of these answers an upgrade request, so it is no longer open. */
+const PLAN_CHANGED_ACTIONS = [
+  "store.plan_activated",
+  "subscription.payment_approved",
+]
 
 function isPgUniqueViolation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false
@@ -543,6 +555,42 @@ export async function ensureStoreSubscription(
   return reloaded
 }
 
+/**
+ * The store's newest upgrade request, read from the platform audit log. It
+ * stays open until a plan is activated for the store or 30 days pass.
+ */
+export async function getPendingPlanUpgradeRequest(
+  storeId: string,
+  now = new Date()
+): Promise<PlanUpgradeRequestDto | null> {
+  const [latest] = await getDb()
+    .select()
+    .from(platformAuditLogs)
+    .where(
+      and(
+        eq(platformAuditLogs.storeId, storeId),
+        inArray(platformAuditLogs.action, [
+          PLAN_UPGRADE_REQUESTED_ACTION,
+          ...PLAN_CHANGED_ACTIONS,
+        ]),
+        gte(
+          platformAuditLogs.createdAt,
+          new Date(now.getTime() - UPGRADE_REQUEST_OPEN_DAYS * 86_400_000)
+        )
+      )
+    )
+    .orderBy(desc(platformAuditLogs.createdAt), desc(platformAuditLogs.id))
+    .limit(1)
+  if (!latest || latest.action !== PLAN_UPGRADE_REQUESTED_ACTION) return null
+
+  const parsed = planUpgradeRequestSchema.safeParse({
+    ...latest.metadata,
+    id: latest.id,
+    createdAt: latest.createdAt.toISOString(),
+  })
+  return parsed.success ? parsed.data : null
+}
+
 export async function getStoreBillingOverview(
   storeId: string,
   options?: {
@@ -559,6 +607,7 @@ export async function getStoreBillingOverview(
     [productCount],
     [staffCount],
     [storeRow],
+    pendingUpgradeRequest,
   ] = await Promise.all([
     ensureStoreSubscription(db, storeId),
     db
@@ -587,6 +636,7 @@ export async function getStoreBillingOverview(
       .from(stores)
       .where(eq(stores.id, storeId))
       .limit(1),
+    getPendingPlanUpgradeRequest(storeId),
   ])
 
   let storesCount = 1
@@ -651,6 +701,7 @@ export async function getStoreBillingOverview(
       )
     }),
     platformQrAccounts: qrRows.map(toPlatformQrAccountDto),
+    pendingUpgradeRequest,
     usdToKhrRate: DEFAULT_USD_TO_KHR_RATE,
   }
 }

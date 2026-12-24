@@ -316,6 +316,7 @@ export {
   archivePlatformQrAccount,
   createPlatformQrAccount,
   createSubscriptionInvoice,
+  PLAN_UPGRADE_REQUESTED_ACTION,
   ensureStoreSubscription,
   expireDueSubscriptionInvoices,
   getPlatformSubscriptionRevenue,

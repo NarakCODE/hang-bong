@@ -734,6 +734,7 @@ export function NotificationsProvider({
             commitLive(frame.notification)
             if (
               frame.notification.type === "subscription.payment_submitted" ||
+              frame.notification.type === "subscription.upgrade_requested" ||
               frame.notification.type === "user.registration_pending"
             ) {
               void queryClient.invalidateQueries({

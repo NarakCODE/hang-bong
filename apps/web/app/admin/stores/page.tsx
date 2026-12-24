@@ -1483,10 +1483,22 @@ function AdminStoresContent() {
   const [query, setQuery] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
   const [planFilter, setPlanFilter] = React.useState<PlanFilter>("all")
+  const linkedStoreId = searchParams.get("store")
+  const linkedTab: DrawerTab =
+    searchParams.get("tab") === "entitlements" ? "entitlements" : "health"
   const [selectedStoreId, setSelectedStoreId] = React.useState<string | null>(
-    () => searchParams.get("store")
+    linkedStoreId
   )
-  const [drawerTab, setDrawerTab] = React.useState<DrawerTab>("health")
+  const [drawerTab, setDrawerTab] = React.useState<DrawerTab>(linkedTab)
+  // An alert can link to a store while this page is already open.
+  const [openedStoreId, setOpenedStoreId] = React.useState(linkedStoreId)
+  if (linkedStoreId !== openedStoreId) {
+    setOpenedStoreId(linkedStoreId)
+    if (linkedStoreId) {
+      setSelectedStoreId(linkedStoreId)
+      setDrawerTab(linkedTab)
+    }
+  }
   const [retainedDrawerStore, setRetainedDrawerStore] =
     React.useState<AdminStoreRecord | null>(null)
 
