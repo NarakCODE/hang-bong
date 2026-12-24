@@ -7,7 +7,7 @@ import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-but
 import { Input } from "@workspace/ui/components/base/input/input"
 import { AuthCodeField } from "@/components/auth/auth-code-field"
 import { AuthNotice } from "@/components/auth/auth-notice"
-import { AuthShell } from "@/components/auth/auth-shell"
+import { AuthHeading, AuthShell } from "@/components/auth/auth-shell"
 import { PasswordField } from "@/components/auth/password-field"
 import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
@@ -332,10 +332,32 @@ export function ForgotPasswordForm({
     )
 
   return (
-    <AuthShell mainLabel={mainLabel} logoHref="/login">
-      <h1 className="text-center text-title-1-medium text-text-primary">
-        {heading}
-      </h1>
+    <AuthShell
+      mainLabel={mainLabel}
+      logoHref="/login"
+      headline="Lost the key? We'll cut you a new one."
+    >
+      <AuthHeading title={heading}>
+        {activeStep === "success" ? null : activeStep === "verify" ? (
+          <>
+            If an account exists for{" "}
+            <span className="font-medium text-text-primary">
+              {pendingEmail}
+            </span>
+            , enter the 6-digit verification code sent to your inbox.
+          </>
+        ) : activeStep === "password" ? (
+          <>
+            Choose a new password for{" "}
+            <span className="font-medium text-text-primary">
+              {pendingEmail}
+            </span>
+            .
+          </>
+        ) : (
+          "Enter your work email and we will send a 6-digit verification code if an account exists."
+        )}
+      </AuthHeading>
 
       {activeStep === "success" ? (
         <>
@@ -352,28 +374,6 @@ export function ForgotPasswordForm({
         </>
       ) : (
         <>
-          <p className="mx-auto mt-2 max-w-prose text-center text-body-regular text-text-secondary">
-            {activeStep === "verify" ? (
-              <>
-                If an account exists for{" "}
-                <span className="text-body-medium text-text-primary">
-                  {pendingEmail}
-                </span>
-                , enter the 6-digit verification code sent to your inbox.
-              </>
-            ) : activeStep === "password" ? (
-              <>
-                Choose a new password for{" "}
-                <span className="text-body-medium text-text-primary">
-                  {pendingEmail}
-                </span>
-                .
-              </>
-            ) : (
-              "Enter your work email and we will send a 6-digit verification code if an account exists."
-            )}
-          </p>
-
           {activeStep === "verify" ? (
             <>
               <ActionForm
@@ -385,8 +385,9 @@ export function ForgotPasswordForm({
               >
                 <input type="hidden" name="step" value="verify" />
 
-                <div className="flex items-center justify-center transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+                <div className="transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
                   <AuthCodeField
+                    align="start"
                     value={code}
                     onChange={(next) => {
                       setCode(next)
@@ -584,7 +585,7 @@ export function ForgotPasswordForm({
             </ActionForm>
           )}
 
-          <p className="mt-6 text-center text-body-regular text-text-secondary">
+          <p className="mt-6 text-body-regular text-text-secondary">
             Remembered your password?{" "}
             <TextNextLink href="/login">Back to sign in</TextNextLink>
           </p>

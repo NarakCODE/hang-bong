@@ -204,29 +204,21 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     assert.match(signupHtml, /name="email"/)
     assert.doesNotMatch(signupHtml, /name="password"/)
     assert.match(signupHtml, /Send verification code/)
-    assert.match(signupHtml, /aria-label="Authentication mode"/)
+    assert.match(signupHtml, /Already have a shop\?/)
     assert.match(signupHtml, /href="\/login\?next=%2Fonboarding"/)
-    assert.doesNotMatch(signupHtml, /Already have an account\?/)
+    assert.match(signupHtml, /Your shop could be open tonight\./)
 
     const loginHtml = renderToStaticMarkup(
       await LoginPage({
         searchParams: Promise.resolve({}),
       })
     )
-    assert.match(loginHtml, /aria-label="Authentication mode"/)
+    assert.match(loginHtml, /New to HangBong\?/)
     assert.match(loginHtml, /href="\/signup"/)
-    assert.match(loginHtml, /Create account/)
-    assert.doesNotMatch(loginHtml, /New to HangBong\?/)
-    assert.match(loginHtml, /aria-label="Workspace overview"/)
-    assert.match(loginHtml, /Every order, payment and store in one place\./)
-    assert.match(loginHtml, /\/editorial\/auth-aside-[a-z-]+\.jpg/)
-    assert.doesNotMatch(loginHtml, /bg-bg-black/)
-    assert.doesNotMatch(loginHtml, /<aside[^>]*class="[^"]*\bdark\b/)
+    assert.match(loginHtml, /Create an account/)
+    assert.match(loginHtml, /See what sold while you were closed\./)
+    assert.match(loginHtml, /\/editorial\/auth-shophouse-dusk\.jpg/)
     assert.match(loginHtml, /Switch to dark mode/)
-    assert.doesNotMatch(loginHtml, /auth-marquee-track/)
-    assert.match(loginHtml, /One stock count/)
-    assert.doesNotMatch(loginHtml, /cambodia-dot-pulse/)
-    assert.doesNotMatch(loginHtml, /class="dark min-h-screen/)
     assert.match(loginHtml, /M27,30 H32 A4,4/)
     assert.match(loginHtml, /font-brand[^>]*>HangBong</)
   } finally {
@@ -292,7 +284,7 @@ test("LoginPage and SignupPage render Telegram OAuth button, stack Google + Tele
     )
     assert.doesNotMatch(mfaHtml, /Continue with Google/)
     assert.doesNotMatch(mfaHtml, /Continue with Telegram/)
-    assert.doesNotMatch(mfaHtml, /aria-label="Authentication mode"/)
+    assert.doesNotMatch(mfaHtml, /New to HangBong\?/)
   } finally {
     __resetCookies()
     globalThis.fetch = originalFetch
@@ -338,7 +330,7 @@ test("SignupPage renders OTP verification or create-password step and hides soci
     assert.match(otpHtml, /Use a different email/)
     assert.doesNotMatch(otpHtml, /Continue with Google/)
     assert.doesNotMatch(otpHtml, /Continue with Telegram/)
-    assert.doesNotMatch(otpHtml, /aria-label="Authentication mode"/)
+    assert.doesNotMatch(otpHtml, /Already have a shop\?/)
 
     __seedCookie(
       SIGNUP_OTP_COOKIE,
@@ -368,7 +360,7 @@ test("SignupPage renders OTP verification or create-password step and hides soci
     assert.match(passwordHtml, /Start over/)
     assert.doesNotMatch(passwordHtml, /Continue with Google/)
     assert.doesNotMatch(passwordHtml, /Continue with Telegram/)
-    assert.doesNotMatch(passwordHtml, /aria-label="Authentication mode"/)
+    assert.doesNotMatch(passwordHtml, /Already have a shop\?/)
   } finally {
     __resetCookies()
     globalThis.fetch = originalFetch

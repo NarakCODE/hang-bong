@@ -131,10 +131,6 @@
   }
 }
 
-.auth-aside-bottom-fade-mask {
-  mask-image: linear-gradient(to top, black 24%, transparent);
-}
-
 .lightbox-thumbnail-strip-mask {
   mask-image: linear-gradient(
     to right,

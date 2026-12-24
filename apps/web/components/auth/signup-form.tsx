@@ -5,9 +5,9 @@ import { RiMailLine, RiUserLine } from "@remixicon/react"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { Input } from "@workspace/ui/components/base/input/input"
 import { AuthCodeField } from "@/components/auth/auth-code-field"
-import { AuthModeSwitcher } from "@/components/auth/auth-mode-switcher"
 import { AuthNotice } from "@/components/auth/auth-notice"
-import { AuthShell } from "@/components/auth/auth-shell"
+import { AuthHeading, AuthShell } from "@/components/auth/auth-shell"
+import { AuthSwitchLine } from "@/components/auth/auth-switch-line"
 import { OAuthButtons } from "@/components/auth/oauth-buttons"
 import { PasswordField } from "@/components/auth/password-field"
 import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter"
@@ -254,39 +254,39 @@ export function SignupForm({
         : "Create your account"
 
   return (
-    <AuthShell mainLabel={mainLabel} logoHref="/">
-      <div className="flex flex-col items-center gap-1.5 text-center">
-        <h1 className="text-title-1-medium text-text-primary">{heading}</h1>
-        <p className="max-w-prose text-body-regular text-text-secondary">
-          {activeStep === "verify" ? (
-            <>
-              Enter the 6-digit verification code sent to{" "}
-              <span className="text-body-medium text-text-primary">
-                {pendingEmail}
-              </span>
-              .
-            </>
-          ) : activeStep === "password" ? (
-            <>
-              Set a new password for{" "}
-              <span className="text-body-medium text-text-primary">
-                {pendingEmail}
-              </span>{" "}
-              to finish creating your account.
-            </>
-          ) : invite ? (
-            <span className="wrap-anywhere">
-              Create an account with {invite.email} to join {invite.storeName}.
+    <AuthShell
+      mainLabel={mainLabel}
+      headline={
+        invite
+          ? "There is a place for you behind the counter."
+          : "Your shop could be open tonight."
+      }
+    >
+      <AuthHeading title={heading}>
+        {activeStep === "verify" ? (
+          <>
+            Enter the 6-digit verification code sent to{" "}
+            <span className="font-medium text-text-primary">
+              {pendingEmail}
             </span>
-          ) : (
-            "Set up your owner account to launch your Telegram store."
-          )}
-        </p>
-      </div>
-
-      {activeStep === "details" ? (
-        <AuthModeSwitcher mode="signup" nextPath={nextPath} className="mt-6" />
-      ) : null}
+            .
+          </>
+        ) : activeStep === "password" ? (
+          <>
+            Set a new password for{" "}
+            <span className="font-medium text-text-primary">
+              {pendingEmail}
+            </span>{" "}
+            to finish creating your account.
+          </>
+        ) : invite ? (
+          <span className="wrap-anywhere">
+            Create an account with {invite.email} to join {invite.storeName}.
+          </span>
+        ) : (
+          "Set up your owner account to launch your Telegram store."
+        )}
+      </AuthHeading>
 
       {oauthError && activeStep === "details" ? (
         <AuthNotice tone="error" className="mt-4">
@@ -320,8 +320,9 @@ export function SignupForm({
               <input type="hidden" name="next" value={nextPath} />
             ) : null}
 
-            <div className="flex items-center justify-center transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
+            <div className="transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
               <AuthCodeField
+                align="start"
                 value={code}
                 onChange={(next) => {
                   setCode(next)
@@ -462,7 +463,7 @@ export function SignupForm({
         </>
       ) : (
         <ActionForm
-          className="mt-5 flex flex-col gap-4"
+          className="mt-6 flex flex-col gap-4"
           action={formAction}
           onSubmit={handleSubmit}
         >
@@ -534,12 +535,15 @@ export function SignupForm({
       )}
 
       {activeStep === "details" ? (
-        <OAuthButtons
-          nextPath={nextPath ?? "/onboarding"}
-          google={googleEnabled}
-          telegram={telegramEnabled}
-          facebook={facebookEnabled}
-        />
+        <>
+          <OAuthButtons
+            nextPath={nextPath ?? "/onboarding"}
+            google={googleEnabled}
+            telegram={telegramEnabled}
+            facebook={facebookEnabled}
+          />
+          <AuthSwitchLine mode="signup" nextPath={nextPath} />
+        </>
       ) : null}
     </AuthShell>
   )
