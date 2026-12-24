@@ -385,7 +385,6 @@ export async function registerWithPassword(input: {
 
 export async function startEmailSignup(input: {
   email: string
-  displayName: string
   turnstileToken?: string
 }) {
   let response: Response
@@ -394,7 +393,6 @@ export async function startEmailSignup(input: {
       method: "POST",
       body: JSON.stringify({
         email: input.email,
-        displayName: input.displayName,
         ...(input.turnstileToken
           ? { turnstileToken: input.turnstileToken }
           : {}),
@@ -468,6 +466,7 @@ export async function verifyEmailSignupOtp(input: {
 
 export async function completeEmailSignup(input: {
   completionToken: string
+  displayName?: string
   password: string
 }) {
   let response: Response
@@ -1150,13 +1149,18 @@ export async function loadDashboardBootstrap(): Promise<{
   }
 }
 
-export async function setupInitialPassword(token: string, password: string) {
+async function postPassword(
+  token: string,
+  path: string,
+  body: Record<string, string>,
+  fallbackMessage: string
+) {
   let response: Response
   try {
-    response = await apiFetch("/api/v1/auth/password/setup", {
+    response = await apiFetch(path, {
       method: "POST",
       token,
-      body: JSON.stringify({ password }),
+      body: JSON.stringify(body),
     })
   } catch {
     return { ok: false as const, message: "HangBong API is unavailable" }
@@ -1166,7 +1170,7 @@ export async function setupInitialPassword(token: string, password: string) {
     return {
       ok: false as const,
       status: response.status,
-      message: errorMessage(payload, "Could not save password"),
+      message: errorMessage(payload, fallbackMessage),
     }
   }
   const parsed = issuedAccessSchema.safeParse(
@@ -1175,9 +1179,30 @@ export async function setupInitialPassword(token: string, password: string) {
       : null
   )
   if (!parsed.success) {
-    return { ok: false as const, message: "Password setup response was not recognized" }
+    return { ok: false as const, message: "Password response was not recognized" }
   }
   return { ok: true as const, result: parsed.data }
+}
+
+export async function setupInitialPassword(token: string, password: string) {
+  return postPassword(
+    token,
+    "/api/v1/auth/password/setup",
+    { password },
+    "Could not save password"
+  )
+}
+
+export async function changePassword(
+  token: string,
+  input: { currentPassword: string; newPassword: string }
+) {
+  return postPassword(
+    token,
+    "/api/v1/auth/password/change",
+    input,
+    "Could not change password"
+  )
 }
 
 export async function startBindEmail(token: string, email: string) {

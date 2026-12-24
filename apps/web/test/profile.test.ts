@@ -115,5 +115,5 @@ test("SettingsProfileSection renders Google avatar, upload controls, and Google 
   assert.match(customHtml, /It stays on once enabled\./)
   assert.doesNotMatch(customHtml, /Not enabled/)
   assert.doesNotMatch(customHtml, /Sign-in methods/)
-  assert.doesNotMatch(customHtml, /Password/)
+  assert.match(customHtml, /Reset password/)
 })

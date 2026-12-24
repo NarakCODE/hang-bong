@@ -28,7 +28,7 @@ function subscribeNoop(): () => void {
 }
 
 export default function PrintingSettingsPage() {
-  const { activeStore } = useSettingsWorkspace()
+  const { activeStore, locale } = useSettingsWorkspace()
   const { role } = useHangBong()
   const impersonation = useImpersonationSession()
   const canEdit =
@@ -160,6 +160,8 @@ export default function PrintingSettingsPage() {
       onDeviceAutoPrintChange={handleDeviceAutoPrintToggle}
       onTestPrint={(size) => void handleTestPrint(size)}
       onSave={() => void handleSave()}
+      onReset={() => setConfig(JSON.parse(savedSnapshot) as StorePrintConfig)}
+      locale={locale}
     />
   )
 }

@@ -234,7 +234,7 @@ export async function createCheckout(input: CheckoutInput) {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Add a reusable bank QR account or configure Bakong before taking QR payments"
+      "Upload a payment QR before taking QR payments"
     )
   }
 
@@ -688,7 +688,7 @@ export async function createOrderFromDraftInTx(
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Add a reusable bank QR account or configure Bakong before taking QR payments"
+      "Upload a payment QR before taking QR payments"
     )
   }
 

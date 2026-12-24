@@ -204,6 +204,7 @@ export {
   reviewUserApprovalBodySchema,
   saveStorefrontDraftBodySchema,
   setupPasswordBodySchema,
+  changePasswordBodySchema,
   type SaveStorefrontDraftBody,
   slipBodySchema,
   stockAdjustmentBodySchema,

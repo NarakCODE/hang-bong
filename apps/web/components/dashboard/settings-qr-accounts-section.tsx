@@ -3,7 +3,6 @@
 import * as React from "react"
 import type { Currency, StoreQrAccountDto } from "@hangbong/contracts"
 import {
-  RiAddLine,
   RiDeleteBinLine,
   RiPencilLine,
   RiQrCodeLine,
@@ -13,9 +12,7 @@ import {
 } from "@remixicon/react"
 
 import { Button } from "@workspace/ui/components/base/buttons/button"
-import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
-import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
@@ -37,7 +34,6 @@ import {
   useStoreQrAccounts,
 } from "@/hooks"
 import {
-  createStoreQrAccount,
   deleteStoreQrAccount,
   patchStoreQrAccount,
   uploadStoreQrAccountImage,
@@ -71,14 +67,12 @@ function readFileAsBase64(file: File): Promise<string> {
 
 interface SettingsQrAccountsSectionProps {
   storeId: string
-  defaultCurrency: Currency
   impersonationSessionId?: string
   readOnly?: boolean
 }
 
 export function SettingsQrAccountsSection({
   storeId,
-  defaultCurrency,
   impersonationSessionId,
   readOnly = false,
 }: SettingsQrAccountsSectionProps) {
@@ -95,11 +89,6 @@ export function SettingsQrAccountsSection({
     React.useState<StoreQrAccountDto | null>(null)
   const [archiving, setArchiving] = React.useState(false)
   const [busyId, setBusyId] = React.useState<string | null>(null)
-
-  const openCreate = () => {
-    setEditingAccount(null)
-    setDialogOpen(true)
-  }
 
   const openEdit = (account: StoreQrAccountDto) => {
     setEditingAccount(account)
@@ -178,45 +167,16 @@ export function SettingsQrAccountsSection({
     }
   }
 
+  // Shops upload one QR image now. This list is only for accounts saved before.
+  if (accounts.length === 0 && !qrQuery.error) return null
+
   return (
     <>
       <SettingsGroup
-        title="Manual bank QR accounts"
-        action={
-          !readOnly ? (
-            <Button
-              variant="secondary"
-              size="small"
-              leadingIcon={RiAddLine}
-              type="button"
-              onClick={openCreate}
-            >
-              Add bank QR
-            </Button>
-          ) : undefined
-        }
+        title="Saved bank QR accounts"
+        footer="Checkout uses these before your payment QR. Archive them to use only the image above."
       >
-        {qrQuery.loading ? (
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Loading bank QR accounts"
-            className="divide-y divide-separator-border"
-          >
-            {Array.from({ length: 2 }).map((_, idx) => (
-              <div key={idx} className="flex items-center gap-3 py-3 pe-2.5">
-                <Skeleton
-                  className="rounded-lg"
-                  style={{ width: "64px", height: "64px" }}
-                />
-                <div className="flex flex-1 flex-col gap-1.5">
-                  <Skeleton style={{ width: "180px", height: "16px" }} />
-                  <Skeleton style={{ width: "240px", height: "14px" }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : qrQuery.error ? (
+        {qrQuery.error ? (
           <div className="flex flex-wrap items-center justify-between gap-3 py-3 pe-2.5">
             <span className="text-body-regular text-text-error-primary">
               Could not load bank QR accounts.
@@ -231,15 +191,6 @@ export function SettingsQrAccountsSection({
             >
               Retry
             </LoadingButton>
-          </div>
-        ) : accounts.length === 0 ? (
-          <div className="py-6 pe-3">
-            <EmptyState
-              figure="drop-files"
-              size="inline"
-              title="No manual bank QR accounts yet"
-              description="Upload your reusable bank QR so staff can send exact-amount payment cards in Inbox, Telegram, and checkout."
-            />
           </div>
         ) : (
           accounts.map((account) => {
@@ -351,7 +302,6 @@ export function SettingsQrAccountsSection({
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         storeId={storeId}
-        defaultCurrency={defaultCurrency}
         impersonationSessionId={impersonationSessionId}
         account={editingAccount}
         onSaved={async () => {
@@ -384,7 +334,6 @@ function QrAccountEditorDialog({
   open,
   onOpenChange,
   storeId,
-  defaultCurrency,
   impersonationSessionId,
   account,
   onSaved,
@@ -392,7 +341,6 @@ function QrAccountEditorDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   storeId: string
-  defaultCurrency: Currency
   impersonationSessionId?: string
   account: StoreQrAccountDto | null
   onSaved: () => Promise<void>
@@ -405,11 +353,10 @@ function QrAccountEditorDialog({
 
   return (
     <Modal isOpen={open} onOpenChange={handleOpenChange}>
-      {open ? (
+      {open && account ? (
         <QrAccountEditorForm
-          key={account?.id ?? "new"}
+          key={account.id}
           storeId={storeId}
-          defaultCurrency={defaultCurrency}
           impersonationSessionId={impersonationSessionId}
           account={account}
           saving={saving}
@@ -424,7 +371,6 @@ function QrAccountEditorDialog({
 
 function QrAccountEditorForm({
   storeId,
-  defaultCurrency,
   impersonationSessionId,
   account,
   saving,
@@ -433,29 +379,22 @@ function QrAccountEditorForm({
   onSaved,
 }: {
   storeId: string
-  defaultCurrency: Currency
   impersonationSessionId?: string
-  account: StoreQrAccountDto | null
+  account: StoreQrAccountDto
   saving: boolean
   setSaving: React.Dispatch<React.SetStateAction<boolean>>
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
-  const [bankName, setBankName] = React.useState(account?.bankName ?? "")
-  const [accountName, setAccountName] = React.useState(
-    account?.accountName ?? ""
-  )
+  const [bankName, setBankName] = React.useState(account.bankName)
+  const [accountName, setAccountName] = React.useState(account.accountName)
   const [accountNumberMasked, setAccountNumberMasked] = React.useState(
-    account?.accountNumberMasked ?? ""
+    account.accountNumberMasked ?? ""
   )
-  const [currency, setCurrency] = React.useState<Currency>(
-    account?.currency ?? defaultCurrency
-  )
-  const [qrImageUrl, setQrImageUrl] = React.useState(account?.qrImageUrl ?? "")
-  const [instructions, setInstructions] = React.useState(
-    account?.instructions ?? ""
-  )
-  const [isDefault, setIsDefault] = React.useState(account?.isDefault ?? false)
+  const [currency, setCurrency] = React.useState<Currency>(account.currency)
+  const [qrImageUrl, setQrImageUrl] = React.useState(account.qrImageUrl)
+  const [instructions, setInstructions] = React.useState(account.instructions)
+  const [isDefault, setIsDefault] = React.useState(account.isDefault)
   const [uploading, setUploading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
@@ -540,15 +479,13 @@ function QrAccountEditorForm({
         ? { impersonationSessionId }
         : undefined
       const res = await runServerAction(() =>
-        account
-          ? patchStoreQrAccount(storeId, account.id, payload, call)
-          : createStoreQrAccount(storeId, payload, call)
+        patchStoreQrAccount(storeId, account.id, payload, call)
       )
       if (!res.ok) {
         setError(res.message)
         return
       }
-      toast.success(account ? "Bank QR updated" : "Bank QR added")
+      toast.success("Bank QR updated")
       await onSaved()
     } finally {
       setSaving(false)
@@ -560,7 +497,7 @@ function QrAccountEditorForm({
   return (
     <>
       <ModalHeader
-        title={account ? "Edit bank QR account" : "Add bank QR account"}
+        title={"Edit bank QR account"}
         description="Customers see this QR card, bank details, and transfer instructions when paying orders manually."
       />
 
@@ -696,7 +633,7 @@ function QrAccountEditorForm({
             type="submit"
             disabled={saving || uploading}
           >
-            {account ? "Save changes" : "Save bank QR"}
+            Save changes
           </LoadingButton>
         </ModalFooter>
       </form>

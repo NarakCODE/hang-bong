@@ -215,7 +215,7 @@ export function validateDraftCheckoutPolicy(input: {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Upload a static QR image or add a Bakong account before taking QR payments"
+      "Upload a payment QR before taking QR payments"
     )
   }
 

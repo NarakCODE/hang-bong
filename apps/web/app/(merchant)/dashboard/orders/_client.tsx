@@ -6,11 +6,19 @@ import { useRouter, useSearchParams } from "next/navigation"
 import type { ParcelLabelSize } from "@hangbong/contracts"
 import {
   RiArrowDownSLine,
+  RiArrowRightCircleLine,
+  RiBillLine,
   RiCheckLine,
+  RiCloseCircleLine,
   RiDownloadLine,
+  RiEyeLine,
+  RiFileCopyLine,
+  RiFileTextLine,
+  RiLinksLine,
   RiMoreLine,
   RiPrinterLine,
   RiRefreshLine,
+  RiStickyNoteLine,
 } from "@remixicon/react"
 
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
@@ -25,6 +33,7 @@ import {
   ActionMenuItem,
   ActionMenuSection,
   ActionMenuSeparator,
+  ActionMenuSubmenu,
 } from "@workspace/ui/components/base/dropdown/action-menu"
 import { Checkbox } from "@workspace/ui/components/base/checkbox/checkbox"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
@@ -86,6 +95,7 @@ import {
   RowMenuButton,
 } from "@/components/ui/data-table"
 import { ButtonNextLink } from "@/components/ui/links"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 import { chipColor } from "@/lib/chip-color"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
@@ -1028,9 +1038,17 @@ function OrdersPageContent() {
                               {statusMeta.label}
                             </Chip>
                           </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="min-w-0 truncate text-body-medium text-text-primary">
-                              {order.customerName}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-2 text-body-medium text-text-primary">
+                              <PersonAvatar
+                                name={order.customerName}
+                                src={order.customerAvatarUrl}
+                                alt=""
+                                size="sm"
+                              />
+                              <span className="truncate">
+                                {order.customerName}
+                              </span>
                             </span>
                             <span
                               className={cx(
@@ -1176,15 +1194,23 @@ function OrdersPageContent() {
                               ) : null}
                             </TableCell>
                             <TableCell>
-                              <div className="flex min-w-0 flex-col gap-0.5">
-                                <span className="truncate text-body-medium text-text-primary">
-                                  {order.customerName}
-                                </span>
-                                {secondaryContact ? (
-                                  <span className="truncate text-body-2-regular text-text-tertiary">
-                                    {secondaryContact}
+                              <div className="flex min-w-0 items-center gap-3">
+                                <PersonAvatar
+                                  name={order.customerName}
+                                  src={order.customerAvatarUrl}
+                                  alt=""
+                                  size="lg"
+                                />
+                                <div className="flex min-w-0 flex-col gap-0.5">
+                                  <span className="truncate text-body-medium text-text-primary">
+                                    {order.customerName}
                                   </span>
-                                ) : null}
+                                  {secondaryContact ? (
+                                    <span className="truncate text-body-2-regular text-text-tertiary">
+                                      {secondaryContact}
+                                    </span>
+                                  ) : null}
+                                </div>
                               </div>
                             </TableCell>
                             <TableCell className="whitespace-nowrap">
@@ -1238,6 +1264,7 @@ function OrdersPageContent() {
                                 >
                                   <ActionMenuSection>
                                     <ActionMenuItem
+                                      icon={RiEyeLine}
                                       onAction={() => openOrder(order.id)}
                                     >
                                       View details
@@ -1246,6 +1273,7 @@ function OrdersPageContent() {
                                     order.status === "awaiting_verification" ? (
                                       <>
                                         <ActionMenuItem
+                                          icon={RiCheckLine}
                                           onAction={() =>
                                             void approveOrderPayment(order.id)
                                           }
@@ -1253,6 +1281,7 @@ function OrdersPageContent() {
                                           Approve payment
                                         </ActionMenuItem>
                                         <ActionMenuItem
+                                          icon={RiCloseCircleLine}
                                           variant="danger"
                                           onAction={() =>
                                             openRejectDialog(order.id)
@@ -1264,6 +1293,7 @@ function OrdersPageContent() {
                                     ) : null}
                                     {canFulfillOrders && nextFulfillment ? (
                                       <ActionMenuItem
+                                        icon={RiArrowRightCircleLine}
                                         onAction={() =>
                                           void advanceOrderStatus(
                                             order.id,
@@ -1278,40 +1308,49 @@ function OrdersPageContent() {
                                   </ActionMenuSection>
                                   <ActionMenuSeparator />
                                   <ActionMenuSection>
-                                    <ActionMenuItem
-                                      onAction={() =>
-                                        setQuickPrintTarget({
-                                          order,
-                                          template: "receipt_80mm",
-                                        })
-                                      }
+                                    <ActionMenuSubmenu
+                                      label="Print"
+                                      icon={RiPrinterLine}
                                     >
-                                      Print receipt
-                                    </ActionMenuItem>
-                                    <ActionMenuItem
-                                      onAction={() =>
-                                        setQuickPrintTarget({
-                                          order,
-                                          template: "parcel_100x150",
-                                        })
-                                      }
-                                    >
-                                      Print parcel sticker
-                                    </ActionMenuItem>
-                                    <ActionMenuItem
-                                      onAction={() =>
-                                        setQuickPrintTarget({
-                                          order,
-                                          template: "invoice_80mm",
-                                        })
-                                      }
-                                    >
-                                      Print invoice
-                                    </ActionMenuItem>
+                                      <ActionMenuItem
+                                        icon={RiFileTextLine}
+                                        onAction={() =>
+                                          setQuickPrintTarget({
+                                            order,
+                                            template: "invoice_80mm",
+                                          })
+                                        }
+                                      >
+                                        Invoice
+                                      </ActionMenuItem>
+                                      <ActionMenuItem
+                                        icon={RiBillLine}
+                                        onAction={() =>
+                                          setQuickPrintTarget({
+                                            order,
+                                            template: "receipt_80mm",
+                                          })
+                                        }
+                                      >
+                                        Receipt
+                                      </ActionMenuItem>
+                                      <ActionMenuItem
+                                        icon={RiStickyNoteLine}
+                                        onAction={() =>
+                                          setQuickPrintTarget({
+                                            order,
+                                            template: "parcel_100x150",
+                                          })
+                                        }
+                                      >
+                                        Parcel sticker
+                                      </ActionMenuItem>
+                                    </ActionMenuSubmenu>
                                   </ActionMenuSection>
                                   <ActionMenuSeparator />
                                   <ActionMenuSection>
                                     <ActionMenuItem
+                                      icon={RiFileCopyLine}
                                       onAction={() =>
                                         handleCopyOrderNumber(order.orderNumber)
                                       }
@@ -1320,6 +1359,7 @@ function OrdersPageContent() {
                                     </ActionMenuItem>
                                     {order.trackingToken ? (
                                       <ActionMenuItem
+                                        icon={RiLinksLine}
                                         onAction={() =>
                                           handleCopyTrackingLink(
                                             order.trackingToken!

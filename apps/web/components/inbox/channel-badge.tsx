@@ -10,6 +10,7 @@ const CHANNEL_BRAND_LOGO_SRC: Partial<Record<ChannelProvider, string>> = {
   telegram: "/brand/telegram.svg",
   messenger: "/brand/messenger.svg",
   instagram: "/brand/instagram.svg",
+  whatsapp: "/brand/whatsapp.svg",
 }
 
 // Fallback Iconify simple-icons path for providers without a local SVG in public/brand/.

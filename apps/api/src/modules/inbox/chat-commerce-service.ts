@@ -998,7 +998,7 @@ export async function createInboxPaymentRequest(
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Add a reusable bank QR account or configure Bakong before creating payment requests"
+      "Upload a payment QR before creating payment requests"
     )
   }
 

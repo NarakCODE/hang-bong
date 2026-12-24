@@ -132,9 +132,10 @@ describe("signup OTP pure helpers", () => {
       parseVerifiedSignupRecord(JSON.stringify({ email: "", displayName: "Sokha" })),
       null
     )
-    assert.equal(
+    // An empty name is fine: it is asked for after the email is verified.
+    assert.deepEqual(
       parseVerifiedSignupRecord(JSON.stringify({ email: "a@b.com", displayName: "" })),
-      null
+      { email: "a@b.com", displayName: "" }
     )
   })
 

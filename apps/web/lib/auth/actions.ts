@@ -14,6 +14,7 @@ import {
   registerStartBodySchema,
   registerVerifyBodySchema,
   resetPasswordBodySchema,
+  changePasswordBodySchema,
   setupPasswordBodySchema,
 } from "@hangbong/contracts"
 
@@ -24,6 +25,7 @@ import {
 import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
 import {
   apiBaseUrl,
+  changePassword,
   clearMfaChallengeToken,
   clearResetPasswordOtpCookie,
   clearSession,
@@ -150,6 +152,8 @@ export type SignupFormState = {
   notice?: string
   pendingEmail?: string
   resendCooldownSeconds?: number
+  /** The email already has an account, so the form offers to sign in. */
+  emailTaken?: boolean
   fieldErrors?: {
     displayName?: string
     email?: string
@@ -185,8 +189,13 @@ export async function signUpAction(
     const rawConfirm = formData.get("confirmPassword")
     const confirmPassword = typeof rawConfirm === "string" ? rawConfirm : ""
 
+    const rawDisplayName = formData.get("displayName")
+    const displayName =
+      typeof rawDisplayName === "string" ? rawDisplayName.trim() : ""
+
     const parsed = registerCompleteBodySchema.safeParse({
       completionToken: pending.token,
+      displayName,
       password,
     })
 
@@ -201,12 +210,19 @@ export async function signUpAction(
           error: "Verification session expired. Create your account again.",
         }
       }
-      const passwordMessage =
-        password.length < 10
-          ? "Password must be at least 10 characters."
-          : "Password must be 200 characters or fewer."
-      const fieldErrors: NonNullable<SignupFormState["fieldErrors"]> = {
-        password: passwordMessage,
+      const fieldErrors: NonNullable<SignupFormState["fieldErrors"]> = {}
+      if (
+        parsed.error.issues.some((issue) => issue.path[0] === "displayName")
+      ) {
+        fieldErrors.displayName = displayName
+          ? "Full name must be 80 characters or fewer."
+          : "Enter your full name."
+      }
+      if (parsed.error.issues.some((issue) => issue.path[0] === "password")) {
+        fieldErrors.password =
+          password.length < 10
+            ? "Password must be at least 10 characters."
+            : "Password must be 200 characters or fewer."
       }
       if (password !== confirmPassword) {
         fieldErrors.confirmPassword = "Passwords do not match."
@@ -331,31 +347,23 @@ export async function signUpAction(
     return {
       step: "password",
       pendingEmail: result.result.email,
-      notice: "Email verified. Create a password to finish setting up your account.",
+      notice: "Email verified. Add your name and a password to finish.",
     }
   }
 
-  const rawDisplayName = formData.get("displayName")
   const rawEmail = formData.get("email")
   const turnstileToken = readTurnstileToken(formData)
 
   const parsed = registerStartBodySchema.safeParse({
-    displayName: typeof rawDisplayName === "string" ? rawDisplayName : "",
     email: typeof rawEmail === "string" ? rawEmail.trim() : "",
     ...(turnstileToken ? { turnstileToken } : {}),
   })
 
   if (!parsed.success) {
-    const fieldErrors: NonNullable<SignupFormState["fieldErrors"]> = {}
-    for (const issue of parsed.error.issues) {
-      const field = issue.path[0]
-      if (field === "displayName" && !fieldErrors.displayName) {
-        fieldErrors.displayName = "Enter your full name."
-      } else if (field === "email" && !fieldErrors.email) {
-        fieldErrors.email = "Enter a valid work email address."
-      }
+    return {
+      step: "details",
+      fieldErrors: { email: "Enter a valid work email address." },
     }
-    return { step: "details", fieldErrors }
   }
 
   if (resolveTurnstileSiteKey() && !parsed.data.turnstileToken) {
@@ -364,6 +372,13 @@ export async function signUpAction(
 
   const result = await startEmailSignup(parsed.data)
   if (!result.ok) {
+    if (result.status === 409) {
+      return {
+        step: "details",
+        emailTaken: true,
+        fieldErrors: { email: "This email already has an account." },
+      }
+    }
     return { step: "details", error: result.message }
   }
 
@@ -831,8 +846,7 @@ export async function resetPasswordAction(
 export async function setupInitialPasswordAction(input: {
   password: string
 }): Promise<
-  | { ok: true; hasPassword: boolean }
-  | { ok: false; message: string }
+  { ok: true; hasPassword: boolean } | { ok: false; message: string }
 > {
   const token = await readSessionToken()
   if (!token) {
@@ -856,9 +870,49 @@ export async function setupInitialPasswordAction(input: {
   return { ok: true, hasPassword: true }
 }
 
-export async function startBindEmailAction(input: {
-  email: string
+export async function changePasswordAction(input: {
+  currentPassword: string
+  newPassword: string
 }): Promise<
+  | { ok: true }
+  | { ok: false; field?: "currentPassword" | "newPassword"; message: string }
+> {
+  const token = await readSessionToken()
+  if (!token) {
+    return { ok: false, message: "Session expired. Sign in again." }
+  }
+  const parsed = changePasswordBodySchema.safeParse(input)
+  if (!parsed.success) {
+    if (parsed.error.issues.some((i) => i.path[0] === "currentPassword")) {
+      return {
+        ok: false,
+        field: "currentPassword",
+        message: "Enter your current password.",
+      }
+    }
+    return {
+      ok: false,
+      field: "newPassword",
+      message:
+        input.newPassword.length > 200
+          ? "Password must be 200 characters or fewer."
+          : "Password must be at least 10 characters.",
+    }
+  }
+  const res = await changePassword(token, parsed.data)
+  if (!res.ok) {
+    const field = /current password is incorrect/i.test(res.message)
+      ? "currentPassword"
+      : /different from the current/i.test(res.message)
+        ? "newPassword"
+        : undefined
+    return { ok: false, field, message: res.message }
+  }
+  await writeSession(res.result.accessToken, res.result.user.displayName)
+  return { ok: true }
+}
+
+export async function startBindEmailAction(input: { email: string }): Promise<
   | {
       ok: true
       verificationToken: string
@@ -890,8 +944,7 @@ export async function startBindEmailAction(input: {
 export async function resendBindEmailAction(input: {
   verificationToken: string
 }): Promise<
-  | { ok: true; resendCooldownSeconds: number }
-  | { ok: false; message: string }
+  { ok: true; resendCooldownSeconds: number } | { ok: false; message: string }
 > {
   const token = await readSessionToken()
   if (!token) {
@@ -911,7 +964,9 @@ export async function resendBindEmailAction(input: {
 export async function verifyBindEmailAction(input: {
   verificationToken: string
   code: string
-}): Promise<{ ok: true; email: string | null } | { ok: false; message: string }> {
+}): Promise<
+  { ok: true; email: string | null } | { ok: false; message: string }
+> {
   const token = await readSessionToken()
   if (!token) {
     return { ok: false, message: "Session expired. Sign in again." }

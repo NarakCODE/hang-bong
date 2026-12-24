@@ -35,6 +35,7 @@ import {
   type StockAdjustmentReason,
   type StockHistoryEntry,
   type StoreWorkspace,
+  hasPaymentQr,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
@@ -162,10 +163,11 @@ export function mapStoreRecordToWorkspace(
     onboarding: {
       basicsDone: true,
       botDone: store.botConnected,
-      khqrDone:
-        store.paymentConfig.mode === "static_qr"
-          ? Boolean(store.paymentConfig.staticQrImageUrl?.trim())
-          : store.paymentConfig.bakongAccountId.trim().length > 0,
+      khqrDone: hasPaymentQr({
+        paymentMode: store.paymentConfig.mode,
+        staticQrImageUrl: store.paymentConfig.staticQrImageUrl,
+        bakongAccountId: store.paymentConfig.bakongAccountId,
+      }),
       dismissed: dismissed || Boolean(store.onboardingMeta?.dismissedAt),
     },
     uiConfig: store.uiConfig,

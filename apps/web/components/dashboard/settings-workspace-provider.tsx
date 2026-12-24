@@ -46,9 +46,6 @@ interface StoreSettingsDraft {
   supportHandle: string
   telegramChannelId: string
   paymentMode: PaymentMode
-  bakongAccountId: string
-  accountInformation: string
-  acquiringBank: string
   staticQrImageUrl: string
 }
 
@@ -62,9 +59,6 @@ function storeToSettingsDraft(store: StoreWorkspace): StoreSettingsDraft {
     supportHandle: store.supportHandle.trim().replace(/^@/, ""),
     telegramChannelId: (store.telegramChannelId ?? "").trim(),
     paymentMode: store.paymentMode,
-    bakongAccountId: store.bakongAccountId.trim(),
-    accountInformation: (store.accountInformation ?? "").trim(),
-    acquiringBank: (store.acquiringBank ?? "").trim(),
     staticQrImageUrl: (store.staticQrImageUrl ?? "").trim(),
   }
 }
@@ -116,25 +110,13 @@ export interface SettingsWorkspaceContextValue {
   setTelegramChannelError: (err: string | null) => void
   paymentMode: PaymentMode
   setPaymentMode: (next: PaymentMode) => void
-  bakongAccountId: string
-  setBakongAccountId: (next: string) => void
-  bakongError: string | null
-  setBakongError: (err: string | null) => void
-  accountInformation: string
-  setAccountInformation: (next: string) => void
-  accountInfoError: string | null
-  setAccountInfoError: (err: string | null) => void
-  acquiringBank: string
-  setAcquiringBank: (next: string) => void
-  acquiringBankError: string | null
-  setAcquiringBankError: (err: string | null) => void
   staticQrImageUrl: string
   setStaticQrImageUrl: (next: string) => void
   uploadingQr: boolean
-  qrFileInputRef: React.RefObject<HTMLInputElement | null>
-  handleStaticQrUpload: (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => Promise<void>
+  uploadStaticQr: (
+    files: File[],
+    onProgress?: (percent: number) => void
+  ) => Promise<boolean>
   scheduleStoreSave: (overrides?: Partial<StoreSettingsDraft>) => void
   flushStoreSave: (
     overrides?: Partial<StoreSettingsDraft> & {
@@ -221,20 +203,10 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
   const [paymentMode, setPaymentMode] = React.useState<PaymentMode>(
     activeStore.paymentMode
   )
-  const [bakongAccountId, setBakongAccountId] = React.useState(
-    activeStore.bakongAccountId
-  )
-  const [accountInformation, setAccountInformation] = React.useState(
-    activeStore.accountInformation ?? ""
-  )
-  const [acquiringBank, setAcquiringBank] = React.useState(
-    activeStore.acquiringBank ?? ""
-  )
   const [staticQrImageUrl, setStaticQrImageUrl] = React.useState(
     activeStore.staticQrImageUrl ?? ""
   )
   const [uploadingQr, setUploadingQr] = React.useState(false)
-  const qrFileInputRef = React.useRef<HTMLInputElement | null>(null)
   const uploadingQrRef = React.useRef(false)
   const uploadMediaMutation = useUploadProductImage(activeStore.id)
   const [connectOpen, setConnectOpen] = React.useState(false)
@@ -252,13 +224,6 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
     string | null
   >(null)
   const [telegramChannelError, setTelegramChannelError] = React.useState<
-    string | null
-  >(null)
-  const [bakongError, setBakongError] = React.useState<string | null>(null)
-  const [accountInfoError, setAccountInfoError] = React.useState<string | null>(
-    null
-  )
-  const [acquiringBankError, setAcquiringBankError] = React.useState<
     string | null
   >(null)
   const [saveStatus, setSaveStatus] = React.useState<
@@ -354,19 +319,6 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
     setPaymentMode((cur) =>
       cur === prevStore.paymentMode ? activeStore.paymentMode : cur
     )
-    setBakongAccountId((cur) =>
-      cur === prevStore.bakongAccountId ? activeStore.bakongAccountId : cur
-    )
-    setAccountInformation((cur) =>
-      cur === (prevStore.accountInformation ?? "")
-        ? (activeStore.accountInformation ?? "")
-        : cur
-    )
-    setAcquiringBank((cur) =>
-      cur === (prevStore.acquiringBank ?? "")
-        ? (activeStore.acquiringBank ?? "")
-        : cur
-    )
     setStaticQrImageUrl((cur) =>
       cur === (prevStore.staticQrImageUrl ?? "")
         ? (activeStore.staticQrImageUrl ?? "")
@@ -402,18 +354,6 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
         attempted.paymentMode === prevNormalized.paymentMode
           ? nextNormalized.paymentMode
           : attempted.paymentMode,
-      bakongAccountId:
-        attempted.bakongAccountId === prevNormalized.bakongAccountId
-          ? nextNormalized.bakongAccountId
-          : attempted.bakongAccountId,
-      accountInformation:
-        attempted.accountInformation === prevNormalized.accountInformation
-          ? nextNormalized.accountInformation
-          : attempted.accountInformation,
-      acquiringBank:
-        attempted.acquiringBank === prevNormalized.acquiringBank
-          ? nextNormalized.acquiringBank
-          : attempted.acquiringBank,
       staticQrImageUrl:
         attempted.staticQrImageUrl === prevNormalized.staticQrImageUrl
           ? nextNormalized.staticQrImageUrl
@@ -431,9 +371,6 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
     supportHandle: overrides?.supportHandle ?? supportHandle,
     telegramChannelId: overrides?.telegramChannelId ?? telegramChannelId,
     paymentMode: overrides?.paymentMode ?? paymentMode,
-    bakongAccountId: overrides?.bakongAccountId ?? bakongAccountId,
-    accountInformation: overrides?.accountInformation ?? accountInformation,
-    acquiringBank: overrides?.acquiringBank ?? acquiringBank,
     staticQrImageUrl: overrides?.staticQrImageUrl ?? staticQrImageUrl,
   })
 
@@ -511,38 +448,10 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
       nextAttempted.currency = rawDraft.currency
     }
 
-    const trimmedBakong = rawDraft.bakongAccountId.trim()
-    const bakongValid = trimmedBakong.length <= 32
-    if (bakongValid) {
-      setBakongError(null)
-    } else if (showErrors) {
-      setBakongError("Use 32 characters or fewer.")
-    }
-
-    const trimmedAccountInfo = rawDraft.accountInformation.trim()
-    const accountInfoValid = trimmedAccountInfo.length <= 32
-    if (accountInfoValid) {
-      setAccountInfoError(null)
-    } else if (showErrors) {
-      setAccountInfoError("Use 32 characters or fewer.")
-    }
-
-    const trimmedAcquiring = rawDraft.acquiringBank.trim()
-    const acquiringValid = trimmedAcquiring.length <= 32
-    if (acquiringValid) {
-      setAcquiringBankError(null)
-    } else if (showErrors) {
-      setAcquiringBankError("Use 32 characters or fewer.")
-    }
-
     const trimmedStaticQr = rawDraft.staticQrImageUrl.trim()
     const paymentChanged =
       rawDraft.paymentMode !== prevAttempted.paymentMode ||
       rawDraft.currency !== prevAttempted.currency ||
-      (bakongValid && trimmedBakong !== prevAttempted.bakongAccountId) ||
-      (accountInfoValid &&
-        trimmedAccountInfo !== prevAttempted.accountInformation) ||
-      (acquiringValid && trimmedAcquiring !== prevAttempted.acquiringBank) ||
       trimmedStaticQr !== prevAttempted.staticQrImageUrl
 
     if (paymentChanged) {
@@ -552,18 +461,6 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
       nextAttempted.currency = rawDraft.currency
       nextAttempted.paymentMode = rawDraft.paymentMode
       nextAttempted.staticQrImageUrl = trimmedStaticQr
-      if (bakongValid) {
-        patch.bakongAccountId = trimmedBakong
-        nextAttempted.bakongAccountId = trimmedBakong
-      }
-      if (accountInfoValid) {
-        patch.accountInformation = trimmedAccountInfo
-        nextAttempted.accountInformation = trimmedAccountInfo
-      }
-      if (acquiringValid) {
-        patch.acquiringBank = trimmedAcquiring
-        nextAttempted.acquiringBank = trimmedAcquiring
-      }
     }
 
     if (Object.keys(patch).length === 0) return
@@ -698,30 +595,27 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const handleStaticQrUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file || uploadingQrRef.current) return
+  const uploadStaticQr = async (
+    files: File[],
+    onProgress?: (percent: number) => void
+  ): Promise<boolean> => {
+    if (files.length === 0 || uploadingQrRef.current) return false
     uploadingQrRef.current = true
     setUploadingQr(true)
     try {
       const uploaded = await uploadValidatedImages({
-        files: [file],
+        files,
         maxRemaining: 1,
         maxReachedMessage: "Select one QR image",
+        onProgress,
         upload: uploadMediaMutation.mutate,
       })
       const url = uploaded[0]
-      if (url) {
-        setPaymentMode("static_qr")
-        setStaticQrImageUrl(url)
-        flushStoreSave(
-          { paymentMode: "static_qr", staticQrImageUrl: url },
-          false
-        )
-      }
+      if (!url) return false
+      setPaymentMode("static_qr")
+      setStaticQrImageUrl(url)
+      flushStoreSave({ paymentMode: "static_qr", staticQrImageUrl: url }, false)
+      return true
     } finally {
       uploadingQrRef.current = false
       setUploadingQr(false)
@@ -778,23 +672,10 @@ function SettingsWorkspaceInner({ children }: { children: React.ReactNode }) {
         setTelegramChannelError,
         paymentMode,
         setPaymentMode,
-        bakongAccountId,
-        setBakongAccountId,
-        bakongError,
-        setBakongError,
-        accountInformation,
-        setAccountInformation,
-        accountInfoError,
-        setAccountInfoError,
-        acquiringBank,
-        setAcquiringBank,
-        acquiringBankError,
-        setAcquiringBankError,
         staticQrImageUrl,
         setStaticQrImageUrl,
         uploadingQr,
-        qrFileInputRef,
-        handleStaticQrUpload,
+        uploadStaticQr,
         scheduleStoreSave,
         flushStoreSave,
         handleFieldKeyDown,

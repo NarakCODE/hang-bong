@@ -154,13 +154,16 @@ export interface HangBongContextValue {
     delta: number
     reason: StockAdjustmentReason
     note?: string
+    /** Leaves out the success message, for changes that report as a group. */
+    quiet?: boolean
   }) => Promise<boolean>
   addProduct: (
     product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
   ) => Promise<boolean>
   updateProduct: (
     productId: string,
-    patch: Partial<Omit<ProductRecord, "id">>
+    patch: Partial<Omit<ProductRecord, "id">>,
+    options?: { quiet?: boolean }
   ) => Promise<boolean>
   deleteProduct: (productId: string) => Promise<boolean>
   postProductToChannel: (productId: string) => Promise<boolean>
@@ -1171,6 +1174,7 @@ export function MerchantHangBongProvider({
       delta: number
       reason: StockAdjustmentReason
       note?: string
+      quiet?: boolean
     }): Promise<boolean> => {
       const res = await runAction(`stock:${input.variantId}`, async () => {
         const expectedUpdatedAt =
@@ -1210,7 +1214,9 @@ export function MerchantHangBongProvider({
           })
           return true
         }
-        toast.success(`Stock adjusted (${sign}) · ${input.reason}`)
+        if (!input.quiet) {
+          toast.success(`Stock adjusted (${sign}) · ${input.reason}`)
+        }
         return true
       })
       return res.ok ? res.value : false
@@ -1294,7 +1300,8 @@ export function MerchantHangBongProvider({
   const updateProduct = React.useCallback(
     async (
       productId: string,
-      patch: Partial<Omit<ProductRecord, "id">>
+      patch: Partial<Omit<ProductRecord, "id">>,
+      options?: { quiet?: boolean }
     ): Promise<boolean> => {
       const res = await runAction(`product:${productId}`, async () => {
         const outcome = await sync.runMutation<
@@ -1346,7 +1353,7 @@ export function MerchantHangBongProvider({
           toast.info("Product changes queued offline")
           return true
         }
-        toast.success(`Saved ${outcome.data.name}`)
+        if (!options?.quiet) toast.success(`Saved ${outcome.data.name}`)
         return true
       })
       return res.ok ? res.value : false
