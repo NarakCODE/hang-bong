@@ -3,30 +3,32 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { RiArrowRightSLine, RiCloseLine, RiMenuLine } from "@remixicon/react"
+import { RiArrowRightLine } from "@remixicon/react"
 
-import { Button } from "@workspace/ui/components/base/buttons/button"
 import { cx } from "@workspace/ui/utils/cx"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
-import { BentoShowcase } from "@/components/marketing/bento-showcase"
-import { CambodiaCoverage } from "@/components/marketing/cambodia-coverage"
-import { ChannelConnect } from "@/components/marketing/channel-connect"
-import { FaqSection } from "@/components/marketing/faq-section"
-import { FeatureGrid } from "@/components/marketing/feature-grid"
-import { FooterGlow } from "@/components/marketing/footer-glow"
-import { Hero31 } from "@/components/marketing/hero-31"
+import { ChatDemo } from "@/components/marketing/chat-demo"
 import { LANDING_COPY } from "@/components/marketing/landing-copy"
+import {
+  COURIERS,
+  CourierLogo,
+  LandingHeading,
+  Photo,
+} from "@/components/marketing/landing-parts"
+import { LandingStory } from "@/components/marketing/landing-story"
 import { Pricing } from "@/components/marketing/pricing"
-import { ThemeSwitcher } from "@/components/theme-switcher"
+import { ButtonNextLink } from "@/components/ui/links"
 import type { Locale } from "@/lib/hangbong-types"
 import {
   applyLocaleToDocument,
   resolveSupportedLocale,
   setLocaleCookie,
 } from "@/src/i18n/config"
-import { ButtonNextLink } from "@/components/ui/links"
-import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
+const QUIET_LINK =
+  "rounded-sm text-body-regular text-white/80 outline-none transition-colors duration-150 hover:text-white focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+
+/** Always dark: the photographs set the light, in either theme. */
 export function SaasLandingPage({
   signedIn,
   dashboardHref,
@@ -37,27 +39,15 @@ export function SaasLandingPage({
   initialLocale?: Locale
 }) {
   const router = useRouter()
-  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
   const [localeOverride, setLocaleOverride] = React.useState<Locale | null>(
     null
   )
-
   const locale: Locale = localeOverride ?? resolveSupportedLocale(initialLocale)
   const copy = LANDING_COPY[locale]
   const isKm = locale === "km"
-
-  const navLinks = React.useMemo(
-    () =>
-      [
-        { href: "#demo", label: copy.nav.workflow },
-        { href: "#features", label: copy.nav.modules },
-        { href: "#channels", label: copy.nav.channels },
-        { href: "#coverage", label: copy.nav.coverage },
-        { href: "#pricing", label: copy.nav.pricing },
-        { href: "#faq", label: copy.nav.faq },
-      ] as const,
-    [copy]
-  )
+  const startHref = signedIn ? dashboardHref : "/signup?next=/onboarding"
+  const startLabel = signedIn ? copy.nav.openDashboard : copy.openShop
+  const body = cx("text-headline-regular", isKm && "leading-relaxed")
 
   React.useEffect(() => {
     applyLocaleToDocument(locale)
@@ -72,184 +62,222 @@ export function SaasLandingPage({
   }
 
   return (
-    <>
-      <div
-        className={cx(
-          "relative flex min-h-dvh flex-col bg-background-full text-text-primary",
-          isKm && "leading-relaxed"
-        )}
+    <div className="dark min-h-dvh bg-neutral-950 text-white [color-scheme:dark]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-background-full focus:px-3 focus:py-2 focus:text-body-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border-button-default focus:bg-background-full focus:px-3 focus:py-2 focus:text-body-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-        >
-          {copy.nav.skipToMain}
-        </a>
+        {copy.nav.skipToMain}
+      </a>
 
-        <header
-          data-floating-header="true"
-          className="pointer-events-none fixed top-0 right-0 left-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4"
-        >
-          <div className="pointer-events-auto mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 rounded-2xl border border-border-button-default bg-background-full/80 px-4 text-text-primary shadow-dropdown backdrop-blur-xl sm:px-6">
+      <header className="absolute inset-x-0 top-0 z-20">
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+          <Link
+            href="/"
+            aria-label="HangBong home"
+            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          >
+            <HangBongLogo />
+          </Link>
+          <nav
+            aria-label="Primary"
+            className="flex items-center gap-5 whitespace-nowrap sm:gap-6"
+          >
+            <a href="#demo" className={cx(QUIET_LINK, "max-md:hidden")}>
+              {copy.nav.tryIt}
+            </a>
+            <a href="#pricing" className={cx(QUIET_LINK, "max-sm:hidden")}>
+              {copy.nav.pricing}
+            </a>
+            <a href="#faq" className={cx(QUIET_LINK, "max-md:hidden")}>
+              {copy.nav.faq}
+            </a>
+            <button
+              type="button"
+              aria-label={copy.nav.switchLanguageAria}
+              onClick={handleToggleLocale}
+              className={cx(QUIET_LINK, "leading-relaxed")}
+            >
+              {copy.nav.languageButtonLabel}
+            </button>
             <Link
-              href="/"
-              aria-label="HangBong home"
-              className="flex shrink-0 items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+              href={signedIn ? dashboardHref : "/login"}
+              className={QUIET_LINK}
             >
-              <HangBongLogo />
+              {signedIn ? copy.nav.openDashboard : copy.nav.signIn}
             </Link>
+          </nav>
+        </div>
+      </header>
 
-            <nav
-              aria-label="Primary"
-              className="hidden items-center gap-6 md:flex"
-            >
-              {navLinks.map((item) => (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className={cx(
-                    "rounded-sm text-body-medium whitespace-nowrap text-text-secondary transition-colors duration-150 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none",
-                    isKm && "leading-relaxed"
-                  )}
-                >
-                  {item.label}
-                </a>
-              ))}
-            </nav>
-
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <Button
-                variant="secondary"
-                size="small"
-                type="button"
-                aria-label={copy.nav.switchLanguageAria}
-                onClick={handleToggleLocale}
-                className="hidden w-12 justify-center sm:inline-flex"
-              >
-                <span className={isKm ? "leading-relaxed" : undefined}>
-                  {copy.nav.languageButtonLabel}
-                </span>
-              </Button>
-
-              <div className="hidden sm:block">
-                <ThemeSwitcher variant="toggle" />
-              </div>
-
-              <IconButton
-                icon={mobileMenuOpen ? RiCloseLine : RiMenuLine}
-                type="button"
-                aria-label={
-                  mobileMenuOpen ? copy.nav.closeMenu : copy.nav.openMenu
-                }
-                aria-expanded={mobileMenuOpen}
-                onClick={() => setMobileMenuOpen((prev) => !prev)}
-                className="md:hidden"
-              />
-
-              {signedIn ? (
-                <ButtonNextLink
-                  variant="secondary"
-                  size="small"
-                  trailingIcon={RiArrowRightSLine}
-                  href={dashboardHref}
-                >
-                  <span className="sm:hidden">{copy.nav.dashboard}</span>
-                  <span className="hidden sm:inline">
-                    {copy.nav.openDashboard}
-                  </span>
-                </ButtonNextLink>
-              ) : (
-                <>
-                  <Link
-                    href="/login"
-                    className="hidden rounded-sm px-2.5 py-1.5 text-body-medium whitespace-nowrap text-text-secondary transition-colors duration-150 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none motion-reduce:transition-none sm:inline-flex"
-                  >
-                    {copy.nav.signIn}
-                  </Link>
-                  <ButtonNextLink
-                    variant="secondary"
-                    size="small"
-                    href="/signup?next=/onboarding"
-                  >
-                    {copy.nav.getStarted}
-                  </ButtonNextLink>
-                </>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="overflow-x-clip outline-none"
+      >
+        <section className="relative flex min-h-[max(100svh,640px)] items-end overflow-hidden">
+          <Photo
+            id="shophouse"
+            alt={copy.hero.photoAlt}
+            sizes="100vw"
+            priority
+            className="absolute inset-0 size-full object-[50%_60%] md:object-[50%_72%]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-linear-to-t from-neutral-950 via-neutral-950/65 via-45% to-neutral-950/30 md:via-neutral-950/40"
+          />
+          <div className="relative mx-auto grid w-full max-w-7xl items-end gap-6 px-5 pb-14 sm:px-8 md:grid-cols-[1.6fr_1fr] md:gap-16 md:pb-16">
+            <h1
+              className={cx(
+                "page-enter font-medium",
+                isKm
+                  ? "text-[clamp(2.1rem,5vw,4rem)] leading-normal"
+                  : "text-[clamp(2.75rem,7vw,5.75rem)] leading-[1.02] tracking-[-0.035em]"
               )}
+            >
+              {copy.hero.heading}
+            </h1>
+            <div className="page-enter">
+              <p className={cx(body, "text-white/85")}>{copy.hero.subtitle}</p>
+              <div className="mt-5 flex flex-wrap items-center gap-5">
+                <ButtonNextLink
+                  href={startHref}
+                  trailingIcon={RiArrowRightLine}
+                >
+                  {startLabel}
+                </ButtonNextLink>
+                <a href="#demo" className={QUIET_LINK}>
+                  {copy.hero.trySample}
+                </a>
+              </div>
             </div>
           </div>
+        </section>
 
-          {mobileMenuOpen ? (
-            <nav
-              aria-label="Mobile navigation"
-              className="pointer-events-auto mx-auto mt-2 flex max-h-[calc(100dvh-5rem)] w-full max-w-6xl flex-col gap-1 overflow-y-auto overscroll-contain rounded-2xl border border-border-button-default bg-background-full/80 px-4 py-3 text-text-primary shadow-dropdown backdrop-blur-xl md:hidden"
-            >
-              {navLinks.map((item) => (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
+        <LandingStory copy={copy.story} isKm={isKm} />
+
+        <section
+          id="demo"
+          aria-labelledby="demo-heading"
+          className="mx-auto max-w-7xl px-3 pt-16 sm:px-8 lg:pt-24"
+        >
+          <div className="grid items-end gap-4 px-2 sm:px-0 md:grid-cols-[1.25fr_1fr] md:gap-16">
+            <LandingHeading id="demo-heading" isKm={isKm}>
+              {copy.demo.heading}
+            </LandingHeading>
+            <p className={cx(body, "text-white/75")}>{copy.demo.subtitle}</p>
+          </div>
+          <div className="mt-8 lg:mt-10">
+            <ChatDemo
+              key={locale}
+              locale={locale}
+              startHref={startHref}
+              startLabel={startLabel}
+            />
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-36">
+          <LandingHeading isKm={isKm}>{copy.everything.heading}</LandingHeading>
+          <ul
+            className={cx(
+              "mt-8 grid gap-x-16 gap-y-4 text-title-3-medium text-white/85 md:grid-cols-2",
+              isKm && "leading-relaxed"
+            )}
+          >
+            {copy.everything.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <ul className="mt-12 flex flex-wrap gap-x-8 gap-y-5 border-t border-white/15 pt-8">
+            {COURIERS.map((courier) => (
+              <li
+                key={courier.id}
+                className="flex items-center gap-3 text-body-medium text-white/85"
+              >
+                <CourierLogo id={courier.id} />
+                {courier.name}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <Pricing copy={copy.pricing} isKm={isKm} />
+
+        <section
+          id="faq"
+          aria-labelledby="faq-heading"
+          className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-36"
+        >
+          <LandingHeading id="faq-heading" isKm={isKm}>
+            {copy.faq.heading}
+          </LandingHeading>
+          <dl className="mt-10 grid gap-x-16 gap-y-10 md:grid-cols-2">
+            {copy.faq.items.map((item) => (
+              <div
+                key={item.question}
+                className="border-t border-white/15 pt-5"
+              >
+                <dt
                   className={cx(
-                    "rounded-lg px-3 py-2 text-body-medium text-text-secondary transition-colors duration-150 hover:bg-background-secondary-default hover:text-text-primary motion-reduce:transition-none",
+                    "text-headline-medium",
                     isKm && "leading-relaxed"
                   )}
                 >
-                  {item.label}
-                </a>
-              ))}
-              {!signedIn ? (
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-lg px-3 py-2 text-body-medium text-text-secondary transition-colors duration-150 hover:bg-background-secondary-default hover:text-text-primary motion-reduce:transition-none sm:hidden"
-                >
-                  {copy.nav.signIn}
-                </Link>
-              ) : null}
-              <div className="mt-1 flex items-center justify-between border-t border-separator-border px-3 pt-2 sm:hidden">
-                <span className="text-body-medium text-text-secondary">
-                  {copy.nav.language}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  type="button"
-                  aria-label={copy.nav.switchLanguageAria}
-                  onClick={handleToggleLocale}
-                >
-                  <span className={isKm ? "leading-relaxed" : undefined}>
-                    {copy.nav.languageButtonLabel}
-                  </span>
-                </Button>
+                  {item.question}
+                </dt>
+                <dd className={cx(body, "mt-2 max-w-lg text-white/70")}>
+                  {item.answer}
+                </dd>
               </div>
-              <div className="flex items-center justify-between px-3 pt-1 sm:hidden">
-                <span className="text-body-medium text-text-secondary">
-                  {copy.nav.theme}
-                </span>
-                <ThemeSwitcher variant="toggle" />
-              </div>
-            </nav>
-          ) : null}
-        </header>
+            ))}
+          </dl>
+        </section>
 
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="flex-1 scroll-mt-24 overflow-x-clip outline-none"
-        >
-          <Hero31
-            signedIn={signedIn}
-            dashboardHref={dashboardHref}
-            locale={locale}
+        <section className="relative overflow-hidden">
+          <Photo
+            id="cafe"
+            alt={copy.closing.photoAlt}
+            sizes="100vw"
+            className="absolute inset-0 size-full object-[50%_58%]"
           />
-          <BentoShowcase locale={locale} />
-          <FeatureGrid locale={locale} />
-          <ChannelConnect locale={locale} />
-          <CambodiaCoverage locale={locale} />
-          <Pricing locale={locale} />
-          <FaqSection locale={locale} />
-          <FooterGlow locale={locale} />
-        </main>
-      </div>
-    </>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-linear-to-r from-neutral-950/90 via-neutral-950/50 to-neutral-950/10"
+          />
+          <div className="relative mx-auto flex min-h-140 max-w-7xl flex-col items-start justify-center px-5 py-20 sm:px-8">
+            <h2
+              className={cx(
+                "max-w-2xl font-medium",
+                isKm
+                  ? "text-[clamp(2rem,4.4vw,3.5rem)] leading-normal"
+                  : "text-[clamp(2.25rem,5.5vw,4.5rem)] leading-[1.05] tracking-[-0.035em]"
+              )}
+            >
+              {copy.closing.heading}
+            </h2>
+            <p className={cx(body, "mt-4 max-w-md text-white/85")}>
+              {copy.closing.subtitle}
+            </p>
+            <ButtonNextLink href={startHref} className="mt-6">
+              {startLabel}
+            </ButtonNextLink>
+          </div>
+        </section>
+      </main>
+
+      <footer className="mx-auto flex max-w-7xl flex-wrap justify-between gap-4 px-5 py-8 text-body-regular text-white/65 sm:px-8">
+        <span>{copy.footer.copyright}</span>
+        <span className="flex gap-6">
+          <Link href="/privacy" className={QUIET_LINK}>
+            {copy.footer.privacy}
+          </Link>
+          <Link href="/terms" className={QUIET_LINK}>
+            {copy.footer.terms}
+          </Link>
+        </span>
+      </footer>
+    </div>
   )
 }
