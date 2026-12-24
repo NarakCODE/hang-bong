@@ -3,74 +3,98 @@ import test from "node:test"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
+import { AuthShell } from "@/components/auth/auth-shell"
+import { CHAT_SCRIPT } from "@/components/marketing/chat-script"
+import { LANDING_COPY } from "@/components/marketing/landing-copy"
 import { SaasLandingPage } from "@/components/marketing/saas-landing-page"
 
-test("SaasLandingPage renders English and Khmer locales cleanly without Bakong KHQR references", () => {
-  const signedOutHtml = renderToStaticMarkup(
+const render = (signedIn: boolean, initialLocale: "en" | "km") =>
+  renderToStaticMarkup(
     createElement(SaasLandingPage, {
-      signedIn: false,
+      signedIn,
       dashboardHref: "/dashboard",
-      initialLocale: "en",
+      initialLocale,
     })
   )
 
-  assert.match(signedOutHtml, /Sell in Telegram\./)
-  assert.match(signedOutHtml, /Chat to courier in seconds\./)
-  assert.match(signedOutHtml, /\/landing\/hero-1\.jpeg/)
-  assert.match(signedOutHtml, /\/editorial\/arch-steering-commerce\.jpg/)
-  assert.match(signedOutHtml, /\/landing\/hero-3\.jpeg/)
-  assert.doesNotMatch(signedOutHtml, /bg-text-black/)
-  assert.match(
-    signedOutHtml,
-    /https:\/\/api\.dicebear\.com\/11\.x\/jonna\/svg\?seed=/
-  )
-  assert.match(signedOutHtml, /Start selling/)
-  assert.match(signedOutHtml, /Replay/)
-  assert.match(signedOutHtml, /Every commerce tool,/)
-  assert.match(signedOutHtml, /One ledger\./)
-  assert.match(signedOutHtml, /One order ledger,/)
-  assert.match(signedOutHtml, /Customer opens shop/)
-  assert.doesNotMatch(signedOutHtml, /\.json\b/i)
-  assert.match(signedOutHtml, />Built for Cambodia commerce</)
-  assert.match(signedOutHtml, /Simple plans\./)
-  assert.match(signedOutHtml, /Questions,/)
-  assert.match(signedOutHtml, /Start with HangBong\./)
-  assert.match(signedOutHtml, /placeholder="you@store\.com"/)
-  assert.match(signedOutHtml, /href="\/login"/)
-  assert.match(signedOutHtml, /href="\/signup\?next=\/onboarding"/)
-  assert.match(signedOutHtml, /<header[^>]*data-floating-header="true"[^>]*class="[^"]*\bfixed\b/)
-  assert.match(signedOutHtml, /id="main-content"[^>]*scroll-mt-24/)
-  assert.match(signedOutHtml, /min-h-dvh/)
-  // Buttons inside the product previews are pictures: they take no clicks or focus.
-  assert.match(signedOutHtml, /<span inert="">(?:(?!<\/span><\/button>).)*Send reminder/)
-  assert.match(signedOutHtml, /<div inert=""(?:(?!<\/div>).)*Create product/)
-  assert.match(signedOutHtml, /pt-24[^>]*sm:pt-28/)
-  assert.match(signedOutHtml, /mt-auto[^>]*scroll-mt-24/)
-  assert.doesNotMatch(signedOutHtml, /class="dark flex max-w-3xl/)
-  assert.doesNotMatch(signedOutHtml, /khqr|bakong/i)
+test("SaasLandingPage shows the story, the sample shop, plans and answers", () => {
+  const html = render(false, "en")
+  assert.match(html, /Closed at six\. Still selling at nine\./)
+  assert.match(html, /You wake up to a packing list/)
+  assert.match(html, /id="demo"/)
+  assert.match(html, /Welcome to Sala Goods/)
+  assert.match(html, /id="pricing"/)
+  assert.match(html, /plan=growth&amp;billing=yearly/)
+  assert.match(html, /id="faq"/)
+  assert.match(html, /Instagram and WhatsApp are coming soon/)
+  assert.match(html, /href="\/login"/)
+  assert.match(html, /href="\/signup\?next=\/onboarding"/)
+  assert.match(html, /href="\/privacy"/)
+  assert.match(html, /href="\/terms"/)
+  assert.match(html, /href="#main-content"/)
+  assert.match(html, /aria-label="[^"]*switch to Khmer"/)
+})
 
-  const signedInHtml = renderToStaticMarkup(
-    createElement(SaasLandingPage, {
-      signedIn: true,
-      dashboardHref: "/dashboard",
-      initialLocale: "en",
+test("SaasLandingPage sends signed-in people to their dashboard", () => {
+  const html = render(true, "en")
+  assert.match(html, /Open dashboard/)
+  assert.doesNotMatch(html, /href="\/login"/)
+  assert.doesNotMatch(html, />Open your shop</)
+})
+
+test("SaasLandingPage renders in Khmer", () => {
+  const html = render(false, "km")
+  assert.match(html, /បើកហាងរបស់អ្នក/)
+  assert.match(html, /សំណួរដែលម្ចាស់ហាងតែងសួរ/)
+  assert.match(html, /សូមស្វាគមន៍មកកាន់ Sala Goods/)
+  assert.doesNotMatch(html, /Still selling|Questions shop owners/)
+})
+
+test("The sample chat has the same working steps in both languages", () => {
+  const shape = (locale: "en" | "km") =>
+    CHAT_SCRIPT[locale].threads.map((thread) => ({
+      id: thread.id,
+      nodes: Object.entries(thread.nodes).map(([name, node]) => ({
+        name,
+        say: node.say.map((m) => (typeof m === "string" ? "text" : m.card)),
+        replies: node.replies.map((r) => ("to" in r ? r.to : `>${r.open}`)),
+      })),
+    }))
+  assert.deepEqual(shape("en"), shape("km"))
+
+  for (const thread of CHAT_SCRIPT.en.threads) {
+    for (const node of Object.values(thread.nodes)) {
+      assert.ok(node.replies.length > 0)
+      for (const reply of node.replies) {
+        if ("to" in reply) assert.ok(thread.nodes[reply.to], reply.to)
+      }
+    }
+  }
+})
+
+test("Plan prices and limits match between languages", () => {
+  const prices = (locale: "en" | "km") =>
+    LANDING_COPY[locale].pricing.tiers.map((tier) => [
+      tier.id,
+      tier.monthlyUsd,
+      tier.yearlyUsd,
+    ])
+  assert.deepEqual(prices("en"), prices("km"))
+})
+
+test("AuthShell renders its photo, brand link and panel", () => {
+  const html = renderToStaticMarkup(
+    createElement(AuthShell, {
+      mainLabel: "Sign in",
+      logoHref: "/login",
+      children: createElement("div", null, "Form content"),
     })
   )
-
-  assert.match(signedInHtml, /Open dashboard/)
-  assert.doesNotMatch(signedInHtml, />Start selling</)
-
-  const khmerHtml = renderToStaticMarkup(
-    createElement(SaasLandingPage, {
-      signedIn: false,
-      dashboardHref: "/dashboard",
-      initialLocale: "km",
-    })
-  )
-
-  assert.match(khmerHtml, /លក់ក្នុង Telegram។/)
-  assert.match(khmerHtml, /បញ្ជីការបញ្ជាទិញតែមួយ/)
-  assert.match(khmerHtml, /បង្កើតឡើងសម្រាប់ពាណិជ្ជកម្មកម្ពុជា/)
-  assert.match(khmerHtml, /ខ្មែរ/)
-  assert.doesNotMatch(khmerHtml, /khqr|bakong/i)
+  assert.match(html, /<main[^>]*aria-label="Sign in"/)
+  assert.match(html, /aria-label="HangBong home"/)
+  assert.match(html, /href="\/login"/)
+  assert.match(html, /M27,30 H32 A4,4/)
+  assert.match(html, /rx="32"/)
+  assert.match(html, /\/editorial\/auth-shophouse-dusk\.jpg/)
+  assert.match(html, /Form content/)
 })

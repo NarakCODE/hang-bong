@@ -1,141 +1,122 @@
 "use client"
 
 import * as React from "react"
-import { RiCheckLine } from "@remixicon/react"
+import { RiAddLine } from "@remixicon/react"
 
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@workspace/ui/components/base/segmented-control/segmented-control"
-import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { cx } from "@workspace/ui/utils/cx"
-import { LANDING_COPY } from "@/components/marketing/landing-copy"
-import { SectionHeading } from "@/components/marketing/marketing-parts"
-import type { Locale } from "@/lib/hangbong-types"
-import { ButtonNextLink, TextNextLink } from "@/components/ui/links"
+import type { LandingCopy } from "@/components/marketing/landing-copy"
+import { LandingHeading } from "@/components/marketing/landing-parts"
+import { ButtonNextLink } from "@/components/ui/links"
 
-export function Pricing({ locale = "en" }: { locale?: Locale }) {
-  const [period, setPeriod] = React.useState<"monthly" | "yearly">("yearly")
-  const isKm = locale === "km"
-  const copy = LANDING_COPY[locale].pricing
+type Period = "monthly" | "yearly"
+
+export function Pricing({
+  copy,
+  isKm,
+}: {
+  copy: LandingCopy["pricing"]
+  isKm: boolean
+}) {
+  const [period, setPeriod] = React.useState<Period>("yearly")
+  const [openTier, setOpenTier] = React.useState<string | null>("growth")
 
   return (
     <section
       id="pricing"
       aria-labelledby="pricing-heading"
-      className="scroll-mt-24 py-16 text-text-primary sm:py-24"
+      className="border-y border-white/15"
     >
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <SectionHeading
-          id="pricing-heading"
-          line1={copy.headingLine1}
-          line2={copy.headingLine2}
-          subtitle={copy.subtitle}
-          isKm={isKm}
-        />
-        <div className="mt-8 flex justify-center">
+      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <LandingHeading id="pricing-heading" isKm={isKm}>
+            {copy.heading}
+          </LandingHeading>
           <SegmentedControl
-            aria-label={copy.headingLine1}
+            aria-label={copy.periodLabel}
             selectedKeys={[period]}
             onSelectionChange={(keys) => {
               const [next] = keys
-              if (next != null) setPeriod(next as "monthly" | "yearly")
+              if (next != null) setPeriod(next as Period)
             }}
           >
             <SegmentedControlItem id="monthly">
               {copy.monthly}
             </SegmentedControlItem>
-            <SegmentedControlItem id="yearly" className="gap-1.5">
-              <span>{copy.yearly}</span>
-              <span className="text-accent-600 tabular-nums">
-                {copy.saveLabel}
-              </span>
+            <SegmentedControlItem id="yearly">
+              {copy.yearly}
             </SegmentedControlItem>
           </SegmentedControl>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-10">
           {copy.tiers.map((tier) => {
-            const monthlyDisplay =
-              period === "yearly" ? tier.yearlyUsd : tier.monthlyUsd
-
+            const open = tier.id === openTier
             return (
-              <article
-                key={tier.id}
-                className={cx(
-                  "flex flex-col justify-between gap-6 rounded-3xl border bg-background-full p-6",
-                  tier.recommended
-                    ? "border-accent-600"
-                    : "border-border-button-default"
-                )}
-              >
-                <div className="flex flex-col gap-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3
-                      className={cx(
-                        "text-headline-medium text-text-primary",
-                        isKm && "leading-relaxed"
-                      )}
-                    >
+              <div key={tier.id} className="border-t border-white/15">
+                <h3>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={`plan-${tier.id}`}
+                    onClick={() => setOpenTier(open ? null : tier.id)}
+                    className="flex w-full items-center gap-4 rounded-sm py-6 text-start text-title-1-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring sm:text-display-4-medium"
+                  >
+                    <span className={cx("flex-1", isKm && "leading-relaxed")}>
                       {tier.name}
-                    </h3>
-                    {tier.recommended ? (
-                      <Chip variant="caption" color="blue">
-                        {copy.popularBadge}
-                      </Chip>
-                    ) : null}
-                  </div>
-
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-title-1-medium text-text-primary tabular-nums">
-                      ${monthlyDisplay}
                     </span>
-                    <span className="text-body-2-regular text-text-secondary">
+                    <span className="tabular-nums">
+                      ${period === "yearly" ? tier.yearlyUsd : tier.monthlyUsd}
+                    </span>
+                    <span className="w-16 text-body-regular text-white/65 sm:w-20">
                       {copy.perMonth}
                     </span>
-                    {period === "yearly" && tier.yearlyTotalUsd > 0 ? (
-                      <span className="ms-auto text-caption-1-regular text-text-tertiary tabular-nums">
-                        ${tier.yearlyTotalUsd}
-                        {copy.perYearSuffix}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <p className="text-body-regular text-text-secondary">
-                    {tier.summary}
-                  </p>
-
-                  <ul className="space-y-2.5 border-t border-separator-border pt-4 text-body-regular text-text-secondary">
-                    {tier.features.map((item) => (
-                      <li key={item} className="flex items-start gap-2">
-                        <RiCheckLine
-                          className="mt-0.5 size-4 shrink-0 text-accent-600"
-                          aria-hidden="true"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <ButtonNextLink
-                  variant="secondary"
-                  href={`/signup?next=/onboarding&plan=${tier.id}&billing=${period}`}
-                  className="w-full"
+                    <RiAddLine
+                      aria-hidden="true"
+                      className={cx(
+                        "size-6 shrink-0 text-white/65 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                        open && "rotate-45"
+                      )}
+                    />
+                  </button>
+                </h3>
+                <div
+                  id={`plan-${tier.id}`}
+                  inert={!open}
+                  className={cx(
+                    "grid transition-[grid-template-rows,opacity] duration-250 ease-out motion-reduce:transition-none",
+                    open
+                      ? "grid-rows-[1fr] opacity-100"
+                      : "grid-rows-[0fr] opacity-0"
+                  )}
                 >
-                  {tier.ctaLabel}
-                </ButtonNextLink>
-              </article>
+                  <div className="overflow-hidden">
+                    <div className="flex flex-wrap items-end justify-between gap-6 px-1 pb-8">
+                      <ul
+                        className={cx(
+                          "grid gap-x-12 gap-y-2 text-headline-regular text-white/75 sm:grid-cols-2",
+                          isKm && "leading-relaxed"
+                        )}
+                      >
+                        {tier.features.map((feature) => (
+                          <li key={feature}>{feature}</li>
+                        ))}
+                      </ul>
+                      <ButtonNextLink
+                        href={`/signup?next=/onboarding&plan=${tier.id}&billing=${period}`}
+                      >
+                        {tier.ctaLabel}
+                      </ButtonNextLink>
+                    </div>
+                  </div>
+                </div>
+              </div>
             )
           })}
         </div>
-
-        <p className="mt-8 text-center text-body-regular text-text-secondary">
-          {copy.enterprisePrompt}{" "}
-          <TextNextLink href="/signup?next=/onboarding&plan=pro">
-            {copy.enterpriseCta}
-          </TextNextLink>
-        </p>
       </div>
     </section>
   )
