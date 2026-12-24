@@ -21,6 +21,7 @@ import {
 import {
   Drawer,
   DrawerBody,
+  DrawerFooter,
   DrawerHeader,
 } from "@workspace/ui/components/base/drawer/drawer"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
@@ -440,7 +441,11 @@ function CustomerDetailSheet({
                 }}
               />
 
-              <form onSubmit={handleSave} className="flex flex-col gap-4">
+              <form
+                id="customer-details-form"
+                onSubmit={handleSave}
+                className="flex flex-col gap-4"
+              >
                 <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
                   <Input
                     label={isKm ? "នាមខ្លួន" : "First name"}
@@ -492,42 +497,6 @@ function CustomerDetailSheet({
                   isDisabled={!canEdit}
                   onChange={(value) => setNotes(value)}
                 />
-
-                {canEdit ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    {detail.archivedAt ? (
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        leadingIcon={RiInboxUnarchiveLine}
-                        type="button"
-                        disabled={updateCustomer.pending}
-                        onClick={() => void handleArchiveToggle(false)}
-                      >
-                        {isKm ? "ស្តារអតិថិជន" : "Restore customer"}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        leadingIcon={RiArchiveLine}
-                        type="button"
-                        disabled={updateCustomer.pending}
-                        onClick={() => setArchiveConfirmOpen(true)}
-                      >
-                        {isKm ? "ដាក់ក្នុងបណ្ណសារ" : "Archive"}
-                      </Button>
-                    )}
-                    <LoadingButton
-                      size="small"
-                      isLoading={updateCustomer.pending}
-                      type="submit"
-                      disabled={!isDirty}
-                    >
-                      {isKm ? "រក្សាទុកការផ្លាស់ប្តូរ" : "Save changes"}
-                    </LoadingButton>
-                  </div>
-                ) : null}
               </form>
 
               <div
@@ -670,7 +639,40 @@ function CustomerDetailSheet({
               />
             </div>
           )}
-        </DrawerBody>{" "}
+        </DrawerBody>
+        {detail && canEdit ? (
+          <DrawerFooter className="sm:justify-between">
+            {detail.archivedAt ? (
+              <Button
+                variant="secondary"
+                leadingIcon={RiInboxUnarchiveLine}
+                type="button"
+                disabled={updateCustomer.pending}
+                onClick={() => void handleArchiveToggle(false)}
+              >
+                {isKm ? "ស្តារអតិថិជន" : "Restore customer"}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                leadingIcon={RiArchiveLine}
+                type="button"
+                disabled={updateCustomer.pending}
+                onClick={() => setArchiveConfirmOpen(true)}
+              >
+                {isKm ? "ដាក់ក្នុងបណ្ណសារ" : "Archive"}
+              </Button>
+            )}
+            <LoadingButton
+              isLoading={updateCustomer.pending}
+              type="submit"
+              form="customer-details-form"
+              disabled={!isDirty}
+            >
+              {isKm ? "រក្សាទុកការផ្លាស់ប្តូរ" : "Save changes"}
+            </LoadingButton>
+          </DrawerFooter>
+        ) : null}
       </Drawer>
 
       <ConfirmModal
@@ -996,7 +998,7 @@ function CustomersWorkspaceInner() {
                   aria-label={
                     isKm ? "តម្រងស្លាកអតិថិជន" : "Filter customers by label"
                   }
-                  className="min-w-40 max-w-60 justify-between tabular-nums"
+                  className="max-w-60 min-w-40 justify-between tabular-nums"
                   selectedKey={activeLabelId ?? "all"}
                   onSelectionChange={(key) => {
                     const next = String(key)
