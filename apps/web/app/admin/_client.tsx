@@ -273,7 +273,7 @@ export default function AdminOverviewPage() {
               href={item.href}
               className="group block rounded-xl focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none"
             >
-              <div className="h-full rounded-3xl border border-border-button-default bg-background-full p-5 transition-colors duration-150 ease-out group-hover:bg-background-secondary-default motion-reduce:transition-none">
+              <div className="h-full rounded-2xl surface-card p-5 transition-colors duration-150 ease-out group-hover:bg-background-secondary-hover motion-reduce:transition-none">
                 <div className="flex flex-col gap-2 p-0">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-body-2-medium text-text-secondary">
@@ -322,7 +322,7 @@ export default function AdminOverviewPage() {
         })}
       </section>
 
-      <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+      <div className="rounded-2xl surface-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-headline-medium text-text-primary">
             Platform & worker health
@@ -575,7 +575,7 @@ export default function AdminOverviewPage() {
       </div>
 
       {canReadBilling ? (
-        <div className="rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="rounded-2xl surface-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h2 className="text-headline-medium text-text-primary">
               Subscription revenue
@@ -758,7 +758,7 @@ export default function AdminOverviewPage() {
       ) : null}
 
       <section className="grid gap-6 lg:grid-cols-2">
-        <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="min-w-0 rounded-2xl surface-card p-5">
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-headline-medium text-text-primary">
               Stores needing attention
@@ -890,7 +890,7 @@ export default function AdminOverviewPage() {
           </div>
         </div>
 
-        <div className="min-w-0 rounded-3xl border border-border-button-default bg-background-full p-5">
+        <div className="min-w-0 rounded-2xl surface-card p-5">
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-headline-medium text-text-primary">
               Recent audit trail

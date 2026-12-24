@@ -218,7 +218,7 @@ function AdminAuditLogsContent() {
           role="status"
           aria-busy="true"
           aria-label="Loading audit logs"
-          className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full"
+          className="divide-y divide-separator-border rounded-2xl surface-card"
         >
           {Array.from({ length: 6 }).map((_, index) => (
             <div
@@ -264,7 +264,7 @@ function AdminAuditLogsContent() {
             auditLogsQuery.isPlaceholderData && "opacity-60"
           )}
         >
-          <div className="divide-y divide-separator-border rounded-3xl border border-border-button-default bg-background-full">
+          <div className="divide-y divide-separator-border rounded-2xl surface-card">
             {entries.map((entry) => {
               const isExpanded = expandedId === entry.id
               const meta = getAuditActionMeta(entry.action)

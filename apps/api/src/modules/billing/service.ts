@@ -5,11 +5,13 @@ import {
   ERROR_CODES,
   formatMinor,
   type AdminBillingSubmissionsQuery,
+  type CreatePlanUpgradeRequestBody,
   type CreatePlatformQrAccountBody,
   type CreateSubscriptionInvoiceBody,
   type Currency,
   type PatchPlatformQrAccountBody,
   type PatchSubscriptionPlanBody,
+  type PlanUpgradeRequestDto,
   type PlatformQrAccountDto,
   type PlatformRevenueQuery,
   type PlatformRevenueResponse,
@@ -32,6 +34,7 @@ import {
   listAdminBillingSubmissions,
   listPlatformQrAccounts,
   listSubscriptionPlans,
+  PLAN_UPGRADE_REQUESTED_ACTION,
   platformAuditLogs,
   reviewSubscriptionPaymentSubmission,
   stores,
@@ -43,9 +46,12 @@ import {
   toSubscriptionSubmissionDto,
   updatePlatformQrAccount,
   updateSubscriptionPlan,
+  users,
 } from "@hangbong/db"
 
+import { env } from "../../env.js"
 import { decodeCursor, encodeCursor } from "../../lib/cursor.js"
+import { isEmailConfigured, sendEmail } from "../../lib/email.js"
 import { AppError, toAppError } from "../../lib/errors.js"
 import {
   readMedia,
@@ -54,6 +60,12 @@ import {
   uploadPrivateMedia,
 } from "../../lib/media.js"
 import { publishStoreBillingUpdatedEvent } from "../../lib/order-events.js"
+import {
+  buildPlanUpgradeRequestEmail,
+  buildPlanUpgradeRequestSummary,
+} from "../../lib/plan-upgrade-request-pure.js"
+import { redis } from "../../lib/redis.js"
+import { SUPER_ADMIN_NOTIFY_EMAIL } from "../../lib/user-approval-pure.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { CSV_UTF8_BOM, escapeCsvCell } from "../finance/export-pure.js"
 import { normalizeUploadedImage } from "../manual-qr/service.js"
@@ -64,6 +76,8 @@ import {
 import { invalidateStoreCache, loadStore } from "../stores/service.js"
 
 const db = getDb()
+
+const UPGRADE_REQUEST_COOLDOWN_SECONDS = 60
 
 function buildMerchantInvoiceSlipPath(storeId: string, invoiceId: string): string {
   return `/api/v1/stores/${encodeURIComponent(storeId)}/billing/invoices/${encodeURIComponent(invoiceId)}/slip`
@@ -148,6 +162,131 @@ export async function createMerchantBillingInvoice(input: {
     const mapped = toAppError(error)
     if (mapped) throw mapped
     throw error
+  }
+}
+
+/**
+ * Asks the super admins for a plan change. The audit log row is the record of
+ * the request; the in-app alert and the email point the super admin to it.
+ */
+export async function createMerchantPlanUpgradeRequest(
+  input: {
+    storeId: string
+    actorUserId: string
+    requestId: string
+    body: CreatePlanUpgradeRequestBody
+  },
+  deps: {
+    logger: { error: (obj: Record<string, unknown>, msg: string) => void }
+  }
+): Promise<PlanUpgradeRequestDto> {
+  const { store } = await loadStore(input.storeId)
+  const plans = await listSubscriptionPlans({ activeOnly: true })
+  const plan = plans.find((item) => item.code === input.body.planCode)
+  if (!plan) {
+    throw new AppError(
+      ERROR_CODES.NOT_FOUND,
+      404,
+      "Subscription plan is unavailable"
+    )
+  }
+
+  const lockKey = `billing:upgrade_request:${input.storeId}`
+  const acquired = await redis
+    .set(lockKey, "1", "EX", UPGRADE_REQUEST_COOLDOWN_SECONDS, "NX")
+    .catch(() => "OK")
+  if (acquired !== "OK") {
+    throw new AppError(
+      ERROR_CODES.RATE_LIMITED,
+      429,
+      "Your request was just sent. Wait a minute before sending another."
+    )
+  }
+
+  const { planCode, billingCycle, contact } = input.body
+  const message = input.body.message || null
+  const [row] = await db
+    .insert(platformAuditLogs)
+    .values({
+      actorUserId: input.actorUserId,
+      action: PLAN_UPGRADE_REQUESTED_ACTION,
+      targetType: "store_subscription",
+      targetId: input.storeId,
+      storeId: input.storeId,
+      requestId: input.requestId,
+      metadata: { planCode, billingCycle, contact, message },
+    })
+    .returning({
+      id: platformAuditLogs.id,
+      createdAt: platformAuditLogs.createdAt,
+    })
+    .catch(async (error: unknown) => {
+      await redis.del(lockKey).catch(() => {})
+      throw error
+    })
+  if (!row) {
+    throw new AppError(ERROR_CODES.INTERNAL, 500, "Failed to save the request")
+  }
+
+  const adminPath = `/admin/stores?store=${encodeURIComponent(input.storeId)}&tab=entitlements`
+  await emitPlatformNotifications({
+    permission: "billing:verify",
+    storeId: null,
+    type: "subscription.upgrade_requested",
+    severity: "warning",
+    title: `Plan request · ${store.name}`,
+    body: buildPlanUpgradeRequestSummary({
+      planName: plan.name,
+      billingCycle,
+      contact,
+      message,
+    }),
+    href: adminPath,
+    entityType: "store_subscription",
+    entityId: input.storeId,
+    metadata: { storeId: input.storeId, planCode, billingCycle, contact },
+    dedupeKey: `sub:upgrade_request:${row.id}`,
+  })
+
+  if (isEmailConfigured()) {
+    const [actor] = await db
+      .select({ displayName: users.displayName, email: users.email })
+      .from(users)
+      .where(eq(users.id, input.actorUserId))
+      .limit(1)
+    // Not awaited: a slow mail server must not hold up the shop's request.
+    void sendEmail({
+      to: SUPER_ADMIN_NOTIFY_EMAIL,
+      ...(actor?.email ? { replyTo: actor.email } : {}),
+      ...buildPlanUpgradeRequestEmail({
+        storeName: store.name,
+        planName: plan.name,
+        billingCycle,
+        contact,
+        message,
+        requestedBy: actor
+          ? [actor.displayName, actor.email].filter(Boolean).join(" · ")
+          : "Unknown",
+        adminUrl: `${env.MINI_APP_BASE_URL.replace(/\/$/, "")}${adminPath}`,
+      }),
+    }).catch((error: unknown) => {
+      deps.logger.error(
+        {
+          storeId: input.storeId,
+          error: error instanceof Error ? error.message : "Unknown error",
+        },
+        "Failed to email the super admin about a plan upgrade request"
+      )
+    })
+  }
+
+  return {
+    id: row.id,
+    planCode,
+    billingCycle,
+    contact,
+    message,
+    createdAt: row.createdAt.toISOString(),
   }
 }
 

@@ -77,44 +77,47 @@ function renderDirectory(overrides: Partial<StoreWorkspace> = {}): string {
   }
 }
 
-test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, and live/connected states", () => {
+/** The HTML of one group of the list, from its heading to the next one. */
+function groupHtml(html: string, title: string): string {
+  const start = html.indexOf(`>${title}</h2>`)
+  if (start === -1) return ""
+  const next = html.indexOf("<h2", start)
+  return html.slice(start, next === -1 ? undefined : next)
+}
+
+test("SettingsChannelsSection lists apps by whether they are in use, available or not available yet", () => {
   const disconnectedHtml = renderDirectory()
 
-  assert.match(disconnectedHtml, /Search channels/)
-  assert.match(disconnectedHtml, /role="tablist"/)
-  assert.match(disconnectedHtml, /role="tab"/)
-  assert.match(disconnectedHtml, /role="tabpanel"/)
-  assert.match(disconnectedHtml, /aria-label="Channel categories"/)
-  assert.match(disconnectedHtml, /aria-selected="true"/)
-  assert.doesNotMatch(disconnectedHtml, /data-slot="tag"/)
-  assert.doesNotMatch(disconnectedHtml, />connected</)
-  assert.match(disconnectedHtml, /Recommended for you/)
-  assert.match(disconnectedHtml, /Coming soon/)
-  assert.match(disconnectedHtml, /Automation/)
-  assert.match(disconnectedHtml, /Telegram/)
-  assert.match(disconnectedHtml, /Messenger/)
-  assert.doesNotMatch(disconnectedHtml, /Facebook Messenger/)
-  assert.match(disconnectedHtml, /Instagram/)
-  assert.match(disconnectedHtml, /WhatsApp/)
-  assert.match(disconnectedHtml, /AI auto-reply/)
-  assert.match(disconnectedHtml, /Off · On-demand via \/support/)
-  assert.match(disconnectedHtml, />Connect</)
-  assert.doesNotMatch(disconnectedHtml, />Active</)
+  assert.match(disconnectedHtml, /Search apps/)
+  assert.match(disconnectedHtml, /All types/)
+  assert.doesNotMatch(disconnectedHtml, /role="tablist"/)
+  assert.doesNotMatch(disconnectedHtml, />In use</)
+
+  const available = groupHtml(disconnectedHtml, "Available")
+  assert.match(available, /Telegram/)
+  assert.match(available, /aria-label="Connect Telegram"/)
+  assert.match(available, /AI auto-reply/)
+  assert.match(available, /Off · On-demand via \/support/)
+  assert.match(available, /aria-label="Manage AI auto-reply"/)
+
+  const notAvailable = groupHtml(disconnectedHtml, "Not available yet")
+  assert.match(notAvailable, /Messenger/)
+  assert.match(notAvailable, /Instagram/)
+  assert.match(notAvailable, /WhatsApp/)
+  assert.match(notAvailable, /Coming soon/)
+  assert.doesNotMatch(notAvailable, />Connect</)
+
   assert.match(disconnectedHtml, /role="status" aria-live="polite"/)
-  assert.match(disconnectedHtml, /aria-label="Connect Telegram"/)
-  assert.match(disconnectedHtml, /data-slot="channel-item-trigger"/)
   assert.match(disconnectedHtml, /data-slot="channel-icon-tile"/)
-  assert.match(disconnectedHtml, /aria-label="Telegram — view details"/)
-  assert.match(disconnectedHtml, /aria-label="AI auto-reply — configure"/)
-  assert.match(
-    disconnectedHtml,
-    /aria-describedby="[^"]*-channel-desc-telegram"/
-  )
-  assert.match(disconnectedHtml, /hover:bg-background-tertiary-default/)
-  assert.match(
-    disconnectedHtml,
-    /focus-visible:ring-2 focus-visible:ring-border-focus-ring/
-  )
+  for (const name of [
+    "Telegram",
+    "Messenger",
+    "Instagram",
+    "WhatsApp",
+    "AI auto-reply",
+  ]) {
+    assert.ok(disconnectedHtml.includes(`aria-label="${name} — view details"`))
+  }
 
   const readOnlyHtml = (() => {
     const client = new QueryClient({
@@ -166,15 +169,15 @@ test("SettingsChannelsSection renders Connect Apps directory with search, Tabs, 
     },
   })
 
-  assert.doesNotMatch(connectedHtml, />connected</)
-  assert.match(connectedHtml, /Active/)
-  assert.match(connectedHtml, /@roastco_bot/)
-  assert.match(connectedHtml, /@roastco_updates/)
-  assert.doesNotMatch(connectedHtml, />Configure</)
-  assert.match(connectedHtml, /aria-label="Telegram — configure"/)
-  assert.match(connectedHtml, /aria-label="AI auto-reply — configure"/)
-  assert.match(connectedHtml, /rtl:rotate-180/)
-  assert.match(connectedHtml, /After hours \(18:00–08:00\)/)
+  const inUse = groupHtml(connectedHtml, "In use")
+  assert.match(inUse, />Connected</)
+  assert.match(inUse, />Active</)
+  assert.match(inUse, /@roastco_bot/)
+  assert.match(inUse, /@roastco_updates/)
+  assert.match(inUse, /aria-label="Manage Telegram"/)
+  assert.match(inUse, /aria-label="Manage AI auto-reply"/)
+  assert.match(inUse, /After hours \(18:00–08:00\)/)
+  assert.equal(groupHtml(connectedHtml, "Available"), "")
   assert.doesNotMatch(connectedHtml, /settings-ai-enabled/)
   assert.doesNotMatch(connectedHtml, /settings-ai-daily-cap/)
 

@@ -2,10 +2,12 @@
 
 import {
   adminBillingSubmissionsQuerySchema,
+  createPlanUpgradeRequestBodySchema,
   createPlatformQrAccountBodySchema,
   createSubscriptionInvoiceBodySchema,
   patchPlatformQrAccountBodySchema,
   patchSubscriptionPlanBodySchema,
+  planUpgradeRequestSchema,
   platformQrAccountSchema,
   platformRevenueQuerySchema,
   platformRevenueResponseSchema,
@@ -92,6 +94,27 @@ export async function createStoreBillingInvoice(
     return apiData(
       `/api/v1/stores/${requireUuid(storeId, "Store id")}/billing/invoices`,
       subscriptionInvoiceSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        idempotencyKey: keyFor(call),
+        impersonationSessionId: call?.impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function requestStorePlanUpgrade(
+  storeId: string,
+  input: z.input<typeof createPlanUpgradeRequestBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = createPlanUpgradeRequestBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `/api/v1/stores/${requireUuid(storeId, "Store id")}/billing/upgrade-requests`,
+      planUpgradeRequestSchema,
       {
         method: "POST",
         body: parsed.data,

@@ -123,6 +123,7 @@ export type KnownPlatformAuditAction =
   | "subscription.payment_approved"
   | "subscription.payment_rejected"
   | "subscription.reminder_sent"
+  | "subscription.upgrade_requested"
   | "user.approval_approved"
   | "user.approval_rejected"
   | "user.approval_pending"

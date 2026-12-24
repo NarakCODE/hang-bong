@@ -461,7 +461,7 @@ export function SubscriptionPlanMatrix({
           <div className="@3xl/pricing:hidden">
             <div
               className={cx(
-                "sticky z-10 flex flex-col gap-3 border-b border-border-button-default bg-background-full px-4 py-3.5",
+                "sticky z-10 flex flex-col gap-3 border-b border-separator-border bg-(--surface-card-background) px-4 py-3.5",
                 stickyTopClassName
               )}
             >

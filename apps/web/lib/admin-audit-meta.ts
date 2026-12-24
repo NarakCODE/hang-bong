@@ -106,6 +106,11 @@ export const AUDIT_ACTION_META: Record<
     shortLabel: "Subscription reminder sent",
     type: "blue",
   },
+  "subscription.upgrade_requested": {
+    label: "subscription.upgrade_requested",
+    shortLabel: "Plan change requested",
+    type: "amber",
+  },
   "user.approval_approved": {
     label: "user.approval_approved",
     shortLabel: "Merchant authorized",

@@ -37,6 +37,7 @@ import {
   deleteDeliveryZone,
   updateDeliveryZone,
 } from "@/lib/api/finance"
+import { parseMinorInput } from "@/lib/delivery-money"
 import { formatDeliveryZoneSummary } from "@/lib/finance-helpers"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
@@ -44,14 +45,6 @@ function formatMinorInput(minor: number | null, currency: Currency): string {
   if (minor === null) return ""
   if (currency === "KHR") return String(minor)
   return (minor / 100).toFixed(2)
-}
-
-function parseMinorInput(raw: string, currency: Currency): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const num = Number(trimmed)
-  if (!Number.isFinite(num) || num < 0) return Number.NaN
-  return currency === "KHR" ? Math.round(num) : Math.round(num * 100)
 }
 
 export function SettingsDeliveryZonesSection({

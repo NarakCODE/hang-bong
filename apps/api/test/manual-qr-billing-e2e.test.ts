@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { after, before, describe, it } from "node:test"
-import { eq, inArray } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import sharp from "sharp"
 
 import {
@@ -18,6 +18,7 @@ import {
   customers,
   ensureDefaultOrganizationForStore,
   getDb,
+  notifications,
   paymentTransactions,
   platformAuditLogs,
   platformQrAccounts,
@@ -629,6 +630,87 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
 
     const qrPngB64 = await samplePngBase64(255, 255, 255)
     const slipPngB64 = await samplePngBase64(240, 250, 240)
+
+    // A shop can ask the super admin for a plan without any HangBong QR
+    const upgradeUrl = `/api/v1/stores/${storeA.id}/billing/upgrade-requests`
+    const upgradePayload = {
+      planCode: "growth",
+      billingCycle: "yearly",
+      contact: " @shop_a ",
+      message: "Call after 5 PM",
+    }
+    const outsiderUpgrade = await app.inject({
+      method: "POST",
+      url: upgradeUrl,
+      headers: {
+        authorization: `Bearer ${merchBToken}`,
+        "idempotency-key": randomUUID(),
+      },
+      payload: upgradePayload,
+    })
+    assert.ok([403, 404].includes(outsiderUpgrade.statusCode))
+
+    const upgradeRes = await app.inject({
+      method: "POST",
+      url: upgradeUrl,
+      headers: {
+        authorization: `Bearer ${merchAToken}`,
+        "idempotency-key": randomUUID(),
+      },
+      payload: upgradePayload,
+    })
+    assert.equal(upgradeRes.statusCode, 201, upgradeRes.body)
+    assert.equal(upgradeRes.json().data.contact, "@shop_a")
+
+    const repeatedUpgrade = await app.inject({
+      method: "POST",
+      url: upgradeUrl,
+      headers: {
+        authorization: `Bearer ${merchAToken}`,
+        "idempotency-key": randomUUID(),
+      },
+      payload: upgradePayload,
+    })
+    assert.equal(repeatedUpgrade.statusCode, 429)
+
+    const readPendingRequest = async (storeId: string, token: string) => {
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/v1/stores/${storeId}/billing`,
+        headers: { authorization: `Bearer ${token}` },
+      })
+      assert.equal(res.statusCode, 200, res.body)
+      return res.json().data.pendingUpgradeRequest
+    }
+    const pendingRequest = await readPendingRequest(storeA.id, merchAToken)
+    assert.equal(pendingRequest.planCode, "growth")
+    assert.equal(pendingRequest.billingCycle, "yearly")
+    assert.equal(pendingRequest.message, "Call after 5 PM")
+    assert.equal(await readPendingRequest(storeB.id, merchBToken), null)
+
+    const upgradeAlerts = await db
+      .select()
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.type, "subscription.upgrade_requested"),
+          eq(notifications.entityId, storeA.id)
+        )
+      )
+    const alertedUserIds = upgradeAlerts.map((row) => row.userId)
+    assert.ok(alertedUserIds.includes(superAdmin.id))
+    assert.ok(!alertedUserIds.includes(platformAdmin.id))
+    assert.match(upgradeAlerts[0]!.body, /@shop_a/)
+
+    // Activating a plan answers the request
+    const activateRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/stores/${storeA.id}/plan/activate`,
+      headers: { authorization: `Bearer ${superToken}` },
+      payload: { planCode: "free" },
+    })
+    assert.equal(activateRes.statusCode, 200, activateRes.body)
+    assert.equal(await readPendingRequest(storeA.id, merchAToken), null)
 
     // 1. platform_admin cannot write platform QR (403)
     const forbiddenPlatQr = await app.inject({

@@ -72,7 +72,7 @@ export function PendingInvitations({
           >
             Pending invitations
           </h2>
-          <ul className="divide-y divide-separator-border overflow-hidden rounded-xl border border-border-button-default bg-background-full">
+          <ul className="divide-y divide-separator-border overflow-hidden rounded-2xl surface-card">
             {invitations.map((invitation) => {
               const canManage = manageableRoles.includes(invitation.role)
               const pending = isActionPending(`invitation:${invitation.id}`)

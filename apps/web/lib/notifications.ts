@@ -27,6 +27,7 @@ const CATEGORY_BY_TYPE: Record<NotificationType, NotificationCategory> = {
   "user.registration_pending": "team",
   "auth.new_login": "team",
   "subscription.payment_submitted": "billing",
+  "subscription.upgrade_requested": "billing",
   "subscription.approved": "billing",
   "subscription.rejected": "billing",
   "subscription.expiring_soon": "billing",

@@ -142,7 +142,7 @@ export function ResourceIndexKpiStrip({
       data-slot="resource-index-kpi-strip"
       aria-label={ariaLabel}
       className={cx(
-        "grid gap-px overflow-hidden rounded-3xl border border-border-button-default bg-separator-border",
+        "grid gap-px overflow-hidden rounded-2xl bg-separator-border",
         gridColsClass,
         className
       )}
@@ -151,7 +151,7 @@ export function ResourceIndexKpiStrip({
         <div
           key={item.label}
           className={cx(
-            "flex min-w-0 flex-col justify-between gap-1.5 bg-background-full px-4 py-3.5 text-start",
+            "flex min-w-0 flex-col justify-between gap-1.5 surface-card px-4 py-3.5 text-start",
             items.length === 3 && idx === 2 && "col-span-2 sm:col-span-1"
           )}
         >

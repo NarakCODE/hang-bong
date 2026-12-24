@@ -169,16 +169,16 @@ export function SummaryMetricCard({
   return (
     <div
       className={cx(
-        "group rounded-3xl border border-border-button-default bg-background-full",
+        "group rounded-2xl surface-card",
         href &&
-          "transition-colors duration-150 ease-out hover:border-text-tertiary/50 hover:bg-background-secondary-default/30 motion-reduce:transition-none",
+          "transition-colors duration-150 ease-out hover:bg-background-secondary-hover motion-reduce:transition-none",
         className
       )}
     >
       {href ? (
         <Link
           href={href}
-          className="block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus-ring"
+          className="block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus-ring"
         >
           {inner}
         </Link>
