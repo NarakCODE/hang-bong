@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { AdjustStockDialogBody } from "@/components/dashboard/adjust-stock-dialog"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
 import { BarcodeScannerDialogBody } from "@/components/pos/barcode-scanner-dialog"
-import { formatStoreMinor } from "@/lib/hangbong-types"
+import { formatMoney } from "@/lib/hangbong-types"
 
 const testDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(testDir, "../../..")
@@ -36,10 +36,10 @@ test("ProductFormPage viewport overflow and Zod limit contracts hold across 320p
   assert.match(src, /lg:max-h-\[calc\(100dvh-6rem\)\] lg:overflow-x-hidden lg:overflow-y-auto/)
 
   // Summary rows wrap cleanly and never multiply KHR minor units by 40
-  assert.match(src, /formatStoreMinor\(/)
-  assert.equal(formatStoreMinor(14_000, "KHR"), "14,000\u2009៛")
-  assert.equal(formatStoreMinor(99_999_999_900, "KHR"), "99,999,999,900\u2009៛")
-  assert.equal(formatStoreMinor(9_999_999_999, "USD"), "$99,999,999.99")
+  assert.match(src, /formatMoney\(/)
+  assert.equal(formatMoney(14_000, "KHR"), "14,000\u2009៛")
+  assert.equal(formatMoney(99_999_999_900, "KHR"), "99,999,999,900\u2009៛")
+  assert.equal(formatMoney(9_999_999_999, "USD"), "$99,999,999.99")
 
   // Create mode slices imageLabel to Zod max(80) and enforces maxLength/max caps
   assert.match(src, /imageLabel:\s*trimmedName\.slice\(0,\s*MAX_IMAGE_LABEL\)/)

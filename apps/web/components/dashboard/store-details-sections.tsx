@@ -658,8 +658,8 @@ export function StoreDetailsSections({
           title={isKm ? "រូបិយប័ណ្ណចម្បង" : "Primary currency"}
           description={
             isKm
-              ? "តម្លៃ និងវិក្កយបត្រប្រើរូបិយប័ណ្ណនេះ។"
-              : "Prices and receipts use this currency."
+              ? "ការប្តូរនេះនឹងបម្លែងតម្លៃផលិតផល និងថ្លៃដឹកជញ្ជូន។"
+              : "Changing this converts product prices and delivery fees."
           }
           action={
             <Select

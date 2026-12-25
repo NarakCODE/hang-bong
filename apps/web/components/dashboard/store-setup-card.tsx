@@ -20,7 +20,7 @@ const SETUP_STEP_COUNT = 3
 
 /** Sidebar promo for the remaining store setup step. Hidden once setup is finished or dismissed. */
 export function StoreSetupCard() {
-  const { activeStore, currency, locale, dismissOnboarding } = useHangBong()
+  const { activeStore, locale, dismissOnboarding } = useHangBong()
   const isKm = locale === "km"
   const [khqrPreviewOpen, setKhqrPreviewOpen] = React.useState(false)
   const preset = getBusinessPreset(activeStore.businessType)
@@ -140,8 +140,8 @@ export function StoreSetupCard() {
           <KhqrCard
             merchantName={activeStore.name}
             bakongAccountId={activeStore.bakongAccountId}
-            amountMinorUsd={100}
-            currency={currency}
+            amountMinor={activeStore.currency === "KHR" ? 4000 : 100}
+            currency={activeStore.currency}
             compact
           />
         </ModalBody>
