@@ -21,7 +21,8 @@ const COUNT_FORMAT = new Intl.NumberFormat("en-US")
 
 function formatPriceRange(
   variants: readonly ProductVariant[],
-  currency: Currency
+  currency: Currency,
+  storeCurrency: Currency
 ): string {
   if (variants.length === 0) return "–"
   let min = variants[0]!.priceMinor
@@ -32,8 +33,8 @@ function formatPriceRange(
     if (price > max) max = price
   }
   return min === max
-    ? formatMoney(min, currency)
-    : `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`
+    ? formatMoney(min, currency, storeCurrency)
+    : `${formatMoney(min, currency, storeCurrency)} – ${formatMoney(max, currency, storeCurrency)}`
 }
 
 function getVariantSummary(variants: readonly ProductVariant[]): string {
@@ -76,6 +77,7 @@ export interface ProductGridProps {
   products: readonly ProductRecord[]
   locale: "en" | "km"
   currency: Currency
+  storeCurrency: Currency
   botUsername?: string
   botConnected: boolean
   telegramChannelId?: string
@@ -94,6 +96,7 @@ function ProductGridCard({
   product,
   locale,
   currency,
+  storeCurrency,
   botUsername,
   botConnected,
   telegramChannelId,
@@ -114,7 +117,7 @@ function ProductGridCard({
   const isKm = locale === "km"
   const displayName = isKm ? product.nameKm || product.name : product.name
   const primaryVariant = product.variants[0]
-  const priceLabel = formatPriceRange(product.variants, currency)
+  const priceLabel = formatPriceRange(product.variants, currency, storeCurrency)
   const metaLine = getVariantSummary(product.variants)
   const stock = getStockSummary(product.variants)
   const showActions =

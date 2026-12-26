@@ -731,7 +731,7 @@ export function MerchantHangBongProvider({
       const incoming = newOrders[0]!
       toast.success(`New order ${incoming.orderNumber}`, {
         id: `order:new:${incoming.id}`,
-        description: `${incoming.customerName} · ${formatMoney(incoming.totalMinor, currency)}`,
+        description: `${incoming.customerName} · ${formatMoney(incoming.totalMinor, currency, incoming.currency)}`,
         duration: 6000,
       })
     } else if (newOrders.length > 1) {
@@ -1737,6 +1737,12 @@ export function MerchantHangBongProvider({
           }
           return true
         }
+        if (patch.currency) {
+          // The API converts product prices when the store currency changes.
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.products(merchantScope),
+          })
+        }
         if (!options?.quiet) {
           toast.success("Store settings saved")
         }
@@ -1744,7 +1750,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, runAction, storeId, sync]
+    [callScope, merchantScope, queryClient, runAction, storeId, sync]
   )
 
   const updateStorefrontUi = React.useCallback(

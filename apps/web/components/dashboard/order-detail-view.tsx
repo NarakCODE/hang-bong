@@ -344,8 +344,8 @@ export function OrderDetailView({
   ])
 
   const printableOrder = React.useMemo(
-    () => buildPrintableOrderData(order, activeStore, currency),
-    [activeStore, currency, order]
+    () => buildPrintableOrderData(order, activeStore),
+    [activeStore, order]
   )
 
   const productImageById = React.useMemo(() => {
@@ -484,7 +484,7 @@ export function OrderDetailView({
 
   const openRefundDialog = () => {
     setRefundAmountInput(
-      activeStore.currency === "KHR"
+      order.currency === "KHR"
         ? String(progress.refundableMinor)
         : (progress.refundableMinor / 100).toFixed(2)
     )
@@ -500,7 +500,7 @@ export function OrderDetailView({
       return
     }
     const amountMinor =
-      activeStore.currency === "KHR" ? Math.round(num) : Math.round(num * 100)
+      order.currency === "KHR" ? Math.round(num) : Math.round(num * 100)
     if (amountMinor <= 0 || amountMinor > progress.refundableMinor) {
       toast.warning("Refund amount exceeds refundable balance")
       return
@@ -794,7 +794,11 @@ export function OrderDetailView({
                         </p>
                         <p className="text-body-2-regular text-text-tertiary tabular-nums">
                           {item.variantTitle} · {item.quantity} ×{" "}
-                          {formatMoney(item.unitPriceMinor, currency)}
+                          {formatMoney(
+                            item.unitPriceMinor,
+                            currency,
+                            order.currency
+                          )}
                         </p>
                         {item.itemNote?.trim() ? (
                           <p className="mt-0.5 text-body-2-medium text-status-yellow-text">
@@ -805,7 +809,8 @@ export function OrderDetailView({
                       <span className="shrink-0 text-end text-body-medium text-text-primary tabular-nums">
                         {formatMoney(
                           item.unitPriceMinor * item.quantity,
-                          currency
+                          currency,
+                          order.currency
                         )}
                       </span>
                     </div>
@@ -817,7 +822,7 @@ export function OrderDetailView({
                 <div className="flex items-baseline justify-between gap-2 text-body-regular text-text-secondary">
                   <span>Subtotal</span>
                   <span className="tabular-nums">
-                    {formatMoney(order.subtotalMinor, currency)}
+                    {formatMoney(order.subtotalMinor, currency, order.currency)}
                   </span>
                 </div>
                 {order.fulfillmentMode ||
@@ -844,21 +849,29 @@ export function OrderDetailView({
                       ? "Pay to courier"
                       : order.deliveryFeeMinor === 0
                         ? "Free"
-                        : formatMoney(order.deliveryFeeMinor, currency)}
+                        : formatMoney(
+                            order.deliveryFeeMinor,
+                            currency,
+                            order.currency
+                          )}
                   </span>
                 </div>
                 {(order.courierPayableFeeMinor ?? 0) > 0 ? (
                   <div className="flex items-baseline justify-between gap-2 text-body-regular text-text-secondary">
                     <span>Courier-payable fee</span>
                     <span className="tabular-nums">
-                      {formatMoney(order.courierPayableFeeMinor ?? 0, currency)}
+                      {formatMoney(
+                        order.courierPayableFeeMinor ?? 0,
+                        currency,
+                        order.currency
+                      )}
                     </span>
                   </div>
                 ) : null}
                 <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-separator-border pt-2.5 text-headline-medium text-text-primary">
                   <span>Total</span>
                   <span className="text-title-3-medium tabular-nums">
-                    {formatMoney(order.totalMinor, currency)}
+                    {formatMoney(order.totalMinor, currency, order.currency)}
                   </span>
                 </div>
                 {(order.paidMinor !== undefined && order.paidMinor > 0) ||
@@ -867,13 +880,19 @@ export function OrderDetailView({
                   <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 pt-0.5 text-body-2-medium tabular-nums">
                     {order.paidMinor !== undefined && order.paidMinor > 0 ? (
                       <span className="text-status-lime-text">
-                        Paid {formatMoney(order.paidMinor, currency)}
+                        Paid{" "}
+                        {formatMoney(order.paidMinor, currency, order.currency)}
                       </span>
                     ) : null}
                     {order.refundedMinor !== undefined &&
                     order.refundedMinor > 0 ? (
                       <span className="text-text-error-primary">
-                        Refunded {formatMoney(order.refundedMinor, currency)}
+                        Refunded{" "}
+                        {formatMoney(
+                          order.refundedMinor,
+                          currency,
+                          order.currency
+                        )}
                       </span>
                     ) : null}
                   </div>
@@ -912,7 +931,7 @@ export function OrderDetailView({
                     </span>
                   </div>
                   <span className="text-body-medium tabular-nums">
-                    {formatMoney(order.totalMinor, currency)}
+                    {formatMoney(order.totalMinor, currency, order.currency)}
                   </span>
                 </div>
               ) : order.slip ? (
@@ -969,7 +988,11 @@ export function OrderDetailView({
                     </div>
                     <div className="flex flex-col gap-1">
                       <span className="text-title-1-medium text-text-primary tabular-nums">
-                        {formatMoney(order.slip.transferredMinor, currency)}
+                        {formatMoney(
+                          order.slip.transferredMinor,
+                          currency,
+                          order.currency
+                        )}
                       </span>
                       <span className="font-mono text-body-2-regular wrap-anywhere text-text-tertiary">
                         {order.slip.reference} · {order.slip.transferredAt}
@@ -1513,7 +1536,7 @@ export function OrderDetailView({
         }}
         isLoading={pendingAction === "refund"}
         title={`Refund order #${order.orderNumber}?`}
-        description={`Remaining refundable balance: ${formatMoney(progress.refundableMinor, activeStore.currency)}.`}
+        description={`Remaining refundable balance: ${formatMoney(progress.refundableMinor, order.currency)}.`}
         confirmLabel="Confirm refund"
         cancelLabel="Cancel"
         onConfirm={() => void handleConfirmRefund()}
@@ -1521,9 +1544,9 @@ export function OrderDetailView({
         <div className="flex flex-col gap-3">
           <NumberInput
             id="refund-amount"
-            label={`Refund amount (${activeStore.currency})`}
-            min={activeStore.currency === "KHR" ? 1 : 0.01}
-            step={activeStore.currency === "KHR" ? "100" : "0.01"}
+            label={`Refund amount (${order.currency})`}
+            min={order.currency === "KHR" ? 1 : 0.01}
+            step={order.currency === "KHR" ? "100" : "0.01"}
             value={refundAmountInput}
             onChange={(value) => setRefundAmountInput(value)}
             inputClassName="font-mono tabular-nums"
