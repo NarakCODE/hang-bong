@@ -269,7 +269,7 @@ function LightboxHeader({ className, ...props }: ComponentProps<"div">) {
       data-slot="lightbox-header"
       className={cx(
         "pointer-events-none absolute inset-x-0 top-0 z-10 flex h-(--lb-inset-top) items-center justify-end gap-2 px-3 pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto",
-        "transition-[opacity,visibility] duration-200 motion-reduce:transition-none",
+        "transition-[opacity,visibility] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
         "group-data-pull-dismissing/lightbox:invisible group-data-pull-dismissing/lightbox:opacity-0 group-data-pulling/lightbox:invisible group-data-pulling/lightbox:opacity-0",
         // Zoomed media fills small screens.
         "max-md:group-data-zoomed/lightbox:invisible max-md:group-data-zoomed/lightbox:opacity-0",
@@ -286,7 +286,7 @@ function LightboxFooter({ className, ...props }: ComponentProps<"div">) {
       data-slot="lightbox-footer"
       className={cx(
         "pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-(--lb-inset-bottom) flex-col items-center justify-center gap-3 px-4 pb-[env(safe-area-inset-bottom,0px)] text-center *:pointer-events-auto",
-        "transition-[opacity,visibility] duration-200 motion-reduce:transition-none",
+        "transition-[opacity,visibility] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
         "group-data-pull-dismissing/lightbox:invisible group-data-pull-dismissing/lightbox:opacity-0 group-data-pulling/lightbox:invisible group-data-pulling/lightbox:opacity-0",
         "group-data-zoomed/lightbox:invisible group-data-zoomed/lightbox:opacity-0",
         className

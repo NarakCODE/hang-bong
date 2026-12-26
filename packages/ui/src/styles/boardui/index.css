@@ -120,7 +120,7 @@ button[aria-haspopup="listbox"].text-body-2-medium:not([role="group"] *) {
 }
 
 /* iOS Safari zooms the page when a focused field is under 16px. */
-@media (max-width: 639px) {
+@media (pointer: coarse), (max-width: 639px) {
   input,
   select,
   textarea {

@@ -383,7 +383,7 @@ export function ConversationList({
                   onClick={() => onSelectConversation(conv.id)}
                   aria-current={isSelected ? "true" : undefined}
                   className={cx(
-                    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-start transition-none outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
+                    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-start transition-none outline-none active:bg-background-tertiary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
                     isSelected
                       ? "bg-background-tertiary-default"
                       : "hover:bg-background-secondary-default"
@@ -413,6 +413,7 @@ export function ConversationList({
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span
+                        title={name}
                         className={cx(
                           "truncate text-body-medium text-text-primary",
                           containsKhmer(name) && "leading-relaxed"
@@ -427,6 +428,7 @@ export function ConversationList({
 
                     <div className="flex items-center justify-between gap-2">
                       <span
+                        title={preview}
                         className={cx(
                           "min-w-0 flex-1 truncate text-body-2-regular",
                           hasUnread

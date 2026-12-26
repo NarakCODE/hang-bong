@@ -122,7 +122,7 @@ export function SummaryMetricCard({
         {href ? (
           <RiArrowRightSLine
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-text-tertiary opacity-0 transition-opacity duration-150 ease-out group-hover:opacity-100 motion-reduce:transition-none"
+            className="size-3.5 shrink-0 text-text-tertiary opacity-0 transition-opacity duration-150 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-60 motion-reduce:transition-none"
           />
         ) : null}
       </div>

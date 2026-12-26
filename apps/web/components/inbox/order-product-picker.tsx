@@ -76,6 +76,28 @@ export function useOrderCatalog({
   return { products, searching: searchedFor !== trimmed }
 }
 
+function PickerThumb({ src }: { src?: string | null }) {
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
+  if (src && failedSrc !== src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailedSrc(src)}
+        className="block size-8 shrink-0 rounded-md object-cover ring-1 ring-border-button-default ring-inset"
+      />
+    )
+  }
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-background-secondary-default text-text-tertiary">
+      <RiBox3Line aria-hidden="true" className="size-4" />
+    </span>
+  )
+}
+
 export const CUSTOM_ITEM_ID = "custom-item"
 
 /** Search results as one row per variant, so every row is a single tap. */
@@ -126,20 +148,10 @@ export function orderProductItems(
         isDisabled: outOfStock,
         content: (
           <>
-            {thumbUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={thumbUrl}
-                alt=""
-                className="block size-8 shrink-0 rounded-md object-cover ring-1 ring-border-button-default ring-inset"
-              />
-            ) : (
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-background-secondary-default text-text-tertiary">
-                <RiBox3Line aria-hidden="true" className="size-4" />
-              </span>
-            )}
+            <PickerThumb src={thumbUrl} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span
+                title={name}
                 className={cx(
                   "truncate text-body-medium",
                   containsKhmer(name) && "leading-relaxed"
@@ -149,6 +161,7 @@ export function orderProductItems(
               </span>
               {detail ? (
                 <span
+                  title={detail}
                   className={cx(
                     "truncate text-body-2-regular text-text-tertiary tabular-nums",
                     containsKhmer(detail) && "leading-relaxed"

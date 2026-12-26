@@ -21,6 +21,9 @@ type ListPaginationProps = {
   | { hasNextPage: boolean; limit?: never; totalItems?: never }
 )
 
+const COUNT_FORMAT = new Intl.NumberFormat("en-US")
+const PLURAL_EN = new Intl.PluralRules("en-US")
+
 /** The footer of a paged list: page size, item range and BoardUI Pagination. */
 export function ListPagination({
   page,
@@ -52,9 +55,9 @@ export function ListPagination({
         <p className="text-body-2-regular text-text-secondary tabular-nums">
           {isCounted
             ? totalItems > 0
-              ? `Showing ${(page - 1) * limit + 1} – ${Math.min(page * limit, totalItems)} of ${totalItems} items`
+              ? `Showing ${COUNT_FORMAT.format((page - 1) * limit + 1)} – ${COUNT_FORMAT.format(Math.min(page * limit, totalItems))} of ${COUNT_FORMAT.format(totalItems)} ${PLURAL_EN.select(totalItems) === "one" ? "item" : "items"}`
               : null
-            : `Page ${page}`}
+            : `Page ${COUNT_FORMAT.format(page)}`}
         </p>
       </div>
       {isCounted ? (

@@ -327,10 +327,10 @@ export function PaperDocumentPreview({
                   {idx === 0 ? order.address : "Sensok, Phnom Penh"}
                 </span>
                 <div className="mt-auto flex items-end justify-between border-t border-black/20 pt-1">
-                  <span className="text-caption-1-regular text-black/70">
+                  <span className="text-caption-1-regular text-black/70 tabular-nums">
                     {config.hidePricesOnParcelLabel
                       ? "Gift · prices hidden"
-                      : `${order.items.length} items · ${order.totalPrimary}`}
+                      : `${order.items.length} ${order.items.length === 1 ? "item" : "items"} · ${order.totalPrimary}`}
                   </span>
                   {config.showTrackingQr && !config.hidePricesOnParcelLabel ? (
                     <MockQrMatrix compact />
