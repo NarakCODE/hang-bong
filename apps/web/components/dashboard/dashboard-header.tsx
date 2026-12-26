@@ -283,7 +283,7 @@ export function DashboardHeader() {
             rel="noopener noreferrer"
             title={isKm ? "បើកហាងអនឡាញ" : "Open storefront"}
             aria-label={isKm ? "បើកហាងអនឡាញ" : "Open storefront"}
-            className="ease inline-flex size-8 shrink-0 items-center justify-center rounded-2lg text-foreground-icon-secondary transition-colors duration-150 outline-none hover:bg-background-tertiary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-2lg text-foreground-icon-secondary transition-colors duration-150 ease-out outline-none hover:bg-background-tertiary-default hover:text-text-primary active:bg-background-tertiary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring motion-reduce:transition-none"
           >
             <RiStore2Line aria-hidden="true" className="size-4.5" />
           </Link>

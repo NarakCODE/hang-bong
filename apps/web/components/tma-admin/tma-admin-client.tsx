@@ -269,12 +269,12 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
                 <Metric
                   label="Today paid"
                   value={overview.metrics.todayPaidRevenueLabel}
-                  hint={`${overview.metrics.todayPaidOrders} orders`}
+                  hint={`${overview.metrics.todayPaidOrders.toLocaleString("en-US")} ${overview.metrics.todayPaidOrders === 1 ? "order" : "orders"}`}
                 />
                 <Metric
                   label="Action queue"
-                  value={`${overview.metrics.awaitingVerificationCount} slips · ${overview.metrics.pendingFulfillmentCount} pack`}
-                  hint={`${overview.metrics.lowStockCount} low-stock alerts`}
+                  value={`${overview.metrics.awaitingVerificationCount.toLocaleString("en-US")} ${overview.metrics.awaitingVerificationCount === 1 ? "slip" : "slips"} · ${overview.metrics.pendingFulfillmentCount.toLocaleString("en-US")} pack`}
+                  hint={`${overview.metrics.lowStockCount.toLocaleString("en-US")} ${overview.metrics.lowStockCount === 1 ? "low-stock alert" : "low-stock alerts"}`}
                 />
               </div>
             ) : null}
@@ -359,13 +359,17 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
                             href={slipUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="block overflow-hidden rounded-xl bg-background-secondary-default outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                            className="block h-48 w-full overflow-hidden rounded-xl bg-background-secondary-default outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={slipUrl}
                               alt={`Slip for ${order.orderNumber}`}
-                              className="max-h-48 w-full object-contain"
+                              width={360}
+                              height={192}
+                              loading="lazy"
+                              decoding="async"
+                              className="size-full object-contain"
                             />
                           </a>
                         ) : null}

@@ -17,6 +17,11 @@ export function resolveThemeValue(theme: string): ResolvedTheme {
   return theme === "dark" ? "dark" : "light"
 }
 
+export const THEME_COLOR_BY_SCHEME: Record<ResolvedTheme, string> = {
+  light: "#ffffff",
+  dark: "#121212",
+}
+
 export function applyThemeToDocument(
   resolved: ResolvedTheme,
   root: HTMLElement | null = typeof document !== "undefined"
@@ -27,6 +32,15 @@ export function applyThemeToDocument(
   root.classList.remove("light", "dark")
   root.classList.add(resolved)
   root.style.colorScheme = resolved
+  if (typeof document !== "undefined") {
+    const color = THEME_COLOR_BY_SCHEME[resolved]
+    const metas = document.querySelectorAll('meta[name="theme-color"]')
+    if (metas.length > 0) {
+      metas.forEach((meta) => {
+        meta.setAttribute("content", color)
+      })
+    }
+  }
 }
 
-export const APPEARANCE_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");var r=t==="dark"?"dark":"light";var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;}catch(e){}})()`
+export const APPEARANCE_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");var r=t==="dark"?"dark":"light";var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;var c=r==="dark"?"#121212":"#ffffff";var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++){ms[i].setAttribute("content",c);}}catch(e){}})()`
