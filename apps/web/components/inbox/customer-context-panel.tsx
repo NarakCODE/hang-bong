@@ -210,6 +210,7 @@ export function CustomerContextBody({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-1.5">
             <span
+              title={name}
               className={cx(
                 "truncate text-headline-medium text-text-primary",
                 containsKhmer(name) && "leading-relaxed"
@@ -220,7 +221,10 @@ export function CustomerContextBody({
             <ChannelBadge channel={conversation.channel} locale={locale} />
           </div>
           {identity ? (
-            <span className="truncate text-body-2-regular text-text-tertiary">
+            <span
+              title={identity}
+              className="truncate text-body-2-regular text-text-tertiary"
+            >
               {identity}
             </span>
           ) : null}
@@ -230,6 +234,7 @@ export function CustomerContextBody({
             variant="secondary"
             size="small"
             trailingIcon={RiArrowRightUpLine}
+            className="shrink-0 whitespace-nowrap"
             href={`/dashboard/customers?customer=${encodeURIComponent(customerId)}`}
           >
             {isKm ? "ប្រវត្តិរូប" : "Profile"}
@@ -239,13 +244,17 @@ export function CustomerContextBody({
 
       {phone ? (
         <div className="flex items-center justify-between gap-3">
-          <span className="truncate text-body-regular text-text-primary tabular-nums">
+          <span
+            title={phone}
+            className="truncate text-body-regular text-text-primary tabular-nums"
+          >
             {phone}
           </span>
           <Button
             variant="secondary"
             size="small"
             type="button"
+            className="shrink-0 whitespace-nowrap"
             aria-label={isKm ? "ចម្លងលេខទូរស័ព្ទ" : "Copy phone number"}
             onClick={() => void copyPhone()}
           >
@@ -332,7 +341,7 @@ export function CustomerContextBody({
                 <li key={order.id}>
                   <Link
                     href={`/dashboard/orders/${encodeURIComponent(order.id)}`}
-                    className="-mx-2.5 flex min-h-9 items-center gap-2 rounded-md px-2.5 text-body-regular text-text-primary transition-none outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                    className="-mx-2.5 flex min-h-9 items-center gap-2 rounded-md px-2.5 text-body-regular text-text-primary transition-none outline-none hover:bg-background-secondary-default active:bg-background-tertiary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                   >
                     <span className="truncate tabular-nums">
                       {order.orderNumber}
@@ -340,6 +349,7 @@ export function CustomerContextBody({
                     <Chip
                       variant="caption"
                       color={chipColor(badge?.type ?? "gray")}
+                      className="shrink-0 whitespace-nowrap"
                     >
                       {badge
                         ? isKm

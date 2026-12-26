@@ -464,6 +464,9 @@ export function PaymentStatusView({
                   <img
                     src={safeStoreLogo}
                     alt={payment.store.name}
+                    width={40}
+                    height={40}
+                    decoding="async"
                     className="block size-full object-cover"
                   />
                 ) : (
@@ -739,6 +742,9 @@ export function PaymentStatusView({
                   <img
                     src={safeKhqrImageUrl}
                     alt={`KHQR code for ${payment.title}`}
+                    width={192}
+                    height={192}
+                    decoding="async"
                     className="block size-48 object-contain"
                   />
                 ) : (

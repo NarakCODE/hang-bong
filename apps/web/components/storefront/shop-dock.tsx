@@ -73,7 +73,7 @@ export function ShopTabs({
               onSelect?.(tab.id)
             }}
             className={cx(
-              "ease flex cursor-pointer flex-col items-center gap-0.5 rounded-2lg py-2 text-caption-1-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
+              "flex cursor-pointer flex-col items-center gap-0.5 rounded-2lg py-2 text-caption-1-medium transition-colors duration-150 ease-out outline-none active:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
               selected ? "text-button-ghost-foreground" : "text-text-secondary"
             )}
           >

@@ -1444,6 +1444,10 @@ function MessageThreadInner({
                 <img
                   src={imageUrl}
                   alt={name}
+                  width={48}
+                  height={48}
+                  loading="lazy"
+                  decoding="async"
                   className="block size-full object-cover"
                 />
               </div>
@@ -1896,8 +1900,8 @@ function MessageThreadInner({
                       : undefined
                   }
                   initialIndex={attIdx}
-                  buttonClassName="w-full max-w-64 rounded-xl bg-background-secondary-default ring-1 ring-inset ring-border-button-default sm:max-w-72"
-                  className="max-h-72 w-full object-cover"
+                  buttonClassName="aspect-4/3 w-64 max-w-full rounded-xl bg-background-secondary-default ring-1 ring-inset ring-border-button-default sm:w-72"
+                  className="size-full object-cover"
                 />
               )
             })}
@@ -3098,6 +3102,9 @@ function MessageThreadInner({
                           <img
                             src={pendingAttachment.previewUrl}
                             alt="Pending upload"
+                            width={40}
+                            height={40}
+                            decoding="async"
                             className="size-10 shrink-0 rounded-lg object-cover"
                           />
                           <div className="flex min-w-0 flex-1 flex-col">
@@ -3767,6 +3774,9 @@ function MessageThreadInner({
                   <img
                     src={liveQrState.khqrImageUrl}
                     alt={`KHQR code for ${liveQrState.title}`}
+                    width={192}
+                    height={192}
+                    decoding="async"
                     className="size-48 object-contain"
                   />
                 </div>

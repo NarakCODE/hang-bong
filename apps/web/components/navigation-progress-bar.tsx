@@ -155,7 +155,7 @@ function NavigationProgressBarInner() {
       )}
     >
       <div
-        className="size-full origin-left bg-brand-cobalt transition-transform duration-150 ease-out motion-reduce:transition-none"
+        className="size-full origin-left bg-brand-cobalt transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
         style={{ transform: `scaleX(${scale})` }}
       />
     </div>

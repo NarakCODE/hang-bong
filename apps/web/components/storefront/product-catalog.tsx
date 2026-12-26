@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import NextImage from "next/image"
 import { RiAddLine, RiShoppingBagLine } from "@remixicon/react"
 
@@ -115,6 +116,7 @@ function ProductImage({
   dimmed: boolean
   className: string
 }) {
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
   const src = toSafeMediaUrl(product.imageUrl)
   return (
     <div
@@ -124,7 +126,7 @@ function ProductImage({
         className
       )}
     >
-      {src ? (
+      {src && failedSrc !== src ? (
         <NextImage
           src={src}
           alt=""
@@ -132,6 +134,7 @@ function ProductImage({
           height={size}
           unoptimized
           draggable={false}
+          onError={() => setFailedSrc(src)}
           className="block size-full object-cover"
         />
       ) : (
@@ -281,8 +284,9 @@ export function ProductCatalog({
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span
+                      title={product.name}
                       className={cx(
-                        "line-clamp-1 text-body-medium text-text-primary",
+                        "line-clamp-1 text-body-medium wrap-anywhere text-text-primary",
                         khmerLeading(product.name)
                       )}
                     >
@@ -294,7 +298,10 @@ export function ProductCatalog({
                     </span>
                   </span>
                 </button>
-                <ProductActionControls {...actions} className="w-26 shrink-0" />
+                <ProductActionControls
+                  {...actions}
+                  className="min-w-26 shrink-0 whitespace-nowrap"
+                />
               </article>
             )
           }
@@ -328,8 +335,9 @@ export function ProductCatalog({
                   )}
                 >
                   <span
+                    title={product.name}
                     className={cx(
-                      "line-clamp-2 text-body-medium text-text-primary",
+                      "line-clamp-2 text-body-medium wrap-anywhere text-text-primary",
                       khmerLeading(product.name)
                     )}
                   >
@@ -351,7 +359,7 @@ export function ProductCatalog({
                   </span>
                   <ProductActionControls
                     {...actions}
-                    className="w-26 shrink-0"
+                    className="min-w-26 shrink-0 whitespace-nowrap"
                   />
                 </div>
               ) : (

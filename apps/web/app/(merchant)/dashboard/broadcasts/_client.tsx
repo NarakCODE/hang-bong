@@ -202,7 +202,7 @@ function BroadcastDetailSheet({
                     {broadcast.messageText}
                   </p>
                   {broadcast.ctaLabel && broadcast.ctaUrl ? (
-                    <span className="min-w-0 text-body-2-medium break-all text-text-secondary">
+                    <span className="min-w-0 text-body-2-medium wrap-anywhere text-text-secondary">
                       {isKm ? "ប៊ូតុង៖" : "Button:"} {broadcast.ctaLabel} (
                       {broadcast.ctaUrl})
                     </span>
