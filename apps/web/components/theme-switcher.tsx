@@ -15,11 +15,11 @@ function ThemeIcons() {
     <>
       <RiSunLine
         aria-hidden="true"
-        className="scale-100 rotate-0 opacity-100 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:scale-95 dark:-rotate-45 dark:opacity-0"
+        className="scale-100 rotate-0 opacity-100 transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity dark:scale-95 dark:-rotate-45 dark:opacity-0 motion-reduce:dark:scale-100 motion-reduce:dark:rotate-0"
       />
       <RiMoonLine
         aria-hidden="true"
-        className="absolute scale-95 rotate-45 opacity-0 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:scale-100 dark:rotate-0 dark:opacity-100"
+        className="absolute scale-95 rotate-45 opacity-0 transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:scale-100 motion-reduce:rotate-0 motion-reduce:transition-opacity dark:scale-100 dark:rotate-0 dark:opacity-100"
       />
     </>
   )

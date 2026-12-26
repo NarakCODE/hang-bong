@@ -17,6 +17,7 @@ import {
 import { toSafeMediaUrl } from "@/lib/media-url"
 
 const PLURAL_EN = new Intl.PluralRules("en-US")
+const COUNT_FORMAT = new Intl.NumberFormat("en-US")
 
 function formatPriceRange(
   variants: readonly ProductVariant[],
@@ -60,7 +61,9 @@ function getStockSummary(variants: readonly ProductVariant[]) {
   const isLow = !isOut && hasLowVariant
   return {
     totalAvailable,
-    label: isOut ? "Out of stock" : `${totalAvailable} in stock`,
+    label: isOut
+      ? "Out of stock"
+      : `${COUNT_FORMAT.format(totalAvailable)} in stock`,
     toneClass: isOut
       ? "text-text-error-primary"
       : isLow
@@ -123,7 +126,7 @@ function ProductGridCard({
       <article className="flex h-full min-w-0 flex-col overflow-clip rounded-2xl surface-card transition-colors duration-150 ease-out hover:bg-background-secondary-hover">
         <Link
           href={`/dashboard/products/${product.id}`}
-          className="flex min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset"
+          className="flex min-w-0 flex-1 flex-col transition-colors duration-100 ease-out active:bg-background-secondary-default/60 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
         >
           <div className="relative aspect-4/3 w-full overflow-hidden border-b border-separator-border bg-background-secondary-default">
             {safeSrc && failedSrc !== safeSrc ? (
@@ -152,6 +155,7 @@ function ProductGridCard({
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1 px-3 pt-3 pb-2.5">
             <h2
+              title={displayName}
               className={cx(
                 "line-clamp-2 text-body-medium wrap-anywhere text-text-primary",
                 isKm && "leading-relaxed"
@@ -159,7 +163,10 @@ function ProductGridCard({
             >
               {displayName}
             </h2>
-            <p className="truncate text-body-2-regular text-text-tertiary">
+            <p
+              title={metaLine}
+              className="truncate text-body-2-regular text-text-tertiary"
+            >
               {metaLine}
             </p>
             <div className="mt-auto flex items-center pt-2">

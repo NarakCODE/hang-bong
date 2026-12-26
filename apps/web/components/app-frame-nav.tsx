@@ -71,7 +71,7 @@ export function SidebarPanel({
       <div className="sticky top-0 hidden h-dvh shrink-0 py-3 ps-3 md:block">
         <aside
           className={cx(
-            "flex h-full flex-col overflow-hidden rounded-3xl border border-border-button-white bg-background-secondary-default shadow-sidebar transition-[width] duration-300 ease-in-out motion-reduce:transition-none",
+            "flex h-full flex-col overflow-hidden rounded-3xl border border-border-button-white bg-background-secondary-default shadow-sidebar transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
             collapsed ? "w-15" : "w-65"
           )}
         >
@@ -155,7 +155,7 @@ function Foldable({
   return (
     <span
       className={cx(
-        "flex min-w-0 items-center overflow-hidden transition-[max-width,opacity,filter] duration-300 ease-in-out motion-reduce:transition-none",
+        "flex min-w-0 items-center overflow-hidden transition-[max-width,opacity,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity",
         folded ? "max-w-0 opacity-0 blur-[3px]" : "max-w-full opacity-100",
         className
       )}
@@ -258,10 +258,10 @@ function SidebarLink({
       onFocus={prefetch}
       onClick={onClick}
       className={cx(
-        "relative flex h-9 shrink-0 items-center justify-between overflow-hidden rounded-2lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
+        "relative flex h-9 shrink-0 items-center justify-between overflow-hidden rounded-2lg px-2 transition-colors duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset motion-reduce:transition-none",
         isActive
-          ? "bg-linear-to-b from-accent-500 to-accent-600 text-white shadow-nav-selected focus-visible:ring-white"
-          : "text-text-secondary hover:bg-background-secondary-hover"
+          ? "bg-linear-to-b from-accent-500 to-accent-600 text-white shadow-nav-selected active:brightness-95 focus-visible:ring-white"
+          : "text-text-secondary hover:bg-background-secondary-hover active:bg-background-tertiary-default"
       )}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -328,7 +328,7 @@ export function BottomNav({
   return (
     <nav
       aria-label={ariaLabel}
-      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-separator-border bg-background-full px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-separator-border bg-background-full px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] md:hidden"
     >
       {items.map((item) => {
         const Icon = item.icon
@@ -343,10 +343,10 @@ export function BottomNav({
             onFocus={() => onPrefetch(item.href)}
             onClick={(event) => onLinkClick(event, item.href)}
             className={cx(
-              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2lg px-0.5 py-1 text-[11px] leading-4 font-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
+              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2lg px-0.5 py-1 text-[11px] leading-4 font-medium transition-colors duration-100 ease-out outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",
               isActive
-                ? "bg-button-ghost-background text-button-ghost-foreground"
-                : "text-text-secondary"
+                ? "bg-button-ghost-background text-button-ghost-foreground active:bg-button-ghost-active"
+                : "text-text-secondary active:bg-background-secondary-default"
             )}
           >
             <Icon aria-hidden="true" className="size-5 shrink-0" />
@@ -391,7 +391,7 @@ export function AppFrameLayout({
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative flex min-h-svh w-full min-w-0 flex-1 scroll-pt-14 flex-col overflow-x-clip pb-16 outline-none md:pb-0"
+        className="relative flex min-h-svh w-full min-w-0 flex-1 scroll-pt-14 flex-col overflow-x-clip pb-[calc(4rem+env(safe-area-inset-bottom,0px))] outline-none md:pb-0"
       >
         {header}
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>

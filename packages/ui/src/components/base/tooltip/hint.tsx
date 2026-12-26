@@ -21,11 +21,15 @@ export interface HintProps extends Pick<TooltipProps, "placement" | "size"> {
  */
 export function Hint({ label, placement = "top", size, children }: HintProps) {
   return (
-    <TooltipTrigger delay={300}>
+    <TooltipTrigger delay={300} closeDelay={300}>
       <Focusable>
         {children as ReactElement<Record<string, unknown>, string>}
       </Focusable>
-      <Tooltip placement={placement} size={size}>
+      <Tooltip
+        placement={placement}
+        size={size}
+        className="data-[placement=bottom]:origin-top data-[placement=left]:origin-right data-[placement=right]:origin-left data-[placement=top]:origin-bottom"
+      >
         {label}
       </Tooltip>
     </TooltipTrigger>

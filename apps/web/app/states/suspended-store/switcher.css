@@ -63,11 +63,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: color 200ms ease-out, font-weight 200ms ease-out;
+  transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.state-switcher button:hover {
-  color: rgb(255 255 255 / 0.85);
+@media (hover: hover) and (pointer: fine) {
+  .state-switcher button:hover {
+    color: rgb(255 255 255 / 0.85);
+  }
 }
 
 .state-switcher button[aria-pressed="true"] {

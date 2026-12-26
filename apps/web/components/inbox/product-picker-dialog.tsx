@@ -43,6 +43,30 @@ interface ProductPickerDialogProps {
   }) => void
 }
 
+function ProductThumb({ src, alt }: { src?: string | null; alt: string }) {
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
+  return (
+    <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background-secondary-default ring-1 ring-border-button-default ring-inset">
+      {src && failedSrc !== src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedSrc(src)}
+          className="block size-full object-cover"
+        />
+      ) : (
+        <RiBox3Line
+          aria-hidden="true"
+          className="size-5 text-text-tertiary"
+        />
+      )}
+    </div>
+  )
+}
+
 function formatPriceRange(product: InboxProductItem): string {
   const minLabel = formatMinor(product.minPriceMinor, product.currency)
   if (product.minPriceMinor === product.maxPriceMinor) return minLabel
@@ -250,23 +274,10 @@ function ProductPickerDialogBody({
                   className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background-secondary-default ring-1 ring-border-button-default ring-inset">
-                      {thumbUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={thumbUrl}
-                          alt={title}
-                          className="block size-full object-cover"
-                        />
-                      ) : (
-                        <RiBox3Line
-                          aria-hidden="true"
-                          className="size-5 text-text-tertiary"
-                        />
-                      )}
-                    </div>
+                    <ProductThumb src={thumbUrl} alt={title} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span
+                        title={title}
                         className={cx(
                           "truncate text-body-medium text-text-primary",
                           containsKhmer(title) && "leading-relaxed"
@@ -277,7 +288,9 @@ function ProductPickerDialogBody({
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-body-2-regular text-text-secondary tabular-nums">
                         <span>{formatPriceRange(product)}</span>
                         <span className="text-text-tertiary">
-                          {product.totalAvailableQty} in stock
+                          {product.totalAvailableQty === 0
+                            ? "Out of stock"
+                            : `${product.totalAvailableQty.toLocaleString("en-US")} in stock`}
                         </span>
                       </div>
                     </div>
@@ -289,6 +302,7 @@ function ProductPickerDialogBody({
                     leadingIcon={RiSendPlane2Line}
                     isLoading={isSendingThis}
                     type="button"
+                    className="shrink-0 whitespace-nowrap"
                     disabled={sendingProductId !== null || !conversationId}
                     onClick={() => void handleSend(product)}
                   >
