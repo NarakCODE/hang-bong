@@ -112,7 +112,26 @@ jobs:
           chmod 600 .env
           echo "API_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
           echo "WORKER_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
-          docker compose pull
+          for attempt in 1 2 3 4 5; do
+            if docker pull "${RUNTIME_IMAGE_REF}"; then
+              break
+            fi
+            if [[ "\$attempt" -eq 5 ]]; then
+              echo "Failed to pull ${RUNTIME_IMAGE_REF} after 5 attempts" >&2
+              exit 1
+            fi
+            sleep \$((attempt * 5))
+          done
+          for attempt in 1 2 3; do
+            if docker compose pull; then
+              break
+            fi
+            if [[ "\$attempt" -eq 3 ]]; then
+              echo "Failed docker compose pull after 3 attempts" >&2
+              exit 1
+            fi
+            sleep \$((attempt * 5))
+          done
           docker compose up -d --remove-orphans
           EOF
           echo "used=true" >> "$GITHUB_OUTPUT"
