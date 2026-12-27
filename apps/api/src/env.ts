@@ -84,8 +84,15 @@ export const env = {
     process.env.OMNICHANNEL_DURABLE_INBOUND_ENABLED === "true",
   OMNICHANNEL_MESSENGER_ENABLED:
     process.env.OMNICHANNEL_MESSENGER_ENABLED === "true",
-  OMNICHANNEL_INSTAGRAM_ENABLED:
-    process.env.OMNICHANNEL_INSTAGRAM_ENABLED === "true",
+  OMNICHANNEL_INSTAGRAM_ENABLED: (() => {
+    const raw = optional("OMNICHANNEL_INSTAGRAM_ENABLED")?.toLowerCase()
+    if (raw === "true") return true
+    if (raw === "false") return false
+    return (
+      process.env.OMNICHANNEL_MESSENGER_ENABLED === "true" ||
+      Boolean(optional("META_APP_ID") && optional("META_APP_SECRET"))
+    )
+  })(),
   META_APP_ID: optional("META_APP_ID"),
   META_APP_SECRET: optional("META_APP_SECRET"),
   META_WEBHOOK_VERIFY_TOKEN: optional("META_WEBHOOK_VERIFY_TOKEN"),
