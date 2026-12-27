@@ -6,6 +6,7 @@ import type {
   ChannelConnectionDto,
   ChannelProvider,
   ConnectionStatus,
+  InstagramAccountOption,
   MessengerPageOption,
 } from "@hangbong/contracts"
 import {
@@ -48,12 +49,15 @@ import { SettingsGroup } from "@/components/dashboard/settings-group"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
 import {
   runServerAction,
+  useInstagramSelectableAccounts,
   useMessengerSelectablePages,
   useStoreChannels,
 } from "@/hooks"
 import {
   disconnectChannelConnection,
+  selectInstagramAccount,
   selectMessengerPage,
+  startInstagramConnect,
   startMessengerConnect,
 } from "@/lib/api/channels"
 import type { Locale, StoreWorkspace } from "@/lib/hangbong-types"
@@ -439,7 +443,38 @@ function formatMessengerOAuthError(
   }
 }
 
+function formatInstagramOAuthError(
+  reason: string | null,
+  locale: Locale
+): string {
+  switch (reason) {
+    case "denied":
+      return locale === "km"
+        ? "ការអនុញ្ញាត Instagram ត្រូវបានបដិសេធ។ សូមសាកល្បងភ្ជាប់ម្តងទៀត ហើយអនុញ្ញាតសិទ្ធិ Instagram និង Page។"
+        : "Instagram authorization was cancelled or denied. Try connecting again and grant Instagram and Page permissions."
+    case "no_accounts":
+      return locale === "km"
+        ? "រកមិនឃើញគណនី Instagram Business ឬ Creator ដែលភ្ជាប់ជាមួយ Facebook Page របស់អ្នកទេ។"
+        : "No Instagram Professional account linked to your Facebook Pages was found. Link your Instagram Business or Creator account to a Facebook Page and try again."
+    case "state_expired":
+    case "state_invalid":
+      return locale === "km"
+        ? "សម័យភ្ជាប់ Instagram បានផុតកំណត់។ សូមសាកល្បងម្តងទៀត។"
+        : "Instagram connection session expired. Start the connection flow again."
+    case "unsupported":
+      return locale === "km"
+        ? "ការភ្ជាប់ Instagram មិនទាន់បានបើកដំណើរការទេ។"
+        : "Instagram onboarding is not enabled in this environment."
+    case "exchange_failed":
+    default:
+      return locale === "km"
+        ? "មិនអាចភ្ជាប់គណនី Instagram បានទេ។ សូមសាកល្បងម្តងទៀត។"
+        : "Could not complete Instagram authorization. Please try again."
+  }
+}
+
 const pendingMessengerOAuthStores = new Set<string>()
+const pendingInstagramOAuthStores = new Set<string>()
 
 export function SettingsChannelsSection({
   storeId,
@@ -465,6 +500,7 @@ export function SettingsChannelsSection({
   const isKm = locale === "km"
 
   const messengerParam = searchParams.get("messenger")
+  const instagramParam = searchParams.get("instagram")
   const selectionTokenParam = searchParams.get("selectionToken")
   const errorReasonParam = searchParams.get("reason")
 
@@ -490,8 +526,10 @@ export function SettingsChannelsSection({
   const [telegramDialogOpen, setTelegramDialogOpen] = React.useState(false)
   const [confirmDisconnectBot, setConfirmDisconnectBot] = React.useState(false)
   const [messengerDialogOpen, setMessengerDialogOpen] = React.useState(false)
+  const [instagramDialogOpen, setInstagramDialogOpen] = React.useState(false)
 
   const [connectingMessenger, setConnectingMessenger] = React.useState(false)
+  const [connectingInstagram, setConnectingInstagram] = React.useState(false)
 
   const [disconnectTarget, setDisconnectTarget] =
     React.useState<ChannelConnectionDto | null>(null)
@@ -520,6 +558,28 @@ export function SettingsChannelsSection({
     null
   )
   const selectingRef = React.useRef(false)
+
+  const [igAccountsDismissed, setIgAccountsDismissed] = React.useState(false)
+  const igAccountsOpen =
+    instagramParam === "select" &&
+    Boolean(selectionTokenParam) &&
+    !readOnly &&
+    !igAccountsDismissed
+  const selectableIgAccountsQuery = useInstagramSelectableAccounts(
+    storeId,
+    igAccountsOpen ? selectionTokenParam : null,
+    { impersonationSessionId }
+  )
+  const [selectIgError, setSelectIgError] = React.useState<string | null>(null)
+  const igAccountsLoading = selectableIgAccountsQuery.loading
+  const igAccountsError =
+    selectIgError ?? selectableIgAccountsQuery.error?.message ?? null
+  const igAccountOptions = selectableIgAccountsQuery.data ?? []
+  const [selectingIgAccountId, setSelectingIgAccountId] = React.useState<
+    string | null
+  >(null)
+  const selectingIgRef = React.useRef(false)
+
   const [dismissedOAuthError, setDismissedOAuthError] = React.useState(false)
 
   const clearMessengerQueryParams = React.useCallback(() => {
@@ -586,6 +646,76 @@ export function SettingsChannelsSection({
     }
   }
 
+  const handleStartInstagramOAuth = React.useCallback(async () => {
+    if (readOnly || !storeId || pendingInstagramOAuthStores.has(storeId)) return
+    pendingInstagramOAuthStores.add(storeId)
+    setConnectingInstagram(true)
+    try {
+      const res = await runServerAction(() =>
+        startInstagramConnect(storeId, impersonationSessionId)
+      )
+      if (!res.ok) {
+        toast.error(
+          isKm
+            ? "មិនអាចចាប់ផ្តើមភ្ជាប់ Instagram បានទេ"
+            : "Could not start Instagram connection",
+          {
+            description: res.message,
+          }
+        )
+        return
+      }
+      window.location.assign(res.data.authorizationUrl)
+    } finally {
+      pendingInstagramOAuthStores.delete(storeId)
+      setConnectingInstagram(false)
+    }
+  }, [impersonationSessionId, isKm, readOnly, storeId])
+
+  const handleSelectInstagramAccount = async (
+    account: InstagramAccountOption
+  ) => {
+    if (!selectionTokenParam || selectingIgRef.current || readOnly) return
+    selectingIgRef.current = true
+    setSelectingIgAccountId(account.instagramAccountId)
+    try {
+      const res = await runServerAction(() =>
+        selectInstagramAccount(
+          storeId,
+          {
+            selectionToken: selectionTokenParam,
+            instagramAccountId: account.instagramAccountId,
+          },
+          impersonationSessionId ? { impersonationSessionId } : undefined
+        )
+      )
+      if (!res.ok) {
+        setSelectIgError(res.message)
+        return
+      }
+      setSelectIgError(null)
+      setIgAccountsDismissed(true)
+      clearMessengerQueryParams()
+      const accountLabel = account.username
+        ? `@${account.username.replace(/^@+/, "")}`
+        : account.name
+      toast.success(
+        isKm
+          ? `បានភ្ជាប់គណនី ${accountLabel}`
+          : `Connected ${accountLabel}`
+      )
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.channels(merchantScope),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.conversationsRoot(merchantScope),
+      })
+    } finally {
+      selectingIgRef.current = false
+      setSelectingIgAccountId(null)
+    }
+  }
+
   const handleConfirmDisconnect = async () => {
     if (!disconnectTarget || disconnectingRef.current || readOnly) return
     disconnectingRef.current = true
@@ -624,10 +754,14 @@ export function SettingsChannelsSection({
   const messengerConnections = (overview?.connections ?? []).filter(
     (conn) => conn.provider === "messenger"
   )
+  const instagramConnections = (overview?.connections ?? []).filter(
+    (conn) => conn.provider === "instagram"
+  )
   const extraTelegramConnections = (overview?.connections ?? []).filter(
     (conn) => conn.provider === "telegram"
   )
   const messengerEnabled = Boolean(overview?.flags.messengerEnabled)
+  const instagramEnabled = Boolean(overview?.flags.instagramEnabled)
   const maxPerProvider = overview?.entitlements.maxConnectionsPerProvider ?? 1
   const messengerActiveConnections = messengerConnections.filter(
     (conn) => conn.status !== "disconnected"
@@ -649,8 +783,34 @@ export function SettingsChannelsSection({
         ? "available"
         : "not-available"
 
+  const instagramActiveConnections = instagramConnections.filter(
+    (conn) => conn.status !== "disconnected"
+  )
+  const instagramActiveCount =
+    overview?.entitlements.activeCountsByProvider?.instagram ??
+    instagramActiveConnections.length
+  const instagramQuotaReached = instagramActiveCount >= maxPerProvider
+  const primaryInstagram =
+    instagramActiveConnections[0] ?? instagramConnections[0] ?? null
+  const instagramNeedsReauth = instagramConnections.some(
+    (conn) => conn.status === "reauth_required"
+  )
+
+  const instagramGroup: IntegrationGroup =
+    instagramActiveConnections.length > 0
+      ? "in-use"
+      : instagramConnections.length > 0 || instagramEnabled
+        ? "available"
+        : "not-available"
+
+  const oauthErrorProvider: "messenger" | "instagram" | null =
+    instagramParam === "error"
+      ? "instagram"
+      : messengerParam === "error"
+        ? "messenger"
+        : null
   const showOAuthErrorBanner =
-    messengerParam === "error" && !dismissedOAuthError
+    oauthErrorProvider !== null && !dismissedOAuthError
 
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const isFiltered = normalizedSearch.length > 0 || activeCategory !== "all"
@@ -991,51 +1151,182 @@ export function SettingsChannelsSection({
       id: "instagram",
       name: "Instagram",
       category: "social",
-      keywords: "instagram ig dm stories social meta",
-      group: "not-available",
+      keywords: "instagram ig dm stories comments social meta",
+      group: instagramGroup,
       icon: (
         <ChannelIconTile>
           <ChannelProviderIcon provider="instagram" className="size-6" />
         </ChannelIconTile>
       ),
-      description: isKm
-        ? "ឆ្លើយតបសារ Instagram DM និង Story។"
-        : "Instagram DMs and story replies.",
-      action: (
-        <UnavailableNote>{isKm ? "ឆាប់ៗនេះ" : "Coming soon"}</UnavailableNote>
-      ),
+      statusBadge:
+        instagramConnections.length > 0 ? (
+          <Chip
+            variant="caption"
+            color={chipColor(
+              instagramNeedsReauth
+                ? "red"
+                : CONNECTION_STATUS_BADGE[primaryInstagram?.status ?? "active"]
+                    .type
+            )}
+          >
+            {instagramNeedsReauth
+              ? isKm
+                ? "ត្រូវភ្ជាប់ឡើងវិញ"
+                : "Reconnect required"
+              : isKm
+                ? CONNECTION_STATUS_BADGE[primaryInstagram?.status ?? "active"]
+                    .labelKm
+                : CONNECTION_STATUS_BADGE[primaryInstagram?.status ?? "active"]
+                    .label}
+          </Chip>
+        ) : undefined,
+      description:
+        instagramConnections.length > 0 ? (
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            {primaryInstagram?.handle ? (
+              <span className="font-mono">{primaryInstagram.handle}</span>
+            ) : (
+              <span>{primaryInstagram?.displayName || "Instagram"}</span>
+            )}
+            {instagramConnections.length > 1 ? (
+              <span>(+{instagramConnections.length - 1})</span>
+            ) : null}
+          </span>
+        ) : isKm ? (
+          "ឆ្លើយតបសារ Instagram DM មតិ និង Story ពីប្រអប់សារ។"
+        ) : (
+          "Reply to Instagram DMs, story replies, and comments from your inbox."
+        ),
+      action:
+        instagramConnections.length > 0 ? (
+          <Button
+            variant="secondary"
+            size="small"
+            type="button"
+            aria-label={isKm ? "គ្រប់គ្រង Instagram" : "Manage Instagram"}
+            onClick={() => setInstagramDialogOpen(true)}
+          >
+            {isKm ? "គ្រប់គ្រង" : "Manage"}
+          </Button>
+        ) : !instagramEnabled ? (
+          <UnavailableNote>{isKm ? "មិនទាន់មាន" : "Unavailable"}</UnavailableNote>
+        ) : readOnly ? null : (
+          <LoadingButton
+            variant="secondary"
+            size="small"
+            isLoading={connectingInstagram}
+            type="button"
+            aria-label={isKm ? "ភ្ជាប់ Instagram" : "Connect Instagram"}
+            disabled={connectingInstagram || instagramQuotaReached}
+            onClick={() => void handleStartInstagramOAuth()}
+          >
+            {isKm ? "ភ្ជាប់" : "Connect"}
+          </LoadingButton>
+        ),
       details: {
         categoryLabel: isKm ? "បណ្តាញសង្គម" : "Social",
         summary: isKm
-          ? "ឆ្លើយតបសារ Instagram DM និង Story របស់អតិថិជនពីប្រអប់សារតែមួយ។"
-          : "Respond to customer Instagram DMs and story replies from your store inbox.",
-        statusLabel: isKm ? "ឆាប់ៗនេះ" : "Coming soon",
-        statusSummary: isKm
-          ? "បណ្តាញនេះកំពុងរៀបចំ និងមិនទាន់បើកឱ្យភ្ជាប់នៅឡើយទេ។"
-          : "Instagram channel onboarding is in development and not yet available to connect.",
+          ? "ភ្ជាប់គណនី Instagram Professional (ដែលភ្ជាប់ជាមួយ Facebook Page) ដើម្បីឆ្លើយតបសារ DM, Story និងមតិពីប្រអប់សារតែមួយ។"
+          : "Connect an Instagram Professional account linked to a Facebook Page to handle DMs, story replies, and comment triggers from one inbox.",
+        statusLabel:
+          loading && !overview
+            ? isKm
+              ? "កំពុងផ្ទុក…"
+              : "Checking"
+            : instagramConnections.length > 0
+              ? instagramNeedsReauth
+                ? isKm
+                  ? "ត្រូវភ្ជាប់ឡើងវិញ"
+                  : "Reconnect required"
+                : isKm
+                  ? CONNECTION_STATUS_BADGE[
+                      primaryInstagram?.status ?? "active"
+                    ].labelKm
+                  : CONNECTION_STATUS_BADGE[
+                      primaryInstagram?.status ?? "active"
+                    ].label
+              : !instagramEnabled
+                ? isKm
+                  ? "មិនទាន់មាន"
+                  : "Unavailable"
+                : isKm
+                  ? "មិនទាន់ភ្ជាប់"
+                  : "Not connected",
+        statusSummary:
+          instagramConnections.length > 0
+            ? isKm
+              ? `បានភ្ជាប់ ${instagramActiveCount} / ${maxPerProvider} គណនី (${primaryInstagram?.handle || primaryInstagram?.displayName || "Instagram"})`
+              : `${instagramActiveCount} / ${maxPerProvider} account connected (${primaryInstagram?.handle || primaryInstagram?.displayName || "Instagram"})`
+            : !instagramEnabled
+              ? isKm
+                ? "មិនទាន់បើកដំណើរការនៅក្នុងបរិស្ថាននេះទេ។"
+                : "Instagram onboarding is not enabled in this environment."
+              : isKm
+                ? `អាចភ្ជាប់បានរហូតដល់ ${maxPerProvider} គណនីលើគម្រោង ${activeStore.plan}។`
+                : `Connect up to ${maxPerProvider} ${maxPerProvider === 1 ? "account" : "accounts"} on the ${activeStore.plan} plan.`,
         features: [
           {
             title: isKm ? "បញ្ជូនសារ DM និង Story" : "DM & story-reply routing",
             description: isKm
               ? "ប្រមូលសារ DM និងការឆ្លើយតប Story ចូលប្រអប់សារតែមួយ។"
-              : "Route incoming DMs and story mentions into your team support queue.",
+              : "Route incoming DMs, story replies, and mentions into your store inbox.",
             icon: RiChat3Line,
           },
           {
-            title: isKm ? "ផ្ញើផលិតផលក្នុងសារ" : "In-thread catalog sharing",
+            title: isKm ? "ឆ្លើយតបមតិស្វ័យប្រវត្តិ" : "Comment auto-replies & DM triggers",
             description: isKm
-              ? "ភ្ជាប់តំណផលិតផល និងការទូទាត់ទៅអតិថិជនក្នុងការជជែក។"
-              : "Send catalog items and checkout links directly in customer threads.",
+              ? "ឆ្លើយមតិលើការបង្ហោះ និងផ្ញើតំណទូទាត់តាមសារឯកជនដោយស្វ័យប្រវត្តិ។"
+              : "Capture live order codes or keyword comments and send private DM links.",
+            icon: RiMessage3Line,
+          },
+          {
+            title: isKm ? "ផ្ញើផលិតផល និងតំណទូទាត់" : "In-thread catalog & checkout links",
+            description: isKm
+              ? "ភ្ជាប់ផលិតផល និងតំណទូទាត់ទៅអតិថិជនដោយផ្ទាល់ក្នុងសារ DM។"
+              : "Send product cards and checkout links directly inside Instagram DMs.",
             icon: RiShoppingBag3Line,
           },
           {
-            title: isKm ? "ភ្ជាប់ប្រវត្តិអតិថិជន" : "Linked customer order context",
+            title: isKm ? "តាមដានសុខភាពការតភ្ជាប់" : "Connection health tracking",
             description: isKm
-              ? "តាមដានការបញ្ជាទិញ និងព័ត៌មានអតិថិជនជាមួយប្រអប់សារ។"
-              : "Keep buyer inquiries connected with order status and store history.",
-            icon: RiBox3Line,
+              ? "តាមដាន Webhook និងជូនដំណឹងពេលត្រូវភ្ជាប់គណនីឡើងវិញ។"
+              : "Track last webhook activity and re-authorize expired accounts cleanly.",
+            icon: RiPulseLine,
           },
         ],
+        primaryActionLabel:
+          !(loading && !overview) && instagramConnections.length > 0
+            ? isKm
+              ? "កំណត់"
+              : "Configure"
+            : !(loading && !overview) &&
+                instagramEnabled &&
+                !readOnly &&
+                !instagramQuotaReached
+              ? isKm
+                ? "ភ្ជាប់"
+                : "Connect"
+              : undefined,
+        primaryActionLoading:
+          instagramConnections.length === 0 && connectingInstagram,
+        primaryActionDisabled:
+          instagramConnections.length === 0 &&
+          (connectingInstagram || instagramQuotaReached),
+        onPrimaryAction:
+          !(loading && !overview) && instagramConnections.length > 0
+            ? () => {
+                setDetailsItemId(null)
+                setInstagramDialogOpen(true)
+              }
+            : !(loading && !overview) &&
+                instagramEnabled &&
+                !readOnly &&
+                !instagramQuotaReached
+              ? () => {
+                  setDetailsItemId(null)
+                  void handleStartInstagramOAuth()
+                }
+              : undefined,
       },
     },
     {
@@ -1208,13 +1499,19 @@ export function SettingsChannelsSection({
                 isKm && "leading-relaxed"
               )}
             >
-              {formatMessengerOAuthError(errorReasonParam, locale)}
+              {oauthErrorProvider === "instagram"
+                ? formatInstagramOAuthError(errorReasonParam, locale)
+                : formatMessengerOAuthError(errorReasonParam, locale)}
             </p>
             <IconButton
               size="xs"
               icon={RiCloseLine}
               type="button"
-              aria-label="Dismiss Facebook error"
+              aria-label={
+                oauthErrorProvider === "instagram"
+                  ? "Dismiss Instagram error"
+                  : "Dismiss Facebook error"
+              }
               onClick={() => {
                 setDismissedOAuthError(true)
                 clearMessengerQueryParams()
@@ -1705,6 +2002,277 @@ export function SettingsChannelsSection({
         </ModalFooter>
       </Modal>
 
+      {/* Instagram management dialog */}
+      <Modal isOpen={instagramDialogOpen} onOpenChange={setInstagramDialogOpen}>
+        <ModalHeader
+          title={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              Instagram
+            </span>
+          }
+          description={
+            <span className={cx("tabular-nums", isKm && "leading-relaxed")}>
+              {isKm
+                ? `${instagramActiveCount} / ${maxPerProvider} ការតភ្ជាប់ Instagram បានប្រើលើគម្រោង ${activeStore.plan}។`
+                : `${instagramActiveCount} / ${maxPerProvider} Instagram ${maxPerProvider === 1 ? "connection" : "connections"} used on ${activeStore.plan} plan.`}
+            </span>
+          }
+          closeLabel={isKm ? "បិទការកំណត់ Instagram" : "Close Instagram settings"}
+        />
+        <ModalBody>
+          {instagramConnections.length === 0 ? (
+            <EmptyState
+              figure="no-files"
+              size="section"
+              title={
+                isKm
+                  ? "មិនទាន់មានគណនី Instagram ភ្ជាប់ទេ"
+                  : "No Instagram accounts connected"
+              }
+              description={
+                isKm
+                  ? "ភ្ជាប់គណនី Instagram Business ឬ Creator ដែលភ្ជាប់ជាមួយ Facebook Page របស់អ្នក។"
+                  : "Authorize an Instagram Professional account linked to a Facebook Page to connect it to this store."
+              }
+            />
+          ) : (
+            <div className="divide-y divide-separator-border rounded-2xl bg-background-secondary-default ps-3">
+              {instagramConnections.map((conn) => {
+                const badge = CONNECTION_STATUS_BADGE[conn.status]
+                const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
+                const linkedPageName =
+                  typeof conn.metadata.linkedPageName === "string"
+                    ? conn.metadata.linkedPageName
+                    : null
+                const needsReauth =
+                  conn.status === "reauth_required" ||
+                  conn.status === "disconnected"
+                return (
+                  <div
+                    key={conn.id}
+                    className="flex flex-col gap-3 py-3 pe-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-body-medium text-text-primary">
+                          {conn.displayName || conn.handle || "Instagram"}
+                        </span>
+                        {conn.handle ? (
+                          <span className="truncate font-mono text-body-2-regular text-text-secondary">
+                            {conn.handle}
+                          </span>
+                        ) : null}
+                        {conn.status !== "active" ? (
+                          <Chip variant="caption" color={chipColor(badge.type)}>
+                            {isKm ? badge.labelKm : badge.label}
+                          </Chip>
+                        ) : null}
+                      </div>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-2-regular text-text-secondary tabular-nums">
+                        {conn.status === "active" ? (
+                          <span>{isKm ? badge.labelKm : badge.label} ·</span>
+                        ) : null}
+                        {linkedPageName ? (
+                          <span>{linkedPageName} ·</span>
+                        ) : null}
+                        <span className="font-mono">
+                          IG {conn.externalAccountId}
+                        </span>
+                        {webhookLabel ? (
+                          <span>· Last webhook {webhookLabel}</span>
+                        ) : null}
+                        {conn.status === "reauth_required" ? (
+                          <span className="text-text-error-primary">
+                            · Authorization expired
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+
+                    {!readOnly ? (
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {needsReauth ? (
+                          <LoadingButton
+                            variant="secondary"
+                            size="small"
+                            isLoading={connectingInstagram}
+                            type="button"
+                            disabled={connectingInstagram}
+                            onClick={() => void handleStartInstagramOAuth()}
+                          >
+                            {isKm ? "ភ្ជាប់ឡើងវិញ" : "Reconnect"}
+                          </LoadingButton>
+                        ) : null}
+                        {conn.status !== "disconnected" ? (
+                          <Button
+                            variant="secondary"
+                            size="small"
+                            type="button"
+                            disabled={disconnecting}
+                            onClick={() => setDisconnectTarget(conn)}
+                          >
+                            {isKm ? "ផ្តាច់" : "Disconnect"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </ModalBody>
+        <ModalFooter className="flex-wrap">
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={() => setInstagramDialogOpen(false)}
+          >
+            {isKm ? "បិទ" : "Close"}
+          </Button>
+          {instagramEnabled && !readOnly && !instagramQuotaReached ? (
+            <LoadingButton
+              isLoading={connectingInstagram}
+              type="button"
+              disabled={connectingInstagram}
+              onClick={() => void handleStartInstagramOAuth()}
+            >
+              {isKm ? "ភ្ជាប់គណនី Instagram" : "Connect Instagram account"}
+            </LoadingButton>
+          ) : null}
+        </ModalFooter>
+      </Modal>
+
+      {/* Instagram OAuth callback account picker dialog */}
+      <Modal
+        isOpen={igAccountsOpen}
+        onOpenChange={(nextOpen) => {
+          if (selectingIgRef.current && !nextOpen) return
+          if (!nextOpen) {
+            setIgAccountsDismissed(true)
+            setSelectIgError(null)
+            clearMessengerQueryParams()
+          }
+        }}
+      >
+        <ModalHeader
+          title={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              {isKm
+                ? "ជ្រើសរើសគណនី Instagram"
+                : "Select an Instagram account"}
+            </span>
+          }
+          description={
+            <span className={isKm ? "leading-relaxed" : undefined}>
+              {isKm
+                ? "ជ្រើសរើសគណនី Instagram Professional ដែលអ្នកចង់ភ្ជាប់ជាមួយប្រអប់សារហាងនេះ។"
+                : "Choose the linked Instagram Professional account to connect to this store's inbox."}
+            </span>
+          }
+        />
+        <ModalBody>
+          {igAccountsLoading ? (
+            <div className="flex flex-col divide-y divide-separator-border">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="flex items-center gap-3 py-3">
+                  <Skeleton className="size-10 shrink-0 rounded-full" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "50%" }}
+                    />
+                    <Skeleton
+                      shape="text"
+                      className="h-3.5"
+                      style={{ width: "35%" }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : igAccountsError ? (
+            <EmptyState
+              figure="no-results"
+              size="section"
+              title="Could not load Instagram accounts"
+              description={igAccountsError}
+            />
+          ) : igAccountOptions.length === 0 ? (
+            <EmptyState
+              figure="no-files"
+              size="section"
+              title="No Instagram accounts available"
+              description="Link an Instagram Business or Creator account to one of your Facebook Pages and try again."
+            />
+          ) : (
+            <div className="flex flex-col divide-y divide-separator-border">
+              {igAccountOptions.map((account) => {
+                const isAlready = account.alreadyConnectedToStoreId === storeId
+                const isConnectingThis =
+                  selectingIgAccountId === account.instagramAccountId
+                const handleLabel = account.username
+                  ? `@${account.username.replace(/^@+/, "")}`
+                  : null
+                return (
+                  <div
+                    key={account.instagramAccountId}
+                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <PersonAvatar
+                        name={account.name}
+                        src={toSafeMediaUrl(account.pictureUrl) ?? undefined}
+                        size="lg"
+                        className="size-10"
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate text-body-medium text-text-primary">
+                          {account.name}
+                        </span>
+                        <span className="truncate font-mono text-body-2-regular text-text-tertiary">
+                          {handleLabel
+                            ? `${handleLabel} · ${account.linkedPageName}`
+                            : `${account.linkedPageName} · ${account.instagramAccountId}`}
+                          {isAlready ? " · Connected" : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    <LoadingButton
+                      variant={isAlready ? "secondary" : "primary"}
+                      size="small"
+                      leadingIcon={RiCheckLine}
+                      isLoading={isConnectingThis}
+                      type="button"
+                      disabled={selectingIgAccountId !== null}
+                      onClick={() => void handleSelectInstagramAccount(account)}
+                    >
+                      {isAlready ? "Reconnect" : "Connect"}
+                    </LoadingButton>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            variant="secondary"
+            type="button"
+            disabled={selectingIgAccountId !== null}
+            onClick={() => {
+              setIgAccountsDismissed(true)
+              setSelectIgError(null)
+              clearMessengerQueryParams()
+            }}
+          >
+            {isKm ? "បោះបង់" : "Cancel"}
+          </Button>
+        </ModalFooter>
+      </Modal>
+
       <ConfirmModal
         variant="danger"
         isOpen={confirmDisconnectBot}
@@ -1738,8 +2306,12 @@ export function SettingsChannelsSection({
           }
         }}
         isLoading={disconnecting}
-        title={`Disconnect ${disconnectTarget?.displayName || "channel"}?`}
-        description="Outbound replies for this Page will pause until you reconnect. Existing conversations, orders, and payment links remain preserved."
+        title={`Disconnect ${disconnectTarget?.displayName || disconnectTarget?.handle || "channel"}?`}
+        description={
+          disconnectTarget?.provider === "instagram"
+            ? "Outbound replies for this Instagram account will pause until you reconnect. Existing conversations, orders, and payment links remain preserved."
+            : "Outbound replies for this Page will pause until you reconnect. Existing conversations, orders, and payment links remain preserved."
+        }
         confirmLabel="Disconnect"
         cancelLabel="Cancel"
         onConfirm={() => void handleConfirmDisconnect()}

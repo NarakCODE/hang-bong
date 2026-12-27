@@ -226,6 +226,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     paymentStatus: order.paymentStatus,
     fulfillmentStatus: order.fulfillmentStatus,
     origin: order.origin,
+    currency: order.currency,
     customerName,
     telegramHandle,
     telegramUserId: order.customer?.telegramUserId ?? undefined,

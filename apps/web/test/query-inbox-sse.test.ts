@@ -144,6 +144,7 @@ function makeChannels(): StoreChannelsOverview {
       telegramAdapterEnabled: true,
       durableInboundEnabled: true,
       messengerEnabled: true,
+      instagramEnabled: false,
     },
   }
 }

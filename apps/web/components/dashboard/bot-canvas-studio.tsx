@@ -183,8 +183,7 @@ function BotCanvasStudioInner({
   }
 }) {
   const router = useRouter()
-  const { activeStore, role, currency, products, updateStoreBotUiConfig } =
-    useHangBong()
+  const { activeStore, role, products, updateStoreBotUiConfig } = useHangBong()
 
   const canManageBot = hasStorePermission(role, "settings:bot")
   const [config, setConfig] = React.useState<BotUiConfig>(botUiConfig)
@@ -2222,7 +2221,9 @@ function BotCanvasStudioInner({
               type="button"
               aria-pressed={checkoutOpen}
               onClick={() =>
-                setRightPanel((prev) => (prev === "checkout" ? null : "checkout"))
+                setRightPanel((prev) =>
+                  prev === "checkout" ? null : "checkout"
+                )
               }
               className={cx(
                 checkoutOpen &&
@@ -2429,7 +2430,7 @@ function BotCanvasStudioInner({
                     config={config}
                     storeName={storeName}
                     products={products}
-                    currency={currency}
+                    currency={activeStore.currency}
                   />
                 </>
               ) : null}

@@ -758,6 +758,7 @@ export default function ProductsPage() {
               products={products}
               locale={locale}
               currency={currency}
+              storeCurrency={activeStore.currency}
               botUsername={activeStore.botUsername}
               botConnected={activeStore.botConnected}
               telegramChannelId={activeStore.telegramChannelId}
@@ -818,7 +819,11 @@ export default function ProductsPage() {
                           </Link>
                         </div>
                         <span className="shrink-0 text-body-medium whitespace-nowrap text-text-primary tabular-nums">
-                          {formatMoney(variant.priceMinor, currency)}
+                          {formatMoney(
+                            variant.priceMinor,
+                            currency,
+                            activeStore.currency
+                          )}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
@@ -1061,7 +1066,11 @@ export default function ProductsPage() {
                               color="gray"
                               className="tabular-nums"
                             >
-                              {formatMoney(variant.priceMinor, currency)}
+                              {formatMoney(
+                                variant.priceMinor,
+                                currency,
+                                activeStore.currency
+                              )}
                             </Chip>
                           </TableCell>
                           <TableCell>

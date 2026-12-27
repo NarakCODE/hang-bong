@@ -173,7 +173,7 @@ async function resolveActionReply(input: {
       categoryId:
         action.type === "catalog.browse" ? action.categoryId : undefined,
       limit: CATALOG_RESULT_LIMIT,
-      provider: "messenger",
+      provider: conversation.channel,
       storefrontBaseUrl: deps.storefrontBaseUrl,
     })
 

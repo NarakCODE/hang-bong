@@ -59,6 +59,7 @@ import {
   type FinanceDatePreset,
 } from "@/lib/finance-helpers"
 import {
+  convertDisplayMinor,
   formatMoney,
   hasStorePermission,
   NAV_LABELS,
@@ -300,19 +301,35 @@ function DashboardOverviewContent() {
         order.status === "completed"
       ) {
         paidCount += 1
-        paidTotal += order.totalMinor
+        paidTotal += convertDisplayMinor(
+          order.totalMinor,
+          currency,
+          order.currency
+        )
       } else if (order.status === "awaiting_verification") {
         awaitingCount += 1
-        awaitingTotal += order.totalMinor
+        awaitingTotal += convertDisplayMinor(
+          order.totalMinor,
+          currency,
+          order.currency
+        )
       } else if (
         order.status === "pending_payment" ||
         order.status === "partially_paid"
       ) {
         pendingCount += 1
-        pendingTotal += order.totalMinor
+        pendingTotal += convertDisplayMinor(
+          order.totalMinor,
+          currency,
+          order.currency
+        )
       } else {
         closedCount += 1
-        closedTotal += order.totalMinor
+        closedTotal += convertDisplayMinor(
+          order.totalMinor,
+          currency,
+          order.currency
+        )
       }
     }
 
@@ -632,7 +649,11 @@ function DashboardOverviewContent() {
                     value:
                       analyticsQuery.error && visibleAnalytics === undefined
                         ? "—"
-                        : formatMoney(displayRevenueMinor, currency),
+                        : formatMoney(
+                            displayRevenueMinor,
+                            currency,
+                            activeStore.currency
+                          ),
                     delta: isKm
                       ? `${displayPaidCount} បានបង់`
                       : `${displayPaidCount} paid`,
@@ -843,7 +864,11 @@ function DashboardOverviewContent() {
                         color="gray"
                         className="tabular-nums"
                       >
-                        {formatMoney(order.totalMinor, currency)}
+                        {formatMoney(
+                          order.totalMinor,
+                          currency,
+                          order.currency
+                        )}
                       </Chip>
                       <RiArrowRightSLine
                         aria-hidden="true"

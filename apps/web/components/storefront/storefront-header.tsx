@@ -19,7 +19,6 @@ import { toSafeMediaUrl } from "@/lib/media-url"
 
 interface StorefrontHeaderProps {
   store: PublicStorefrontData["store"]
-  logoUrl: string
   startBotUrl: string | null
   initData: string
   categories: readonly CategoryRecord[]
@@ -76,7 +75,6 @@ function CategoryRow({
 
 export function StorefrontHeader({
   store,
-  logoUrl,
   startBotUrl,
   initData,
   categories,
@@ -133,7 +131,7 @@ export function StorefrontHeader({
           <div className="flex min-w-0 items-center gap-3">
             <StoreLogo
               name={storeTitle}
-              src={logoUrl}
+              src={store.logoUrl}
               size={hasCover ? "xl" : "lg"}
               className={cx(
                 hasCover &&

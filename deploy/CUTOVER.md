@@ -142,39 +142,64 @@ Confirm `0 failed` in the output.
 
 ## 6. Automated Daily Backups to Cloudflare R2 (7-day retention)
 
-### Dokploy built-in Backups (recommended)
-1. In Dokploy: **Settings -> S3 Destinations -> Add S3 Destination**:
-   - **Endpoint**: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
-   - **Region**: `auto`
-   - **Bucket**: `<your-backup-bucket>` (prefer a dedicated R2 bucket separate from public media)
-   - **Access Key / Secret Key**: R2 API token with Object Read & Write on the backup bucket.
-2. In your Compose app -> **Backups -> Add Backup**:
-   - **Database Type**: PostgreSQL
-   - **Service / Container**: `postgres`
-   - **Database**: `hangbong`, **User**: `hangbong`
-   - **Schedule**: `0 3 * * *` (03:00 daily)
-   - **Prefix**: `hangbong-pg/`
-   - **Keep Latest**: `7` (7-day retention)
-3. Click **Run Manually** once and confirm a `.sql.gz` / `.dump` file appears in R2.
+The production VPS runs the GHCR Compose stack in `/opt/hangbong`, not Dokploy, so backups come from [scripts/ops/backup-postgres.sh](../scripts/ops/backup-postgres.sh), started by cron on the VPS. Every run dumps the database, reads the dump back, uploads it, downloads it again to compare, and sends a Telegram alert (`TELEGRAM_NOTIFY_*` in `/opt/hangbong/.env`) if any step fails.
 
-### Tested restore command (from an R2 backup file)
-Test restoring into a scratch database (never overwrite production blind):
+- **On the server**: the newest 7 dumps, in `/opt/hangbong/backups/daily`.
+- **In R2**: one dump per weekday, `hangbong-pg/1-Mon.dump` to `hangbong-pg/7-Sun.dump`, each replaced a week later. Do **not** add a lifecycle rule that deletes by age: if backups ever stop, it would delete the last good ones.
+
+### 6.1 Create the bucket
+1. In Cloudflare R2, create a **private** bucket only for backups, separate from the media bucket. Leave public access and the `r2.dev` URL off, because dumps contain customer data.
+2. Create an R2 API token with **Object Read & Write** on that bucket only.
+
+### 6.2 Install on the VPS
+Copy the script from your computer (deploys do not copy it, so repeat this after changing it):
 ```bash
-aws s3 cp s3://<backup-bucket>/hangbong-pg/<backup-file> /tmp/restore-test.dump \
-  --endpoint-url https://<ACCOUNT_ID>.r2.cloudflarestorage.com
-
-PG_CID=$(docker ps --filter "label=com.docker.compose.service=postgres" -q | head -n1)
-docker exec -i "$PG_CID" psql -U hangbong -d postgres -c "DROP DATABASE IF EXISTS hangbong_restore_test; CREATE DATABASE hangbong_restore_test;"
-
-# If custom-format dump (.dump):
-docker exec -i "$PG_CID" pg_restore -U hangbong -d hangbong_restore_test --no-owner --no-privileges < /tmp/restore-test.dump
-# (If gzipped plain SQL .sql.gz instead, use:
-#  gunzip -c /tmp/restore-test.sql.gz | docker exec -i "$PG_CID" psql -U hangbong -d hangbong_restore_test)
-
-docker exec -i "$PG_CID" psql -U hangbong -d hangbong_restore_test -c "SELECT count(*) FROM stores; SELECT count(*) FROM orders;"
-docker exec -i "$PG_CID" psql -U hangbong -d postgres -c "DROP DATABASE hangbong_restore_test;"
-rm -f /tmp/restore-test.dump
+ssh root@<VPS_IP> 'mkdir -p /opt/hangbong/bin'
+scp scripts/ops/backup-postgres.sh root@<VPS_IP>:/opt/hangbong/bin/
 ```
+
+Then on the VPS, create the settings file. Keep it separate from `.env`, which the containers load:
+```bash
+install -m 600 /dev/null /opt/hangbong/backup.env
+nano /opt/hangbong/backup.env
+```
+```text
+BACKUP_S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+BACKUP_S3_BUCKET=<your-backup-bucket>
+BACKUP_S3_ACCESS_KEY_ID=<access-key-id>
+BACKUP_S3_SECRET_ACCESS_KEY=<secret-access-key>
+```
+
+Run it once by hand. It must end with `OK:`, and the file must appear in R2:
+```bash
+/opt/hangbong/bin/backup-postgres.sh
+```
+
+Then schedule it. The VPS clock is UTC, so `0 20` is 03:00 in Phnom Penh:
+```bash
+echo '0 20 * * * root /opt/hangbong/bin/backup-postgres.sh >>/var/log/hangbong-backup.log 2>&1' > /etc/cron.d/hangbong-backup
+```
+
+An alert is only sent when the script runs and fails. If the VPS or cron is down, nothing is sent, so check the file dates in R2 from time to time.
+
+### 6.3 What the dump does not include
+- **`MASTER_ENCRYPTION_KEY`** and the rest of `/opt/hangbong/.env`: keep a copy in a password manager. Without the key, a restored database cannot decrypt bot tokens, MFA secrets, PayWay keys or digital stock.
+- **Uploaded media** in the R2 media bucket.
+
+### 6.4 Test a restore
+Do this after the first backup and then every few months. It restores into a scratch database and never touches production data. To test the off-server copy, download a file from the R2 dashboard and copy it to the VPS as `DUMP`.
+```bash
+cd /opt/hangbong
+DUMP=$(ls -1 backups/daily/hangbong_*.dump | tail -n 1)
+
+docker compose exec -T postgres createdb -U hangbong hangbong_restore_test
+docker compose exec -T postgres pg_restore -U hangbong -d hangbong_restore_test --no-owner --no-privileges --exit-on-error < "$DUMP"
+docker compose exec -T postgres psql -U hangbong -d hangbong_restore_test -c "SELECT count(*) FROM stores" -c "SELECT count(*) FROM orders"
+docker compose exec -T postgres dropdb -U hangbong hangbong_restore_test
+```
+
+### If you use Dokploy instead
+Add the bucket under **Settings -> S3 Destinations** (region `auto`), then in the Compose app open **Backups -> Add Backup**: PostgreSQL, service `postgres`, database and user `hangbong`, schedule `0 3 * * *`, prefix `hangbong-pg/`, keep latest `7`. Click **Run Manually** once and confirm the file appears in R2.
 
 ---
 

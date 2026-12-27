@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { Api } from "grammy"
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import sharp from "sharp"
 
 import {
@@ -46,6 +46,7 @@ import {
   getTelegramSummaryByStoreIds,
   hashWebhookSecret,
   oauthAccounts,
+  productVariants,
   storeDeliverySettings,
   storeEntitlements,
   storeMembers,
@@ -520,6 +521,7 @@ export async function updateStoreBasics(
     : store.onboardingMetaJson
   try {
     let nextQuoteVersion: number | null = null
+    let repricedProductIds: string[] = []
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx
         .update(stores)
@@ -604,12 +606,44 @@ export async function updateStoreBasics(
             })
             .where(eq(deliveryZones.id, zone.id))
         }
+
+        // Orders are refused while a variant's currency differs from the store's.
+        const rate = paywayCreds.usdToKhrRate
+        const repriced = await tx
+          .update(productVariants)
+          .set({
+            currency: input.currency,
+            priceMinor:
+              input.currency === "KHR"
+                ? sql`round(${productVariants.priceMinor}::numeric * ${rate}::integer / 100)`
+                : sql`round(${productVariants.priceMinor}::numeric * 100 / ${rate}::integer)`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(productVariants.storeId, storeId),
+              ne(productVariants.currency, input.currency)
+            )
+          )
+          .returning({ productId: productVariants.productId })
+        repricedProductIds = [...new Set(repriced.map((row) => row.productId))]
       }
       return row
     })
     invalidateStoreCache(storeId, store.slug)
     invalidateStoreCache(storeId, updated.slug)
     await invalidateStoreAccess(storeId)
+    if (repricedProductIds.length > 0) {
+      await redis.del(publicCatalogCacheKey(storeId)).catch(() => {})
+      for (const productId of repricedProductIds) {
+        emitStoreSyncAction({
+          storeId,
+          entityType: "product",
+          entityId: productId,
+          op: "upsert",
+        })
+      }
+    }
     if (nextQuoteVersion !== null) {
       publishStoreDeliveryUpdatedEvent(storeId, nextQuoteVersion)
     }

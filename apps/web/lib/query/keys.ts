@@ -186,6 +186,8 @@ export const queryKeys = {
     [...queryKeys.merchantStore(scope), "channels"] as const,
   messengerPages: (scope: MerchantScope, opaqueTokenKey: string) =>
     [...queryKeys.channels(scope), "messenger-pages", opaqueTokenKey] as const,
+  instagramAccounts: (scope: MerchantScope, opaqueTokenKey: string) =>
+    [...queryKeys.channels(scope), "instagram-accounts", opaqueTokenKey] as const,
 
   inbox: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "inbox"] as const,

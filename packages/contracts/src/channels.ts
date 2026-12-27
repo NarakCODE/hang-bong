@@ -398,6 +398,32 @@ export type MessengerSelectPageBody = z.infer<
   typeof messengerSelectPageBodySchema
 >
 
+export const instagramConnectResponseSchema = messengerConnectResponseSchema
+export type InstagramConnectResponse = z.infer<
+  typeof instagramConnectResponseSchema
+>
+
+export const instagramAccountOptionSchema = z.object({
+  instagramAccountId: z.string().min(1),
+  username: z.string().nullable().optional(),
+  name: z.string().min(1),
+  pictureUrl: z.string().nullable().optional(),
+  linkedPageId: z.string().min(1),
+  linkedPageName: z.string().min(1),
+  alreadyConnectedToStoreId: z.string().uuid().nullable().optional(),
+})
+export type InstagramAccountOption = z.infer<
+  typeof instagramAccountOptionSchema
+>
+
+export const instagramSelectAccountBodySchema = z.object({
+  selectionToken: z.string().min(16).max(4000),
+  instagramAccountId: z.string().min(1).max(128),
+})
+export type InstagramSelectAccountBody = z.infer<
+  typeof instagramSelectAccountBodySchema
+>
+
 export interface ChannelOnboardingPort {
   readonly provider: ChannelProvider
   createAuthorizationUrl(input: {

@@ -110,128 +110,138 @@ export async function registerMessengerWebhookRoutes(
     const disabledReply = (requestId: string) => ({
       error: {
         code: ERROR_CODES.CHANNEL_UNSUPPORTED,
-        message: "Facebook Messenger is not enabled",
+        message: "Meta webhooks are not enabled",
         details: null,
         requestId,
       },
     })
 
-    scope.get(
-      "/webhooks/messenger",
-      { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
-      async (request, reply) => {
-        if (!deps.enabled) {
-          return reply.code(503).send(disabledReply(request.id))
-        }
-        const query = request.query as Record<string, unknown>
-        const challenge = resolveWebhookChallenge({
-          mode: query["hub.mode"],
-          verifyToken: query["hub.verify_token"],
-          challenge: query["hub.challenge"],
-          expectedToken: deps.verifyToken,
-        })
-        if (challenge === null) {
-          return reply.code(403).send({
-            error: {
-              code: ERROR_CODES.WEBHOOK_UNAUTHORIZED,
-              message: "Webhook verification failed",
-              details: null,
-              requestId: request.id,
-            },
-          })
-        }
-        return reply.type("text/plain; charset=utf-8").code(200).send(challenge)
-      }
-    )
+    const webhookEnabled = () => deps.enabled || Boolean(deps.instagramEnabled)
 
-    scope.post(
-      "/webhooks/messenger",
-      {
-        bodyLimit: MESSENGER_WEBHOOK_BODY_LIMIT,
-        config: { rateLimit: { max: 3000, timeWindow: "1 minute" } },
-      },
-      async (request, reply) => {
-        if (!deps.enabled) {
-          return reply.code(503).send(disabledReply(request.id))
-        }
-        const valid = verifyMetaSignature({
-          appSecret: deps.appSecret,
-          header: request.headers["x-hub-signature-256"],
-          rawBody: request.rawBody,
-        })
-        if (!valid) {
-          return reply.code(401).send({
-            error: {
-              code: ERROR_CODES.WEBHOOK_UNAUTHORIZED,
-              message: "Webhook signature is invalid",
-              details: null,
-              requestId: request.id,
-            },
-          })
-        }
-
-        const { events } = splitMessengerWebhookBody(request.body)
-        const connectionCache = new Map<
-          string,
-          { id: string; storeId: string } | null
-        >()
-        const touched = new Set<string>()
-        const toEnqueue: ChannelInboundJob[] = []
-
-        for (const event of events) {
-          if (event.provider === "instagram" && !deps.instagramEnabled) {
-            continue
+    const registerWebhookPair = (path: string) => {
+      scope.get(
+        path,
+        { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
+        async (request, reply) => {
+          if (!webhookEnabled()) {
+            return reply.code(503).send(disabledReply(request.id))
           }
-          const cacheKey = `${event.provider}:${event.pageId}`
-          let connection = connectionCache.get(cacheKey)
-          if (connection === undefined) {
-            connection = await deps.findConnection(event.provider, event.pageId)
-            connectionCache.set(cacheKey, connection)
-          }
-          // Unknown/disconnected Pages are acknowledged but never routed.
-          if (!connection) continue
-
-          // A failure here propagates as 5xx so Meta redelivers the batch.
-          const recorded = await deps.recordEvent({
-            storeId: connection.storeId,
-            connectionId: connection.id,
-            provider: event.provider,
-            eventType: event.eventType,
-            dedupeKey: event.dedupeKey,
-            payload: event.payload,
-            providerEventAt: event.providerEventAt,
+          const query = request.query as Record<string, unknown>
+          const challenge = resolveWebhookChallenge({
+            mode: query["hub.mode"],
+            verifyToken: query["hub.verify_token"],
+            challenge: query["hub.challenge"],
+            expectedToken: deps.verifyToken,
           })
-          if (recorded.inserted && recorded.eventId) {
-            toEnqueue.push({
-              inboundEventId: recorded.eventId,
+          if (challenge === null) {
+            return reply.code(403).send({
+              error: {
+                code: ERROR_CODES.WEBHOOK_UNAUTHORIZED,
+                message: "Webhook verification failed",
+                details: null,
+                requestId: request.id,
+              },
+            })
+          }
+          return reply.type("text/plain; charset=utf-8").code(200).send(challenge)
+        }
+      )
+
+      scope.post(
+        path,
+        {
+          bodyLimit: MESSENGER_WEBHOOK_BODY_LIMIT,
+          config: { rateLimit: { max: 3000, timeWindow: "1 minute" } },
+        },
+        async (request, reply) => {
+          if (!webhookEnabled()) {
+            return reply.code(503).send(disabledReply(request.id))
+          }
+          const valid = verifyMetaSignature({
+            appSecret: deps.appSecret,
+            header: request.headers["x-hub-signature-256"],
+            rawBody: request.rawBody,
+          })
+          if (!valid) {
+            return reply.code(401).send({
+              error: {
+                code: ERROR_CODES.WEBHOOK_UNAUTHORIZED,
+                message: "Webhook signature is invalid",
+                details: null,
+                requestId: request.id,
+              },
+            })
+          }
+
+          const { events } = splitMessengerWebhookBody(request.body)
+          const connectionCache = new Map<
+            string,
+            { id: string; storeId: string } | null
+          >()
+          const touched = new Set<string>()
+          const toEnqueue: ChannelInboundJob[] = []
+
+          for (const event of events) {
+            if (event.provider === "messenger" && !deps.enabled) {
+              continue
+            }
+            if (event.provider === "instagram" && !deps.instagramEnabled) {
+              continue
+            }
+            const cacheKey = `${event.provider}:${event.pageId}`
+            let connection = connectionCache.get(cacheKey)
+            if (connection === undefined) {
+              connection = await deps.findConnection(event.provider, event.pageId)
+              connectionCache.set(cacheKey, connection)
+            }
+            // Unknown/disconnected accounts are acknowledged but never routed.
+            if (!connection) continue
+
+            // A failure here propagates as 5xx so Meta redelivers the batch.
+            const recorded = await deps.recordEvent({
               storeId: connection.storeId,
               connectionId: connection.id,
               provider: event.provider,
+              eventType: event.eventType,
+              dedupeKey: event.dedupeKey,
+              payload: event.payload,
+              providerEventAt: event.providerEventAt,
+            })
+            if (recorded.inserted && recorded.eventId) {
+              toEnqueue.push({
+                inboundEventId: recorded.eventId,
+                storeId: connection.storeId,
+                connectionId: connection.id,
+                provider: event.provider,
+              })
+            }
+            touched.add(connection.id)
+          }
+
+          for (const connectionId of touched) {
+            void deps.touch(connectionId).catch(() => {})
+          }
+          for (const job of toEnqueue) {
+            // Durable row already committed; the 20s recovery sweep covers failures.
+            await deps.enqueue(job).catch((error) => {
+              request.log.warn(
+                {
+                  scope: "messenger-webhook",
+                  inboundEventId: job.inboundEventId,
+                  message: error instanceof Error ? error.message : "enqueue failed",
+                },
+                "inbound enqueue failed; recovery sweep will requeue"
+              )
             })
           }
-          touched.add(connection.id)
-        }
 
-        for (const connectionId of touched) {
-          void deps.touch(connectionId).catch(() => {})
+          return reply.code(200).type("text/plain; charset=utf-8").send("EVENT_RECEIVED")
         }
-        for (const job of toEnqueue) {
-          // Durable row already committed; the 20s recovery sweep covers failures.
-          await deps.enqueue(job).catch((error) => {
-            request.log.warn(
-              {
-                scope: "messenger-webhook",
-                inboundEventId: job.inboundEventId,
-                message: error instanceof Error ? error.message : "enqueue failed",
-              },
-              "inbound enqueue failed; recovery sweep will requeue"
-            )
-          })
-        }
+      )
+    }
 
-        return reply.code(200).type("text/plain; charset=utf-8").send("EVENT_RECEIVED")
-      }
-    )
+    registerWebhookPair("/webhooks/messenger")
+    registerWebhookPair("/webhooks/instagram")
 
     scope.post(
       "/api/v1/integrations/messenger/data-deletion",

@@ -123,8 +123,7 @@ function paymentMethodDisplay(method: OrderRecord["paymentMethod"]): string {
 
 export function buildPrintableOrderData(
   order: OrderRecord,
-  activeStore: StoreWorkspace,
-  currency: Currency
+  activeStore: StoreWorkspace
 ): PrintableOrderData {
   return {
     orderId: order.id,
@@ -134,7 +133,7 @@ export function buildPrintableOrderData(
     storeLocation: activeStore.location,
     storePhoneOrHandle: activeStore.supportHandle,
     storeLogoUrl: activeStore.logoUrl,
-    currency,
+    currency: order.currency,
     exchangeRateKhr: order.exchangeRateKhr ?? DEFAULT_USD_TO_KHR_RATE,
     source: order.origin ?? "telegram",
     statusLabel: ORDER_STATUS_LABELS[order.status] ?? order.status,

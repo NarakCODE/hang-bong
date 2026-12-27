@@ -53,8 +53,7 @@ import {
   type StorefrontPaymentMethod,
   type StorefrontPaywayConfig,
 } from "@/lib/api/storefront"
-import { formatMoney, getStoreLogoUrl } from "@/lib/hangbong-types"
-import { toSafeMediaUrl } from "@/lib/media-url"
+import { formatMoney } from "@/lib/hangbong-types"
 import {
   buildVariantLookup,
   computeNextCartState,
@@ -94,7 +93,6 @@ export function MiniAppStorefront({
   const { data, refresh: refreshStorefront } = useStorefrontCatalog(initialData)
   const { store, categories, products } = data
   const ui = store.uiConfig
-  const logoUrl = toSafeMediaUrl(store.logoUrl) || getStoreLogoUrl(store.slug)
   const botHandle = store.botUsername?.replace(/^@/, "") ?? ""
   const startBotUrl = botHandle ? `https://t.me/${botHandle}?start=shop` : null
 
@@ -761,7 +759,6 @@ export function MiniAppStorefront({
         <>
           <StorefrontHeader
             store={store}
-            logoUrl={logoUrl}
             startBotUrl={startBotUrl}
             initData={tg.initData}
             categories={categories}

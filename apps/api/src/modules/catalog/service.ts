@@ -623,6 +623,7 @@ export async function updateProduct(
                 title: variant.title,
                 sku: variant.sku,
                 priceMinor: variant.priceMinor,
+                currency: store.currency,
                 lowStockThreshold: variant.lowStockThreshold ?? 0,
                 ...(variant.barcode !== undefined
                   ? { barcode: variant.barcode?.trim() || null }

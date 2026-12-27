@@ -17,12 +17,16 @@ import { AppError } from "../../src/lib/errors.js"
 import { redis } from "../../src/lib/redis.js"
 import { MessengerChannelAdapter } from "../../src/modules/channels/messenger-adapter.js"
 import {
+  completeInstagramCallback,
   completeMessengerCallback,
   disconnectMessengerConnection,
   getMessengerDeletionStatus,
   handleMessengerDataDeletion,
+  listInstagramSelectableAccounts,
   listMessengerSelectablePages,
+  selectInstagramAccount,
   selectMessengerPage,
+  startInstagramConnect,
   startMessengerConnect,
   type MessengerOAuthDeps,
 } from "../../src/modules/channels/messenger-oauth.js"
@@ -392,6 +396,140 @@ describe("messenger OAuth, page binding, disconnect, deletion & registry flag", 
     })
     assert.equal(enabled.has("messenger"), true)
     assert.equal(enabled.get("messenger").provider, "messenger")
+  })
+
+  it("completes Instagram OAuth connect, account selection, and preserves linked Page subscription on disconnect when shared", async () => {
+    const subscribedPages: string[] = []
+    const unsubscribedPages: string[] = []
+    let pageStillShared = true
+    const { deps, published } = makeDeps({
+      enabled: false,
+      instagramEnabled: true,
+      config: {
+        appId: "meta-app-123",
+        appSecret: APP_SECRET,
+        redirectUri: "https://api.hangbong.test/integrations/messenger/callback",
+        instagramRedirectUri:
+          "https://api.hangbong.test/integrations/instagram/callback",
+        graphVersion: "v21.0",
+        pkceEnabled: true,
+        dashboardBaseUrl: "https://app.hangbong.test",
+        apiPublicUrl: "https://api.hangbong.test",
+      },
+    })
+    deps.graph.listInstagramAccounts = async () => [
+      {
+        id: "ig-acct-1",
+        username: "demoshop.ig",
+        name: "Demo Shop IG",
+        pictureUrl: "https://cdn.example.test/ig.jpg",
+        linkedPageId: "page-1",
+        linkedPageName: "Demo Shop Page",
+        accessToken: "page-secret-token-1",
+      },
+    ]
+    deps.graph.subscribe = async (pageId) => {
+      subscribedPages.push(pageId)
+    }
+    deps.graph.unsubscribe = async (pageId) => {
+      unsubscribedPages.push(pageId)
+    }
+    deps.db.upsertInstagramAccount = async (input) =>
+      makeConnection({
+        provider: "instagram",
+        externalAccountId: input.instagramAccountId,
+        displayName: input.displayName,
+        handle: input.username ? `@${input.username}` : null,
+        status: "pending",
+        metadata: {
+          linkedPageId: input.linkedPageId,
+          linkedPageName: input.linkedPageName,
+        },
+      })
+    deps.db.markStatus = async (connectionId, status, lastErrorCode) =>
+      makeConnection({
+        id: connectionId,
+        provider: "instagram",
+        externalAccountId: "ig-acct-1",
+        displayName: "Demo Shop IG",
+        handle: "@demoshop.ig",
+        status,
+        metadata: { linkedPageId: "page-1", linkedPageName: "Demo Shop Page" },
+        lastErrorCode: lastErrorCode ?? null,
+      })
+    deps.db.getConnection = async () =>
+      makeConnection({
+        provider: "instagram",
+        externalAccountId: "ig-acct-1",
+        handle: "@demoshop.ig",
+        metadata: { linkedPageId: "page-1", linkedPageName: "Demo Shop Page" },
+      })
+    deps.db.disconnect = async (_storeId, connectionId) =>
+      makeConnection({
+        id: connectionId,
+        provider: "instagram",
+        externalAccountId: "ig-acct-1",
+        handle: "@demoshop.ig",
+        status: "disconnected",
+        metadata: { linkedPageId: "page-1", linkedPageName: "Demo Shop Page" },
+      })
+    deps.db.hasActivePageSubscription = async () => pageStillShared
+
+    const started = await startInstagramConnect(
+      { storeId: STORE_ID, userId: USER_ID },
+      deps
+    )
+    const authUrl = new URL(started.authorizationUrl)
+    assert.match(authUrl.searchParams.get("scope") ?? "", /instagram_manage_messages/)
+    assert.match(authUrl.searchParams.get("scope") ?? "", /instagram_manage_comments/)
+    assert.equal(
+      authUrl.searchParams.get("redirect_uri"),
+      "https://api.hangbong.test/integrations/instagram/callback"
+    )
+
+    const cb = await completeInstagramCallback(
+      { code: "meta-code-ig", state: started.state },
+      deps
+    )
+    const cbUrl = new URL(cb.redirectUrl)
+    assert.equal(cbUrl.searchParams.get("instagram"), "select")
+    const selectionToken = cbUrl.searchParams.get("selectionToken") ?? ""
+    assert.ok(selectionToken.length > 0)
+
+    const accounts = await listInstagramSelectableAccounts(
+      { storeId: STORE_ID, userId: USER_ID, selectionToken },
+      deps
+    )
+    assert.equal(accounts.length, 1)
+    assert.equal(accounts[0]?.instagramAccountId, "ig-acct-1")
+    assert.equal(accounts[0]?.linkedPageId, "page-1")
+
+    const active = await selectInstagramAccount(
+      {
+        storeId: STORE_ID,
+        userId: USER_ID,
+        selectionToken,
+        instagramAccountId: "ig-acct-1",
+      },
+      deps
+    )
+    assert.equal(active.provider, "instagram")
+    assert.equal(active.status, "active")
+    assert.deepEqual(subscribedPages, ["page-1"])
+    assert.equal(published.length, 1)
+
+    await disconnectMessengerConnection(
+      { storeId: STORE_ID, connectionId: CONNECTION_ID },
+      deps
+    )
+    assert.deepEqual(unsubscribedPages, [])
+
+    pageStillShared = false
+    await disconnectMessengerConnection(
+      { storeId: STORE_ID, connectionId: CONNECTION_ID },
+      deps
+    )
+    assert.deepEqual(unsubscribedPages, ["page-1"])
   })
 
   after(async () => {

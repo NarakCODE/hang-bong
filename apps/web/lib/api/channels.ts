@@ -4,12 +4,16 @@ import {
   channelConnectionDtoSchema,
   channelEntitlementSummarySchema,
   channelProviderSchema,
+  instagramAccountOptionSchema,
+  instagramConnectResponseSchema,
+  instagramSelectAccountBodySchema,
   messengerConnectResponseSchema,
   messengerPageOptionSchema,
   messengerSelectPageBodySchema,
   type ChannelConnectionDto,
   type ChannelEntitlementSummary,
   type ChannelProvider,
+  type InstagramSelectAccountBody,
   type MessengerSelectPageBody,
 } from "@hangbong/contracts"
 import { z } from "zod"
@@ -26,6 +30,7 @@ const channelFlagsSchema = z.object({
   telegramAdapterEnabled: z.boolean(),
   durableInboundEnabled: z.boolean(),
   messengerEnabled: z.boolean(),
+  instagramEnabled: z.boolean().default(false),
 })
 
 const storeChannelsOverviewSchema = z.object({
@@ -107,6 +112,64 @@ export async function selectMessengerPage(
     if (!parsed.success) invalidInput(parsed.error)
     return apiData(
       channelsPath(validStoreId, "/messenger/select-page"),
+      channelConnectionDtoSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
+  })
+}
+
+export async function startInstagramConnect(
+  storeId: string,
+  impersonationSessionId?: string
+) {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
+    return apiData(
+      channelsPath(validStoreId, "/instagram/connect"),
+      instagramConnectResponseSchema,
+      {
+        method: "POST",
+        impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function listInstagramSelectableAccounts(
+  storeId: string,
+  selectionToken: string,
+  impersonationSessionId?: string
+) {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
+    const parsed = z.string().trim().min(16).max(4000).safeParse(selectionToken)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      channelsPath(validStoreId, "/instagram/accounts"),
+      z.array(instagramAccountOptionSchema),
+      {
+        query: { selectionToken: parsed.data },
+        impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function selectInstagramAccount(
+  storeId: string,
+  input: InstagramSelectAccountBody,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
+    const parsed = instagramSelectAccountBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      channelsPath(validStoreId, "/instagram/select-account"),
       channelConnectionDtoSchema,
       {
         method: "POST",

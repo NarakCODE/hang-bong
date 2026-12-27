@@ -25,6 +25,16 @@ export type MetaPage = {
   accessToken: string
 }
 
+export type MetaInstagramAccount = {
+  id: string
+  username: string | null
+  name: string
+  pictureUrl: string | null
+  linkedPageId: string
+  linkedPageName: string
+  accessToken: string
+}
+
 export type MetaGraphConfig = {
   version: string
   appId: string
@@ -153,6 +163,71 @@ export async function listMetaPages(
     if (!after) break
   }
   return pages
+}
+
+export async function listMetaInstagramAccounts(
+  config: MetaGraphConfig,
+  userToken: string
+): Promise<MetaInstagramAccount[]> {
+  const accounts: MetaInstagramAccount[] = []
+  const seen = new Set<string>()
+  let after: string | null = null
+  for (let i = 0; i < 5; i += 1) {
+    const json = (await graphRequest(config, "me/accounts", {
+      method: "GET",
+      query: {
+        fields:
+          "id,name,access_token,instagram_business_account{id,username,name,profile_picture_url}",
+        limit: "50",
+        access_token: userToken,
+        ...(after ? { after } : {}),
+      },
+    })) as {
+      data?: Array<Record<string, unknown>>
+      paging?: { cursors?: { after?: string }; next?: string }
+    }
+    for (const row of json.data ?? []) {
+      const pageId = typeof row.id === "string" ? row.id : null
+      const pageName = typeof row.name === "string" ? row.name : null
+      const accessToken =
+        typeof row.access_token === "string" ? row.access_token : null
+      const ig = row.instagram_business_account as
+        | {
+            id?: unknown
+            username?: unknown
+            name?: unknown
+            profile_picture_url?: unknown
+          }
+        | undefined
+      const igId = typeof ig?.id === "string" ? ig.id : null
+      if (!pageId || !pageName || !accessToken || !igId || seen.has(igId)) {
+        continue
+      }
+      seen.add(igId)
+      const rawUsername =
+        typeof ig?.username === "string"
+          ? ig.username.trim().replace(/^@+/, "") || null
+          : null
+      const igName =
+        (typeof ig?.name === "string" && ig.name.trim()) ||
+        (rawUsername ? `@${rawUsername}` : pageName)
+      accounts.push({
+        id: igId,
+        username: rawUsername,
+        name: igName,
+        pictureUrl:
+          typeof ig?.profile_picture_url === "string"
+            ? ig.profile_picture_url
+            : null,
+        linkedPageId: pageId,
+        linkedPageName: pageName,
+        accessToken,
+      })
+    }
+    after = json.paging?.next ? (json.paging.cursors?.after ?? null) : null
+    if (!after) break
+  }
+  return accounts
 }
 
 export async function subscribeMetaPage(
