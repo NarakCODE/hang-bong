@@ -498,6 +498,122 @@ describe("encapsulated Fastify messenger webhook routes", () => {
     )
   })
 
+  it("normalizes Instagram story mentions and story replies with provider='instagram' and routes /webhooks/instagram when Messenger is off", async () => {
+    const igCtx: ChannelContext = {
+      ...CTX,
+      provider: "instagram",
+      externalAccountId: "ig-acct-100",
+    }
+    const mentionEvents = normalizeMessengerEvent(igCtx, {
+      provider: "instagram",
+      pageId: "ig-acct-100",
+      event: {
+        sender: { id: "igsid-1" },
+        recipient: { id: "ig-acct-100" },
+        timestamp: 1_700_000_002_000,
+        message: {
+          mid: "ig.mid.mention",
+          attachments: [
+            {
+              type: "story_mention",
+              payload: { id: "story-1", url: "https://lookaside.fbsbx.com/story-1" },
+            },
+          ],
+        },
+      },
+    })
+    assert.equal(mentionEvents.length, 1)
+    assert.equal(mentionEvents[0]?.provider, "instagram")
+    assert.equal(mentionEvents[0]?.kind, "message")
+    if (mentionEvents[0]?.kind === "message") {
+      assert.equal(mentionEvents[0].text, "[Mentioned your story]")
+      assert.deepEqual(mentionEvents[0].providerMetadata.storyMention, {
+        id: "story-1",
+        url: "https://lookaside.fbsbx.com/story-1",
+      })
+    }
+
+    const replyEvents = normalizeMessengerEvent(igCtx, {
+      provider: "instagram",
+      pageId: "ig-acct-100",
+      event: {
+        sender: { id: "igsid-1" },
+        recipient: { id: "ig-acct-100" },
+        timestamp: 1_700_000_003_000,
+        message: {
+          mid: "ig.mid.reply",
+          text: "How much is this?",
+          reply_to: {
+            story: { id: "story-2", url: "https://lookaside.fbsbx.com/story-2" },
+          },
+        },
+      },
+    })
+    assert.equal(replyEvents.length, 1)
+    if (replyEvents[0]?.kind === "message") {
+      assert.equal(replyEvents[0].provider, "instagram")
+      assert.equal(replyEvents[0].text, "How much is this?")
+      assert.equal(replyEvents[0].replyToExternalMessageId, "story-2")
+    }
+
+    const enqueued: ChannelInboundJob[] = []
+    const { app, init } = buildTestApp({
+      enabled: false,
+      instagramEnabled: true,
+      appSecret: APP_SECRET,
+      verifyToken: VERIFY_TOKEN,
+      findConnection: async (provider, externalId) =>
+        provider === "instagram" && externalId === "ig-acct-100"
+          ? { id: CTX.connectionId, storeId: CTX.storeId }
+          : null,
+      recordEvent: async () => ({ eventId: "evt-ig-1", inserted: true }),
+      touch: async () => {},
+      enqueue: async (job) => {
+        enqueued.push(job)
+      },
+    })
+    await init()
+    try {
+      const challengeRes = await app.inject({
+        method: "GET",
+        url: `/webhooks/instagram?hub.mode=subscribe&hub.verify_token=${VERIFY_TOKEN}&hub.challenge=ig-ok`,
+      })
+      assert.equal(challengeRes.statusCode, 200)
+      assert.equal(challengeRes.body, "ig-ok")
+
+      const raw = JSON.stringify({
+        object: "instagram",
+        entry: [
+          {
+            id: "ig-acct-100",
+            messaging: [
+              {
+                sender: { id: "igsid-1" },
+                recipient: { id: "ig-acct-100" },
+                timestamp: 1_700_000_004_000,
+                message: { mid: "ig.mid.4", text: "Hi IG" },
+              },
+            ],
+          },
+        ],
+      })
+      const postRes = await app.inject({
+        method: "POST",
+        url: "/webhooks/instagram",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": computeMetaSignature(APP_SECRET, raw),
+        },
+        payload: raw,
+      })
+      assert.equal(postRes.statusCode, 200)
+      assert.equal(enqueued.length, 1)
+      assert.equal(enqueued[0]?.provider, "instagram")
+    } finally {
+      await app.close()
+    }
+  })
+
   after(async () => {
     await closeQueues()
     if (redis.status !== "end") {

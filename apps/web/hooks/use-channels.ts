@@ -50,3 +50,33 @@ export function useMessengerSelectablePages(
         : Promise.resolve(missingId("Selection token")),
   })
 }
+
+export function useInstagramSelectableAccounts(
+  storeId: string | undefined,
+  selectionToken: string | null | undefined,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope, enabled: scopeReady } = useMerchantQueryScope(
+    storeId,
+    scope
+  )
+  const token = selectionToken?.trim() ?? ""
+  const enabled = scopeReady && token.length > 0
+  return useApiQuery({
+    queryKey: queryKeys.instagramAccounts(
+      merchantScope,
+      token ? createOpaqueTokenKey(token) : "none"
+    ),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    query: () =>
+      storeId && token
+        ? clientReads.listInstagramSelectableAccounts(
+            storeId,
+            token,
+            scope?.impersonationSessionId
+          )
+        : Promise.resolve(missingId("Selection token")),
+  })
+}

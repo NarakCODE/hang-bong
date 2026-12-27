@@ -108,6 +108,7 @@ export function normalizeMessengerInboundPayload(
   if (message) {
     const mid = asString(message.mid)
     const attachments: NormalizedAttachment[] = []
+    let storyMention: { id: string | null; url: string | null } | null = null
     if (Array.isArray(message.attachments)) {
       for (const rawAtt of message.attachments) {
         const att = asRecord(rawAtt)
@@ -122,10 +123,31 @@ export function normalizeMessengerInboundPayload(
             byteSize: null,
             filename: null,
           })
+        } else if (type === "story_mention") {
+          storyMention = {
+            id: p ? asString(p.id) : null,
+            url: p ? asString(p.url) : null,
+          }
         }
       }
     }
-    const text = typeof message.text === "string" ? message.text : null
+    const replyTo = asRecord(message.reply_to)
+    const replyStory = replyTo ? asRecord(replyTo.story) : null
+    const storyReply = replyStory
+      ? {
+          id: asString(replyStory.id),
+          url: asString(replyStory.url),
+        }
+      : null
+    const rawText = typeof message.text === "string" ? message.text : null
+    const text =
+      rawText !== null
+        ? rawText
+        : attachments.length === 0 && storyMention
+          ? "[Mentioned your story]"
+          : attachments.length === 0 && storyReply
+            ? "[Replied to your story]"
+            : null
     const messageKind = attachments.some((a) => a.kind === "image")
       ? "image"
       : attachments.length > 0
@@ -150,13 +172,18 @@ export function normalizeMessengerInboundPayload(
       ]
     }
     if (!mid || !senderId) return []
+    const providerMetadata: Record<string, unknown> = {}
+    if (storyMention) providerMetadata.storyMention = storyMention
+    if (storyReply) providerMetadata.storyReply = storyReply
     return [
       {
         ...base,
+        providerMetadata,
         kind: "message",
         externalThreadId: senderId,
         externalMessageId: mid,
-        replyToExternalMessageId: asString(asRecord(message.reply_to)?.mid),
+        replyToExternalMessageId:
+          (replyTo ? asString(replyTo.mid) : null) ?? storyReply?.id ?? null,
         actor: {
           externalUserId: senderId,
           username: null,

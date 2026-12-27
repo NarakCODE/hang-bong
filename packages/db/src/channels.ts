@@ -882,6 +882,199 @@ export async function upsertMessengerPageConnection(input: {
   })
 }
 
+export async function upsertInstagramAccountConnection(input: {
+  storeId: string
+  instagramAccountId: string
+  displayName: string
+  username?: string | null
+  pictureUrl?: string | null
+  linkedPageId: string
+  linkedPageName: string
+  accessToken: string
+  scopes?: string[]
+  tokenExpiresAt?: Date | null
+  webhookSubscribed?: boolean
+}): Promise<ChannelConnectionDto> {
+  const now = new Date()
+  const encrypted = encryptSecretWithVersion(input.accessToken)
+  const cleanUsername = input.username?.trim().replace(/^@+/, "") || null
+  const handle = cleanUsername ? `@${cleanUsername}` : null
+  const metadata = sanitizeChannelMetadata({
+    username: cleanUsername,
+    pictureUrl: input.pictureUrl ?? null,
+    linkedPageId: input.linkedPageId,
+    linkedPageName: input.linkedPageName,
+  })
+  const nextStatus: ConnectionStatus =
+    input.webhookSubscribed === false ? "pending" : "active"
+
+  return getDb().transaction(async (tx) => {
+    const [conflict] = await tx
+      .select({ id: channelConnections.id })
+      .from(channelConnections)
+      .where(
+        and(
+          eq(channelConnections.provider, "instagram"),
+          eq(channelConnections.externalAccountId, input.instagramAccountId),
+          ne(channelConnections.status, "disconnected"),
+          isNull(channelConnections.deletedAt),
+          ne(channelConnections.storeId, input.storeId)
+        )
+      )
+      .limit(1)
+
+    if (conflict) {
+      throw new InboxError(
+        "CONFLICT",
+        "This Instagram account is already connected to another store"
+      )
+    }
+
+    const [entitlement] = await tx
+      .select({
+        plan: storeEntitlements.plan,
+        overridesJson: storeEntitlements.overridesJson,
+      })
+      .from(storeEntitlements)
+      .where(eq(storeEntitlements.storeId, input.storeId))
+      .limit(1)
+
+    const maxConnections = resolveMaxConnectionsPerProvider(
+      entitlement?.plan,
+      entitlement?.overridesJson
+    )
+
+    const activeOtherRows = await tx
+      .select({ id: channelConnections.id })
+      .from(channelConnections)
+      .where(
+        and(
+          eq(channelConnections.storeId, input.storeId),
+          eq(channelConnections.provider, "instagram"),
+          ne(channelConnections.externalAccountId, input.instagramAccountId),
+          ne(channelConnections.status, "disconnected"),
+          isNull(channelConnections.deletedAt)
+        )
+      )
+
+    if (activeOtherRows.length >= maxConnections) {
+      throw new InboxError(
+        "ENTITLEMENT_LIMIT",
+        `Current plan allows up to ${maxConnections} active Instagram connections`,
+        { maxConnections }
+      )
+    }
+
+    const [existing] = await tx
+      .select()
+      .from(channelConnections)
+      .where(
+        and(
+          eq(channelConnections.storeId, input.storeId),
+          eq(channelConnections.provider, "instagram"),
+          eq(channelConnections.externalAccountId, input.instagramAccountId),
+          isNull(channelConnections.deletedAt)
+        )
+      )
+      .limit(1)
+      .for("update")
+
+    let connection: ChannelConnection | undefined
+    if (existing) {
+      const [updated] = await tx
+        .update(channelConnections)
+        .set({
+          displayName: input.displayName,
+          handle,
+          status: nextStatus,
+          metadataJson: {
+            ...sanitizeChannelMetadata(existing.metadataJson),
+            ...metadata,
+          },
+          lastErrorCode: null,
+          lastErrorAt: null,
+          updatedAt: now,
+        })
+        .where(eq(channelConnections.id, existing.id))
+        .returning()
+      connection = updated
+    } else {
+      const [inserted] = await tx
+        .insert(channelConnections)
+        .values({
+          storeId: input.storeId,
+          provider: "instagram",
+          externalAccountId: input.instagramAccountId,
+          displayName: input.displayName,
+          handle,
+          status: nextStatus,
+          metadataJson: metadata,
+        })
+        .returning()
+      connection = inserted
+    }
+
+    if (!connection) {
+      throw new InboxError(
+        "INTERNAL_ERROR",
+        "Failed to persist Instagram account connection"
+      )
+    }
+
+    await tx
+      .insert(channelCredentials)
+      .values({
+        storeId: input.storeId,
+        connectionId: connection.id,
+        encryptedToken: encrypted.ciphertext,
+        keyVersion: encrypted.keyVersion,
+        scopes: input.scopes ?? [],
+        tokenExpiresAt: input.tokenExpiresAt ?? null,
+        revokedAt: null,
+      })
+      .onConflictDoUpdate({
+        target: [channelCredentials.connectionId],
+        set: {
+          encryptedToken: encrypted.ciphertext,
+          keyVersion: encrypted.keyVersion,
+          scopes: input.scopes ?? [],
+          tokenExpiresAt: input.tokenExpiresAt ?? null,
+          revokedAt: null,
+          updatedAt: now,
+        },
+      })
+
+    return toChannelConnectionDto(connection)
+  })
+}
+
+export async function hasActiveMetaPageSubscription(
+  pageId: string
+): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: channelConnections.id })
+    .from(channelConnections)
+    .where(
+      and(
+        ne(channelConnections.status, "disconnected"),
+        isNull(channelConnections.deletedAt),
+        or(
+          and(
+            eq(channelConnections.provider, "messenger"),
+            eq(channelConnections.externalAccountId, pageId)
+          ),
+          and(
+            eq(channelConnections.provider, "instagram"),
+            sql`${channelConnections.metadataJson}->>'linkedPageId' = ${pageId}`
+          )
+        )
+      )
+    )
+    .limit(1)
+
+  return Boolean(row)
+}
+
 export async function disconnectChannelConnection(
   storeId: string,
   connectionId: string

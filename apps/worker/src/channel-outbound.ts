@@ -613,8 +613,8 @@ export function startChannelOutboundWorker(options?: {
         return { ok: true, providerMessageId: sent.providerMessageId }
       } catch (error) {
         const classified =
-          data.provider === "messenger"
-            ? classifyMessengerOutboundError(error, dispatched)
+          data.provider === "messenger" || data.provider === "instagram"
+            ? classifyMessengerOutboundError(error, dispatched, data.provider)
             : classifyTelegramOutboundError(error, dispatched)
 
         if (classified.outcome === "rate_limited") {

@@ -10,13 +10,25 @@ import { Spinner } from "@workspace/ui/components/base/spinner/spinner"
 import { cx } from "@workspace/ui/utils/cx"
 
 export interface LoadingButtonProps extends ButtonProps {
-  /** Shows a spinner over the label and ignores presses. Width does not change. */
+  /** Shows a spinner in the icon slot (or over the label when there is no icon) and ignores presses. Width does not change. */
   isLoading?: boolean
 }
 
-function LoadingIcon() {
-  return <Spinner aria-hidden size="sm" className="text-current" />
+function makeLoadingIcon(spinnerSize: "xs" | "sm") {
+  return function LoadingIcon({ className }: { className?: string }) {
+    return (
+      <span
+        aria-hidden
+        className={cx("inline-flex shrink-0 items-center justify-center", className)}
+      >
+        <Spinner aria-hidden size={spinnerSize} className="text-current" />
+      </span>
+    )
+  }
 }
+
+const LoadingIconSm = makeLoadingIcon("sm")
+const LoadingIconXs = makeLoadingIcon("xs")
 
 /**
  * HangBong addition: BoardUI's Button has no pending state. Stays focusable
@@ -25,11 +37,16 @@ function LoadingIcon() {
 export function LoadingButton({
   isLoading = false,
   iconOnly = false,
+  size = "medium",
   leadingIcon,
+  trailingIcon,
   onClick,
   children,
   ...props
 }: LoadingButtonProps) {
+  const spinnerSize = size === "xs" ? "xs" : "sm"
+  const LoadingIcon = size === "xs" ? LoadingIconXs : LoadingIconSm
+
   function handleClick(event: MouseEvent<HTMLButtonElement>) {
     if (isLoading) {
       event.preventDefault()
@@ -42,6 +59,7 @@ export function LoadingButton({
     return (
       <Button
         {...props}
+        size={size}
         iconOnly
         aria-label={props["aria-label"] ?? ""}
         leadingIcon={isLoading ? LoadingIcon : leadingIcon}
@@ -52,22 +70,30 @@ export function LoadingButton({
     )
   }
 
+  const swapLeading = isLoading && Boolean(leadingIcon)
+  const swapTrailing = isLoading && !leadingIcon && Boolean(trailingIcon)
+  const overlayLabel = isLoading && !leadingIcon && !trailingIcon
+
   return (
     <Button
       {...props}
-      leadingIcon={leadingIcon}
+      size={size}
+      leadingIcon={swapLeading ? LoadingIcon : leadingIcon}
+      trailingIcon={swapTrailing ? LoadingIcon : trailingIcon}
       aria-busy={isLoading || undefined}
       aria-disabled={isLoading || undefined}
       onClick={handleClick}
     >
-      <span className="relative inline-flex items-center justify-center">
-        <span className={cx(isLoading && "opacity-0")}>{children}</span>
-        {isLoading ? (
+      {overlayLabel ? (
+        <span className="relative inline-flex items-center justify-center">
+          <span className="opacity-0">{children}</span>
           <span className="absolute inset-0 flex items-center justify-center">
-            <Spinner aria-hidden size="sm" className="text-current" />
+            <Spinner aria-hidden size={spinnerSize} className="text-current" />
           </span>
-        ) : null}
-      </span>
+        </span>
+      ) : (
+        children
+      )}
     </Button>
   )
 }

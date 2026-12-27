@@ -79,7 +79,7 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     group: "store",
     labelEn: "Connect Apps",
     labelKm: "ភ្ជាប់កម្មវិធី",
-    keywords: "connect apps channels telegram bot messenger facebook auto reply",
+    keywords: "connect apps channels telegram bot messenger facebook instagram auto reply",
   },
   {
     id: "payments",

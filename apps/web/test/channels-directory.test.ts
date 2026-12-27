@@ -4,7 +4,11 @@ import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
-import { defaultAiAutoReplyConfig, defaultUiConfig } from "@hangbong/contracts"
+import {
+  defaultAiAutoReplyConfig,
+  defaultUiConfig,
+  getDefaultChannelCapabilities,
+} from "@hangbong/contracts"
 import { RiQrCodeLine, RiShoppingBag3Line } from "@remixicon/react"
 import {
   ChannelDetails,
@@ -12,6 +16,9 @@ import {
 } from "@/components/dashboard/settings-channels-section"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
 import type { StoreWorkspace } from "@/lib/hangbong-types"
+import { queryKeys } from "@/lib/query/keys"
+import { createMerchantScope } from "@/lib/query/scope"
+import type { StoreChannelsOverview } from "@/lib/api/channels"
 
 function makeStore(overrides: Partial<StoreWorkspace> = {}): StoreWorkspace {
   return {
@@ -43,11 +50,22 @@ function makeStore(overrides: Partial<StoreWorkspace> = {}): StoreWorkspace {
   }
 }
 
-function renderDirectory(overrides: Partial<StoreWorkspace> = {}): string {
+function renderDirectory(
+  overrides: Partial<StoreWorkspace> = {},
+  channelsOverview?: StoreChannelsOverview
+): string {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   })
   const store = makeStore(overrides)
+  if (channelsOverview) {
+    client.setQueryData(
+      queryKeys.channels(
+        createMerchantScope({ principalId: "", storeId: store.id })
+      ),
+      channelsOverview
+    )
+  }
   try {
     return renderToStaticMarkup(
       React.createElement(
@@ -212,4 +230,86 @@ test("SettingsChannelsSection lists apps by whether they are in use, available o
   assert.match(detailsDialogHtml, /In-chat Mini App storefront/)
   assert.match(detailsDialogHtml, />Configure</)
   assert.match(detailsDialogHtml, /@roastco_bot/)
+})
+
+test("SettingsChannelsSection exposes Instagram under Available when enabled and In use when connected", () => {
+  const store = makeStore()
+  const availableHtml = renderDirectory(
+    {},
+    {
+      connections: [],
+      supportedProviders: ["telegram", "messenger", "instagram"],
+      entitlements: {
+        plan: "growth",
+        maxConnectionsPerProvider: 5,
+        activeCountsByProvider: {
+          telegram: 0,
+          messenger: 0,
+          instagram: 0,
+          whatsapp: 0,
+        },
+      },
+      flags: {
+        telegramAdapterEnabled: true,
+        durableInboundEnabled: true,
+        messengerEnabled: false,
+        instagramEnabled: true,
+      },
+    }
+  )
+
+  const igAvailable = groupHtml(availableHtml, "Available")
+  assert.match(igAvailable, /Instagram/)
+  assert.match(igAvailable, /aria-label="Connect Instagram"/)
+  assert.doesNotMatch(groupHtml(availableHtml, "Not available yet"), /Instagram/)
+
+  const connectedHtml = renderDirectory(
+    {},
+    {
+      connections: [
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          storeId: store.id,
+          provider: "instagram",
+          externalAccountId: "ig-acct-1",
+          displayName: "Roast & Co IG",
+          handle: "@roastco.ig",
+          status: "active",
+          capabilitiesVersion: 1,
+          capabilities: getDefaultChannelCapabilities("instagram"),
+          metadata: {
+            linkedPageId: "page-1",
+            linkedPageName: "Roast & Co Page",
+          },
+          lastWebhookAt: null,
+          lastSyncAt: null,
+          lastErrorCode: null,
+          createdAt: "2026-12-27T00:00:00.000Z",
+          updatedAt: "2026-12-27T00:00:00.000Z",
+        },
+      ],
+      supportedProviders: ["telegram", "instagram"],
+      entitlements: {
+        plan: "growth",
+        maxConnectionsPerProvider: 5,
+        activeCountsByProvider: {
+          telegram: 0,
+          messenger: 0,
+          instagram: 1,
+          whatsapp: 0,
+        },
+      },
+      flags: {
+        telegramAdapterEnabled: true,
+        durableInboundEnabled: true,
+        messengerEnabled: false,
+        instagramEnabled: true,
+      },
+    }
+  )
+
+  const igInUse = groupHtml(connectedHtml, "In use")
+  assert.match(igInUse, /Instagram/)
+  assert.match(igInUse, /@roastco\.ig/)
+  assert.match(igInUse, /aria-label="Manage Instagram"/)
 })

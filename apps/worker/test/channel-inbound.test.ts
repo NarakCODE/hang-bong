@@ -536,5 +536,59 @@ describe("worker channel-inbound pure helpers", () => {
     assert.equal(fetchCalls.length, 2)
     assert.match(fetchCalls[0]!.url, /\/ig-c-1\/replies$/)
     assert.match(fetchCalls[0]!.body, /Thanks for commenting!/)
+
+    fetchCalls.length = 0
+    await processNormalizedMessengerEvents(
+      "evt-ig-phone-hide",
+      normalizeMessengerInboundPayload(
+        igCtx,
+        {
+          change: {
+            field: "comments",
+            value: {
+              id: "ig-c-phone",
+              media: { id: "ig-m-1" },
+              from: { id: "ig-u-2", username: "dara" },
+              text: "012345678",
+            },
+          },
+        },
+        "comment:ig:phone"
+      ),
+      deps
+    )
+    assert.match(fetchCalls[0]!.url, /\/ig-c-phone$/)
+    assert.match(fetchCalls[0]!.body, /hide=true/)
+    assert.doesNotMatch(fetchCalls[0]!.body, /is_hidden=true/)
+
+    const storyEvents = normalizeMessengerInboundPayload(
+      igCtx,
+      {
+        event: {
+          sender: { id: "igsid-story" },
+          recipient: { id: "ig-1" },
+          timestamp: 1_700_000_000_000,
+          message: {
+            mid: "ig.mid.story",
+            attachments: [
+              {
+                type: "story_mention",
+                payload: { id: "st-1", url: "https://lookaside.fbsbx.com/st-1" },
+              },
+            ],
+          },
+        },
+      },
+      "ig:story:1"
+    )
+    assert.equal(storyEvents.length, 1)
+    assert.equal(storyEvents[0]?.provider, "instagram")
+    if (storyEvents[0]?.kind === "message") {
+      assert.equal(storyEvents[0].text, "[Mentioned your story]")
+      assert.deepEqual(storyEvents[0].providerMetadata.storyMention, {
+        id: "st-1",
+        url: "https://lookaside.fbsbx.com/st-1",
+      })
+    }
   })
 })

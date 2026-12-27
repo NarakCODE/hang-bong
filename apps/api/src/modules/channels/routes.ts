@@ -1,16 +1,23 @@
 import { z } from "zod"
 
-import { messengerSelectPageBodySchema } from "@hangbong/contracts"
+import {
+  instagramSelectAccountBodySchema,
+  messengerSelectPageBodySchema,
+} from "@hangbong/contracts"
 
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
 import type { ZodApp } from "../../types.js"
 
 import {
+  completeInstagramCallback,
   completeMessengerCallback,
   disconnectMessengerConnection,
+  listInstagramSelectableAccounts,
   listMessengerSelectablePages,
+  selectInstagramAccount,
   selectMessengerPage,
+  startInstagramConnect,
   startMessengerConnect,
 } from "./messenger-oauth.js"
 import { registerMessengerWebhookRoutes } from "./messenger-webhook.js"
@@ -119,6 +126,79 @@ export async function registerChannelRoutes(app: ZodApp): Promise<void> {
           userId: request.auth!.userId,
           selectionToken: request.body.selectionToken,
           pageId: request.body.pageId,
+        }),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/channels/instagram/connect",
+    {
+      preHandler: manage,
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { params: storeParams },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await startInstagramConnect({
+          storeId: request.params.storeId,
+          userId: request.auth!.userId,
+        }),
+      }
+    }
+  )
+
+  app.get(
+    "/api/v1/integrations/instagram/callback",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: { querystring: callbackQuery },
+    },
+    async (request, reply) => {
+      const { redirectUrl } = await completeInstagramCallback({
+        code: request.query.code,
+        state: request.query.state,
+        error: request.query.error,
+      })
+      reply.header("cache-control", "no-store")
+      return reply.redirect(redirectUrl, 302)
+    }
+  )
+
+  app.get(
+    "/api/v1/stores/:storeId/channels/instagram/accounts",
+    {
+      preHandler: manage,
+      schema: { params: storeParams, querystring: pagesQuery },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await listInstagramSelectableAccounts({
+          storeId: request.params.storeId,
+          userId: request.auth!.userId,
+          selectionToken: request.query.selectionToken,
+        }),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/channels/instagram/select-account",
+    {
+      preHandler: manage,
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { params: storeParams, body: instagramSelectAccountBodySchema },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await selectInstagramAccount({
+          storeId: request.params.storeId,
+          userId: request.auth!.userId,
+          selectionToken: request.body.selectionToken,
+          instagramAccountId: request.body.instagramAccountId,
         }),
       }
     }
