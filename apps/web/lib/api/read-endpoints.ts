@@ -37,6 +37,7 @@ import {
   inboxProductItemSchema,
   inboxProductSearchQuerySchema,
   inboxQuickReplySchema,
+  instagramAccountOptionSchema,
   messageListQuerySchema,
   messengerPageOptionSchema,
   notificationItemSchema,
@@ -108,6 +109,7 @@ const channelFlagsSchema = z.object({
   telegramAdapterEnabled: z.boolean(),
   durableInboundEnabled: z.boolean(),
   messengerEnabled: z.boolean(),
+  instagramEnabled: z.boolean().default(false),
 })
 
 const storeChannelsOverviewSchema = z.object({
@@ -409,6 +411,25 @@ export function createReadApi(transport: ReadTransport) {
         return transport.data(
           storePath(storeId, "/channels/messenger/pages"),
           z.array(messengerPageOptionSchema),
+          {
+            query: { selectionToken: parsed.data },
+            impersonationSessionId,
+          }
+        )
+      })
+    },
+
+    listInstagramSelectableAccounts(
+      storeId: string,
+      selectionToken: string,
+      impersonationSessionId?: string
+    ) {
+      return settle(() => {
+        const parsed = z.string().trim().min(16).max(4000).safeParse(selectionToken)
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          storePath(storeId, "/channels/instagram/accounts"),
+          z.array(instagramAccountOptionSchema),
           {
             query: { selectionToken: parsed.data },
             impersonationSessionId,

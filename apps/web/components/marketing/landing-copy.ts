@@ -228,7 +228,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
         {
           question: "Which chat apps can I connect?",
           answer:
-            "Telegram and Messenger today. Both land in the same inbox. Instagram and WhatsApp are coming soon.",
+            "Telegram, Messenger, and Instagram today. All land in the same inbox. WhatsApp is coming soon.",
         },
         {
           question: "Can I show prices in riel and dollars?",
@@ -423,7 +423,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
         {
           question: "តើភ្ជាប់កម្មវិធីឆាតណាខ្លះបាន?",
           answer:
-            "ពេលនេះមាន Telegram និង Messenger ដែលចូលមកក្នុងប្រអប់សារតែមួយ។ Instagram និង WhatsApp នឹងមកដល់ឆាប់ៗ។",
+            "ពេលនេះមាន Telegram, Messenger និង Instagram ដែលចូលមកក្នុងប្រអប់សារតែមួយ។ WhatsApp នឹងមកដល់ឆាប់ៗ។",
         },
         {
           question: "តើបង្ហាញតម្លៃជារៀល និងដុល្លារបានទេ?",

@@ -38,15 +38,20 @@ const TRANSIENT_NETWORK_RE =
 
 export function classifyMessengerOutboundError(
   error: unknown,
-  dispatched: boolean
+  dispatched: boolean,
+  provider: "messenger" | "instagram" = "messenger"
 ): OutboundErrorClassification {
+  const label = provider === "instagram" ? "Instagram" : "Messenger"
   if (error instanceof MetaSendApiError) {
     if (error.graphCode === 190 || error.httpStatus === 401) {
       return {
         outcome: "reauth_required",
         retryAfterSeconds: null,
         errorCode: "TOKEN_REVOKED",
-        errorMessage: "Facebook Page access token expired or was revoked",
+        errorMessage:
+          provider === "instagram"
+            ? "Instagram access token expired or was revoked"
+            : "Facebook Page access token expired or was revoked",
         unrecoverable: true,
       }
     }
@@ -59,7 +64,7 @@ export function classifyMessengerOutboundError(
         outcome: "rate_limited",
         retryAfterSeconds: retryAfter,
         errorCode: "RATE_LIMITED",
-        errorMessage: `Messenger rate limit exceeded (retry after ${retryAfter}s)`,
+        errorMessage: `${label} rate limit exceeded (retry after ${retryAfter}s)`,
         unrecoverable: false,
       }
     }
@@ -72,7 +77,7 @@ export function classifyMessengerOutboundError(
         outcome: "blocked",
         retryAfterSeconds: null,
         errorCode: "CHANNEL_WINDOW_CLOSED",
-        errorMessage: "24-hour Messenger policy window is closed",
+        errorMessage: `24-hour ${label} policy window is closed`,
         unrecoverable: true,
       }
     }
@@ -85,7 +90,7 @@ export function classifyMessengerOutboundError(
         retryAfterSeconds: null,
         errorCode:
           error.graphCode === 551 ? "INVALID_RECIPIENT" : "CHANNEL_POLICY_BLOCKED",
-        errorMessage: "Recipient unavailable or blocked by Messenger policy",
+        errorMessage: `Recipient unavailable or blocked by ${label} policy`,
         unrecoverable: true,
       }
     }
@@ -93,16 +98,23 @@ export function classifyMessengerOutboundError(
       return {
         outcome: "transient",
         retryAfterSeconds: null,
-        errorCode: "MESSENGER_SERVER_ERROR",
-        errorMessage: `Messenger server error (${error.httpStatus})`,
+        errorCode:
+          provider === "instagram"
+            ? "INSTAGRAM_SERVER_ERROR"
+            : "MESSENGER_SERVER_ERROR",
+        errorMessage: `${label} server error (${error.httpStatus})`,
         unrecoverable: false,
       }
     }
     return {
       outcome: "failed",
       retryAfterSeconds: null,
-      errorCode: error.graphCode ? `META_${error.graphCode}` : "MESSENGER_BAD_REQUEST",
-      errorMessage: `Messenger rejected message (${error.httpStatus}${
+      errorCode: error.graphCode
+        ? `META_${error.graphCode}`
+        : provider === "instagram"
+          ? "INSTAGRAM_BAD_REQUEST"
+          : "MESSENGER_BAD_REQUEST",
+      errorMessage: `${label} rejected message (${error.httpStatus}${
         error.graphCode ? `/${error.graphCode}` : ""
       })`,
       unrecoverable: true,
@@ -117,8 +129,7 @@ export function classifyMessengerOutboundError(
       outcome: "unknown",
       retryAfterSeconds: null,
       errorCode: "AMBIGUOUS_TIMEOUT",
-      errorMessage:
-        "Messenger delivery timed out after dispatch; confirm before retrying",
+      errorMessage: `${label} delivery timed out after dispatch; confirm before retrying`,
       unrecoverable: true,
     }
   }
@@ -233,11 +244,14 @@ export function buildMessengerSendPayload(
     }
   }
 
+  const maxTextLength =
+    context.connection.provider === "instagram" ? 1000 : 2000
+
   return {
     recipient: { id: recipientId },
     messaging_type: "RESPONSE",
     message: {
-      text: (msg.body ?? "Update from the store").slice(0, 2000),
+      text: (msg.body ?? "Update from the store").slice(0, maxTextLength),
       metadata: JSON.stringify({ hbMsgId: msg.id }),
     },
   }
@@ -350,10 +364,20 @@ export class MessengerOutboundAdapter implements WorkerOutboundAdapter {
     const { context, accessToken } = input
     const recipientId = context.conversation.externalThreadId ?? null
     if (!recipientId) {
-      throw new UnrecoverableError("Messenger conversation missing PSID")
+      throw new UnrecoverableError(
+        this.provider === "instagram"
+          ? "Instagram conversation missing IGSID"
+          : "Messenger conversation missing PSID"
+      )
     }
 
-    const url = `https://graph.facebook.com/${this.graphVersion}/me/messages`
+    const isInstagram =
+      this.provider === "instagram" ||
+      context.connection.provider === "instagram"
+    const maxTextLength = isInstagram ? 1000 : 2000
+    const url = isInstagram
+      ? `https://graph.facebook.com/${this.graphVersion}/${encodeURIComponent(context.connection.externalAccountId)}/messages`
+      : `https://graph.facebook.com/${this.graphVersion}/me/messages`
     const firstAtt = context.attachments[0]
 
     if (context.message.type === "image" || firstAtt) {
@@ -391,7 +415,7 @@ export class MessengerOutboundAdapter implements WorkerOutboundAdapter {
             recipient: { id: recipientId },
             messaging_type: "RESPONSE",
             message: {
-              text: context.message.body.trim().slice(0, 2000),
+              text: context.message.body.trim().slice(0, maxTextLength),
               metadata: JSON.stringify({ hbMsgId: context.message.id, hbAux: 1 }),
             },
           },
@@ -406,30 +430,57 @@ export class MessengerOutboundAdapter implements WorkerOutboundAdapter {
     }
 
     if (context.message.type === "payment_request") {
-      const rawKey =
-        extractMediaKeyFromStoredUrl(
-          typeof context.message.metadata.rawPhotoUrl === "string"
+      const publicQrUrl =
+        typeof context.message.metadata.khqrImageUrl === "string" &&
+        context.message.metadata.khqrImageUrl.startsWith("https://")
+          ? context.message.metadata.khqrImageUrl
+          : typeof context.message.metadata.rawPhotoUrl === "string" &&
+              context.message.metadata.rawPhotoUrl.startsWith("https://")
             ? context.message.metadata.rawPhotoUrl
             : null
-        ) ??
-        extractMediaKeyFromStoredUrl(
-          typeof context.message.metadata.khqrImageUrl === "string"
-            ? context.message.metadata.khqrImageUrl
-            : null
-        )
-      if (rawKey) {
-        const qrBytes = await readMediaObject(rawKey).catch(() => null)
-        if (qrBytes) {
-          await sendMetaGraphMultipartImage({
-            url,
-            accessToken,
-            recipientId,
-            bytes: qrBytes,
-            mimeType: "image/png",
-            filename: "khqr.png",
-            metadata: JSON.stringify({ hbMsgId: context.message.id, hbAux: 1 }),
-            fetchImpl: this.fetchImpl,
-          }).catch(() => undefined)
+      if (isInstagram && publicQrUrl) {
+        await sendMetaGraphJson({
+          url,
+          accessToken,
+          body: {
+            recipient: { id: recipientId },
+            messaging_type: "RESPONSE",
+            message: {
+              attachment: {
+                type: "image",
+                payload: { url: publicQrUrl, is_reusable: true },
+              },
+              metadata: JSON.stringify({ hbMsgId: context.message.id, hbAux: 1 }),
+            },
+          },
+          fetchImpl: this.fetchImpl,
+        }).catch(() => undefined)
+      } else {
+        const rawKey =
+          extractMediaKeyFromStoredUrl(
+            typeof context.message.metadata.rawPhotoUrl === "string"
+              ? context.message.metadata.rawPhotoUrl
+              : null
+          ) ??
+          extractMediaKeyFromStoredUrl(
+            typeof context.message.metadata.khqrImageUrl === "string"
+              ? context.message.metadata.khqrImageUrl
+              : null
+          )
+        if (rawKey) {
+          const qrBytes = await readMediaObject(rawKey).catch(() => null)
+          if (qrBytes) {
+            await sendMetaGraphMultipartImage({
+              url,
+              accessToken,
+              recipientId,
+              bytes: qrBytes,
+              mimeType: "image/png",
+              filename: "khqr.png",
+              metadata: JSON.stringify({ hbMsgId: context.message.id, hbAux: 1 }),
+              fetchImpl: this.fetchImpl,
+            }).catch(() => undefined)
+          }
         }
       }
     }

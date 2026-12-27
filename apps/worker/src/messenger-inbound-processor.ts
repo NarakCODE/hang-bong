@@ -122,6 +122,14 @@ export async function processNormalizedMessengerEvents(
         })
       }
 
+      const messageMetadata: Record<string, unknown> = {}
+      if (event.providerMetadata.storyMention) {
+        messageMetadata.storyMention = event.providerMetadata.storyMention
+      }
+      if (event.providerMetadata.storyReply) {
+        messageMetadata.storyReply = event.providerMetadata.storyReply
+      }
+
       const recorded = await deps.recordInbound({
         storeId: event.storeId,
         connectionId: event.connectionId,
@@ -131,6 +139,9 @@ export async function processNormalizedMessengerEvents(
         providerMessageId: event.externalMessageId,
         type: attachments.length > 0 ? "image" : "text",
         body: event.text,
+        ...(Object.keys(messageMetadata).length > 0
+          ? { metadata: messageMetadata }
+          : {}),
         providerEventAt: event.providerEventAt
           ? new Date(event.providerEventAt)
           : null,
@@ -295,13 +306,15 @@ export async function processNormalizedMessengerEvents(
         const replyAllComments = captureCfg.replyToAllComments ?? false
 
         if (parsed.hasPhone && captureCfg.autoHidePhoneComments && accessToken) {
+          const hideParam =
+            event.provider === "instagram" ? "hide" : "is_hidden"
           await doFetch(
             `https://graph.facebook.com/${graphVer}/${encodeURIComponent(event.externalCommentId)}`,
             {
               method: "POST",
               headers: { "content-type": "application/x-www-form-urlencoded" },
               body: new URLSearchParams({
-                is_hidden: "true",
+                [hideParam]: "true",
                 access_token: accessToken,
               }).toString(),
               signal: AbortSignal.timeout(8_000),
@@ -338,7 +351,9 @@ export async function processNormalizedMessengerEvents(
             )}`
             const publicMessage = (
               captureCfg.publicReplyTemplate ??
-              "Thanks! We sent your checkout link in Messenger."
+              (event.provider === "instagram"
+                ? "Thanks! We sent your checkout link in Instagram DM."
+                : "Thanks! We sent your checkout link in Messenger.")
             ).replaceAll("{{itemsSummary}}", resolvedSummary)
             const replyMessage = `${captureCfg.replyTemplate.replaceAll("{{itemsSummary}}", resolvedSummary)}\n\n${checkoutUrl}`
 

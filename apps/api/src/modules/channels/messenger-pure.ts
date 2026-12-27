@@ -15,6 +15,15 @@ export const MESSENGER_OAUTH_SCOPES = [
   "pages_manage_engagement",
 ] as const
 
+export const INSTAGRAM_OAUTH_SCOPES = [
+  "instagram_basic",
+  "instagram_manage_messages",
+  "instagram_manage_comments",
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_metadata",
+] as const
+
 export const MESSENGER_SUBSCRIBED_FIELDS = [
   "messages",
   "messaging_postbacks",
@@ -25,6 +34,7 @@ export const MESSENGER_SUBSCRIBED_FIELDS = [
 ] as const
 
 export const MESSENGER_MAX_TEXT_LENGTH = 2000
+export const INSTAGRAM_MAX_TEXT_LENGTH = 1000
 
 function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a, "utf8")
@@ -264,10 +274,12 @@ function buildActor(psid: string): NormalizedActor {
 function normalizeAttachments(raw: unknown): {
   attachments: NormalizedAttachment[]
   hasUnsupported: boolean
+  storyMention: { id: string | null; url: string | null } | null
 } {
   const attachments: NormalizedAttachment[] = []
   let hasUnsupported = false
-  if (!Array.isArray(raw)) return { attachments, hasUnsupported }
+  let storyMention: { id: string | null; url: string | null } | null = null
+  if (!Array.isArray(raw)) return { attachments, hasUnsupported, storyMention }
   for (const entry of raw) {
     const att = asRecord(entry)
     const type = att ? asString(att.type) : null
@@ -281,11 +293,16 @@ function normalizeAttachments(raw: unknown): {
         byteSize: null,
         filename: null,
       })
+    } else if (type === "story_mention") {
+      storyMention = {
+        id: payload ? asString(payload.id) : null,
+        url: payload ? asString(payload.url) : null,
+      }
     } else {
       hasUnsupported = true
     }
   }
-  return { attachments, hasUnsupported }
+  return { attachments, hasUnsupported, storyMention }
 }
 
 function parseEchoProviderMetadata(raw: unknown): Record<string, unknown> {
@@ -319,7 +336,7 @@ export function normalizeMessengerEvent(
   const providerEventAt =
     ts && !Number.isNaN(ts.getTime()) ? ts.toISOString() : null
   const base = {
-    provider: "messenger" as const,
+    provider: ctx.provider,
     storeId: ctx.storeId,
     connectionId: ctx.connectionId,
     dedupeKey,
@@ -333,8 +350,26 @@ export function normalizeMessengerEvent(
   const message = asRecord(item.message)
   if (message) {
     const mid = asString(message.mid)
-    const { attachments, hasUnsupported } = normalizeAttachments(message.attachments)
-    const text = typeof message.text === "string" ? message.text : null
+    const { attachments, hasUnsupported, storyMention } = normalizeAttachments(
+      message.attachments
+    )
+    const replyTo = asRecord(message.reply_to)
+    const replyStory = replyTo ? asRecord(replyTo.story) : null
+    const storyReply = replyStory
+      ? {
+          id: asString(replyStory.id),
+          url: asString(replyStory.url),
+        }
+      : null
+    const rawText = typeof message.text === "string" ? message.text : null
+    const text =
+      rawText !== null
+        ? rawText
+        : attachments.length === 0 && storyMention
+          ? "[Mentioned your story]"
+          : attachments.length === 0 && storyReply
+            ? "[Replied to your story]"
+            : null
     const messageKind = attachments.some((a) => a.kind === "image")
       ? "image"
       : attachments.length > 0
@@ -359,14 +394,19 @@ export function normalizeMessengerEvent(
       ]
     }
     if (!mid || !senderId) return []
+    const providerMetadata: Record<string, unknown> = {}
+    if (hasUnsupported) providerMetadata.hasUnsupportedAttachment = true
+    if (storyMention) providerMetadata.storyMention = storyMention
+    if (storyReply) providerMetadata.storyReply = storyReply
     return [
       {
         ...base,
-        providerMetadata: hasUnsupported ? { hasUnsupportedAttachment: true } : {},
+        providerMetadata,
         kind: "message",
         externalThreadId: senderId,
         externalMessageId: mid,
-        replyToExternalMessageId: asString(asRecord(message.reply_to)?.mid),
+        replyToExternalMessageId:
+          (replyTo ? asString(replyTo.mid) : null) ?? storyReply?.id ?? null,
         actor: buildActor(senderId),
         messageKind,
         text,
@@ -477,6 +517,7 @@ export function buildMessengerAuthorizationUrl(input: {
   redirectUri: string
   state: string
   codeChallenge?: string
+  scopes?: readonly string[]
 }): string {
   const url = new URL(
     `https://www.facebook.com/${input.graphVersion}/dialog/oauth`
@@ -485,10 +526,26 @@ export function buildMessengerAuthorizationUrl(input: {
   url.searchParams.set("redirect_uri", input.redirectUri)
   url.searchParams.set("state", input.state)
   url.searchParams.set("response_type", "code")
-  url.searchParams.set("scope", MESSENGER_OAUTH_SCOPES.join(","))
+  url.searchParams.set(
+    "scope",
+    (input.scopes ?? MESSENGER_OAUTH_SCOPES).join(",")
+  )
   if (input.codeChallenge) {
     url.searchParams.set("code_challenge", input.codeChallenge)
     url.searchParams.set("code_challenge_method", "S256")
   }
   return url.toString()
+}
+
+export function buildInstagramAuthorizationUrl(input: {
+  graphVersion: string
+  appId: string
+  redirectUri: string
+  state: string
+  codeChallenge?: string
+}): string {
+  return buildMessengerAuthorizationUrl({
+    ...input,
+    scopes: INSTAGRAM_OAUTH_SCOPES,
+  })
 }

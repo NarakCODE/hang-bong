@@ -253,7 +253,7 @@ export const CHAT_SCRIPT: Record<Locale, ChatScript> = {
           },
           inbox: {
             say: [
-              "Telegram and Messenger, together in one inbox. Instagram and WhatsApp are coming soon.",
+              "Telegram, Messenger, and Instagram, together in one inbox. WhatsApp is coming soon.",
             ],
             replies: [
               { label: "Which plan has branches?", open: "pricing" },
@@ -464,7 +464,7 @@ export const CHAT_SCRIPT: Record<Locale, ChatScript> = {
           },
           inbox: {
             say: [
-              "Telegram និង Messenger ក្នុងប្រអប់សារតែមួយ។ Instagram និង WhatsApp នឹងមកដល់ឆាប់ៗ។",
+              "Telegram, Messenger និង Instagram ក្នុងប្រអប់សារតែមួយ។ WhatsApp នឹងមកដល់ឆាប់ៗ។",
             ],
             replies: [
               { label: "គម្រោងណាមានច្រើនសាខា?", open: "pricing" },

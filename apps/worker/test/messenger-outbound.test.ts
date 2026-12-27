@@ -261,4 +261,80 @@ describe("messenger outbound error classification, payloads & 24h window", () =>
       "unknown"
     )
   })
+
+  it("dispatches Instagram DMs to /{igAccountId}/messages, caps text at 1000 chars, and uses URL attachments for KHQR", async () => {
+    const requests: Array<{ url: string; body: Record<string, unknown> }> = []
+    const adapter = new MessengerOutboundAdapter({
+      provider: "instagram",
+      graphVersion: "v21.0",
+      fetchImpl: async (url, init) => {
+        requests.push({
+          url,
+          body: JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>,
+        })
+        return new Response(JSON.stringify({ message_id: "ig.mid.sent" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      },
+    })
+
+    const baseCtx = makeContext(
+      { type: "text", body: "a".repeat(1200) },
+      { provider: "instagram", externalThreadId: "igsid-99" }
+    )
+    baseCtx.connection.provider = "instagram"
+    baseCtx.connection.externalAccountId = "ig-acct-777"
+
+    const res = await adapter.send({
+      context: baseCtx,
+      accessToken: "ig-page-token",
+    })
+    assert.equal(res.providerMessageId, "ig.mid.sent")
+    assert.equal(
+      requests[0]?.url,
+      "https://graph.facebook.com/v21.0/ig-acct-777/messages"
+    )
+    assert.equal(
+      ((requests[0]?.body.message as { text?: string }).text ?? "").length,
+      1000
+    )
+
+    const paymentCtx = makeContext(
+      {
+        type: "payment_request",
+        body: "Pay $9.00",
+        metadata: {
+          khqrImageUrl: "https://cdn.hangbong.test/qr.png",
+          replyUrlButtons: [
+            { text: "Pay now", url: "https://app.hangbong.test/pay/tok99" },
+          ],
+        },
+      },
+      { provider: "instagram", externalThreadId: "igsid-99" }
+    )
+    paymentCtx.connection.provider = "instagram"
+    paymentCtx.connection.externalAccountId = "ig-acct-777"
+
+    await adapter.send({
+      context: paymentCtx,
+      accessToken: "ig-page-token",
+    })
+    assert.equal(requests.length, 3)
+    assert.deepEqual(
+      (requests[1]?.body.message as { attachment?: unknown }).attachment,
+      {
+        type: "image",
+        payload: { url: "https://cdn.hangbong.test/qr.png", is_reusable: true },
+      }
+    )
+
+    const igErr = classifyMessengerOutboundError(
+      new MetaSendApiError(400, 2018278, null, null, "Outside window"),
+      false,
+      "instagram"
+    )
+    assert.equal(igErr.outcome, "blocked")
+    assert.match(igErr.errorMessage, /Instagram/)
+  })
 })

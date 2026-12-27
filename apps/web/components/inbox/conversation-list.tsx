@@ -214,7 +214,7 @@ export function ConversationList({
             </SelectItem>
             {(activeProviders.length > 0
               ? activeProviders
-              : (["telegram", "messenger"] as ChannelProvider[])
+              : (["telegram", "messenger", "instagram"] as ChannelProvider[])
             ).map((provider) => (
               <SelectItem
                 id={`prov:${provider}`}
