@@ -12,6 +12,11 @@ import {
   formatExecutedAtLabel,
   type DailyOpsSnapshot,
 } from "./daily-ops-format.js"
+import {
+  countDailyOpsOrders,
+  countStuckTier2Payments,
+  sumDailyOpsPayments,
+} from "./daily-ops-queries.js"
 import { env } from "./env.js"
 import {
   dailyOpsQueue,
@@ -20,22 +25,6 @@ import {
   telegramOutboundQueue,
 } from "./queues.js"
 import { bullConnection, queueConnection, redis } from "./redis.js"
-
-interface OrderCountRow {
-  status: string
-  count: number
-}
-
-interface PaymentSumRow {
-  status: string
-  currency: string
-  count: number
-  total_minor: string | number
-}
-
-interface CountRow {
-  count: number
-}
 
 export async function collectDailyOpsSnapshot(
   start: Date,
@@ -51,111 +40,25 @@ export async function collectDailyOpsSnapshot(
   const pool = getDb().$client
 
   const [
-    orderRowsRes,
-    paymentRowsRes,
-    stuckTier2Res,
+    orders,
+    payments,
+    stuckTier2Expired,
     telegramCounts,
     khqrCounts,
     reservationCounts,
   ] = await Promise.all([
-    pool.query<OrderCountRow>(
-      `SELECT status, COUNT(*)::int AS count
-       FROM orders
-       WHERE created_at >= $1 AND created_at < $2
-       GROUP BY status`,
-      [start, end]
-    ),
-    pool.query<PaymentSumRow>(
-      `SELECT status, currency, COUNT(*)::int AS count, COALESCE(SUM(amount_minor), 0)::bigint AS total_minor
-       FROM payment_transactions
-       WHERE created_at >= $1 AND created_at < $2
-       GROUP BY status, currency`,
-      [start, end]
-    ),
-    pool.query<CountRow>(
-      `SELECT COUNT(*)::int AS count
-       FROM payment_transactions
-       WHERE status = 'pending'
-         AND khqr_md5 IS NOT NULL
-         AND expires_at IS NOT NULL
-         AND expires_at < NOW()`
-    ),
+    countDailyOpsOrders(pool, start, end),
+    sumDailyOpsPayments(pool, start, end),
+    countStuckTier2Payments(pool),
     telegramOutboundQueue.getJobCounts("failed"),
     khqrQueue.getJobCounts("failed"),
     reservationQueue.getJobCounts("failed"),
   ])
 
-  const orders = {
-    paid: 0,
-    awaitingVerification: 0,
-    pendingPayment: 0,
-    expired: 0,
-    rejected: 0,
-    cancelled: 0,
-    other: 0,
-  }
-  for (const row of orderRowsRes.rows) {
-    const count = Number(row.count) || 0
-    switch (row.status) {
-      case "paid":
-      case "preparing":
-      case "shipped":
-      case "completed":
-        orders.paid += count
-        break
-      case "awaiting_verification":
-        orders.awaitingVerification += count
-        break
-      case "pending_payment":
-        orders.pendingPayment += count
-        break
-      case "expired":
-        orders.expired += count
-        break
-      case "rejected":
-        orders.rejected += count
-        break
-      case "cancelled":
-        orders.cancelled += count
-        break
-      default:
-        orders.other += count
-        break
-    }
-  }
-
-  const payments = {
-    succeededCount: 0,
-    failedCount: 0,
-    rejectedCount: 0,
-    pendingCount: 0,
-    settledUsdMinor: 0,
-    settledKhrMinor: 0,
-    stuckTier2Expired: Number(stuckTier2Res.rows[0]?.count ?? 0) || 0,
-  }
-  for (const row of paymentRowsRes.rows) {
-    const count = Number(row.count) || 0
-    const minor = Number(row.total_minor) || 0
-    if (row.status === "succeeded") {
-      payments.succeededCount += count
-      if (row.currency === "USD") {
-        payments.settledUsdMinor += minor
-      } else if (row.currency === "KHR") {
-        payments.settledKhrMinor += minor
-      }
-    } else if (row.status === "failed") {
-      payments.failedCount += count
-    } else if (row.status === "rejected") {
-      payments.rejectedCount += count
-    } else if (row.status === "pending") {
-      payments.pendingCount += count
-    }
-  }
-
   return {
     ...meta,
     orders,
-    payments,
+    payments: { ...payments, stuckTier2Expired },
     queues: {
       telegramFailed: telegramCounts.failed ?? 0,
       khqrFailed: khqrCounts.failed ?? 0,
@@ -255,6 +158,7 @@ export async function runDailyOpsSummaryOnce(
         event: "failed",
         batchId,
         error: errorName,
+        message: error instanceof Error ? error.message : String(error),
       })
     )
     await sendOpsTelegramAlert(
