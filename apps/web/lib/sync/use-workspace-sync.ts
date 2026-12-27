@@ -9,7 +9,7 @@ import type {
   SetMessageReactionBody,
   SyncEntityType,
 } from "@hangbong/contracts"
-import type { InfiniteData } from "@tanstack/react-query"
+import { useIsFetching, type InfiniteData } from "@tanstack/react-query"
 
 import { toast } from "@/lib/toast"
 import type { NotificationsConnectionState } from "@/components/notifications/notifications-provider"
@@ -318,7 +318,6 @@ export function useWorkspaceSync({
   const delayTimerRef = React.useRef<number | null>(null)
   const [isFlushing, setIsFlushing] = React.useState(false)
   const [isDeltaSyncing, setIsDeltaSyncing] = React.useState(false)
-  const [bgFetchingCount, setBgFetchingCount] = React.useState(0)
   const [isDelayed, setIsDelayed] = React.useState(false)
   const [lastDeltaSyncedAt, setLastDeltaSyncedAt] = React.useState<number | null>(null)
   const [lastSyncError, setLastSyncError] = React.useState<string | null>(null)
@@ -1307,26 +1306,19 @@ export function useWorkspaceSync({
     })
   }, [notifications, runDeltaSync])
 
-  React.useEffect(() => {
-    if (!isMerchantScopeReady(scope)) {
-      return
-    }
-    const updateCount = () => {
-      const count = queryClient.isFetching({
-        queryKey: queryKeys.merchantStore(scope),
-        predicate: (query) =>
-          query.state.fetchStatus === "fetching" &&
-          query.state.status !== "pending",
-      })
-      setBgFetchingCount(count)
-    }
-    updateCount()
-    return queryClient.getQueryCache().subscribe(() => {
-      updateCount()
-    })
-  }, [queryClient, scope])
-
-  const effectiveBgFetchingCount = isMerchantScopeReady(scope) ? bgFetchingCount : 0
+  const scopeReady = isMerchantScopeReady(scope)
+  const bgFetchingCount = useIsFetching(
+    scopeReady
+      ? {
+          queryKey: queryKeys.merchantStore(scope),
+          predicate: (query) =>
+            query.state.fetchStatus === "fetching" &&
+            query.state.status !== "pending",
+        }
+      : { predicate: () => false },
+    queryClient
+  )
+  const effectiveBgFetchingCount = scopeReady ? bgFetchingCount : 0
   const isSyncing =
     isFlushing ||
     isDeltaSyncing ||
