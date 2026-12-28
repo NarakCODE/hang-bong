@@ -10,8 +10,10 @@ import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
 
 import {
+  deleteCaptionDraft,
   generateCaptions,
   getCaptionEditor,
+  listCaptionDrafts,
   saveCaptionDraft,
 } from "./service.js"
 
@@ -22,6 +24,21 @@ export async function registerCaptionRoutes(app: ZodApp): Promise<void> {
     requireUser,
     requireStoreAccess("catalog:edit", { isWrite: true }),
   ]
+
+  app.get(
+    "/api/v1/stores/:storeId/caption-drafts",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("catalog:edit", { isWrite: false }),
+      ],
+      schema: { params: params.pick({ storeId: true }) },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return { data: await listCaptionDrafts(request.params.storeId) }
+    }
+  )
 
   app.get(
     "/api/v1/stores/:storeId/products/:productId/caption",
@@ -56,6 +73,15 @@ export async function registerCaptionRoutes(app: ZodApp): Promise<void> {
         request.body
       ),
     })
+  )
+
+  app.delete(
+    "/api/v1/stores/:storeId/products/:productId/caption",
+    { preHandler: edit, schema: { params } },
+    async (request) => {
+      await deleteCaptionDraft(request.params.storeId, request.params.productId)
+      return { data: { deleted: true } }
+    }
   )
 
   app.post(

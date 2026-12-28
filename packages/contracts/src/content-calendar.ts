@@ -128,5 +128,51 @@ export const contentCalendarSchema = z.object({
   planned: z.array(plannedPostSchema),
   /** Every Telegram channel post of these days, planned or not. */
   channelPosts: z.array(calendarChannelPostSchema),
+  /** Posts of any day that wait for the seller: reminded or stopped. */
+  needsYou: z.array(plannedPostSchema),
 })
 export type ContentCalendarDto = z.infer<typeof contentCalendarSchema>
+
+/** A post that the seller put on a network by hand, just now. */
+export const recordPostedBodySchema = createPlannedPostBodySchema
+  .omit({ scheduledAt: true })
+  .extend({ network: plannedPostNetworkSchema.exclude(["telegram"]) })
+export type RecordPostedBody = z.infer<typeof recordPostedBodySchema>
+
+export const POSTED_POST_SORTS = ["newest", "revenue"] as const
+export const postedPostSortSchema = z.enum(POSTED_POST_SORTS)
+export type PostedPostSort = z.infer<typeof postedPostSortSchema>
+
+export const postedPostListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  search: z.string().trim().max(100).default(""),
+  network: plannedPostNetworkSchema.optional(),
+  sort: postedPostSortSchema.default("newest"),
+})
+export type PostedPostListQuery = z.infer<typeof postedPostListQuerySchema>
+
+export const postedPostSchema = calendarChannelPostSchema.extend({
+  network: plannedPostNetworkSchema,
+  /** The calendar post it came from. Null when it was posted right away. */
+  plannedPostId: z.uuid().nullable(),
+})
+export type PostedPostDto = z.infer<typeof postedPostSchema>
+
+export const postedPostListSchema = z.object({
+  /** How many posts match the search and the network. */
+  total: z.number().int().nonnegative(),
+  posts: z.array(postedPostSchema),
+  /** All Telegram posts together. Null for staff who may not see sales. */
+  summary: calendarChannelPostSchema.shape.stats
+    .unwrap()
+    .extend({
+      postCount: z.number().int().nonnegative(),
+      best: postedPostSchema
+        .pick({ productName: true, productNameKm: true })
+        .extend({ paidRevenue: channelPostStatsSchema.shape.paidRevenue })
+        .nullable(),
+    })
+    .nullable(),
+})
+export type PostedPostListDto = z.infer<typeof postedPostListSchema>

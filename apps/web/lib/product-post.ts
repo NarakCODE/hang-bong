@@ -47,3 +47,29 @@ export function buildProductPostPreview(input: {
     }),
   }
 }
+
+export type ProductPickerInfo = {
+  /** The price that a post would show. */
+  price: string
+  available: number
+  state: "in_stock" | "sold_out" | "draft"
+}
+
+/** What a seller needs to know to pick a product for a post. */
+export function productPickerInfo(
+  product: Pick<ProductRecord, "active" | "variants">,
+  currency: Currency
+): ProductPickerInfo {
+  const variants = product.variants.map((variant) => ({
+    title: variant.title,
+    priceMinor: variant.priceMinor,
+    currency,
+    availableQty: Math.max(0, variant.onHand - variant.reserved),
+  }))
+  const available = variants.reduce((sum, item) => sum + item.availableQty, 0)
+  return {
+    price: buildChannelCardFooter({ active: product.active, variants }).price,
+    available,
+    state: !product.active ? "draft" : available > 0 ? "in_stock" : "sold_out",
+  }
+}

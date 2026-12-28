@@ -1,45 +1,31 @@
 "use client"
 
 import * as React from "react"
-import { useRouter, useSearchParams } from "next/navigation"
 import {
   RiAddLine,
   RiArrowLeftSLine,
   RiArrowRightSLine,
-  RiFacebookCircleLine,
-  RiInstagramLine,
-  RiTelegram2Line,
-  RiTiktokLine,
-  type RemixiconComponentType,
 } from "@remixicon/react"
-import type { PlannedPostNetwork, PlannedPostStatus } from "@hangbong/contracts"
+import type { PlannedPostStatus } from "@hangbong/contracts"
 
-import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
-import {
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-} from "@workspace/ui/components/base/modal/modal"
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@workspace/ui/components/base/segmented-control/segmented-control"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { cx } from "@workspace/ui/utils/cx"
-import { CalendarPostModal } from "@/components/dashboard/calendar-post-modal"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
-import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { NeedsYou } from "@/components/dashboard/posts/needs-you"
 import {
-  ResourceIndexHeader,
-  ResourceIndexPage,
-} from "@/components/dashboard/resource-index-layout"
-import { SearchSelect } from "@/components/ui/search-select"
+  NETWORK_ICONS,
+  PostStatusChip,
+  PostSummary,
+} from "@/components/dashboard/posts/post-parts"
+import { PostModal } from "@/components/dashboard/posts/post-modal"
 import { useContentCalendar } from "@/hooks"
-import { chipColor } from "@/lib/chip-color"
 import {
   addDays,
   calendarDays,
@@ -49,22 +35,13 @@ import {
   groupByDay,
   mergeCalendar,
   NETWORK_LABELS,
-  parseDayKey,
   POST_STATUS,
   shiftAnchor,
   type CalendarItem,
   type CalendarView,
 } from "@/lib/content-calendar"
-import { useImpersonationSession } from "@/lib/impersonation-session"
 
 const MONTH_CELL_POSTS = 3
-
-const NETWORK_ICONS: Record<PlannedPostNetwork, RemixiconComponentType> = {
-  telegram: RiTelegram2Line,
-  facebook: RiFacebookCircleLine,
-  instagram: RiInstagramLine,
-  tiktok: RiTiktokLine,
-}
 
 const CELL_COLORS: Record<PlannedPostStatus, string> = {
   scheduled: "bg-status-blue-background text-status-blue-text",
@@ -165,7 +142,7 @@ function DayCell({
           <IconButton
             size="xs"
             icon={RiAddLine}
-            aria-label={isKm ? `រៀបចំការផុស ${label}` : `Plan a post, ${label}`}
+            aria-label={isKm ? `ការផុសថ្មី ${label}` : `New post, ${label}`}
             className="opacity-0 group-hover/day:opacity-100 focus-visible:opacity-100"
             onClick={onPlan}
           />
@@ -194,23 +171,67 @@ function DayCell({
   )
 }
 
-/** Phones: one list, with only the days that have posts. */
+/** Phones: one list, with only the days that have posts, from today on. */
 function Agenda({
   days,
   itemsByDay,
   todayKey,
   isKm,
+  photoOf,
   onOpen,
 }: {
   days: readonly Date[]
   itemsByDay: ReadonlyMap<string, CalendarItem[]>
   todayKey: string
   isKm: boolean
+  photoOf: (productId: string | null) => string | null
   onOpen: (item: CalendarItem) => void
 }) {
+  const [showsEarlier, setShowsEarlier] = React.useState(false)
+  const showsToday = days.some((day) => dayKey(day) === todayKey)
+  const isEarlier = (day: Date) => showsToday && dayKey(day) < todayKey
+  const earlier = days
+    .filter(isEarlier)
+    .reduce((sum, day) => sum + (itemsByDay.get(dayKey(day))?.length ?? 0), 0)
+  const shown = days.filter((day) => showsEarlier || !isEarlier(day))
+  const isEmpty = !shown.some((day) => itemsByDay.has(dayKey(day)))
   return (
     <div className="flex flex-col gap-5">
-      {days.map((day) => {
+      {earlier > 0 && !showsEarlier ? (
+        <Button
+          variant="secondary"
+          size="small"
+          className="self-start"
+          onClick={() => setShowsEarlier(true)}
+        >
+          {isKm
+            ? `បង្ហាញការផុសមុនៗ ${earlier}`
+            : `Show ${earlier} earlier ${earlier === 1 ? "post" : "posts"}`}
+        </Button>
+      ) : null}
+      {isEmpty ? (
+        <div className="rounded-2xl surface-card p-6">
+          <EmptyState
+            figure="no-results"
+            size="section"
+            title={
+              earlier > 0
+                ? isKm
+                  ? "មិនមានការផុសនៅខាងមុខទេ"
+                  : "Nothing planned from today"
+                : isKm
+                  ? "មិនទាន់មានការផុសទេ"
+                  : "No posts yet"
+            }
+            description={
+              isKm
+                ? "ចុច «ការផុសថ្មី» ដើម្បីសរសេរមួយ។"
+                : "Press New post to write one."
+            }
+          />
+        </div>
+      ) : null}
+      {shown.map((day) => {
         const key = dayKey(day)
         const items = itemsByDay.get(key)
         if (!items) return null
@@ -226,40 +247,22 @@ function Agenda({
               {formatCalendarDate(day, "long", isKm)}
             </h2>
             <ul className="flex flex-col divide-y divide-separator-border overflow-hidden rounded-2xl surface-card">
-              {items.map((item) => {
-                const Icon = NETWORK_ICONS[item.network]
-                const status = POST_STATUS[item.status]
-                return (
-                  <li key={item.key}>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(item)}
-                      className="flex w-full min-w-0 cursor-pointer items-center gap-3 px-3 py-3 text-start outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset"
-                    >
-                      <Icon
-                        className="size-5 shrink-0 text-foreground-icon-secondary"
-                        aria-hidden
-                      />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-body-medium leading-relaxed text-text-primary">
-                          {(isKm && item.productNameKm) || item.productName}
-                        </span>
-                        <span className="text-body-2-regular text-text-secondary tabular-nums">
-                          {formatPostTime(item.at)} ·{" "}
-                          {NETWORK_LABELS[item.network]}
-                        </span>
-                      </span>
-                      <Chip
-                        variant="caption"
-                        color={chipColor(status.tone)}
-                        className={cx("shrink-0", isKm && "leading-relaxed")}
-                      >
-                        {isKm ? status.km : status.en}
-                      </Chip>
-                    </button>
-                  </li>
-                )
-              })}
+              {items.map((item) => (
+                <li key={item.key}>
+                  <button
+                    type="button"
+                    onClick={() => onOpen(item)}
+                    className="flex w-full min-w-0 cursor-pointer items-center gap-3 px-3 py-3 text-start outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset"
+                  >
+                    <PostSummary
+                      photo={photoOf(item.productId)}
+                      title={(isKm && item.productNameKm) || item.productName}
+                      detail={`${formatPostTime(item.at)} · ${NETWORK_LABELS[item.network]}`}
+                    />
+                    <PostStatusChip status={item.status} isKm={isKm} />
+                  </button>
+                </li>
+              ))}
             </ul>
           </section>
         )
@@ -268,95 +271,28 @@ function Agenda({
   )
 }
 
-/** Starts a post: the caption and the time are chosen on the next page. */
-function PickProductModal({
-  day,
+/** The month or week, under the posts that wait for the seller. */
+export function PostsCalendar({
+  storeId,
+  initialDay,
+  initialPostId,
   isKm,
-  onClose,
+  photoOf,
+  impersonationSessionId,
+  onPlan,
 }: {
-  day: Date | null
+  storeId: string
+  initialDay: Date | null
+  /** A post to open right away, from a notification's link. */
+  initialPostId: string | null
   isKm: boolean
-  onClose: () => void
+  photoOf: (productId: string | null) => string | null
+  impersonationSessionId?: string
+  onPlan: (day: Date) => void
 }) {
-  const router = useRouter()
-  const { products } = useHangBong()
-  const [productId, setProductId] = React.useState<string | null>(null)
-  const options = React.useMemo(
-    () =>
-      products.map((product) => ({
-        id: product.id,
-        label: (isKm && product.nameKm) || product.name,
-        keywords: [product.name, product.nameKm],
-      })),
-    [products, isKm]
-  )
-  return (
-    <Modal isOpen size="sm" onOpenChange={(open) => !open && onClose()}>
-      <ModalHeader
-        title={isKm ? "រៀបចំការផុស" : "Plan a post"}
-        description={day ? formatCalendarDate(day, "long", isKm) : undefined}
-      />
-      <ModalBody>
-        <SearchSelect
-          label={isKm ? "ផលិតផល" : "Product"}
-          placeholder={isKm ? "ស្វែងរកផលិតផល" : "Search products"}
-          options={options}
-          value={productId}
-          onChange={setProductId}
-        />
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose}>
-          {isKm ? "បោះបង់" : "Cancel"}
-        </Button>
-        <Button
-          disabled={!productId}
-          onClick={() =>
-            router.push(
-              `/dashboard/products/${productId}/post?date=${dayKey(day ?? new Date())}`
-            )
-          }
-        >
-          {isKm ? "សរសេរការផុស" : "Write the post"}
-        </Button>
-      </ModalFooter>
-    </Modal>
-  )
-}
-
-const noSubscription = () => () => {}
-
-/** Days depend on this device's time zone, which the server doesn't know. */
-export default function ContentCalendarPageClient() {
-  const isInBrowser = React.useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false
-  )
-  return isInBrowser ? (
-    <ContentCalendar />
-  ) : (
-    <ResourceIndexPage>
-      <Skeleton className="h-9 w-56" />
-      <Skeleton className="h-96 w-full rounded-2xl" />
-    </ResourceIndexPage>
-  )
-}
-
-function ContentCalendar() {
-  const searchParams = useSearchParams()
-  const { activeStore, locale } = useHangBong()
-  const impersonation = useImpersonationSession()
-  const isKm = locale === "km"
-
   const [view, setView] = React.useState<CalendarView>("month")
-  const [anchor, setAnchor] = React.useState(
-    () => parseDayKey(searchParams.get("date")) ?? new Date()
-  )
-  const [openKey, setOpenKey] = React.useState(searchParams.get("post"))
-  const [planning, setPlanning] = React.useState<{ day: Date | null } | null>(
-    null
-  )
+  const [anchor, setAnchor] = React.useState(() => initialDay ?? new Date())
+  const [openKey, setOpenKey] = React.useState(initialPostId)
 
   const days = React.useMemo(() => calendarDays(anchor, view), [anchor, view])
   const range = React.useMemo(
@@ -366,15 +302,24 @@ function ContentCalendar() {
     }),
     [days]
   )
-  const calendar = useContentCalendar(activeStore.id, range, {
-    impersonationSessionId: impersonation?.id,
+  const calendar = useContentCalendar(storeId, range, {
+    impersonationSessionId,
   })
   const items = React.useMemo(
     () => (calendar.data ? mergeCalendar(calendar.data) : []),
     [calendar.data]
   )
   const itemsByDay = React.useMemo(() => groupByDay(items), [items])
-  const openItem = items.find((item) => item.key === openKey) ?? null
+  const needsYou = React.useMemo(
+    () =>
+      mergeCalendar({
+        planned: calendar.data?.needsYou ?? [],
+        channelPosts: [],
+      }),
+    [calendar.data]
+  )
+  const openItem =
+    [...items, ...needsYou].find((item) => item.key === openKey) ?? null
 
   const todayKey = dayKey(new Date())
   const title =
@@ -383,20 +328,14 @@ function ContentCalendar() {
       : `${formatCalendarDate(days[0]!, "short", isKm)} – ${formatCalendarDate(days[6]!, "short", isKm)}, ${days[6]!.getFullYear()}`
 
   return (
-    <ResourceIndexPage>
-      <ResourceIndexHeader
-        khmer={isKm}
-        title={isKm ? "ប្រតិទិនផុស" : "Content calendar"}
-        actions={
-          <Button
-            leadingIcon={RiAddLine}
-            onClick={() => setPlanning({ day: null })}
-          >
-            {isKm ? "រៀបចំការផុស" : "Plan a post"}
-          </Button>
-        }
+    <div className="flex flex-col gap-4">
+      <NeedsYou
+        items={needsYou}
+        isKm={isKm}
+        photoOf={photoOf}
+        impersonationSessionId={impersonationSessionId}
+        onOpen={(item) => setOpenKey(item.key)}
       />
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1">
           <IconButton
@@ -489,7 +428,7 @@ function ContentCalendar() {
                     canPlan={key >= todayKey}
                     isKm={isKm}
                     onOpen={(item) => setOpenKey(item.key)}
-                    onPlan={() => setPlanning({ day })}
+                    onPlan={() => onPlan(day)}
                     onShowAll={() => {
                       setAnchor(day)
                       setView("week")
@@ -506,48 +445,30 @@ function ContentCalendar() {
                   <Skeleton key={row} className="h-16 w-full rounded-2xl" />
                 ))}
               </div>
-            ) : items.length > 0 ? (
+            ) : (
               <Agenda
+                key={days[0]!.getTime()}
                 days={days}
                 itemsByDay={itemsByDay}
                 todayKey={todayKey}
                 isKm={isKm}
+                photoOf={photoOf}
                 onOpen={(item) => setOpenKey(item.key)}
               />
-            ) : (
-              <div className="rounded-2xl surface-card p-6">
-                <EmptyState
-                  figure="no-results"
-                  size="section"
-                  title={isKm ? "មិនទាន់មានការផុសទេ" : "No posts yet"}
-                  description={
-                    isKm
-                      ? "រៀបចំការផុសមួយ ដើម្បីឃើញវានៅទីនេះ។"
-                      : "Plan a post to see it here."
-                  }
-                />
-              </div>
             )}
           </div>
         </>
       )}
 
       {openItem ? (
-        <CalendarPostModal
+        <PostModal
           key={openItem.key}
           item={openItem}
           isKm={isKm}
-          impersonationSessionId={impersonation?.id}
+          impersonationSessionId={impersonationSessionId}
           onClose={() => setOpenKey(null)}
         />
       ) : null}
-      {planning ? (
-        <PickProductModal
-          day={planning.day}
-          isKm={isKm}
-          onClose={() => setPlanning(null)}
-        />
-      ) : null}
-    </ResourceIndexPage>
+    </div>
   )
 }

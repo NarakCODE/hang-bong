@@ -1,9 +1,12 @@
+import type { FastifyRequest } from "fastify"
 import { z } from "zod"
 
 import {
   contentCalendarQuerySchema,
   createPlannedPostBodySchema,
   hasStorePermission,
+  postedPostListQuerySchema,
+  recordPostedBodySchema,
   updatePlannedPostBodySchema,
 } from "@hangbong/contracts"
 
@@ -16,12 +19,24 @@ import {
   deletePlannedPost,
   getContentCalendar,
   getPlannedPost,
+  getPostedPosts,
   markPosted,
+  recordPosted,
   updatePlannedPost,
 } from "./service.js"
 
 const storeParams = z.object({ storeId: z.uuid() })
 const postParams = storeParams.extend({ postId: z.uuid() })
+
+function canSeeSales(
+  request: Pick<FastifyRequest, "impersonation" | "storeRole">
+): boolean {
+  return (
+    Boolean(request.impersonation) ||
+    (request.storeRole !== undefined &&
+      hasStorePermission(request.storeRole, "analytics:view"))
+  )
+}
 
 export async function registerContentCalendarRoutes(
   app: ZodApp
@@ -45,12 +60,41 @@ export async function registerContentCalendarRoutes(
       reply.header("cache-control", "no-store")
       return {
         data: await getContentCalendar(request.params.storeId, request.query, {
-          withStats:
-            Boolean(request.impersonation) ||
-            (request.storeRole !== undefined &&
-              hasStorePermission(request.storeRole, "analytics:view")),
+          withStats: canSeeSales(request),
         }),
       }
+    }
+  )
+
+  app.get(
+    "/api/v1/stores/:storeId/posted-posts",
+    {
+      preHandler: read,
+      schema: { params: storeParams, querystring: postedPostListQuerySchema },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await getPostedPosts(request.params.storeId, request.query, {
+          withStats: canSeeSales(request),
+        }),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/posted-posts",
+    {
+      preHandler: write,
+      schema: { params: storeParams, body: recordPostedBodySchema },
+    },
+    async (request, reply) => {
+      const data = await recordPosted(
+        request.params.storeId,
+        request.auth!.userId,
+        request.body
+      )
+      return reply.status(201).send({ data })
     }
   )
 

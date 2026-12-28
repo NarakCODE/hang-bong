@@ -1,12 +1,9 @@
 "use client"
 
 export {
-  useCaptionEditor,
   useCategories,
-  useGenerateCaptions,
   useProductPage,
   useProducts,
-  useSaveCaptionDraft,
   useStockHistory,
   useUploadProductImage,
   useUploadStoreImage,
@@ -152,5 +149,14 @@ export {
   useDeletePlannedPost,
   useMarkPlannedPostPosted,
   usePlannedPost,
+  usePostedPosts,
+  useRecordPostedPost,
+  useRefreshCalendar,
   useSavePlannedPost,
 } from "@/hooks/use-content-calendar"
+export {
+  useCaptionDrafts,
+  useDraftActions,
+  useGenerateCaptions,
+  type DraftProduct,
+} from "@/hooks/use-caption-drafts"

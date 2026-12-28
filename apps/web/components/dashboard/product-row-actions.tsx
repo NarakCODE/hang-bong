@@ -146,7 +146,7 @@ export function ProductRowActions({
               <ActionMenuItem
                 icon={RiQuillPenLine}
                 onAction={() =>
-                  router.push(`/dashboard/products/${product.id}/post`)
+                  router.push(`/dashboard/posts/write?product=${product.id}`)
                 }
               >
                 Write a post
