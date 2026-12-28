@@ -58,6 +58,15 @@ export {
   type UpsertChannelContactInput,
 } from "./channels.js"
 export {
+  channelPostUrl,
+  findChannelPostToken,
+  findOrderChannelPostId,
+  listChannelPostStats,
+  newChannelPostToken,
+  recordChannelPost,
+  recordChannelPostVisit,
+} from "./channel-posts.js"
+export {
   claimDueScheduledBroadcasts,
   claimOrderReminderSent,
   createStoreWebhookDeliveriesForEvent,

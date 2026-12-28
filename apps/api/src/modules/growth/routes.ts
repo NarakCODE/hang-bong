@@ -2,10 +2,12 @@ import { z } from "zod"
 
 import {
   applyBotFlowTemplateBodySchema,
+  channelPostListQuerySchema,
   createStoreWebhookBodySchema,
   updateStoreGrowthConfigBodySchema,
   updateStoreWebhookBodySchema,
 } from "@hangbong/contracts"
+import { listChannelPostStats } from "@hangbong/db"
 
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
@@ -118,6 +120,23 @@ export async function registerGrowthRoutes(app: ZodApp): Promise<void> {
       reply.header("cache-control", "no-store")
       return {
         data: await getCustomerAcquisitionStats(request.params.storeId),
+      }
+    }
+  )
+
+  app.get(
+    "/api/v1/stores/:storeId/channel-posts",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("analytics:view", { isWrite: false }),
+      ],
+      schema: { params: storeParams, querystring: channelPostListQuerySchema },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await listChannelPostStats(request.params.storeId, request.query),
       }
     }
   )

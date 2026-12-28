@@ -5,7 +5,12 @@ import sharp from "sharp"
 import {
   formatMinor,
   isValidBotButtonUrl,
+  formatOrderLinkItems,
+  isCatalogDeepLink,
+  parseItemsStartPayload,
+  parsePostToken,
   parseProductDeepLink,
+  type OrderLinkItem,
   type BotMenuAction,
   type BotMenuItem,
   type InboxConversation,
@@ -15,6 +20,7 @@ import {
   CommerceError,
   findStoreConversationByChat,
   getPublicStoreDelivery,
+  recordChannelPostVisit,
   recordInboundEvent,
   recordInboundMessage,
   storeAcceptsKhqr,
@@ -439,17 +445,27 @@ async function sendMiniAppMenuPrompt(
   ctx: Context,
   store: Store,
   locale: "en" | "km",
-  options?: { text?: string; productId?: string }
+  options?: { text?: string; productId?: string; items?: OrderLinkItem[] }
 ): Promise<void> {
   const km = locale === "km"
   const baseUrl = env.MINI_APP_BASE_URL.trim().replace(/\/+$/, "")
   const storeUrl = `${baseUrl}/s/${encodeURIComponent(store.slug)}`
-  const targetUrl =
-    options?.productId && storeUrl.startsWith("https://")
-      ? `${storeUrl}?product=${encodeURIComponent(options.productId)}`
-      : storeUrl
+  const items = options?.items ?? []
+  const query =
+    items.length > 0
+      ? `?live=${encodeURIComponent(formatOrderLinkItems(items))}`
+      : options?.productId
+        ? `?product=${encodeURIComponent(options.productId)}`
+        : ""
+  const targetUrl = storeUrl.startsWith("https://")
+    ? `${storeUrl}${query}`
+    : storeUrl
+  const itemsText = km
+    ? `<b>${escapeHtml(store.name)}</b>\nទំនិញដែលអ្នកជ្រើសរើសរួចរាល់ហើយ។ ចុច «មើលកន្ត្រក» ដើម្បីពិនិត្យ និងកម្មង់។`
+    : `<b>${escapeHtml(store.name)}</b>\nYour items are ready. Tap View cart to check them and order.`
   const text =
     options?.text ??
+    (items.length > 0 ? itemsText : null) ??
     (km
       ? `<b>${escapeHtml(store.name)}</b>\nចុច «មើលម៉ឺនុយ» ដើម្បីមើលជម្រើសដែលមាន ជ្រើសចំនួន និងកម្មង់ក្នុង Mini App។`
       : `<b>${escapeHtml(store.name)}</b>\nTap View menu to browse available options, choose quantity, and order in the Mini App.`)
@@ -457,7 +473,14 @@ async function sendMiniAppMenuPrompt(
     ? [
         [
           {
-            text: km ? "📋 មើលម៉ឺនុយ" : "📋 View menu",
+            text:
+              items.length > 0
+                ? km
+                  ? "🛒 មើលកន្ត្រក"
+                  : "🛒 View cart"
+                : km
+                  ? "📋 មើលម៉ឺនុយ"
+                  : "📋 View menu",
             webAppUrl: targetUrl,
             style: "primary",
           },
@@ -1290,6 +1313,35 @@ async function handleStart(
     }
   }
 
+  const postToken = parsePostToken(payload)
+  if (postToken && customer) {
+    // Tracking must never keep a customer out of the shop.
+    await recordChannelPostVisit({
+      storeId: store.id,
+      customerId: customer.id,
+      token: postToken,
+    }).catch((error) => {
+      console.error(
+        JSON.stringify({
+          scope: "channel-post-visit",
+          storeId: store.id,
+          message: error instanceof Error ? error.message : "Error",
+        })
+      )
+    })
+  }
+
+  const linkedItems = parseItemsStartPayload(payload)
+  if (linkedItems.length > 0) {
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen ?? undefined,
+      customer?.languageCode ?? ctx.from?.language_code
+    )
+    await sendMiniAppMenuPrompt(ctx, store, locale, { items: linkedItems })
+    return
+  }
+
   const deepLinkedProductId = parseProductDeepLink(payload)
   if (deepLinkedProductId) {
     const locale = resolveBotLocale(
@@ -1302,7 +1354,7 @@ async function handleStart(
     })
     return
   }
-  if (payload === "products" || payload === "catalog") {
+  if (isCatalogDeepLink(payload)) {
     const locale = resolveBotLocale(
       store.botUiConfigJson,
       screen ?? undefined,

@@ -94,7 +94,7 @@ export async function getTmaAdminOverview(input: {
     db
       .select({
         paidOrderCount: sql<number>`count(*) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded'))::int`,
-        paidRevenueMinor: sql<string>`coalesce(sum(${orders.totalMinor}) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded')), 0)::bigint`,
+        paidRevenueMinor: sql<string>`coalesce(sum(${orders.totalMinor} - ${orders.refundedMinor}) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded')), 0)::bigint`,
       })
       .from(orders)
       .where(

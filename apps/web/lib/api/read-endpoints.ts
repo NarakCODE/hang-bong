@@ -17,6 +17,7 @@ import {
   channelEntitlementSummarySchema,
   channelProviderSchema,
   conversationListQuerySchema,
+  channelPostListSchema,
   customerAcquisitionDtoSchema,
   customerDetailDtoSchema,
   customerLabelDtoSchema,
@@ -1010,6 +1011,23 @@ export function createReadApi(transport: ReadTransport) {
         transport.data(
           `${storePath(storeId)}/orders/${requireUuid(orderId, "Order id")}/document-context`,
           orderDocumentContextSchema,
+          call
+        )
+      )
+    },
+
+    listChannelPosts(
+      storeId: string,
+      query: { page: number; limit: number },
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          storePath(
+            storeId,
+            `/channel-posts?page=${query.page}&limit=${query.limit}`
+          ),
+          channelPostListSchema,
           call
         )
       )

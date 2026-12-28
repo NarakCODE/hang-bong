@@ -5,6 +5,7 @@ import { MiniAppStorefront } from "@/components/storefront/mini-app-storefront"
 import { StorefrontUnavailable } from "@/components/storefront/storefront-unavailable"
 import { loadPublicStorefront } from "@/lib/api/storefront"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { resolveShopLink } from "@/lib/shop-link"
 
 const getCachedStorefront = cache((slug: string) => loadPublicStorefront(slug))
 
@@ -46,15 +47,22 @@ export async function generateMetadata({
 
 export default async function StorefrontPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const { slug } = await params
+  const [{ slug }, query] = await Promise.all([params, searchParams])
   const loaded = await getCachedStorefront(slug)
 
   if (!loaded.ok) {
     return <StorefrontUnavailable message={loaded.message} />
   }
 
-  return <MiniAppStorefront data={loaded.data} />
+  return (
+    <MiniAppStorefront
+      data={loaded.data}
+      linkTarget={resolveShopLink(loaded.data.products, query)}
+    />
+  )
 }

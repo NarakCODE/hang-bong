@@ -95,6 +95,8 @@ interface CheckoutModalProps {
   inTelegram: boolean
   initData: string
   startBotUrl: string | null
+  /** The bot link brings the cart along. */
+  carriesCart: boolean
   cartSummary: CartSummary
   fulfillmentMode: OrderFulfillmentMode
   pickupEnabled: boolean
@@ -209,6 +211,7 @@ export function CheckoutModal({
   inTelegram,
   initData,
   startBotUrl,
+  carriesCart,
   cartSummary,
   fulfillmentMode,
   pickupEnabled,
@@ -506,8 +509,9 @@ export function CheckoutModal({
                     Open inside Telegram to place an order
                   </p>
                   <p className="text-body-regular">
-                    Send /start to the store bot in Telegram, then open the Mini
-                    App from the chat menu.
+                    {carriesCart
+                      ? "Your cart comes with you. In Telegram, tap Start, then View cart."
+                      : "Tap Start in Telegram, open the shop from the chat, then add your items there."}
                   </p>
                 </div>
                 {startBotUrl ? (
@@ -519,7 +523,7 @@ export function CheckoutModal({
                     size="small"
                     trailingIcon={RiExternalLinkLine}
                   >
-                    Start bot in Telegram
+                    Continue in Telegram
                   </ButtonLink>
                 ) : null}
               </div>

@@ -33,7 +33,9 @@ export {
   type BroadcastPageQuery,
 } from "@/hooks/use-broadcasts"
 export {
+  CHANNEL_POSTS_PAGE_SIZE,
   useApplyBotFlowTemplate,
+  useChannelPosts,
   useCreateStoreWebhook,
   useCustomerAcquisition,
   useDeleteStoreWebhook,

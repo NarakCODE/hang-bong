@@ -3,6 +3,9 @@ import { formatMinor, type Currency } from "./money.js"
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Random letters and digits; the longest link stays under Telegram's 64. */
+const POST_TOKEN_RE = /^[A-Za-z0-9]{8,24}$/
+
 export type ChannelProductVariantSnapshot = {
   title: string
   priceMinor: number
@@ -18,6 +21,8 @@ export type ChannelProductCardInput = {
   description?: string | null
   active: boolean
   variants: ChannelProductVariantSnapshot[]
+  /** Marks the button, so a tap can be traced back to this post. */
+  postToken?: string | null
 }
 
 export type ChannelProductCard = {
@@ -33,22 +38,44 @@ export function normalizeBotUsername(username: string): string {
 
 export function buildProductDeepLink(
   botUsername: string,
-  productId: string
+  productId: string,
+  postToken?: string | null
 ): string {
   const clean = normalizeBotUsername(botUsername)
-  return `https://t.me/${clean}?start=p_${productId}`
+  const suffix = postToken ? `_${postToken}` : ""
+  return `https://t.me/${clean}?start=p_${productId}${suffix}`
 }
 
-export function buildCatalogDeepLink(botUsername: string): string {
+export function buildCatalogDeepLink(
+  botUsername: string,
+  postToken?: string | null
+): string {
   const clean = normalizeBotUsername(botUsername)
-  return `https://t.me/${clean}?start=catalog`
+  const suffix = postToken ? `_${postToken}` : ""
+  return `https://t.me/${clean}?start=catalog${suffix}`
 }
 
 export function parseProductDeepLink(payload: string): string | null {
+  const match = /^p_([^_]+)(?:_(.+))?$/.exec(payload.trim())
+  if (!match?.[1] || !UUID_RE.test(match[1])) return null
+  if (match[2] !== undefined && !POST_TOKEN_RE.test(match[2])) return null
+  return match[1]
+}
+
+export function isCatalogDeepLink(payload: string): boolean {
   const trimmed = payload.trim()
-  if (!trimmed.startsWith("p_")) return null
-  const candidate = trimmed.slice(2)
-  return UUID_RE.test(candidate) ? candidate : null
+  return (
+    trimmed === "products" ||
+    trimmed === "catalog" ||
+    (trimmed.startsWith("catalog_") &&
+      POST_TOKEN_RE.test(trimmed.slice("catalog_".length)))
+  )
+}
+
+/** The channel post a `/start` payload came from, when its button named one. */
+export function parsePostToken(payload: string): string | null {
+  const match = /^(?:catalog|p_[^_]+)_(.+)$/.exec(payload.trim())
+  return match?.[1] && POST_TOKEN_RE.test(match[1]) ? match[1] : null
 }
 
 function escapeHtml(value: string): string {
@@ -141,7 +168,7 @@ export function buildChannelProductCard(
       buttonText: input.active
         ? "❌ Out of Stock · Browse Shop"
         : "🛍 Browse Shop",
-      buttonUrl: buildCatalogDeepLink(input.botUsername),
+      buttonUrl: buildCatalogDeepLink(input.botUsername, input.postToken),
       soldOut: true,
     }
   }
@@ -149,7 +176,11 @@ export function buildChannelProductCard(
   return {
     captionHtml,
     buttonText: "🛒 Order Now",
-    buttonUrl: buildProductDeepLink(input.botUsername, input.productId),
+    buttonUrl: buildProductDeepLink(
+      input.botUsername,
+      input.productId,
+      input.postToken
+    ),
     soldOut: false,
   }
 }
