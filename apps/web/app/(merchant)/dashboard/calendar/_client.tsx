@@ -37,6 +37,7 @@ import {
   ResourceIndexHeader,
   ResourceIndexPage,
 } from "@/components/dashboard/resource-index-layout"
+import { PickerThumb } from "@/components/inbox/order-product-picker"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useContentCalendar } from "@/hooks"
 import { chipColor } from "@/lib/chip-color"
@@ -56,6 +57,8 @@ import {
   type CalendarView,
 } from "@/lib/content-calendar"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { toSafeMediaUrl } from "@/lib/media-url"
+import { productPickerInfo, type ProductPickerInfo } from "@/lib/product-post"
 
 const MONTH_CELL_POSTS = 3
 
@@ -268,6 +271,58 @@ function Agenda({
   )
 }
 
+function ProductOption({
+  name,
+  imageUrl,
+  info,
+  isKm,
+}: {
+  name: string
+  imageUrl?: string | null
+  info: ProductPickerInfo
+  isKm: boolean
+}) {
+  const stock =
+    info.state === "draft"
+      ? isKm
+        ? "សេចក្តីព្រាង"
+        : "Draft"
+      : info.state === "sold_out"
+        ? isKm
+          ? "អស់ស្តុក"
+          : "Sold out"
+        : isKm
+          ? `នៅសល់ ${info.available}`
+          : `${info.available} left`
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+      <PickerThumb src={toSafeMediaUrl(imageUrl)} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          title={name}
+          className="truncate text-body-medium leading-relaxed text-text-primary"
+        >
+          {name}
+        </span>
+        <span
+          className={cx(
+            "truncate text-body-2-regular tabular-nums",
+            info.state === "sold_out"
+              ? "text-text-error-primary"
+              : "text-text-secondary",
+            isKm && "leading-relaxed"
+          )}
+        >
+          {stock}
+        </span>
+      </span>
+      <span className="shrink-0 text-body-regular text-text-primary tabular-nums">
+        {info.price}
+      </span>
+    </span>
+  )
+}
+
 /** Starts a post: the caption and the time are chosen on the next page. */
 function PickProductModal({
   day,
@@ -279,16 +334,27 @@ function PickProductModal({
   onClose: () => void
 }) {
   const router = useRouter()
-  const { products } = useHangBong()
+  const { activeStore, products } = useHangBong()
   const [productId, setProductId] = React.useState<string | null>(null)
   const options = React.useMemo(
     () =>
-      products.map((product) => ({
-        id: product.id,
-        label: (isKm && product.nameKm) || product.name,
-        keywords: [product.name, product.nameKm],
-      })),
-    [products, isKm]
+      products.map((product) => {
+        const label = (isKm && product.nameKm) || product.name
+        return {
+          id: product.id,
+          label,
+          keywords: [product.name, product.nameKm],
+          content: (
+            <ProductOption
+              name={label}
+              imageUrl={product.imageUrl}
+              info={productPickerInfo(product, activeStore.currency)}
+              isKm={isKm}
+            />
+          ),
+        }
+      }),
+    [products, activeStore.currency, isKm]
   )
   return (
     <Modal isOpen size="sm" onOpenChange={(open) => !open && onClose()}>

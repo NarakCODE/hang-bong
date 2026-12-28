@@ -76,7 +76,7 @@ export function useOrderCatalog({
   return { products, searching: searchedFor !== trimmed }
 }
 
-function PickerThumb({ src }: { src?: string | null }) {
+export function PickerThumb({ src }: { src?: string | null }) {
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
   if (src && failedSrc !== src) {
     return (
