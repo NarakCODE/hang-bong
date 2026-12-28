@@ -1,5 +1,5 @@
 /**
- * Pages that moved between Settings and the dashboard. `next.config.ts` turns
+ * Pages that moved inside the dashboard and Settings. `next.config.ts` turns
  * these into redirects, which keep the query string, so bookmarks and links in
  * sent notifications still work.
  */
@@ -21,4 +21,9 @@ export const MOVED_ROUTES: readonly { source: string; destination: string }[] =
       destination: "/dashboard/quick-replies",
     },
     { source: "/dashboard/settings/team", destination: "/dashboard/team" },
+    { source: "/dashboard/calendar", destination: "/dashboard/posts" },
+    {
+      source: "/dashboard/products/:productId/post",
+      destination: "/dashboard/posts/write?product=:productId",
+    },
   ]

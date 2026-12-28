@@ -4,6 +4,7 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
+import { registerBackGuard } from "@/lib/back-guard"
 import {
   getInterceptableAnchorHref,
   registerNavigationGuard,
@@ -48,13 +49,12 @@ export function useLeaveGuard(enabled: boolean) {
         router.push(href)
       })
     }
-    const onPopState = (event: PopStateEvent) => {
-      if (bypassRef.current) return
-      // Capture phase, so this runs before the App Router's own listener.
-      event.stopImmediatePropagation()
+    const unregisterBack = registerBackGuard(() => {
+      if (bypassRef.current) return false
       window.history.pushState(savedState, "", savedUrl)
       prompt(() => window.history.back())
-    }
+      return true
+    })
     const unregister = registerNavigationGuard((_href, proceed) => {
       if (bypassRef.current) return false
       prompt(proceed)
@@ -63,11 +63,10 @@ export function useLeaveGuard(enabled: boolean) {
 
     window.addEventListener("beforeunload", onBeforeUnload)
     document.addEventListener("click", onClick, true)
-    window.addEventListener("popstate", onPopState, true)
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload)
       document.removeEventListener("click", onClick, true)
-      window.removeEventListener("popstate", onPopState, true)
+      unregisterBack()
       unregister()
     }
   }, [enabled, router])

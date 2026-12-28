@@ -74,15 +74,18 @@ export {
   finishPlannedPost,
   getPlannedPost,
   listPlannedPosts,
+  listWaitingPlannedPosts,
   loadPlannedPostContext,
   markPlannedPostPublished,
   plannedPostRecipients,
+  recordPostedPost,
   retryPlannedPost,
   stopLostPlannedPosts,
   updatePlannedPost,
   type PlannedPostContext,
   type PlannedPostRow,
 } from "./planned-posts.js"
+export { listPostedPosts } from "./posted-posts.js"
 export {
   claimDueScheduledBroadcasts,
   claimOrderReminderSent,

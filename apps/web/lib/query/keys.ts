@@ -1,3 +1,5 @@
+import type { PostedPostListQuery } from "@hangbong/contracts"
+
 import {
   canonicalFilters,
   type AdminScope,
@@ -78,8 +80,8 @@ export const queryKeys = {
     ] as const,
   productDetail: (scope: MerchantScope, productId: string) =>
     [...queryKeys.products(scope), "detail", productId] as const,
-  productCaption: (scope: MerchantScope, productId: string) =>
-    [...queryKeys.merchantStore(scope), "product-caption", productId] as const,
+  captionDrafts: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "caption-drafts"] as const,
   stockHistory: (
     scope: MerchantScope,
     filters: { page: number; limit: number }
@@ -164,6 +166,12 @@ export const queryKeys = {
     ] as const,
   plannedPost: (scope: MerchantScope, postId: string) =>
     [...queryKeys.contentCalendar(scope), "post", postId] as const,
+  postedPosts: (scope: MerchantScope, filters: PostedPostListQuery) =>
+    [
+      ...queryKeys.contentCalendar(scope),
+      "posted",
+      canonicalFilters(filters),
+    ] as const,
   channelPosts: (scope: MerchantScope, page: number) =>
     [...queryKeys.merchantStore(scope), "channel-posts", page] as const,
   storeWebhooks: (scope: MerchantScope) =>

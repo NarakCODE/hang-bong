@@ -135,6 +135,7 @@ test("pages moved out of Settings keep their old links working", () => {
   assert.equal(moved.get("/settings/quick-replies"), "/dashboard/quick-replies")
   assert.equal(moved.get("/settings/team"), "/dashboard/team")
   assert.equal(moved.get("/dashboard/billing"), "/settings/billing")
+  assert.equal(moved.get("/dashboard/calendar"), "/dashboard/posts")
   for (const destination of moved.values()) {
     assert.equal(
       moved.has(destination),

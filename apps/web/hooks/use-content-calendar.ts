@@ -2,6 +2,8 @@
 
 import type {
   CreatePlannedPostBody,
+  PostedPostListQuery,
+  RecordPostedBody,
   UpdatePlannedPostBody,
 } from "@hangbong/contracts"
 
@@ -17,6 +19,7 @@ import {
   createPlannedPost,
   deletePlannedPost,
   markPlannedPostPosted,
+  recordPostedPost,
   updatePlannedPost,
 } from "@/lib/api/content-calendar"
 import {
@@ -81,17 +84,51 @@ export function usePlannedPost(
   })
 }
 
-function useRefreshCalendar(storeId: string) {
+/** One page of the posts that are up, with what each one brought in. */
+export function usePostedPosts(
+  storeId: string | undefined,
+  query: PostedPostListQuery,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(
+    storeId,
+    scope
+  )
+  return useApiQuery({
+    queryKey: queryKeys.postedPosts(merchantScope, query),
+    enabled,
+    keepPreviousScope: merchantScope,
+    staleTime: QUERY_POLICIES.orders.staleTime,
+    gcTime: QUERY_POLICIES.orders.gcTime,
+    query: () =>
+      storeId
+        ? clientReads.listPostedPosts(
+            storeId,
+            query,
+            impersonationCall(scope?.impersonationSessionId)
+          )
+        : Promise.resolve(missingId("Store id")),
+  })
+}
+
+/** Loads the calendar, the posted list and what needs the seller again. */
+export function useRefreshCalendar(
+  storeId: string,
+  impersonationSessionId?: string
+) {
   const queryClient = useAppQueryClient()
-  const { scope } = useMerchantQueryScope(storeId)
+  const { scope } = useMerchantQueryScope(storeId, { impersonationSessionId })
   return () =>
     void queryClient.invalidateQueries({
       queryKey: queryKeys.contentCalendar(scope),
     })
 }
 
-export function useSavePlannedPost(storeId: string) {
-  const refresh = useRefreshCalendar(storeId)
+export function useSavePlannedPost(
+  storeId: string,
+  impersonationSessionId?: string
+) {
+  const refresh = useRefreshCalendar(storeId, impersonationSessionId)
   return useApiMutation(
     async (
       input: WithCall<
@@ -110,8 +147,24 @@ export function useSavePlannedPost(storeId: string) {
   )
 }
 
-export function useMarkPlannedPostPosted(storeId: string) {
-  const refresh = useRefreshCalendar(storeId)
+export function useRecordPostedPost(
+  storeId: string,
+  impersonationSessionId?: string
+) {
+  const refresh = useRefreshCalendar(storeId, impersonationSessionId)
+  return useApiMutation(async (input: WithCall<RecordPostedBody>) => {
+    const { body, call } = splitCall(input)
+    const result = await recordPostedPost(storeId, body, call)
+    refresh()
+    return result
+  })
+}
+
+export function useMarkPlannedPostPosted(
+  storeId: string,
+  impersonationSessionId?: string
+) {
+  const refresh = useRefreshCalendar(storeId, impersonationSessionId)
   return useApiMutation(async (input: WithCall<{ postId: string }>) => {
     const { body, call } = splitCall(input)
     const result = await markPlannedPostPosted(storeId, body.postId, call)
@@ -120,8 +173,11 @@ export function useMarkPlannedPostPosted(storeId: string) {
   })
 }
 
-export function useDeletePlannedPost(storeId: string) {
-  const refresh = useRefreshCalendar(storeId)
+export function useDeletePlannedPost(
+  storeId: string,
+  impersonationSessionId?: string
+) {
+  const refresh = useRefreshCalendar(storeId, impersonationSessionId)
   return useApiMutation(async (input: WithCall<{ postId: string }>) => {
     const { body, call } = splitCall(input)
     const result = await deletePlannedPost(storeId, body.postId, call)

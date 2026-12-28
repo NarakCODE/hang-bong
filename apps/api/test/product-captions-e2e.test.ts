@@ -33,8 +33,10 @@ import type {
 import { redis } from "../src/lib/redis.js"
 import { captionLimitRedisKey } from "../src/modules/captions/pure.js"
 import {
+  deleteCaptionDraft,
   generateCaptions,
   getCaptionEditor,
+  listCaptionDrafts,
   saveCaptionDraft,
 } from "../src/modules/captions/service.js"
 import {
@@ -191,6 +193,27 @@ describe("product captions", () => {
     assert.equal(editor.remainingToday, CAPTION_DAILY_LIMIT - 1)
   })
 
+  it("tries once more when the checks refuse the caption", async () => {
+    const before = await getCaptionEditor(storeIds[0]!, productId)
+    const answers = ["ក្រមា $5", "ក្រមាសូត្រ ថ្មី"]
+    let calls = 0
+    const aiClient: AiGenAiClientLike = {
+      interactions: {
+        create: async () => ({
+          output_text: JSON.stringify({ captions: [answers[calls++]] }),
+        }),
+      },
+    }
+    const result = await generateCaptions(storeIds[0]!, productId, options, {
+      aiClient,
+    })
+    assert.equal(calls, 2)
+    assert.deepEqual(result, {
+      captions: ["ក្រមាសូត្រ ថ្មី"],
+      remainingToday: before.remainingToday - 1,
+    })
+  })
+
   it("stops at the daily limit without calling the AI", async () => {
     await redis.set(limitKey(), CAPTION_DAILY_LIMIT)
     const ai = aiAnswering("{}")
@@ -217,7 +240,16 @@ describe("product captions", () => {
     assert.equal(draft?.caption, "Second")
     assert.equal(draft?.goal, "promotion")
 
+    const { drafts } = await listCaptionDrafts(storeIds[0]!)
+    assert.equal(drafts.length, 1)
+    assert.equal(drafts[0]!.productId, productId)
+    assert.equal(drafts[0]!.productName, "Silk scarf")
+    assert.equal(drafts[0]!.caption, "Second")
+
     const other = storeIds[1]!
+    assert.deepEqual((await listCaptionDrafts(other)).drafts, [])
+    await deleteCaptionDraft(other, productId)
+    assert.equal((await listCaptionDrafts(storeIds[0]!)).drafts.length, 1)
     assert.equal((await getCaptionEditor(other, productId)).draft, null)
     await assert.rejects(
       saveCaptionDraft(other, productId, { ...options, caption: "Taken" }),
@@ -227,6 +259,10 @@ describe("product captions", () => {
       generateCaptions(other, productId, options, aiAnswering("{}")),
       { statusCode: 404 }
     )
+
+    await deleteCaptionDraft(storeIds[0]!, productId)
+    await deleteCaptionDraft(storeIds[0]!, productId)
+    assert.deepEqual((await listCaptionDrafts(storeIds[0]!)).drafts, [])
   })
 
   it("posts the caption and remembers it for later edits", async () => {

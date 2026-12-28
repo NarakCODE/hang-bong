@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   RiArchiveLine,
   RiBankLine,
-  RiCalendarLine,
+  RiArticleLine,
   RiChat3Line,
   RiDashboardLine,
   RiFileList3Line,
@@ -225,9 +225,9 @@ function SidebarContents({
       section: "catalog",
     },
     {
-      key: "calendar",
-      href: "/dashboard/calendar",
-      icon: RiCalendarLine,
+      key: "posts",
+      href: "/dashboard/posts",
+      icon: RiArticleLine,
       permission: "catalog:edit",
       section: "catalog",
     },

@@ -109,10 +109,17 @@ function resolveBreadcrumbItems(
       { label: routeTitle },
     ]
   }
+  if (pathname.startsWith("/dashboard/posts/")) {
+    return [
+      { label: catalogLabel, href: "/dashboard/products" },
+      { label: labels.posts, href: "/dashboard/posts" },
+      { label: routeTitle },
+    ]
+  }
   if (
     pathname.startsWith("/dashboard/products") ||
     pathname.startsWith("/dashboard/categories") ||
-    pathname.startsWith("/dashboard/calendar")
+    pathname.startsWith("/dashboard/posts")
   ) {
     return [
       { label: catalogLabel, href: "/dashboard/products" },

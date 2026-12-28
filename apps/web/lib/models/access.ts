@@ -29,7 +29,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     prefix: "/dashboard/auto-replies",
     anyOf: ["builder:edit", "settings:bot"],
   },
-  { prefix: "/dashboard/calendar", anyOf: ["catalog:edit"] },
+  { prefix: "/dashboard/posts", anyOf: ["catalog:edit"] },
   { prefix: "/dashboard/broadcasts", anyOf: ["broadcasts:view"] },
   { prefix: "/dashboard/team", anyOf: ["team:view"] },
   { prefix: "/settings/appearance", allowAllRoles: true },

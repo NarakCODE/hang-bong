@@ -367,7 +367,7 @@ export const NAV_LABELS: Record<
     finance: string
     products: string
     categories: string
-    calendar: string
+    posts: string
     builder: string
     autoReplies: string
     broadcasts: string
@@ -387,7 +387,7 @@ export const NAV_LABELS: Record<
     finance: "Finance",
     products: "Products",
     categories: "Categories",
-    calendar: "Content calendar",
+    posts: "Posts",
     builder: "Chat bot",
     autoReplies: "Auto-replies",
     broadcasts: "Broadcasts",
@@ -406,7 +406,7 @@ export const NAV_LABELS: Record<
     finance: "ហិរញ្ញវត្ថុ",
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
-    calendar: "ប្រតិទិនផុស",
+    posts: "ការផុស",
     builder: "ឆាតបូត",
     autoReplies: "ឆ្លើយតបស្វ័យប្រវត្តិ",
     broadcasts: "ផ្ញើសារជាក្រុម",

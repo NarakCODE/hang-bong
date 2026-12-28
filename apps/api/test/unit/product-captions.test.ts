@@ -66,14 +66,11 @@ describe("AI caption checks", () => {
     )
   })
 
-  it("keeps only usable, different captions", () => {
+  it("keeps the first caption that can be used", () => {
     const raw = JSON.stringify({
-      captions: [" កាហ្វេ ", "កាហ្វេ", "កាហ្វេ 99", "កាហ្វេថ្មី"],
+      captions: ["កាហ្វេ 99", " កាហ្វេ ", "កាហ្វេថ្មី"],
     })
-    assert.deepEqual(parseCaptions(raw, facts, options()), [
-      "កាហ្វេ",
-      "កាហ្វេថ្មី",
-    ])
+    assert.deepEqual(parseCaptions(raw, facts, options()), ["កាហ្វេ"])
     assert.deepEqual(parseCaptions("not json", facts, options()), [])
   })
 
@@ -111,9 +108,7 @@ describe("channel posts with a caption", () => {
   it("never cuts the caption or passes Telegram's limit", () => {
     const caption = "&".repeat(CAPTION_MAX_LENGTH)
     const html = card(caption, "x".repeat(300))
-    const shown = html
-      .replace(/<[^>]+>/g, "")
-      .replace(/&amp;/g, "&")
+    const shown = html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")
     assert.ok(shown.startsWith(caption))
     assert.ok(shown.length <= 1024)
     assert.doesNotMatch(html, /Options/)

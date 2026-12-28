@@ -236,6 +236,20 @@ export async function saveCaptionDraft(
   })
 }
 
+export async function deleteCaptionDraft(
+  storeId: string,
+  productId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/caption`,
+      z.object({ deleted: z.boolean() }),
+      { method: "DELETE", ...call }
+    )
+  )
+}
+
 export async function listStockAdjustments(
   storeId: string,
   query?: z.input<typeof stockAdjustmentListQuerySchema>,
