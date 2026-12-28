@@ -234,7 +234,9 @@ export async function createCheckout(input: CheckoutInput) {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Upload a payment QR before taking QR payments"
+      input.channel === "dashboard"
+        ? "Upload a payment QR before taking QR payments"
+        : "KHQR isn't available at this shop right now. Please choose another way to pay."
     )
   }
 

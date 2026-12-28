@@ -258,15 +258,21 @@ export async function sendQr(
         reply_markup: markup,
       })
     } catch (error) {
-      if (!isTelegramCustomEmojiError(error)) throw error
-      sent = await ctx.replyWithPhoto(source, {
-        caption,
-        parse_mode: "HTML",
-        reply_markup: fallbackReplyMarkup(markup),
-      })
+      if (isTelegramCustomEmojiError(error)) {
+        sent = await ctx.replyWithPhoto(source, {
+          caption,
+          parse_mode: "HTML",
+          reply_markup: fallbackReplyMarkup(markup),
+        })
+      } else if (!(error instanceof GrammyError)) {
+        throw error
+      }
+      // Telegram refused the image. The order exists, so send it as text below.
     }
-    await patchScreen(storeId, chatId, { khqrMessageId: sent.message_id }, cleared)
-    return
+    if (sent) {
+      await patchScreen(storeId, chatId, { khqrMessageId: sent.message_id }, cleared)
+      return
+    }
   }
   const fallbackText = payload
     ? `${caption}\n\n${payload}`

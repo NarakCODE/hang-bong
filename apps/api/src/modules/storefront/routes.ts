@@ -5,6 +5,7 @@ import {
   ERROR_CODES,
   createOrderBodySchema,
   cursorQuerySchema,
+  hasConfiguredKhqr,
   resolveEffectiveCheckoutFlowMode,
   saveStorefrontDraftBodySchema,
   slipBodySchema,
@@ -75,8 +76,12 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       }
     })
   )
+  const khqrAvailable =
+    hasConfiguredKhqr(store.paymentConfigJson) || qrRows.length > 0
   const payway = {
-    enabledMethods: paywayConfig.enabledMethods,
+    enabledMethods: khqrAvailable
+      ? paywayConfig.enabledMethods
+      : paywayConfig.enabledMethods.filter((method) => method !== "khqr"),
     usdToKhrRate: paywayConfig.usdToKhrRate,
     allowDeposits: paywayConfig.allowDeposits,
     defaultDepositPercent: paywayConfig.defaultDepositPercent,

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm"
 
 import {
+  hasConfiguredKhqr,
   normalizeTransactionRef,
   type CreateStoreQrAccountBody,
   type Currency,
@@ -19,6 +20,7 @@ import {
   paymentRequests,
   storeQrAccounts,
   type OrderPaymentProof,
+  type Store,
   type StoreQrAccount,
 } from "./schema.js"
 
@@ -120,6 +122,18 @@ export async function listStoreQrAccounts(
       asc(storeQrAccounts.sortOrder),
       asc(storeQrAccounts.createdAt)
     )
+}
+
+/**
+ * Whether checkout can show this shop's KHQR. Customers must not be offered
+ * KHQR when this is false, because `createCheckout` refuses the order.
+ */
+export async function storeAcceptsKhqr(
+  store: Pick<Store, "id" | "paymentConfigJson">
+): Promise<boolean> {
+  if (hasConfiguredKhqr(store.paymentConfigJson)) return true
+  const accounts = await listStoreQrAccounts(store.id, { activeOnly: true })
+  return accounts.length > 0
 }
 
 export async function resolveStoreQrAccount(

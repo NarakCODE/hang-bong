@@ -18,6 +18,7 @@ import {
   getPublicStoreDelivery,
   getStorePaywayConfigDto,
   orderDrafts,
+  storeAcceptsKhqr,
   type Customer,
   type Store,
 } from "@hangbong/db"
@@ -35,7 +36,7 @@ import { createCheckout } from "../modules/orders/service.js"
 import { walletSummary } from "../modules/wallet/service.js"
 
 import { findVariantInCatalog, type CatalogSnapshot } from "./catalog.js"
-import { resolveBotLocale } from "./i18n.js"
+import { getBotCopy, resolveBotLocale } from "./i18n.js"
 import { inlineRows, welcomeText, type BotButtonSpec } from "./renderer.js"
 import {
   patchScreen,
@@ -384,7 +385,7 @@ async function resolveNextStageFromCart(input: {
   return next
 }
 
-async function buildPaymentLockRows(input: {
+async function buildPaymentLock(input: {
   store: Store
   entitlement: { walletEnabled: boolean }
   customer: Customer
@@ -394,10 +395,12 @@ async function buildPaymentLockRows(input: {
   subtotalMinor: number
   totalMinor: number
   locale: BotLanguage
-}): Promise<BotButtonSpec[][]> {
+}): Promise<{ rows: BotButtonSpec[][]; note: string }> {
   const km = input.locale === "km"
-  const [paywayConfig, wallet] = await Promise.all([
+  const copy = getBotCopy(input.locale)
+  const [paywayConfig, khqrAvailable, wallet] = await Promise.all([
     getStorePaywayConfigDto(input.store.id),
+    storeAcceptsKhqr(input.store),
     input.entitlement.walletEnabled
       ? walletSummary(
           input.store.id,
@@ -420,15 +423,15 @@ async function buildPaymentLockRows(input: {
     (input.waiter.fulfillmentMode === "pickup" || deliveryInfo.supportsCod)
 
   const totalLabel = formatMinor(input.totalMinor, input.store.currency as Currency)
-  const rows: BotButtonSpec[][] = [
-    [
+  const rows: BotButtonSpec[][] = []
+  if (khqrAvailable) {
+    rows.push([
       {
         text: km ? `💳 បង់តាម KHQR · ${totalLabel}` : `💳 Pay by KHQR · ${totalLabel}`,
         data: "w:pay:khqr_direct",
-        style: "primary",
       },
-    ],
-  ]
+    ])
+  }
 
   if (codAllowed) {
     rows.push([
@@ -452,6 +455,15 @@ async function buildPaymentLockRows(input: {
     ])
   }
 
+  const firstMethod = rows[0]?.[0]
+  if (firstMethod) firstMethod.style = "primary"
+  const note = firstMethod ? "" : `\n\n⚠️ ${escapeHtml(copy.noPaymentMethod)}`
+  if (!firstMethod) {
+    rows.push([
+      { text: copy.talkToHumanButton, data: "sup:human", style: "primary" },
+    ])
+  }
+
   const editUrl = miniAppUrlForStore(input.store.slug, "editDraft=1")
   const editBtn: BotButtonSpec = editUrl.startsWith("https://")
     ? { text: km ? "✏️ កែកន្ត្រក" : "✏️ Edit Cart", webAppUrl: editUrl }
@@ -464,7 +476,7 @@ async function buildPaymentLockRows(input: {
       data: "w:cancel",
     },
   ])
-  return rows
+  return { rows, note }
 }
 
 function buildStepPromptSpec(input: {
@@ -796,7 +808,7 @@ export async function saveMiniAppDraftAndHandoff(input: {
             )
           : { deliveryFeeMinor: 0, courierPayableFeeMinor: 0 }
       const totalMinor = subtotalMinor + delivInfo.deliveryFeeMinor
-      const payRows = await buildPaymentLockRows({
+      const payment = await buildPaymentLock({
         store: input.store,
         entitlement: input.entitlement,
         customer: input.customer,
@@ -826,8 +838,8 @@ export async function saveMiniAppDraftAndHandoff(input: {
         chatId,
         kind: "text",
         parseMode: "HTML",
-        text: summaryText,
-        replyRows: payRows.map((row) =>
+        text: `${summaryText}${payment.note}`,
+        replyRows: payment.rows.map((row) =>
           row.map((b) =>
             b.webAppUrl
               ? { text: b.text, webAppUrl: b.webAppUrl, style: b.style }
@@ -975,12 +987,13 @@ export async function showCleanGreetingOrResume(
   )
 }
 
-async function renderCurrentWaiterStep(
+export async function renderCurrentWaiterStep(
   ctx: Context,
   botCtx: BotStoreContext,
   customer: Customer,
   waiter: WaiterCheckoutState,
-  screen: BotScreen
+  screen: BotScreen,
+  inPlace = Boolean(ctx.callbackQuery)
 ): Promise<void> {
   const { store, entitlement } = botCtx
   const locale = resolveBotLocale(
@@ -1015,7 +1028,7 @@ async function renderCurrentWaiterStep(
           )
         : { deliveryFeeMinor: 0, courierPayableFeeMinor: 0 }
     const totalMinor = subtotalMinor + delivInfo.deliveryFeeMinor
-    const rows = await buildPaymentLockRows({
+    const payment = await buildPaymentLock({
       store,
       entitlement,
       customer,
@@ -1041,9 +1054,9 @@ async function renderCurrentWaiterStep(
     })
     await renderText(
       ctx,
-      html,
-      inlineRows(rows, { config: store.botUiConfigJson }),
-      { inPlace: Boolean(ctx.callbackQuery) }
+      `${html}${payment.note}`,
+      inlineRows(payment.rows, { config: store.botUiConfigJson }),
+      { inPlace }
     )
     return
   }
@@ -1082,8 +1095,50 @@ async function renderCurrentWaiterStep(
     ctx,
     spec.text,
     inlineRows(spec.rows, { config: store.botUiConfigJson }),
-    { inPlace: Boolean(ctx.callbackQuery) }
+    { inPlace }
   )
+}
+
+/** Moves the chat cart into the chat checkout, which can take COD orders. */
+export async function startCartInChatCheckout(
+  ctx: Context,
+  botCtx: BotStoreContext,
+  customer: Customer,
+  screen: BotScreen
+): Promise<void> {
+  const chatId = ctx.chat?.id
+  if (!chatId) return
+  const { store } = botCtx
+  const [catalog, delivery] = await Promise.all([
+    publicCatalog(store.id),
+    getPublicStoreDelivery(store.id),
+  ])
+  const lines = resolveLinesFromCatalog(catalog, screen.cart)
+  const waiter = await resolveNextStageFromCart({
+    store,
+    customer,
+    lines,
+    catalog,
+    delivery,
+    waiter: {
+      stage: "fulfillment_mode",
+      draftId: null,
+      items: screen.cart,
+      upsellChecked: false,
+      offeredVariantId: null,
+      fulfillmentMode:
+        classifyCartFulfillment(lines) === "physical" ? "delivery" : "digital",
+      deliveryRateId: null,
+      deliveryZoneId: null,
+      phone: null,
+      address: null,
+      latitude: null,
+      longitude: null,
+      updatedAt: Date.now(),
+    },
+  })
+  const updated = await patchScreen(store.id, chatId, { waiter }, screen)
+  await renderCurrentWaiterStep(ctx, botCtx, customer, waiter, updated)
 }
 
 export async function handleWaiterCallback(

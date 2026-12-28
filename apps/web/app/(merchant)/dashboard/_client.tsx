@@ -46,6 +46,10 @@ import {
   SegmentedBreakdownBar,
   type SegmentedBreakdownItem,
 } from "@/components/dashboard/summary-primitives"
+import {
+  KhqrHiddenNotice,
+  useKhqrHidden,
+} from "@/components/dashboard/khqr-hidden-notice"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   useCustomerAcquisition,
@@ -140,6 +144,7 @@ function DashboardOverviewContent() {
     productsStatus,
     catalogScope,
   } = useHangBong()
+  const khqrHidden = useKhqrHidden()
 
   const viewParam = searchParams.get("view")
   const tabParam = searchParams.get("tab")
@@ -539,6 +544,8 @@ function DashboardOverviewContent() {
 
   const overviewSection = (
     <div className="flex flex-col gap-6">
+      {/* Wider screens show it in the sidebar. */}
+      {khqrHidden ? <KhqrHiddenNotice className="md:hidden" /> : null}
       <div className="min-w-0 rounded-2xl surface-card p-5">
         <div className="flex items-center justify-between gap-4 sm:gap-6">
           <div className="min-w-0 flex-1 space-y-1.5">
