@@ -54,6 +54,8 @@ describe("notification contracts", () => {
       "user.registration_pending",
       "auth.new_login",
       "live_comment.captured",
+      "planned_post.reminder",
+      "planned_post.stopped",
       "system.announcement",
     ])
     assert.deepEqual(NOTIFICATION_SEVERITIES, [

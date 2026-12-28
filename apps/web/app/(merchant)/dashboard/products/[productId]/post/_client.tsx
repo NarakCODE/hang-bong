@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useParams } from "next/navigation"
+import { useParams, useSearchParams } from "next/navigation"
 
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import {
@@ -11,15 +11,17 @@ import {
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ProductPostPage } from "@/components/dashboard/product-post-page"
 import { ButtonNextLink } from "@/components/ui/links"
-import { useCaptionEditor } from "@/hooks"
+import { useCaptionEditor, usePlannedPost } from "@/hooks"
+import { parseDayKey } from "@/lib/content-calendar"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 
 export default function ProductPostPageClient() {
   const params = useParams<{ productId: string }>()
   const productId = params?.productId ?? ""
-  const { activeStore, locale, products, productsStatus, role } =
-    useHangBong()
+  const searchParams = useSearchParams()
+  const plannedId = searchParams.get("planned")
+  const { activeStore, locale, products, productsStatus, role } = useHangBong()
   const impersonation = useImpersonationSession()
   const isKm = locale === "km"
   const canEdit = hasStorePermission(role, "catalog:edit")
@@ -29,27 +31,31 @@ export default function ProductPostPageClient() {
     productId,
     { impersonationSessionId: impersonation?.id }
   )
+  const planned = usePlannedPost(
+    canEdit && product ? activeStore.id : undefined,
+    plannedId,
+    { impersonationSessionId: impersonation?.id }
+  )
 
   if (productsStatus.loading) {
     return (
-      <DashboardRouteSkeleton
-        label={isKm ? "កំពុងផ្ទុក" : "Loading post editor"}
-      />
+      <DashboardRouteSkeleton label={isKm ? "កំពុងផ្ទុក" : "Loading post editor"} />
     )
   }
 
   const loadError = product
-    ? editor.error?.message
+    ? (editor.error ?? planned.error)?.message
     : productsStatus.error
   if (canEdit && loadError) {
-    const retry = product ? editor.refresh : productsStatus.retry
+    const failed = editor.error ? editor : planned
+    const retry = product ? failed.refresh : productsStatus.retry
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
         <DashboardQueryError
           title={isKm ? "មិនអាចផ្ទុកទំព័រនេះបានទេ" : "Could not load this page"}
           message={loadError}
           onRetry={() => void retry()}
-          retrying={product ? editor.refreshing : productsStatus.refreshing}
+          retrying={product ? failed.refreshing : productsStatus.refreshing}
         />
       </div>
     )
@@ -95,19 +101,19 @@ export default function ProductPostPageClient() {
     )
   }
 
-  if (!editor.data) {
+  if (!editor.data || (plannedId && !planned.data)) {
     return (
-      <DashboardRouteSkeleton
-        label={isKm ? "កំពុងផ្ទុក" : "Loading post editor"}
-      />
+      <DashboardRouteSkeleton label={isKm ? "កំពុងផ្ទុក" : "Loading post editor"} />
     )
   }
 
   return (
     <ProductPostPage
-      key={`${activeStore.id}:${product.id}`}
+      key={`${activeStore.id}:${product.id}:${plannedId ?? ""}`}
       product={product}
       editor={editor.data}
+      planned={(plannedId && planned.data) || null}
+      initialDay={parseDayKey(searchParams.get("date"))}
       impersonationSessionId={impersonation?.id}
     />
   )

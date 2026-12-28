@@ -23,6 +23,8 @@ const CATEGORY_BY_TYPE: Record<NotificationType, NotificationCategory> = {
   "inventory.low_stock": "stock",
   "inbox.needs_human": "message",
   "live_comment.captured": "message",
+  "planned_post.reminder": "store",
+  "planned_post.stopped": "store",
   "team.invite_accepted": "team",
   "user.registration_pending": "team",
   "auth.new_login": "team",

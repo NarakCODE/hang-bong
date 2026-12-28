@@ -32,6 +32,9 @@ import type {
   OrderDraftItem,
   OrderFulfillmentMode,
   PaymentConfig,
+  PlannedPostNetwork,
+  PlannedPostProblem,
+  PlannedPostStatus,
   StoreGrowthConfig,
   StorePrintConfig,
   StructuredLocationSnapshotDto,
@@ -1283,6 +1286,51 @@ export const channelPosts = pgTable(
       table.id.desc()
     ),
     index("channel_posts_product_idx").on(table.productId),
+  ]
+)
+
+/** A post on the content calendar. The worker acts on it at its time. */
+export const plannedPosts = pgTable(
+  "planned_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    network: text("network").$type<PlannedPostNetwork>().notNull(),
+    caption: text("caption").notNull(),
+    captionGoal: text("caption_goal").$type<CaptionGoal>(),
+    status: text("status")
+      .$type<PlannedPostStatus>()
+      .notNull()
+      .default("scheduled"),
+    problem: text("problem").$type<PlannedPostProblem>(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    channelPostId: uuid("channel_post_id").references(() => channelPosts.id, {
+      onDelete: "set null",
+    }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("planned_posts_store_scheduled_idx").on(
+      table.storeId,
+      table.scheduledAt
+    ),
+    index("planned_posts_due_idx")
+      .on(table.scheduledAt)
+      .where(sql`${table.status} IN ('scheduled', 'publishing')`),
+    index("planned_posts_product_idx").on(table.productId),
+    index("planned_posts_channel_post_idx").on(table.channelPostId),
   ]
 )
 

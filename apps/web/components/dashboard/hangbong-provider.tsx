@@ -367,6 +367,7 @@ export function MerchantHangBongProvider({
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/products/") ||
     pathname.startsWith("/dashboard/categories") ||
+    pathname.startsWith("/dashboard/calendar") ||
     pathname.startsWith("/dashboard/orders") ||
     pathname.startsWith("/dashboard/builder")
   const needsCategories =
