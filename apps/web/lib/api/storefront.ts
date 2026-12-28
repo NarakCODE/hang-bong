@@ -327,6 +327,36 @@ export async function getActiveStorefrontDraft(
   }
 }
 
+export async function clearStorefrontDraft(
+  slug: string,
+  initData: string
+): Promise<StorefrontResult<null>> {
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}/api/v1/storefront/${encodeURIComponent(slug)}/drafts/active`,
+      {
+        method: "DELETE",
+        headers: {
+          accept: "application/json",
+          authorization: `tma ${initData.trim()}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      }
+    )
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as unknown
+      return {
+        ok: false,
+        message: extractError(payload, "Could not clear your cart. Try again."),
+      }
+    }
+    return { ok: true, data: null }
+  } catch {
+    return { ok: false, message: "HangBong API is unavailable." }
+  }
+}
+
 export async function saveStorefrontDraft(
   slug: string,
   initData: string,

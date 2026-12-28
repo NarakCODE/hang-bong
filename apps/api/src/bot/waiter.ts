@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
 import { Keyboard, type Context } from "grammy"
 
 import {
@@ -232,6 +232,37 @@ export async function getActiveMiniAppDraft(input: {
     }
   }
   return { draftId: latestDraft.id, items }
+}
+
+/**
+ * Empties the cart the customer saved from the Mini App, so it does not load
+ * again. Drafts that staff wrote for the customer stay.
+ */
+export async function clearMiniAppDraft(input: {
+  storeId: string
+  customerId: string
+}): Promise<void> {
+  await db
+    .update(orderDrafts)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(
+      and(
+        eq(orderDrafts.storeId, input.storeId),
+        eq(orderDrafts.customerId, input.customerId),
+        eq(orderDrafts.status, "draft"),
+        isNull(orderDrafts.createdByUserId)
+      )
+    )
+
+  const tgContact = await findCustomerChannelContact(
+    input.storeId,
+    input.customerId,
+    "telegram"
+  )
+  const chatId = tgContact ? Number(tgContact.externalUserId) : Number.NaN
+  if (Number.isSafeInteger(chatId)) {
+    await patchScreen(input.storeId, chatId, { waiter: null, cart: [] })
+  }
 }
 
 async function persistOrderDraftRecord(input: {
