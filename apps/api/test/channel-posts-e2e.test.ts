@@ -19,6 +19,7 @@ import {
   ensureDefaultOrganizationForStore,
   getDb,
   listChannelPostStats,
+  listPostedPosts,
   orders,
   productVariants,
   products,
@@ -299,6 +300,32 @@ describe("orders from Telegram channel posts", () => {
     assert.equal(oldest!.visitorCount, 1)
     assert.equal(oldest!.orderCount, 1)
     assert.deepEqual(oldest!.paidRevenue, [])
+
+    const list = { page: 1, limit: 20, search: "", sort: "revenue" as const }
+    const posted = await listPostedPosts(store.id, list, { withStats: true })
+    assert.deepEqual(
+      posted.posts.map((item) => item.id),
+      [second.id, first.id]
+    )
+    assert.deepEqual(posted.posts[0]!.stats?.paidRevenue, [
+      { currency: "USD", amountMinor: net },
+    ])
+    // One customer tapped both posts, and counts once.
+    assert.deepEqual(posted.summary, {
+      postCount: 2,
+      visitorCount: 1,
+      orderCount: 2,
+      paidOrderCount: 1,
+      paidRevenue: [{ currency: "USD", amountMinor: net }],
+      best: {
+        productName: "Silk scarf",
+        productNameKm: "",
+        paidRevenue: [{ currency: "USD", amountMinor: net }],
+      },
+    })
+    const limited = await listPostedPosts(store.id, list, { withStats: false })
+    assert.equal(limited.summary, null)
+    assert.ok(limited.posts.every((item) => item.stats === null))
 
     const analytics = await getStoreAnalytics(store.id, "today")
     assert.equal(analytics.paidRevenueMinor, net)

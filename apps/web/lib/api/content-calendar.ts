@@ -3,6 +3,7 @@
 import {
   createPlannedPostBodySchema,
   plannedPostSchema,
+  recordPostedBodySchema,
   updatePlannedPostBodySchema,
 } from "@hangbong/contracts"
 import { z } from "zod"
@@ -33,6 +34,23 @@ export async function createPlannedPost(
       body: parsed.data,
       ...call,
     })
+  })
+}
+
+/** Records a post that the seller put up by hand on another network. */
+export async function recordPostedPost(
+  storeId: string,
+  input: z.input<typeof recordPostedBodySchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = recordPostedBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `/api/v1/stores/${requireUuid(storeId, "Store id")}/posted-posts`,
+      plannedPostSchema,
+      { method: "POST", body: parsed.data, ...call }
+    )
   })
 }
 

@@ -1,9 +1,10 @@
-import { and, eq } from "drizzle-orm"
+import { and, desc, eq } from "drizzle-orm"
 
 import {
   CAPTION_DAILY_LIMIT,
   ERROR_CODES,
   type CaptionDraftDto,
+  type CaptionDraftListDto,
   type CaptionEditorDto,
   type CaptionOptions,
   type GeneratedCaptionsDto,
@@ -36,6 +37,7 @@ import {
   buildCaptionSystemInstruction,
   CAPTION_MAX_OUTPUT_TOKENS,
   CAPTION_RESPONSE_JSON_SCHEMA,
+  CAPTION_RETRY_MIN_MS,
   CAPTION_TIMEOUT_MS,
   captionLimitRedisKey,
   parseCaptions,
@@ -102,12 +104,24 @@ async function loadProductFacts(
   }
 }
 
+/** Whether AI can write for this shop, and how often it still may today. */
+async function captionAllowance(
+  storeId: string
+): Promise<Omit<CaptionEditorDto, "draft">> {
+  const key = captionLimitRedisKey(storeId, getPhnomPenhClock().dateKey)
+  const used = await redis.get(key).catch(() => null)
+  return {
+    aiAvailable: resolveAiClient() !== null,
+    remainingToday: Math.max(0, CAPTION_DAILY_LIMIT - Number(used ?? 0)),
+    dailyLimit: CAPTION_DAILY_LIMIT,
+  }
+}
+
 export async function getCaptionEditor(
   storeId: string,
   productId: string
 ): Promise<CaptionEditorDto> {
-  const key = captionLimitRedisKey(storeId, getPhnomPenhClock().dateKey)
-  const [[draft], used] = await Promise.all([
+  const [[draft], allowance] = await Promise.all([
     db
       .select()
       .from(productCaptionDrafts)
@@ -118,14 +132,54 @@ export async function getCaptionEditor(
         )
       )
       .limit(1),
-    redis.get(key).catch(() => null),
+    captionAllowance(storeId),
+  ])
+  return { draft: draft ? toDraft(draft) : null, ...allowance }
+}
+
+export async function listCaptionDrafts(
+  storeId: string
+): Promise<CaptionDraftListDto> {
+  const [rows, allowance] = await Promise.all([
+    db
+      .select({
+        draft: productCaptionDrafts,
+        productName: products.name,
+        productNameKm: products.nameKm,
+      })
+      .from(productCaptionDrafts)
+      .innerJoin(products, eq(products.id, productCaptionDrafts.productId))
+      .where(eq(productCaptionDrafts.storeId, storeId))
+      .orderBy(
+        desc(productCaptionDrafts.updatedAt),
+        productCaptionDrafts.productId
+      )
+      .limit(1_000),
+    captionAllowance(storeId),
   ])
   return {
-    draft: draft ? toDraft(draft) : null,
-    aiAvailable: resolveAiClient() !== null,
-    remainingToday: Math.max(0, CAPTION_DAILY_LIMIT - Number(used ?? 0)),
-    dailyLimit: CAPTION_DAILY_LIMIT,
+    drafts: rows.map(({ draft, ...product }) => ({
+      productId: draft.productId,
+      ...product,
+      ...toDraft(draft),
+    })),
+    ...allowance,
   }
+}
+
+/** Deleting a draft that is already gone is fine: the result is the same. */
+export async function deleteCaptionDraft(
+  storeId: string,
+  productId: string
+): Promise<void> {
+  await db
+    .delete(productCaptionDrafts)
+    .where(
+      and(
+        eq(productCaptionDrafts.productId, productId),
+        eq(productCaptionDrafts.storeId, storeId)
+      )
+    )
 }
 
 export async function saveCaptionDraft(
@@ -201,8 +255,9 @@ export async function generateCaptions(
   }
 
   const reserved = await reserveRequest(storeId)
-  let captions: string[] = []
-  try {
+  const deadline = Date.now() + (deps?.timeoutMs ?? CAPTION_TIMEOUT_MS)
+  // The checks can refuse the only caption, so there is time for another try.
+  const write = async (timeoutMs: number): Promise<string[]> => {
     const interaction = await callInteractionWithTimeout(
       aiClient,
       {
@@ -217,13 +272,21 @@ export async function generateCaptions(
           schema: CAPTION_RESPONSE_JSON_SCHEMA,
         },
       },
-      deps?.timeoutMs ?? CAPTION_TIMEOUT_MS
+      timeoutMs
     )
-    captions = parseCaptions(
+    return parseCaptions(
       extractInteractionOutputText(interaction) ?? "",
       facts,
       options
     )
+  }
+  let captions: string[] = []
+  try {
+    captions = await write(deadline - Date.now())
+    const left = deadline - Date.now()
+    if (captions.length === 0 && left >= CAPTION_RETRY_MIN_MS) {
+      captions = await write(left)
+    }
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -239,7 +302,7 @@ export async function generateCaptions(
     throw new AppError(
       ERROR_CODES.INTERNAL,
       502,
-      "Could not write captions this time. Please try again."
+      "Could not write a caption this time. Please try again."
     )
   }
   return { captions, remainingToday: reserved.remaining }

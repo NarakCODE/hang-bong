@@ -9,6 +9,9 @@ import {
   type CreatePlannedPostBody,
   type PlannedPostDto,
   type PlannedPostNetwork,
+  type PostedPostListDto,
+  type PostedPostListQuery,
+  type RecordPostedBody,
   type UpdatePlannedPostBody,
 } from "@hangbong/contracts"
 import {
@@ -19,8 +22,11 @@ import {
   getPlannedPost as findPlannedPost,
   listCalendarChannelPosts,
   listPlannedPosts,
+  listPostedPosts,
+  listWaitingPlannedPosts,
   markPlannedPostPublished,
   products,
+  recordPostedPost,
   stores,
   updatePlannedPost as savePlannedPost,
 } from "@hangbong/db"
@@ -78,17 +84,32 @@ async function assertCanPostTo(
   }
 }
 
+async function assertProduct(
+  storeId: string,
+  productId: string
+): Promise<void> {
+  const [product] = await getDb()
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+    .limit(1)
+  if (!product) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
+  }
+}
+
 export async function getContentCalendar(
   storeId: string,
   query: ContentCalendarQuery,
   options: { withStats: boolean }
 ): Promise<ContentCalendarDto> {
   const range = { from: new Date(query.from), to: new Date(query.to) }
-  const [planned, channelPosts] = await Promise.all([
+  const [planned, channelPosts, needsYou] = await Promise.all([
     listPlannedPosts(storeId, range),
     listCalendarChannelPosts(storeId, range, options),
+    listWaitingPlannedPosts(storeId),
   ])
-  return { planned, channelPosts }
+  return { planned, channelPosts, needsYou }
 }
 
 export async function getPlannedPost(
@@ -108,23 +129,12 @@ export async function createPlannedPost(
   body: CreatePlannedPostBody
 ): Promise<PlannedPostDto> {
   const scheduledAt = parsePlannedTime(body.scheduledAt)
-  const [[product]] = await Promise.all([
-    getDb()
-      .select({ id: products.id })
-      .from(products)
-      .where(
-        and(eq(products.id, body.productId), eq(products.storeId, storeId))
-      )
-      .limit(1),
-    assertCanPostTo(storeId, body.network),
-  ])
-  if (!product) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
-  }
+  await assertCanPostTo(storeId, body.network)
+  await assertProduct(storeId, body.productId)
   const postId = await insertPlannedPost(
     {
       storeId,
-      productId: product.id,
+      productId: body.productId,
       network: body.network,
       caption: body.caption,
       captionGoal: body.goal ?? null,
@@ -141,6 +151,31 @@ export async function createPlannedPost(
     )
   }
   return getPlannedPost(storeId, postId)
+}
+
+export async function recordPosted(
+  storeId: string,
+  userId: string,
+  body: RecordPostedBody
+): Promise<PlannedPostDto> {
+  await assertProduct(storeId, body.productId)
+  const postId = await recordPostedPost({
+    storeId,
+    productId: body.productId,
+    network: body.network,
+    caption: body.caption,
+    captionGoal: body.goal ?? null,
+    createdBy: userId,
+  })
+  return getPlannedPost(storeId, postId)
+}
+
+export async function getPostedPosts(
+  storeId: string,
+  query: PostedPostListQuery,
+  options: { withStats: boolean }
+): Promise<PostedPostListDto> {
+  return listPostedPosts(storeId, query, options)
 }
 
 /** Explains why a change did not go through: gone, or already posted. */

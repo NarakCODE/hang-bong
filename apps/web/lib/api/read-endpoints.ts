@@ -1,8 +1,10 @@
 import {
   adminAuditLogQuerySchema,
-  captionEditorSchema,
+  captionDraftListSchema,
   contentCalendarSchema,
   plannedPostSchema,
+  postedPostListSchema,
+  type PostedPostListQuery,
   adminBillingSubmissionsQuerySchema,
   adminCountryAccessPolicyDtoSchema,
   adminDeadLetterOutboxItemSchema,
@@ -1066,11 +1068,32 @@ export function createReadApi(transport: ReadTransport) {
       )
     },
 
-    getCaptionEditor(storeId: string, productId: string, call?: ApiCall) {
+    listPostedPosts(
+      storeId: string,
+      query: PostedPostListQuery,
+      call?: ApiCall
+    ) {
+      const params = new URLSearchParams({
+        page: String(query.page),
+        limit: String(query.limit),
+        sort: query.sort,
+      })
+      if (query.search) params.set("search", query.search)
+      if (query.network) params.set("network", query.network)
       return settle(() =>
         transport.data(
-          `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/caption`,
-          captionEditorSchema,
+          storePath(storeId, `/posted-posts?${params.toString()}`),
+          postedPostListSchema,
+          call
+        )
+      )
+    },
+
+    listCaptionDrafts(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/caption-drafts"),
+          captionDraftListSchema,
           call
         )
       )

@@ -2288,7 +2288,7 @@ export function ProductFormPage({
                         variant="secondary"
                         size="small"
                         leadingIcon={RiQuillPenLine}
-                        href={`/dashboard/products/${product.id}/post`}
+                        href={`/dashboard/posts/write?product=${product.id}`}
                         disabled={saving || deleting}
                       >
                         {locale === "km" ? "សរសេរការផុស" : "Write a post"}

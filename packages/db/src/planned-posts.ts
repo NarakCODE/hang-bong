@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  desc,
   eq,
   gte,
   inArray,
@@ -83,6 +84,51 @@ export async function listPlannedPosts(
     .orderBy(asc(plannedPosts.scheduledAt), asc(plannedPosts.id))
     .limit(1_000)
   return rows.map((row) => toDto(row.post, row.product))
+}
+
+/** Posts of any day that the seller still has to deal with. */
+export async function listWaitingPlannedPosts(
+  storeId: string
+): Promise<PlannedPostDto[]> {
+  const rows = await getDb()
+    .select(withProduct)
+    .from(plannedPosts)
+    .innerJoin(products, eq(products.id, plannedPosts.productId))
+    .where(
+      and(
+        eq(plannedPosts.storeId, storeId),
+        inArray(plannedPosts.status, ["reminded", "stopped"])
+      )
+    )
+    .orderBy(desc(plannedPosts.scheduledAt), asc(plannedPosts.id))
+    .limit(100)
+  return rows.map((row) => toDto(row.post, row.product))
+}
+
+/** Records a post that the seller put up by hand, outside HangBong. */
+export async function recordPostedPost(
+  input: Pick<
+    typeof plannedPosts.$inferInsert,
+    | "storeId"
+    | "productId"
+    | "network"
+    | "caption"
+    | "captionGoal"
+    | "createdBy"
+  >
+): Promise<string> {
+  const now = new Date()
+  const [created] = await getDb()
+    .insert(plannedPosts)
+    .values({
+      ...input,
+      status: "published",
+      scheduledAt: now,
+      publishedAt: now,
+    })
+    .returning({ id: plannedPosts.id })
+  if (!created) throw new Error("Post was not recorded")
+  return created.id
 }
 
 export async function getPlannedPost(

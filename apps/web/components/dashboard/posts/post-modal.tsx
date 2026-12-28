@@ -4,7 +4,6 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { RiFileCopyLine } from "@remixicon/react"
 
-import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
@@ -16,23 +15,25 @@ import {
 } from "@workspace/ui/components/base/modal/modal"
 import { cx } from "@workspace/ui/utils/cx"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import {
+  PostStatusChip,
+  PostThumb,
+  productPhoto,
+} from "@/components/dashboard/posts/post-parts"
+import { usePostActions } from "@/components/dashboard/posts/use-post-actions"
 import { TextNextLink } from "@/components/ui/links"
-import { useDeletePlannedPost, useMarkPlannedPostPosted } from "@/hooks"
-import { resolveClientAppOrigin } from "@/lib/app-url"
-import { chipColor } from "@/lib/chip-color"
+import { useDeletePlannedPost } from "@/hooks"
 import {
   formatPostDateTime,
   NETWORK_LABELS,
-  POST_STATUS,
   PROBLEM_LABELS,
   type CalendarItem,
 } from "@/lib/content-calendar"
-import { formatMoney } from "@/lib/hangbong-types"
-import { buildProductPostPreview } from "@/lib/product-post"
+import { formatPaidRevenue, keepPostCopy, writePostHref } from "@/lib/posts"
 import { toast } from "@/lib/toast"
 
-/** One post of the calendar: what it says, how it did, and what to do next. */
-export function CalendarPostModal({
+/** One post: what it says, how it did, and what to do next. */
+export function PostModal({
   item,
   isKm,
   impersonationSessionId,
@@ -46,45 +47,19 @@ export function CalendarPostModal({
   const router = useRouter()
   const { activeStore, products } = useHangBong()
   const [confirmDelete, setConfirmDelete] = React.useState(false)
-  const remove = useDeletePlannedPost(activeStore.id)
-  const markPosted = useMarkPlannedPostPosted(activeStore.id)
+  const remove = useDeletePlannedPost(activeStore.id, impersonationSessionId)
+  const { copyPost, confirmPosted, isConfirming } = usePostActions(
+    isKm,
+    impersonationSessionId
+  )
 
   const { planned, channelPost } = item
-  const status = POST_STATUS[item.status]
   const stats = channelPost?.stats
-  const product = products.find((entry) => entry.id === planned?.productId)
+  const product = products.find((entry) => entry.id === item.productId)
   const canChange =
     planned !== null &&
     ["scheduled", "stopped", "reminded"].includes(planned.status)
   const isReminder = planned?.status === "reminded"
-
-  const handleCopy = async () => {
-    if (!product || !planned) return
-    const { copyText } = buildProductPostPreview({
-      product,
-      currency: activeStore.currency,
-      caption: planned.caption,
-      shopLink: `${resolveClientAppOrigin()}/s/${encodeURIComponent(activeStore.slug)}?product=${product.id}`,
-    })
-    try {
-      await navigator.clipboard.writeText(copyText)
-      toast.success(isKm ? "បានចម្លងការផុស" : "Post copied")
-    } catch {
-      toast.warning(isKm ? "មិនអាចចម្លងបានទេ" : "Could not copy the post")
-    }
-  }
-
-  const handlePosted = async () => {
-    if (!planned) return
-    const result = await markPosted.mutate({
-      postId: planned.id,
-      impersonationSessionId,
-    })
-    if (result.ok) onClose()
-    else {
-      toast.warning(isKm ? "មិនអាចរក្សាទុកបានទេ" : result.message)
-    }
-  }
 
   const handleDelete = async () => {
     if (!planned) return
@@ -129,13 +104,11 @@ export function CalendarPostModal({
       />
       <ModalBody>
         <div className="flex flex-col gap-4">
-          <Chip
-            variant="bold"
-            color={chipColor(status.tone)}
-            className={cx("self-start", isKm && "leading-relaxed")}
-          >
-            {isKm ? status.km : status.en}
-          </Chip>
+          <PostStatusChip
+            status={item.status}
+            isKm={isKm}
+            className="self-start"
+          />
           {planned?.problem ? (
             <p
               className={cx(
@@ -147,9 +120,12 @@ export function CalendarPostModal({
             </p>
           ) : null}
           {item.caption ? (
-            <p className="max-h-60 overflow-y-auto rounded-xl bg-background-secondary-default px-3 py-2.5 text-body-regular leading-relaxed wrap-break-word whitespace-pre-wrap text-text-primary">
-              {item.caption}
-            </p>
+            <div className="flex min-w-0 items-start gap-3">
+              <PostThumb src={productPhoto(product)} className="size-20" />
+              <p className="max-h-60 min-w-0 flex-1 overflow-y-auto rounded-xl bg-background-secondary-default px-3 py-2.5 text-body-regular leading-relaxed wrap-break-word whitespace-pre-wrap text-text-primary">
+                {item.caption}
+              </p>
+            </div>
           ) : null}
           {stats ? (
             <dl className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-4">
@@ -162,13 +138,7 @@ export function CalendarPostModal({
                 ],
                 [
                   isKm ? "ចំណូល" : "Paid revenue",
-                  stats.paidRevenue.length > 0
-                    ? stats.paidRevenue
-                        .map((entry) =>
-                          formatMoney(entry.amountMinor, entry.currency)
-                        )
-                        .join(" + ")
-                    : formatMoney(0, activeStore.currency),
+                  formatPaidRevenue(stats.paidRevenue, activeStore.currency),
                 ],
               ].map(([label, value]) => (
                 <div key={label} className="flex min-w-0 flex-col">
@@ -197,12 +167,12 @@ export function CalendarPostModal({
               {isKm ? "បើកក្នុង Telegram" : "Open in Telegram"}
             </TextNextLink>
           ) : null}
-          {isReminder && product ? (
+          {planned && isReminder && product ? (
             <Button
               variant="secondary"
               className="self-start"
               leadingIcon={RiFileCopyLine}
-              onClick={() => void handleCopy()}
+              onClick={() => void copyPost(planned)}
             >
               {isKm ? "ចម្លងការផុស" : "Copy post"}
             </Button>
@@ -218,7 +188,10 @@ export function CalendarPostModal({
             variant={isReminder ? "secondary" : "primary"}
             onClick={() =>
               router.push(
-                `/dashboard/products/${planned.productId}/post?planned=${planned.id}`
+                writePostHref({
+                  productId: planned.productId,
+                  plannedId: planned.id,
+                })
               )
             }
           >
@@ -226,12 +199,28 @@ export function CalendarPostModal({
           </Button>
           {isReminder ? (
             <LoadingButton
-              isLoading={markPosted.pending}
-              onClick={() => void handlePosted()}
+              isLoading={isConfirming}
+              onClick={async () => {
+                if (await confirmPosted(planned)) onClose()
+              }}
             >
               {isKm ? "បានផុសហើយ" : "Mark as posted"}
             </LoadingButton>
           ) : null}
+        </ModalFooter>
+      ) : item.status === "published" && product ? (
+        <ModalFooter>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              keepPostCopy(item.caption ?? "")
+              router.push(
+                writePostHref({ productId: product.id, isCopy: true })
+              )
+            }}
+          >
+            {isKm ? "ប្រើជាការផុសថ្មី" : "Use as a new post"}
+          </Button>
         </ModalFooter>
       ) : null}
     </Modal>

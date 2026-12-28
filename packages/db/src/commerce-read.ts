@@ -12,7 +12,7 @@ import { channelConnections, categories, products, productVariants, stores, type
 const DEFAULT_LIMIT = 5
 const MAX_LIMIT = 10
 
-function escapeLike(raw: string): string {
+export function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, (match) => `\\${match}`)
 }
 

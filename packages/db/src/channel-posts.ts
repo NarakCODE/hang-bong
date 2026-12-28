@@ -152,7 +152,7 @@ type PostStats = Pick<
   "visitorCount" | "orderCount" | "paidOrderCount" | "paidRevenue"
 >
 
-async function loadPostStats(
+export async function loadPostStats(
   storeId: string,
   postIds: string[]
 ): Promise<(postId: string) => PostStats> {

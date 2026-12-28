@@ -36,7 +36,9 @@ import {
   deletePlannedPost,
   getContentCalendar,
   getPlannedPost,
+  getPostedPosts,
   markPosted,
+  recordPosted,
   updatePlannedPost,
 } from "../src/modules/content-calendar/service.js"
 import {
@@ -280,7 +282,7 @@ describe("content calendar", () => {
     const other = await getContentCalendar(otherStoreId, range, {
       withStats: true,
     })
-    assert.deepEqual(other, { planned: [], channelPosts: [] })
+    assert.deepEqual(other, { planned: [], channelPosts: [], needsYou: [] })
   })
 
   it("holds a sold-out post, tells the seller, and can plan it again", async () => {
@@ -405,6 +407,64 @@ describe("content calendar", () => {
     const done = await markPosted(storeId, reminder)
     assert.equal(done.status, "published")
     await assert.rejects(markPosted(storeId, reminder), { statusCode: 409 })
+  })
+
+  it("lists what waits for the seller, whatever the day", async () => {
+    const reminder = await due("facebook", { caption: "Waiting" })
+    await tick()
+    await db
+      .update(plannedPosts)
+      .set({ scheduledAt: new Date(Date.now() - 60 * 24 * HOUR) })
+      .where(eq(plannedPosts.id, reminder))
+    const today = {
+      from: new Date(Date.now() - HOUR).toISOString(),
+      to: new Date(Date.now() + HOUR).toISOString(),
+    }
+    const waiting = async () =>
+      (
+        await getContentCalendar(storeId, today, { withStats: false })
+      ).needsYou.map((post) => post.id)
+    assert.ok((await waiting()).includes(reminder))
+    await markPosted(storeId, reminder)
+    assert.ok(!(await waiting()).includes(reminder))
+  })
+
+  it("lists posts of every network, and finds them by words", async () => {
+    const list = { page: 1, limit: 50, search: "", sort: "newest" as const }
+    const body = {
+      productId,
+      network: "tiktok" as const,
+      caption: "100% cotton",
+    }
+    const recorded = await recordPosted(storeId, userId, body)
+    assert.equal(recorded.status, "published")
+    await assert.rejects(recordPosted(otherStoreId, userId, body), {
+      statusCode: 404,
+    })
+
+    const all = await getPostedPosts(storeId, list, { withStats: true })
+    assert.equal(all.total, all.posts.length)
+    assert.equal(all.posts[0]?.id, recorded.id)
+    assert.equal(all.posts[0]?.stats, null)
+    const planned = all.posts.filter((post) => post.network === "telegram")
+    assert.ok(planned.length > 0)
+    assert.ok(planned.every((post) => post.plannedPostId && post.stats))
+
+    const search = (query: object) =>
+      getPostedPosts(storeId, { ...list, ...query }, { withStats: true })
+    assert.deepEqual(
+      (await search({ search: "100%" })).posts.map((post) => post.id),
+      [recorded.id]
+    )
+    assert.equal((await search({ search: "%%" })).total, 0)
+    assert.equal((await search({ network: "tiktok" })).total, 1)
+    assert.equal((await search({ network: "instagram" })).total, 0)
+    const page = await search({ page: 2, limit: 1 })
+    assert.equal(page.total, all.total)
+    assert.equal(page.posts[0]?.id, all.posts[1]?.id)
+    const other = await getPostedPosts(otherStoreId, list, { withStats: true })
+    assert.equal(other.total, 0)
+    assert.equal(other.summary?.best, null)
   })
 
   it("refuses past times, other shops' posts, and Telegram without a channel", async () => {

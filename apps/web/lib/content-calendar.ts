@@ -6,6 +6,7 @@ import {
   type PlannedPostNetwork,
   type PlannedPostProblem,
   type PlannedPostStatus,
+  type PostedPostDto,
 } from "@hangbong/contracts"
 
 import type { ChipTone } from "@/lib/chip-color"
@@ -15,6 +16,8 @@ export type CalendarView = "month" | "week"
 export type CalendarItem = {
   key: string
   at: Date
+  /** Null when the product was deleted. */
+  productId: string | null
   productName: string
   productNameKm: string
   network: PlannedPostNetwork
@@ -197,7 +200,9 @@ export function shiftAnchor(
 }
 
 /** One entry for each post: a planned post and its channel post are the same. */
-export function mergeCalendar(data: ContentCalendarDto): CalendarItem[] {
+export function mergeCalendar(
+  data: Pick<ContentCalendarDto, "planned" | "channelPosts">
+): CalendarItem[] {
   const channelPosts = new Map(data.channelPosts.map((post) => [post.id, post]))
   const items = data.planned.map((planned): CalendarItem => {
     const channelPost = planned.channelPostId
@@ -207,6 +212,7 @@ export function mergeCalendar(data: ContentCalendarDto): CalendarItem[] {
     return {
       key: planned.id,
       at: new Date(channelPost?.postedAt ?? planned.scheduledAt),
+      productId: planned.productId,
       productName: planned.productName,
       productNameKm: planned.productNameKm,
       network: planned.network,
@@ -220,6 +226,7 @@ export function mergeCalendar(data: ContentCalendarDto): CalendarItem[] {
     items.push({
       key: post.id,
       at: new Date(post.postedAt),
+      productId: post.productId,
       productName: post.productName,
       productNameKm: post.productNameKm,
       network: "telegram",
@@ -230,6 +237,22 @@ export function mergeCalendar(data: ContentCalendarDto): CalendarItem[] {
     })
   }
   return items.sort((a, b) => a.at.getTime() - b.at.getTime())
+}
+
+/** A row of the posted list, in the shape that the post dialog shows. */
+export function postedItem(post: PostedPostDto): CalendarItem {
+  return {
+    key: post.id,
+    at: new Date(post.postedAt),
+    productId: post.productId,
+    productName: post.productName,
+    productNameKm: post.productNameKm,
+    network: post.network,
+    status: "published",
+    caption: post.caption,
+    planned: null,
+    channelPost: post,
+  }
 }
 
 export function groupByDay(
@@ -270,8 +293,7 @@ export function findRepeat(
     items
       .filter(
         (item) =>
-          (item.planned?.productId ?? item.channelPost?.productId) ===
-            post.productId &&
+          item.productId === post.productId &&
           item.network === post.network &&
           item.status !== "stopped" &&
           (!item.planned || item.planned.id !== post.ignorePlannedId) &&

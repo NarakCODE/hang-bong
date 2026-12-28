@@ -45,14 +45,30 @@ export const captionDraftSchema = captionOptionsSchema.extend({
 })
 export type CaptionDraftDto = z.infer<typeof captionDraftSchema>
 
-export const captionEditorSchema = z.object({
-  draft: captionDraftSchema.nullable(),
+const captionAllowanceSchema = z.object({
   /** False when the server has no AI key: captions can still be typed. */
   aiAvailable: z.boolean(),
   remainingToday: z.number().int().nonnegative(),
   dailyLimit: z.number().int().positive(),
 })
+
+export const captionEditorSchema = captionAllowanceSchema.extend({
+  draft: captionDraftSchema.nullable(),
+})
 export type CaptionEditorDto = z.infer<typeof captionEditorSchema>
+
+export const storeCaptionDraftSchema = captionDraftSchema.extend({
+  productId: z.uuid(),
+  productName: z.string(),
+  productNameKm: z.string(),
+})
+export type StoreCaptionDraftDto = z.infer<typeof storeCaptionDraftSchema>
+
+/** Every draft of a shop, last edited first, and what AI can still write. */
+export const captionDraftListSchema = captionAllowanceSchema.extend({
+  drafts: z.array(storeCaptionDraftSchema),
+})
+export type CaptionDraftListDto = z.infer<typeof captionDraftListSchema>
 
 export const generatedCaptionsSchema = z.object({
   captions: z.array(z.string()).min(1),
