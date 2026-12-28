@@ -211,7 +211,7 @@ export function isAiAutoReplyConfigured(deps?: {
   return resolveAiClient(deps?.aiClient, deps?.apiKey) !== null
 }
 
-async function callInteractionWithTimeout(
+export async function callInteractionWithTimeout(
   aiClient: AiGenAiClientLike,
   params: AiInteractionCreateParams,
   timeoutMs: number

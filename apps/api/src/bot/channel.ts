@@ -7,6 +7,7 @@ import {
   buildChannelProductCard,
   isTelegramCustomEmojiError,
   stripInlineKeyboardCustomEmojis,
+  type PostToChannelBody,
 } from "@hangbong/contracts"
 import {
   decryptSecret,
@@ -29,7 +30,8 @@ const db = getDb()
 
 export async function postProductToChannel(
   storeId: string,
-  productId: string
+  productId: string,
+  custom?: PostToChannelBody
 ): Promise<{
   channelChatId: string
   channelMessageId: number
@@ -88,6 +90,7 @@ export async function postProductToChannel(
     name: product.name,
     nameKm: product.nameKm,
     description: product.description,
+    caption: custom?.caption,
     active: product.active,
     variants: variants.map((v) => ({
       title: v.title,
@@ -199,6 +202,8 @@ export async function postProductToChannel(
       token: postToken,
       chatId: channelId,
       messageId: sentMessageId,
+      caption: custom?.caption ?? null,
+      captionGoal: custom?.caption ? (custom.goal ?? null) : null,
       postedAt,
     })
   })

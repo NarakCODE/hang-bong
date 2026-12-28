@@ -1,9 +1,12 @@
 "use client"
 
 export {
+  useCaptionEditor,
   useCategories,
+  useGenerateCaptions,
   useProductPage,
   useProducts,
+  useSaveCaptionDraft,
   useStockHistory,
   useUploadProductImage,
   useUploadStoreImage,

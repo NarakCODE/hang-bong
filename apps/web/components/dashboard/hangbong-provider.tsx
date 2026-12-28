@@ -10,6 +10,7 @@ import {
   getBusinessPreset,
   type AiAutoReplyConfig,
   type BotUiConfig,
+  type PostToChannelBody,
   type StructuredLocationInputDto,
 } from "@hangbong/contracts"
 import { toast } from "@/lib/toast"
@@ -166,7 +167,10 @@ export interface HangBongContextValue {
     options?: { quiet?: boolean }
   ) => Promise<boolean>
   deleteProduct: (productId: string) => Promise<boolean>
-  postProductToChannel: (productId: string) => Promise<boolean>
+  postProductToChannel: (
+    productId: string,
+    custom?: PostToChannelBody
+  ) => Promise<boolean>
   toggleCategory: (categoryId: string) => Promise<boolean>
   reorderCategory: (
     categoryId: string,
@@ -1279,10 +1283,13 @@ export function MerchantHangBongProvider({
   )
 
   const postProductToChannel = React.useCallback(
-    async (productId: string): Promise<boolean> => {
+    async (
+      productId: string,
+      custom?: PostToChannelBody
+    ): Promise<boolean> => {
       const res = await runAction(`product:channel:${productId}`, async () => {
         const result = await runServerAction(() =>
-          postProductToChannelAction(storeId, productId, callScope)
+          postProductToChannelAction(storeId, productId, custom, callScope)
         )
         if (!result.ok) {
           toast.warning(result.message)

@@ -12,6 +12,7 @@ export * from "./customers.js"
 export * from "./chat-commerce.js"
 export * from "./delivery.js"
 export * from "./channel-posts.js"
+export * from "./product-captions.js"
 export * from "./growth.js"
 export * from "./order-links.js"
 export * from "./inbox.js"
@@ -108,7 +109,9 @@ export {
   type WebhookDeliveryJob,
 } from "./jobs.js"
 export {
+  buildChannelCardFooter,
   buildChannelProductCard,
+  captionPostLines,
   buildProductDeepLink,
   isCatalogDeepLink,
   parsePostToken,

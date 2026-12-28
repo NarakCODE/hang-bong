@@ -1,5 +1,6 @@
 import {
   adminAuditLogQuerySchema,
+  captionEditorSchema,
   adminBillingSubmissionsQuerySchema,
   adminCountryAccessPolicyDtoSchema,
   adminDeadLetterOutboxItemSchema,
@@ -1028,6 +1029,16 @@ export function createReadApi(transport: ReadTransport) {
             `/channel-posts?page=${query.page}&limit=${query.limit}`
           ),
           channelPostListSchema,
+          call
+        )
+      )
+    },
+
+    getCaptionEditor(storeId: string, productId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/caption`,
+          captionEditorSchema,
           call
         )
       )

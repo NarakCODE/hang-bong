@@ -59,7 +59,7 @@ export {
 } from "./channels.js"
 export {
   channelPostUrl,
-  findChannelPostToken,
+  findChannelPost,
   findOrderChannelPostId,
   listChannelPostStats,
   newChannelPostToken,
