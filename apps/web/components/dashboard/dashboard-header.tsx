@@ -111,7 +111,8 @@ function resolveBreadcrumbItems(
   }
   if (
     pathname.startsWith("/dashboard/products") ||
-    pathname.startsWith("/dashboard/categories")
+    pathname.startsWith("/dashboard/categories") ||
+    pathname.startsWith("/dashboard/calendar")
   ) {
     return [
       { label: catalogLabel, href: "/dashboard/products" },

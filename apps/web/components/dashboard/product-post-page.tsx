@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import {
   CAPTION_GOALS,
   CAPTION_LANGUAGES,
@@ -12,9 +13,11 @@ import {
   type CaptionLanguage,
   type CaptionOptions,
   type CaptionTone,
+  type PlannedPostDto,
 } from "@hangbong/contracts"
 import {
   RiArrowLeftLine,
+  RiCalendarScheduleLine,
   RiFileCopyLine,
   RiSendPlane2Line,
   RiSparkling2Line,
@@ -28,19 +31,18 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@workspace/ui/components/base/segmented-control/segmented-control"
-import {
-  Select,
-  SelectItem,
-} from "@workspace/ui/components/base/select/select"
+import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
 import { cx } from "@workspace/ui/utils/cx"
 import { BroadcastPreview } from "@/components/dashboard/broadcast-preview"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { SchedulePostModal } from "@/components/dashboard/schedule-post-modal"
 import { ButtonNextLink, TextNextLink } from "@/components/ui/links"
 import { useGenerateCaptions, useSaveCaptionDraft } from "@/hooks"
 import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import { resolveClientAppOrigin } from "@/lib/app-url"
+import { dayKey, NETWORK_LABELS } from "@/lib/content-calendar"
 import type { ProductRecord } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { buildProductPostPreview } from "@/lib/product-post"
@@ -142,30 +144,40 @@ function ChoiceRow<T extends string>({
 export function ProductPostPage({
   product,
   editor,
+  planned,
+  initialDay,
   impersonationSessionId,
 }: {
   product: ProductRecord
   editor: CaptionEditorDto
+  /** The calendar post being changed. Without it, this is a new post. */
+  planned: PlannedPostDto | null
+  /** The calendar day that the seller chose. */
+  initialDay: Date | null
   impersonationSessionId?: string
 }) {
   const { activeStore, locale, postProductToChannel } = useHangBong()
   const isKm = locale === "km"
+  const router = useRouter()
   const captionId = React.useId()
   const captionRef = React.useRef<HTMLTextAreaElement | null>(null)
 
   const [options, setOptions] = React.useState<CaptionOptions>({
-    goal: editor.draft?.goal ?? "new_arrival",
+    goal: planned?.goal ?? editor.draft?.goal ?? "new_arrival",
     language: editor.draft?.language ?? "km",
     tone: editor.draft?.tone ?? "friendly",
     note: editor.draft?.note ?? "",
   })
-  const [caption, setCaption] = React.useState(editor.draft?.caption ?? "")
+  const [caption, setCaption] = React.useState(
+    planned?.caption ?? editor.draft?.caption ?? ""
+  )
   // The caption as it was last saved or posted, to know if work would be lost.
   const [keptCaption, setKeptCaption] = React.useState(caption)
   const [suggestions, setSuggestions] = React.useState<string[]>([])
   const [remaining, setRemaining] = React.useState(editor.remainingToday)
   const [posting, setPosting] = React.useState(false)
   const [confirmPost, setConfirmPost] = React.useState(false)
+  const [scheduling, setScheduling] = React.useState(false)
 
   const generate = useGenerateCaptions(activeStore.id, product.id)
   const saveDraft = useSaveCaptionDraft(activeStore.id, product.id)
@@ -185,7 +197,7 @@ export function ProductPostPage({
     shopLink: `${resolveClientAppOrigin()}/s/${encodeURIComponent(activeStore.slug)}?product=${product.id}`,
   })
 
-  const channelProblem = !activeStore.botConnected
+  const setupProblem = !activeStore.botConnected
     ? {
         text: isKm
           ? "ភ្ជាប់បូត Telegram ដើម្បីផុសទៅឆានែលរបស់អ្នក។"
@@ -201,15 +213,20 @@ export function ProductPostPage({
           href: "/settings/channels",
           link: isKm ? "បន្ថែមឆានែល" : "Add channel",
         }
-      : !product.active
-        ? {
-            text: isKm
-              ? "ផលិតផលនេះជាសេចក្តីព្រាង។ ផ្សាយវាជាមុនសិន ទើបអាចផុសបាន។"
-              : "This product is a draft. Publish it before posting.",
-            href: `/dashboard/products/${product.id}`,
-            link: isKm ? "បើកផលិតផល" : "Open product",
-          }
-        : null
+      : null
+  const channelProblem =
+    setupProblem ??
+    (product.active
+      ? null
+      : {
+          text: isKm
+            ? "ផលិតផលនេះជាសេចក្តីព្រាង។ ផ្សាយវាជាមុនសិន ទើបអាចផុសបាន។"
+            : "This product is a draft. Publish it before posting.",
+          href: `/dashboard/products/${product.id}`,
+          link: isKm ? "បើកផលិតផល" : "Open product",
+        })
+  // Coming from the calendar, the next step is a time, not posting now.
+  const fromCalendar = planned !== null || initialDay !== null
 
   const setOption = (patch: Partial<CaptionOptions>) =>
     setOptions((current) => ({ ...current, ...patch }))
@@ -251,9 +268,7 @@ export function ProductPostPage({
       impersonationSessionId,
     })
     if (!result.ok) {
-      toast.warning(
-        isKm ? "មិនអាចរក្សាទុកសេចក្តីព្រាងបានទេ។" : result.message
-      )
+      toast.warning(isKm ? "មិនអាចរក្សាទុកសេចក្តីព្រាងបានទេ។" : result.message)
       return
     }
     setKeptCaption(text)
@@ -289,6 +304,24 @@ export function ProductPostPage({
     }
   }
 
+  const handleScheduled = (post: PlannedPostDto) => {
+    setScheduling(false)
+    guard.bypass()
+    const network = NETWORK_LABELS[post.network]
+    toast.success(
+      isKm
+        ? post.network === "telegram"
+          ? "បានកំណត់ពេលផុស"
+          : `បានកំណត់ការរំលឹកសម្រាប់ ${network}`
+        : post.network === "telegram"
+          ? "Post scheduled"
+          : `Reminder set for ${network}`
+    )
+    router.push(
+      `/dashboard/calendar?date=${dayKey(new Date(post.scheduledAt))}`
+    )
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
       <header className="flex flex-col gap-2">
@@ -296,10 +329,16 @@ export function ProductPostPage({
           variant="ghost"
           size="small"
           leadingIcon={RiArrowLeftLine}
-          href="/dashboard/products"
+          href={fromCalendar ? "/dashboard/calendar" : "/dashboard/products"}
           className="-ms-2 self-start"
         >
-          {isKm ? "ផលិតផល" : "Products"}
+          {fromCalendar
+            ? isKm
+              ? "ប្រតិទិនផុស"
+              : "Content calendar"
+            : isKm
+              ? "ផលិតផល"
+              : "Products"}
         </ButtonNextLink>
         <h1
           className={cx(
@@ -307,7 +346,13 @@ export function ProductPostPage({
             isKm && "leading-relaxed"
           )}
         >
-          {isKm ? "សរសេរការផុស" : "Write a post"}
+          {planned
+            ? isKm
+              ? "កែការផុស"
+              : "Edit post"
+            : isKm
+              ? "សរសេរការផុស"
+              : "Write a post"}
         </h1>
         <p className="text-body-regular leading-relaxed wrap-break-word text-text-secondary">
           {productName}
@@ -473,7 +518,9 @@ export function ProductPostPage({
                 <span
                   className={cx(
                     "text-caption-1-regular tabular-nums",
-                    isTooLong ? "text-text-error-primary" : "text-text-secondary"
+                    isTooLong
+                      ? "text-text-error-primary"
+                      : "text-text-secondary"
                   )}
                 >
                   {text.length}/{CAPTION_MAX_LENGTH}
@@ -508,16 +555,18 @@ export function ProductPostPage({
                 />
               )}
             </LabeledField>
-            <LoadingButton
-              type="button"
-              variant="secondary"
-              className="self-start"
-              isLoading={saveDraft.pending}
-              disabled={!canUseCaption || !isDirty}
-              onClick={() => void handleSave()}
-            >
-              {isKm ? "រក្សាទុកសេចក្តីព្រាង" : "Save draft"}
-            </LoadingButton>
+            {planned ? null : (
+              <LoadingButton
+                type="button"
+                variant="secondary"
+                className="self-start"
+                isLoading={saveDraft.pending}
+                disabled={!canUseCaption || !isDirty}
+                onClick={() => void handleSave()}
+              >
+                {isKm ? "រក្សាទុកសេចក្តីព្រាង" : "Save draft"}
+              </LoadingButton>
+            )}
           </Section>
         </div>
 
@@ -538,13 +587,30 @@ export function ProductPostPage({
             isKm={isKm}
           />
           <div className="flex flex-col gap-2">
+            {fromCalendar ? null : (
+              <Button
+                type="button"
+                leadingIcon={RiSendPlane2Line}
+                disabled={!canUseCaption || channelProblem !== null}
+                onClick={() => setConfirmPost(true)}
+              >
+                {isKm ? "ផុសទៅ Telegram" : "Post to Telegram"}
+              </Button>
+            )}
             <Button
               type="button"
-              leadingIcon={RiSendPlane2Line}
-              disabled={!canUseCaption || channelProblem !== null}
-              onClick={() => setConfirmPost(true)}
+              variant={fromCalendar ? "primary" : "secondary"}
+              leadingIcon={RiCalendarScheduleLine}
+              disabled={!canUseCaption}
+              onClick={() => setScheduling(true)}
             >
-              {isKm ? "ផុសទៅ Telegram" : "Post to Telegram"}
+              {planned
+                ? isKm
+                  ? "រក្សាទុក និងកំណត់ពេល"
+                  : "Save and schedule"
+                : isKm
+                  ? "កំណត់ពេលផុស"
+                  : "Schedule post"}
             </Button>
             <Button
               type="button"
@@ -556,7 +622,7 @@ export function ProductPostPage({
               {isKm ? "ចម្លងសម្រាប់ Facebook" : "Copy for Facebook"}
             </Button>
           </div>
-          {channelProblem ? (
+          {channelProblem && !fromCalendar ? (
             <p
               className={cx(
                 "text-body-2-regular text-text-secondary",
@@ -572,6 +638,21 @@ export function ProductPostPage({
         </aside>
       </div>
 
+      {scheduling ? (
+        <SchedulePostModal
+          storeId={activeStore.id}
+          productId={product.id}
+          caption={text}
+          goal={options.goal}
+          planned={planned}
+          initialDay={initialDay}
+          channelProblem={setupProblem}
+          isKm={isKm}
+          impersonationSessionId={impersonationSessionId}
+          onClose={() => setScheduling(false)}
+          onSaved={handleScheduled}
+        />
+      ) : null}
       <ConfirmModal
         isOpen={confirmPost}
         onOpenChange={setConfirmPost}

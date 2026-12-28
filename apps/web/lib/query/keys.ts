@@ -151,6 +151,19 @@ export const queryKeys = {
     [...queryKeys.merchantStore(scope), "print-settings"] as const,
   customerAcquisition: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "customer-acquisition"] as const,
+  contentCalendar: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "content-calendar"] as const,
+  contentCalendarRange: (
+    scope: MerchantScope,
+    range: { from: string; to: string }
+  ) =>
+    [
+      ...queryKeys.contentCalendar(scope),
+      "range",
+      canonicalFilters(range),
+    ] as const,
+  plannedPost: (scope: MerchantScope, postId: string) =>
+    [...queryKeys.contentCalendar(scope), "post", postId] as const,
   channelPosts: (scope: MerchantScope, page: number) =>
     [...queryKeys.merchantStore(scope), "channel-posts", page] as const,
   storeWebhooks: (scope: MerchantScope) =>

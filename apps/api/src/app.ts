@@ -47,6 +47,7 @@ import { registerAuthRoutes } from "./modules/auth/routes.js"
 import { registerBillingRoutes } from "./modules/billing/routes.js"
 import { registerBroadcastRoutes } from "./modules/broadcasts/routes.js"
 import { registerCaptionRoutes } from "./modules/captions/routes.js"
+import { registerContentCalendarRoutes } from "./modules/content-calendar/routes.js"
 import { registerCatalogRoutes } from "./modules/catalog/routes.js"
 import { registerChannelRoutes } from "./modules/channels/routes.js"
 import { registerCustomerRoutes } from "./modules/customers/routes.js"
@@ -440,6 +441,7 @@ export async function buildApp(options?: {
   await registerFinanceRoutes(app)
   await registerCatalogRoutes(app)
   await registerCaptionRoutes(app)
+  await registerContentCalendarRoutes(app)
   await registerMediaRoutes(app)
   await registerCustomerRoutes(app)
   await registerBroadcastRoutes(app)

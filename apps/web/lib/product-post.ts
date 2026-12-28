@@ -1,11 +1,10 @@
 import {
   buildChannelCardFooter,
+  buildPostCopyText,
   captionPostLines,
 } from "@hangbong/contracts"
 
 import type { Currency, ProductRecord } from "@/lib/hangbong-types"
-
-const KHMER_RE = /[\u1780-\u17ff]/
 
 export type ProductPostPreview = {
   /** What the Telegram channel shows, without bold text. */
@@ -34,7 +33,6 @@ export function buildProductPostPreview(input: {
   })
   const lines = captionPostLines(caption, footer)
   const meta = [lines.price, lines.stock].filter(Boolean).join(" · ")
-  const orderLabel = KHMER_RE.test(caption) ? "បញ្ជាទិញនៅទីនេះ៖" : "Order here:"
   return {
     telegramText: caption
       ? [caption, "", lines.options, meta]
@@ -42,12 +40,10 @@ export function buildProductPostPreview(input: {
           .join("\n")
       : "",
     buttonText: footer.buttonText,
-    // Stock is left out: a copied post does not follow later changes.
-    copyText: [
+    copyText: buildPostCopyText({
       caption,
-      "",
-      ...(footer.price ? [footer.price] : []),
-      `${orderLabel} ${input.shopLink}`,
-    ].join("\n"),
+      price: footer.price,
+      shopLink: input.shopLink,
+    }),
   }
 }

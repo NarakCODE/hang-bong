@@ -1,3 +1,4 @@
+import { applyBotButtonIcon } from "./bot-icons.js"
 import { formatMinor, type Currency } from "./money.js"
 
 const UUID_RE =
@@ -164,7 +165,9 @@ export function buildChannelCardFooter(
   const optionSuffix = inStock.length > 5 ? ` +${inStock.length - 5}` : ""
 
   return {
-    options: optionNames ? `${labels.options}: ${optionNames}${optionSuffix}` : "",
+    options: optionNames
+      ? `${labels.options}: ${optionNames}${optionSuffix}`
+      : "",
     price,
     stock,
     buttonText: !soldOut
@@ -273,4 +276,48 @@ export function buildChannelProductCard(
         ),
     soldOut: footer.soldOut,
   }
+}
+
+/**
+ * The button under a new channel post. Channels show custom emoji only for
+ * Fragment usernames, so it uses plain ones.
+ */
+export function buildChannelPostKeyboard(
+  card: ChannelProductCard,
+  active: boolean
+) {
+  return {
+    inline_keyboard: [
+      [
+        applyBotButtonIcon(
+          { text: card.buttonText, url: card.buttonUrl },
+          {
+            icon: !card.soldOut ? "cart" : active ? "cross" : "catalog",
+            allowCustomEmoji: false,
+          }
+        ),
+      ],
+    ],
+  }
+}
+
+/** The text to paste into a network that HangBong cannot post to. */
+export function buildPostCopyText(input: {
+  caption: string
+  price: string
+  shopLink: string
+}): string {
+  const caption = input.caption.trim()
+  const orderLabel = KHMER_RE.test(caption) ? "បញ្ជាទិញនៅទីនេះ៖" : "Order here:"
+  // Stock is left out: a copied post does not follow later changes.
+  return [
+    caption,
+    "",
+    ...(input.price ? [input.price] : []),
+    `${orderLabel} ${input.shopLink}`,
+  ].join("\n")
+}
+
+export function hasKhmer(text: string): boolean {
+  return KHMER_RE.test(text)
 }

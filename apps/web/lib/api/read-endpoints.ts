@@ -1,6 +1,8 @@
 import {
   adminAuditLogQuerySchema,
   captionEditorSchema,
+  contentCalendarSchema,
+  plannedPostSchema,
   adminBillingSubmissionsQuerySchema,
   adminCountryAccessPolicyDtoSchema,
   adminDeadLetterOutboxItemSchema,
@@ -1029,6 +1031,36 @@ export function createReadApi(transport: ReadTransport) {
             `/channel-posts?page=${query.page}&limit=${query.limit}`
           ),
           channelPostListSchema,
+          call
+        )
+      )
+    },
+
+    getContentCalendar(
+      storeId: string,
+      range: { from: string; to: string },
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          storePath(
+            storeId,
+            `/content-calendar?${new URLSearchParams(range).toString()}`
+          ),
+          contentCalendarSchema,
+          call
+        )
+      )
+    },
+
+    getPlannedPost(storeId: string, postId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(
+            storeId,
+            `/planned-posts/${requireUuid(postId, "Post id")}`
+          ),
+          plannedPostSchema,
           call
         )
       )

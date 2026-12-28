@@ -26,6 +26,7 @@ export type PageSearchIconId =
   | "customers"
   | "products"
   | "categories"
+  | "calendar"
   | "builder"
   | "broadcasts"
   | "finance"
@@ -200,6 +201,22 @@ export function buildMerchantPageSearchGroups(input: {
     href: "/dashboard/categories",
     icon: "categories",
     keywords: ["categories", "collections", "menu", "groups"],
+  })
+  addPage(hasStorePermission(role, "catalog:edit"), {
+    id: "page-calendar",
+    titleEn: labelsEn.calendar,
+    titleKm: labelsKm.calendar,
+    href: "/dashboard/calendar",
+    icon: "calendar",
+    keywords: [
+      "calendar",
+      "schedule",
+      "posts",
+      "content",
+      "captions",
+      "facebook",
+      "telegram channel",
+    ],
   })
   addPage(hasStorePermission(role, "builder:edit"), {
     id: "page-builder",

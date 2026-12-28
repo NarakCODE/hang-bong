@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto"
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm"
 
 import {
   CHANNEL_POST_ATTRIBUTION_DAYS,
+  type CalendarChannelPostDto,
   type ChannelPostListDto,
+  type ChannelPostStatsDto,
 } from "@hangbong/contracts"
 
 import { getDb, type Transaction } from "./client.js"
-import { channelPosts, channelPostVisits, orders } from "./schema.js"
+import { channelPosts, channelPostVisits, orders, products } from "./schema.js"
 
 const DAY_MS = 86_400_000
 const isPaid = sql`${orders.paymentStatus} IN ('paid', 'partially_refunded')`
@@ -16,11 +18,43 @@ export function newChannelPostToken(): string {
   return randomUUID().replaceAll("-", "").slice(0, 16)
 }
 
-export async function recordChannelPost(
-  tx: Transaction,
-  input: Omit<typeof channelPosts.$inferInsert, "id" | "createdAt">
-): Promise<void> {
-  await tx.insert(channelPosts).values(input).onConflictDoNothing()
+/** Records a new channel post, and makes it the one that stock edits update. */
+export async function saveChannelPost(
+  input: Omit<
+    typeof channelPosts.$inferInsert,
+    "id" | "createdAt" | "productId"
+  > & { productId: string; hasPhoto: boolean }
+): Promise<string> {
+  const { hasPhoto, ...post } = input
+  return getDb().transaction(async (tx) => {
+    await tx
+      .update(products)
+      .set({
+        telegramChannelChatId: post.chatId,
+        telegramChannelMessageId: post.messageId,
+        telegramChannelHasPhoto: hasPhoto,
+        telegramChannelPostedAt: post.postedAt,
+        updatedAt: post.postedAt,
+      })
+      .where(
+        and(eq(products.id, post.productId), eq(products.storeId, post.storeId))
+      )
+    const [saved] = await tx
+      .insert(channelPosts)
+      .values(post)
+      // A new channel can take an old one's name and start counting again.
+      .onConflictDoUpdate({
+        target: [
+          channelPosts.storeId,
+          channelPosts.chatId,
+          channelPosts.messageId,
+        ],
+        set: post,
+      })
+      .returning({ id: channelPosts.id })
+    if (!saved) throw new Error("Channel post was not saved")
+    return saved.id
+  })
 }
 
 export async function findChannelPost(
@@ -113,6 +147,57 @@ export function channelPostUrl(
   return internal ? `https://t.me/c/${internal}/${messageId}` : null
 }
 
+type PostStats = Pick<
+  ChannelPostStatsDto,
+  "visitorCount" | "orderCount" | "paidOrderCount" | "paidRevenue"
+>
+
+async function loadPostStats(
+  storeId: string,
+  postIds: string[]
+): Promise<(postId: string) => PostStats> {
+  const db = getDb()
+  const [visitRows, orderRows] = await Promise.all([
+    db
+      .select({
+        postId: channelPostVisits.postId,
+        visitors: sql<number>`count(*)::int`,
+      })
+      .from(channelPostVisits)
+      .where(inArray(channelPostVisits.postId, postIds))
+      .groupBy(channelPostVisits.postId),
+    db
+      .select({
+        postId: orders.channelPostId,
+        currency: orders.currency,
+        orderCount: sql<number>`count(*)::int`,
+        paidOrderCount: sql<number>`(count(*) filter (where ${isPaid}))::int`,
+        amountMinor: sql<string>`coalesce(sum(${orders.totalMinor} - ${orders.refundedMinor}) filter (where ${isPaid}), 0)::bigint`,
+      })
+      .from(orders)
+      .where(
+        and(eq(orders.storeId, storeId), inArray(orders.channelPostId, postIds))
+      )
+      .groupBy(orders.channelPostId, orders.currency),
+  ])
+  const visitors = new Map(visitRows.map((row) => [row.postId, row.visitors]))
+
+  return (postId) => {
+    const rows = orderRows.filter((row) => row.postId === postId)
+    return {
+      visitorCount: visitors.get(postId) ?? 0,
+      orderCount: rows.reduce((sum, row) => sum + row.orderCount, 0),
+      paidOrderCount: rows.reduce((sum, row) => sum + row.paidOrderCount, 0),
+      paidRevenue: rows
+        .filter((row) => row.paidOrderCount > 0)
+        .map((row) => ({
+          currency: row.currency,
+          amountMinor: Number(row.amountMinor),
+        })),
+    }
+  }
+}
+
 export async function listChannelPostStats(
   storeId: string,
   query: { page: number; limit: number }
@@ -148,54 +233,58 @@ export async function listChannelPostStats(
   const total = count?.total ?? 0
   if (posts.length === 0) return { total, posts: [], last30Days }
 
-  const postIds = posts.map((post) => post.id)
-  const [visitRows, orderRows] = await Promise.all([
-    db
-      .select({
-        postId: channelPostVisits.postId,
-        visitors: sql<number>`count(*)::int`,
-      })
-      .from(channelPostVisits)
-      .where(inArray(channelPostVisits.postId, postIds))
-      .groupBy(channelPostVisits.postId),
-    db
-      .select({
-        postId: orders.channelPostId,
-        currency: orders.currency,
-        orderCount: sql<number>`count(*)::int`,
-        paidOrderCount: sql<number>`(count(*) filter (where ${isPaid}))::int`,
-        amountMinor: sql<string>`coalesce(sum(${orders.totalMinor} - ${orders.refundedMinor}) filter (where ${isPaid}), 0)::bigint`,
-      })
-      .from(orders)
-      .where(
-        and(eq(orders.storeId, storeId), inArray(orders.channelPostId, postIds))
-      )
-      .groupBy(orders.channelPostId, orders.currency),
-  ])
-  const visitors = new Map(visitRows.map((row) => [row.postId, row.visitors]))
-
+  const stats = await loadPostStats(
+    storeId,
+    posts.map((post) => post.id)
+  )
   return {
     total,
     last30Days,
-    posts: posts.map((post) => {
-      const rows = orderRows.filter((row) => row.postId === post.id)
-      return {
-        id: post.id,
-        productId: post.productId,
-        productName: post.productName,
-        productNameKm: post.productNameKm,
-        postUrl: channelPostUrl(post.chatId, post.messageId),
-        postedAt: post.postedAt.toISOString(),
-        visitorCount: visitors.get(post.id) ?? 0,
-        orderCount: rows.reduce((sum, row) => sum + row.orderCount, 0),
-        paidOrderCount: rows.reduce((sum, row) => sum + row.paidOrderCount, 0),
-        paidRevenue: rows
-          .filter((row) => row.paidOrderCount > 0)
-          .map((row) => ({
-            currency: row.currency,
-            amountMinor: Number(row.amountMinor),
-          })),
-      }
-    }),
+    posts: posts.map((post) => ({
+      id: post.id,
+      productId: post.productId,
+      productName: post.productName,
+      productNameKm: post.productNameKm,
+      postUrl: channelPostUrl(post.chatId, post.messageId),
+      postedAt: post.postedAt.toISOString(),
+      ...stats(post.id),
+    })),
   }
+}
+
+/** The channel posts of these days, for the content calendar. */
+export async function listCalendarChannelPosts(
+  storeId: string,
+  range: { from: Date; to: Date },
+  options: { withStats: boolean }
+): Promise<CalendarChannelPostDto[]> {
+  const posts = await getDb()
+    .select()
+    .from(channelPosts)
+    .where(
+      and(
+        eq(channelPosts.storeId, storeId),
+        gte(channelPosts.postedAt, range.from),
+        lt(channelPosts.postedAt, range.to)
+      )
+    )
+    .orderBy(channelPosts.postedAt, channelPosts.id)
+    .limit(1_000)
+  const stats =
+    options.withStats && posts.length > 0
+      ? await loadPostStats(
+          storeId,
+          posts.map((post) => post.id)
+        )
+      : null
+  return posts.map((post) => ({
+    id: post.id,
+    productId: post.productId,
+    productName: post.productName,
+    productNameKm: post.productNameKm,
+    postUrl: channelPostUrl(post.chatId, post.messageId),
+    postedAt: post.postedAt.toISOString(),
+    caption: post.caption,
+    stats: stats?.(post.id) ?? null,
+  }))
 }

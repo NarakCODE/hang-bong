@@ -147,6 +147,7 @@ export function resolveDashboardRouteTitle(
   if (pathname.startsWith("/dashboard/finance")) return labels.finance
   if (pathname.startsWith("/dashboard/products")) return labels.products
   if (pathname.startsWith("/dashboard/categories")) return labels.categories
+  if (pathname.startsWith("/dashboard/calendar")) return labels.calendar
   if (pathname.startsWith("/dashboard/builder")) return labels.builder
   if (pathname.startsWith("/dashboard/auto-replies")) return labels.autoReplies
   if (pathname.startsWith("/dashboard/broadcasts")) return labels.broadcasts

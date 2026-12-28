@@ -32,6 +32,8 @@ export const NOTIFICATION_TYPES = [
   "user.registration_pending",
   "auth.new_login",
   "live_comment.captured",
+  "planned_post.reminder",
+  "planned_post.stopped",
   "system.announcement",
 ] as const
 
