@@ -11,7 +11,9 @@ export * from "./commerce-session.js"
 export * from "./customers.js"
 export * from "./chat-commerce.js"
 export * from "./delivery.js"
+export * from "./channel-posts.js"
 export * from "./growth.js"
+export * from "./order-links.js"
 export * from "./inbox.js"
 export * from "./live-order-parser.js"
 export * from "./location.js"
@@ -108,6 +110,8 @@ export {
 export {
   buildChannelProductCard,
   buildProductDeepLink,
+  isCatalogDeepLink,
+  parsePostToken,
   parseProductDeepLink,
 } from "./telegram-channel.js"
 export {

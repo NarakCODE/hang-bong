@@ -123,6 +123,31 @@ export function useCustomerAcquisition(
   })
 }
 
+export const CHANNEL_POSTS_PAGE_SIZE = 10
+
+export function useChannelPosts(
+  storeId: string | undefined,
+  page: number,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  return useApiQuery({
+    queryKey: queryKeys.channelPosts(merchantScope, page),
+    enabled,
+    keepPreviousScope: merchantScope,
+    staleTime: QUERY_POLICIES.orders.staleTime,
+    gcTime: QUERY_POLICIES.orders.gcTime,
+    query: () =>
+      storeId
+        ? clientReads.listChannelPosts(
+            storeId,
+            { page, limit: CHANNEL_POSTS_PAGE_SIZE },
+            impersonationCall(scope?.impersonationSessionId)
+          )
+        : Promise.resolve(missingId("Store id")),
+  })
+}
+
 export function useStoreWebhooks(
   storeId: string | undefined,
   scope?: ReadScope

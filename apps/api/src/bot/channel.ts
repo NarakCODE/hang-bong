@@ -12,9 +12,11 @@ import {
   decryptSecret,
   getActiveTelegramConnection,
   getDb,
+  newChannelPostToken,
   orderProductIdsForChannelSync,
   productVariants,
   products,
+  recordChannelPost,
   stores,
 } from "@hangbong/db"
 
@@ -78,8 +80,10 @@ export async function postProductToChannel(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
   }
 
+  const postToken = newChannelPostToken()
   const card = buildChannelProductCard({
     botUsername,
+    postToken,
     productId: product.id,
     name: product.name,
     nameKm: product.nameKm,
@@ -176,16 +180,28 @@ export async function postProductToChannel(
   }
 
   const postedAt = new Date()
-  await db
-    .update(products)
-    .set({
-      telegramChannelChatId: channelId,
-      telegramChannelMessageId: sentMessageId,
-      telegramChannelHasPhoto: hasPhoto,
-      telegramChannelPostedAt: postedAt,
-      updatedAt: postedAt,
+  await db.transaction(async (tx) => {
+    await tx
+      .update(products)
+      .set({
+        telegramChannelChatId: channelId,
+        telegramChannelMessageId: sentMessageId,
+        telegramChannelHasPhoto: hasPhoto,
+        telegramChannelPostedAt: postedAt,
+        updatedAt: postedAt,
+      })
+      .where(and(eq(products.id, product.id), eq(products.storeId, storeId)))
+    await recordChannelPost(tx, {
+      storeId,
+      productId: product.id,
+      productName: product.name,
+      productNameKm: product.nameKm,
+      token: postToken,
+      chatId: channelId,
+      messageId: sentMessageId,
+      postedAt,
     })
-    .where(and(eq(products.id, product.id), eq(products.storeId, storeId)))
+  })
 
   return {
     channelChatId: channelId,

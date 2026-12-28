@@ -40,6 +40,7 @@ import {
   insertOrderItems,
   insertReservations,
   listOrderPaymentProofs,
+  findOrderChannelPostId,
   markOrderPaymentProofsReviewed,
   markPaymentRaw,
   orderItems,
@@ -125,7 +126,7 @@ export async function getStoreAnalytics(
     .select({
       totalOrderCount: sql<number>`count(*)::int`,
       paidOrderCount: sql<number>`count(*) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded'))::int`,
-      paidRevenueMinor: sql<string>`coalesce(sum(${orders.totalMinor}) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded')), 0)::bigint`,
+      paidRevenueMinor: sql<string>`coalesce(sum(${orders.totalMinor} - ${orders.refundedMinor}) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded')), 0)::bigint`,
       awaitingVerificationCount: sql<number>`count(*) filter (where ${orders.paymentStatus} = 'awaiting_verification')::int`,
     })
     .from(orders)
@@ -358,6 +359,11 @@ export async function createCheckout(input: CheckoutInput) {
             )
           }
         }
+        const channelPostId = await findOrderChannelPostId(
+          tx,
+          input.store.id,
+          input.customer.id
+        )
         const [order] = await tx
           .insert(orders)
           .values({
@@ -368,6 +374,7 @@ export async function createCheckout(input: CheckoutInput) {
             paymentStatus: "unpaid",
             fulfillmentStatus: "pending",
             origin: input.channel === "telegram_bot" ? "telegram" : "storefront",
+            channelPostId,
             paymentMethod: input.paymentMethod,
             currency: input.store.currency,
             subtotalMinor,
@@ -872,6 +879,11 @@ export async function createOrderFromDraftInTx(
       "ABA PayWay requires an order total greater than zero"
     )
   }
+  const channelPostId = await findOrderChannelPostId(
+    tx,
+    input.store.id,
+    input.draft.customerId
+  )
   const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
 
   let order: Order | undefined
@@ -915,6 +927,7 @@ export async function createOrderFromDraftInTx(
           paymentStatus: "unpaid",
           fulfillmentStatus: "pending",
           origin: "inbox",
+          channelPostId,
           paymentMethod: input.paymentMethod,
           currency: input.draft.currency,
           subtotalMinor,

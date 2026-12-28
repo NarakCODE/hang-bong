@@ -15,6 +15,7 @@ import {
   clearProductChannelMessage,
   decryptSecret,
   deliveredKeyCiphertexts,
+  findChannelPostToken,
   markBroadcastSending,
   productChannelSyncSnapshot,
   recordBroadcastRecipientFailed,
@@ -372,8 +373,11 @@ async function syncChannelProduct(
   const messageId = product.telegramChannelMessageId
   if (!chatId || messageId === null) return
 
+  // Edits replace the button, so it must keep the link of its own post.
+  const postToken = await findChannelPostToken(storeId, chatId, messageId)
   const card = buildChannelProductCard({
     botUsername,
+    postToken,
     productId: product.id,
     name: product.name,
     nameKm: product.nameKm,

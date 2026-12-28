@@ -149,6 +149,8 @@ export const queryKeys = {
     [...queryKeys.merchantStore(scope), "print-settings"] as const,
   customerAcquisition: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "customer-acquisition"] as const,
+  channelPosts: (scope: MerchantScope, page: number) =>
+    [...queryKeys.merchantStore(scope), "channel-posts", page] as const,
   storeWebhooks: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "webhooks"] as const,
   webhookDeliveries: (scope: MerchantScope, webhookId: string) =>
