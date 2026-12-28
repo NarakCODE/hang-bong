@@ -63,8 +63,7 @@ import {
 import { openInvitations } from "@/lib/models/invitation"
 import type { CreatedInvitation, InvitationRecord } from "@/lib/api/schemas"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import {
-  useWorkspaceSync,
+import { useWorkspaceSync,
   type WorkspaceSyncController,
 } from "@/lib/sync/use-workspace-sync"
 import { useImpersonationSession } from "@/lib/impersonation-session"
@@ -542,11 +541,7 @@ export function MerchantHangBongProvider({
   const refreshInboxUnreadCount = React.useCallback(async () => {
     if (!storeId || !canViewInbox) return
     const res = await runServerAction(() =>
-      clientReads.listConversations(
-        storeId,
-        { limit: 1 },
-        impersonationSessionId
-      )
+      clientReads.listConversations(storeId, { limit: 1 }, impersonationSessionId)
     )
     if (res.ok) {
       setInboxUnreadState({
@@ -580,37 +575,30 @@ export function MerchantHangBongProvider({
         })
       }
     })()
-    const unsubscribe = subscribeInbox(
-      storeId,
-      impersonationSessionId,
-      (frame) => {
-        if (
-          frame.type === "inbox.connected" ||
-          frame.type === "inbox.unread_count"
-        ) {
-          setInboxUnreadState({
+    const unsubscribe = subscribeInbox(storeId, impersonationSessionId, (frame) => {
+      if (frame.type === "inbox.connected" || frame.type === "inbox.unread_count") {
+        setInboxUnreadState({
+          storeId,
+          count: Math.max(0, frame.unreadTotal),
+        })
+      } else if (
+        frame.type === "inbox.message.created" &&
+        frame.message.direction === "inbound"
+      ) {
+        if (seenInboundIds.has(frame.message.id)) return
+        seenInboundIds.add(frame.message.id)
+        if (seenInboundIds.size > 200) {
+          const oldest = seenInboundIds.values().next().value
+          if (oldest !== undefined) seenInboundIds.delete(oldest)
+        }
+        if (!pathnameRef.current.startsWith("/dashboard/inbox")) {
+          setInboxUnreadState((prev) => ({
             storeId,
-            count: Math.max(0, frame.unreadTotal),
-          })
-        } else if (
-          frame.type === "inbox.message.created" &&
-          frame.message.direction === "inbound"
-        ) {
-          if (seenInboundIds.has(frame.message.id)) return
-          seenInboundIds.add(frame.message.id)
-          if (seenInboundIds.size > 200) {
-            const oldest = seenInboundIds.values().next().value
-            if (oldest !== undefined) seenInboundIds.delete(oldest)
-          }
-          if (!pathnameRef.current.startsWith("/dashboard/inbox")) {
-            setInboxUnreadState((prev) => ({
-              storeId,
-              count: (prev.storeId === storeId ? prev.count : 0) + 1,
-            }))
-          }
+            count: (prev.storeId === storeId ? prev.count : 0) + 1,
+          }))
         }
       }
-    )
+    })
     return () => {
       active = false
       unsubscribe()
@@ -833,7 +821,8 @@ export function MerchantHangBongProvider({
   )
 
   const aiAutoReplyConfig = React.useMemo<AiAutoReplyConfig>(
-    () => storeQuery.data?.aiAutoReplyConfig ?? activeStore.aiAutoReplyConfig,
+    () =>
+      storeQuery.data?.aiAutoReplyConfig ?? activeStore.aiAutoReplyConfig,
     [activeStore.aiAutoReplyConfig, storeQuery.data?.aiAutoReplyConfig]
   )
 
@@ -895,11 +884,9 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning(
-            outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message
-          )
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
@@ -944,11 +931,9 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning(
-            outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message
-          )
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
@@ -1000,11 +985,9 @@ export function MerchantHangBongProvider({
             },
           })
           if (outcome.status === "rejected") {
-            toast.warning(
-              outcome.conflict
+            toast.warning(outcome.conflict
                 ? `Order conflict: ${outcome.failure.message}`
-                : outcome.failure.message
-            )
+                : outcome.failure.message)
             return false
           }
           if (outcome.status === "queued") {
@@ -1056,11 +1039,9 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning(
-            outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message
-          )
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
@@ -1117,11 +1098,9 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning(
-            outcome.conflict
+          toast.warning(outcome.conflict
               ? `Refund conflict: ${outcome.failure.message}`
-              : outcome.failure.message
-          )
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
@@ -1169,11 +1148,9 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning(
-            outcome.conflict
+          toast.warning(outcome.conflict
               ? `Order conflict: ${outcome.failure.message}`
-              : outcome.failure.message
-          )
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
@@ -1183,13 +1160,11 @@ export function MerchantHangBongProvider({
           })
           return true
         }
-        toast.success(
-          input.codStatus === "collected"
-            ? "Cash on delivery marked collected"
-            : input.codStatus === "failed"
-              ? "Cash on delivery marked failed"
-              : "Cash on delivery status updated"
-        )
+        toast.success(input.codStatus === "collected"
+              ? "Cash on delivery marked collected"
+              : input.codStatus === "failed"
+                ? "Cash on delivery marked failed"
+                : "Cash on delivery status updated")
         return true
       })
       return res.ok ? res.value : false
@@ -1208,8 +1183,8 @@ export function MerchantHangBongProvider({
     }): Promise<boolean> => {
       const res = await runAction(`stock:${input.variantId}`, async () => {
         const expectedUpdatedAt =
-          productsQuery.items.find((p) => p.id === input.productId)
-            ?.updatedAt ?? null
+          productsQuery.items.find((p) => p.id === input.productId)?.updatedAt ??
+          null
         const sign = input.delta > 0 ? `+${input.delta}` : `${input.delta}`
         const outcome = await sync.runMutation({
           kind: "inventory.adjust_stock",
@@ -1232,11 +1207,9 @@ export function MerchantHangBongProvider({
           },
         })
         if (outcome.status === "rejected") {
-          toast.warning(
-            outcome.conflict
+          toast.warning(outcome.conflict
               ? `Inventory conflict: ${outcome.failure.message}`
-              : outcome.failure.message
-          )
+              : outcome.failure.message)
           return false
         }
         if (outcome.status === "queued") {
@@ -1282,12 +1255,8 @@ export function MerchantHangBongProvider({
                 priceMinor: variant.priceMinor,
                 stockQty: variant.onHand,
                 lowStockThreshold: variant.lowStockThreshold,
-                ...(variant.barcode !== undefined
-                  ? { barcode: variant.barcode }
-                  : {}),
-                ...(variant.liveCode !== undefined
-                  ? { liveCode: variant.liveCode }
-                  : {}),
+                ...(variant.barcode !== undefined ? { barcode: variant.barcode } : {}),
+                ...(variant.liveCode !== undefined ? { liveCode: variant.liveCode } : {}),
               })),
             },
             callScope
@@ -1304,26 +1273,21 @@ export function MerchantHangBongProvider({
           })
           return true
         }
-        toast.success(
-          result.data.telegramChannelMessageId
+        toast.success(result.data.telegramChannelMessageId
             ? `Published ${result.data.name} to Telegram channel`
-            : `Added ${result.data.name}`
-        )
+            : `Added ${result.data.name}`)
         return true
       })
       return res.ok ? res.value : false
     },
-    [
-      activeStore.businessType,
-      callScope,
-      invalidateProducts,
-      runAction,
-      storeId,
-    ]
+    [activeStore.businessType, callScope, invalidateProducts, runAction, storeId]
   )
 
   const postProductToChannel = React.useCallback(
-    async (productId: string, custom?: PostToChannelBody): Promise<boolean> => {
+    async (
+      productId: string,
+      custom?: PostToChannelBody
+    ): Promise<boolean> => {
       const res = await runAction(`product:channel:${productId}`, async () => {
         const result = await runServerAction(() =>
           postProductToChannelAction(storeId, productId, custom, callScope)
@@ -1382,12 +1346,8 @@ export function MerchantHangBongProvider({
                 priceMinor: variant.priceMinor,
                 stockQty: variant.onHand,
                 lowStockThreshold: variant.lowStockThreshold,
-                ...(variant.barcode !== undefined
-                  ? { barcode: variant.barcode }
-                  : {}),
-                ...(variant.liveCode !== undefined
-                  ? { liveCode: variant.liveCode }
-                  : {}),
+                ...(variant.barcode !== undefined ? { barcode: variant.barcode } : {}),
+                ...(variant.liveCode !== undefined ? { liveCode: variant.liveCode } : {}),
               })),
             },
             ...callScope,
@@ -1432,9 +1392,7 @@ export function MerchantHangBongProvider({
           toast.info("Product removal queued offline")
           return true
         }
-        toast.success(
-          outcome.data.deleted ? "Product deleted" : "Product archived"
-        )
+        toast.success(outcome.data.deleted ? "Product deleted" : "Product archived")
         return true
       })
       return res.ok ? res.value : false
@@ -1912,24 +1870,23 @@ export function MerchantHangBongProvider({
     [callScope, runAction, storeId, sync]
   )
 
-  const linkCurrentStaffTelegram =
-    React.useCallback(async (): Promise<boolean> => {
-      const res = await runAction("staff:telegram-link", async () => {
-        const result = await runServerAction(() =>
-          createOwnerTelegramLinkAction(storeId, callScope)
-        )
-        if (!result.ok) {
-          toast.warning(result.message)
-          return false
-        }
-        window.open(result.data.url, "_blank", "noopener,noreferrer")
-        toast.success("Telegram link opened", {
-          description: "Tap Start in Telegram to receive instant order alerts.",
-        })
-        return true
+  const linkCurrentStaffTelegram = React.useCallback(async (): Promise<boolean> => {
+    const res = await runAction("staff:telegram-link", async () => {
+      const result = await runServerAction(() =>
+        createOwnerTelegramLinkAction(storeId, callScope)
+      )
+      if (!result.ok) {
+        toast.warning(result.message)
+        return false
+      }
+      window.open(result.data.url, "_blank", "noopener,noreferrer")
+      toast.success("Telegram link opened", {
+        description: "Tap Start in Telegram to receive instant order alerts.",
       })
-      return res.ok ? res.value : false
-    }, [callScope, runAction, storeId])
+      return true
+    })
+    return res.ok ? res.value : false
+  }, [callScope, runAction, storeId])
 
   const refreshTeam = React.useCallback(() => {
     void queryClient.invalidateQueries({
