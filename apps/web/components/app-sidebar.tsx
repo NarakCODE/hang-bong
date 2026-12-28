@@ -27,6 +27,10 @@ import {
 } from "@/components/app-frame-nav"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { InviteStaffDialog } from "@/components/dashboard/invite-staff-dialog"
+import {
+  KhqrHiddenNotice,
+  useKhqrHidden,
+} from "@/components/dashboard/khqr-hidden-notice"
 import { StoreSetupCard } from "@/components/dashboard/store-setup-card"
 import { NavUser } from "@/components/nav-user"
 import { PageSearchTrigger } from "@/components/search/page-search"
@@ -138,6 +142,7 @@ function SidebarContents({
     staff,
     catalogScope,
   } = useHangBong()
+  const khqrHidden = useKhqrHidden()
 
   const labels = NAV_LABELS[locale]
 
@@ -362,7 +367,7 @@ function SidebarContents({
       />
 
       <div className="flex shrink-0 flex-col gap-3 px-2.75 pb-2.75">
-        {folded ? null : <StoreSetupCard />}
+        {folded ? null : khqrHidden ? <KhqrHiddenNotice /> : <StoreSetupCard />}
         <NavUser
           folded={folded}
           mobile={mobile}

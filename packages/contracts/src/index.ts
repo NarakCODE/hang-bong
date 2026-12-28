@@ -69,7 +69,9 @@ export {
   type UpsellTriggerType,
 } from "./bot-ui.js"
 export {
+  canTopUpWithKhqr,
   defaultPaymentConfig,
+  hasConfiguredKhqr,
   paymentConfigSchema,
   tierForMode,
   type PaymentConfig,

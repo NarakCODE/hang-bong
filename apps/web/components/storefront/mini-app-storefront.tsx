@@ -60,6 +60,8 @@ import {
   computeSwitchedVariantCartState,
   filterStorefrontProducts,
   formatOrderStatusLabel,
+  resolveCheckoutMethods,
+  resolveSelectedMethod,
   type CartSummary,
   type CartSummaryItem,
 } from "@/lib/storefront-helpers"
@@ -67,23 +69,6 @@ import { toast } from "@/lib/toast"
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function resolveInitialPaymentMethod(
-  walletEnabled: boolean,
-  payway: StorefrontPaywayConfig
-): StorefrontPaymentMethod {
-  const methods = new Set(payway.enabledMethods)
-  if (methods.has("khqr")) {
-    return "khqr_direct"
-  }
-  if (walletEnabled && methods.has("wallet")) {
-    return "wallet"
-  }
-  if (methods.has("cod")) {
-    return "cod"
-  }
-  return "khqr_direct"
-}
 
 export function MiniAppStorefront({
   data: initialData,
@@ -97,7 +82,7 @@ export function MiniAppStorefront({
   const startBotUrl = botHandle ? `https://t.me/${botHandle}?start=shop` : null
 
   const effectivePayway = React.useMemo<StorefrontPaywayConfig>(() => {
-    if (data.payway && data.payway.enabledMethods.length > 0) {
+    if (data.payway) {
       return data.payway
     }
     return {
@@ -193,21 +178,21 @@ export function MiniAppStorefront({
     () => deliveryZoneOptions[0]?.id ?? ""
   )
   const [paymentMethod, setPaymentMethod] =
-    React.useState<StorefrontPaymentMethod>(() =>
-      resolveInitialPaymentMethod(store.walletEnabled, effectivePayway)
-    )
+    React.useState<StorefrontPaymentMethod | null>(null)
   const storeQrAccounts = React.useMemo(
     () => data.qrAccounts ?? [],
     [data.qrAccounts]
   )
-  const [selectedQrAccountId, setSelectedQrAccountId] = React.useState<string>(
-    () =>
+  const [chosenQrAccountId, setChosenQrAccountId] = React.useState("")
+  // The shop can remove an account while the customer is shopping.
+  const selectedQrAccountId =
+    (
+      storeQrAccounts.find((qr) => qr.id === chosenQrAccountId) ??
       storeQrAccounts.find(
         (qr) => qr.isDefault && qr.currency === store.currency
-      )?.id ??
-      storeQrAccounts[0]?.id ??
-      ""
-  )
+      ) ??
+      storeQrAccounts[0]
+    )?.id ?? ""
   const [useDeposit, setUseDeposit] = React.useState(false)
   const walletQuery = useStorefrontWallet(store.slug, tg.initData, {
     enabled: checkoutOpen && Boolean(tg.initData) && store.walletEnabled,
@@ -316,15 +301,15 @@ export function MiniAppStorefront({
     effectiveFulfillmentMode === "pickup" ||
     !selectedRate ||
     selectedRate.supportsCod
-  const effectivePaymentMethod: StorefrontPaymentMethod =
-    paymentMethod === "cod" && !selectedRateSupportsCod
-      ? resolveInitialPaymentMethod(store.walletEnabled, {
-          ...effectivePayway,
-          enabledMethods: effectivePayway.enabledMethods.filter(
-            (m) => m !== "cod"
-          ),
-        })
-      : paymentMethod
+  const paymentMethods = resolveCheckoutMethods({
+    enabledMethods: effectivePayway.enabledMethods,
+    walletEnabled: store.walletEnabled,
+    codSupported: selectedRateSupportsCod,
+  })
+  const effectivePaymentMethod = resolveSelectedMethod(
+    paymentMethods,
+    paymentMethod
+  )
   const hasCommuneScopedZones = rawZones.some(
     (zone) => (zone.coverage?.communeCodes?.length ?? 0) > 0
   )
@@ -503,6 +488,7 @@ export function MiniAppStorefront({
   const handleCheckoutSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (submittingRef.current || cartSummary.count === 0) return
+    if (!effectivePaymentMethod) return
     const items = Object.entries(cart)
       .filter(([, qty]) => qty > 0)
       .map(([variantId, qty]) => ({
@@ -969,13 +955,14 @@ export function MiniAppStorefront({
           pricing.deliveryQuote.freeShippingThresholdMinor
         }
         freeShippingRemainingMinor={pricing.freeShippingRemainingMinor}
+        paymentMethods={paymentMethods}
         selectedRateSupportsCod={selectedRateSupportsCod}
         khrEquivalentMinor={pricing.khrEquivalentMinor}
         paymentMethod={effectivePaymentMethod}
         onPaymentMethodChange={setPaymentMethod}
         qrAccounts={storeQrAccounts}
         selectedQrAccountId={selectedQrAccountId}
-        onSelectQrAccountId={setSelectedQrAccountId}
+        onSelectQrAccountId={setChosenQrAccountId}
         useDeposit={useDeposit}
         onUseDepositChange={setUseDeposit}
         depositPercent={depositPercent}

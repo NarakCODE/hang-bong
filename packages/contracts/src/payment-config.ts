@@ -52,3 +52,28 @@ export function defaultPaymentConfig(input: {
 export function tierForMode(mode: PaymentMode): KhqrTier {
   return mode === "dynamic_qr_api" ? "tier2" : "tier1"
 }
+
+type KhqrSource = {
+  mode: string
+  staticQrImageUrl?: string | null
+  bakongAccountId: string
+}
+
+/**
+ * True when the payment settings alone can produce a KHQR: the shop's uploaded
+ * QR image, or codes made from the Bakong account of an older shop.
+ */
+export function hasConfiguredKhqr(config: KhqrSource): boolean {
+  return (
+    (config.mode === "static_qr" && Boolean(config.staticQrImageUrl?.trim())) ||
+    config.bakongAccountId.trim().length > 0
+  )
+}
+
+/** Wallet top-ups never use saved bank QR accounts, only the payment settings. */
+export function canTopUpWithKhqr(config: Omit<KhqrSource, "mode">): boolean {
+  return (
+    Boolean(config.staticQrImageUrl?.trim()) ||
+    config.bakongAccountId.trim().length > 0
+  )
+}

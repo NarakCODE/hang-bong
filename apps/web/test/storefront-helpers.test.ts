@@ -13,6 +13,8 @@ import {
   getProductCartQty,
   getProductPriceSummary,
   groupCartItemsByProduct,
+  resolveCheckoutMethods,
+  resolveSelectedMethod,
 } from "@/lib/storefront-helpers"
 
 const SAMPLE_PRODUCTS: ProductRecord[] = [
@@ -213,4 +215,31 @@ test("groupCartItemsByProduct groups variants under one product and computeSwitc
   assert.equal(groups[0]?.variants.length, 2)
   assert.equal(groups[0]?.totalCount, 3)
   assert.equal(groups[0]?.totalMinor, 950)
+})
+
+test("checkout never offers KHQR the shop cannot take", () => {
+  const noQr = {
+    enabledMethods: ["abapay" as const, "cod" as const],
+    walletEnabled: true,
+    codSupported: true,
+  }
+  assert.deepEqual(resolveCheckoutMethods(noQr), ["cod"])
+  assert.deepEqual(resolveCheckoutMethods({ ...noQr, codSupported: false }), [])
+  assert.deepEqual(
+    resolveCheckoutMethods({
+      ...noQr,
+      enabledMethods: ["khqr", "cod", "wallet"],
+    }),
+    ["khqr_direct", "cod", "wallet"]
+  )
+})
+
+test("a payment method removed while shopping falls back to one that works", () => {
+  assert.equal(resolveSelectedMethod(["cod"], "khqr_direct"), "cod")
+  assert.equal(resolveSelectedMethod([], "khqr_direct"), null)
+  assert.equal(resolveSelectedMethod(["khqr_direct", "cod"], "cod"), "cod")
+  assert.equal(
+    resolveSelectedMethod(["khqr_direct", "cod", "wallet"], null),
+    "khqr_direct"
+  )
 })

@@ -17,6 +17,7 @@ import {
   getPublicStoreDelivery,
   recordInboundEvent,
   recordInboundMessage,
+  storeAcceptsKhqr,
   updateMessageReactionsByProviderId,
   type Customer,
   type Store,
@@ -76,6 +77,8 @@ import {
   updateProductSelection,
 } from "./catalog.js"
 import { extractTelegramEmojiReactions } from "./handlers-pure.js"
+import { isPaymentCallback } from "./payment-error.js"
+import { sendPaymentFailure } from "./payment-failure.js"
 import {
   checkoutCart,
   handleCancelOrder,
@@ -127,6 +130,7 @@ import {
   handleWaiterCallback,
   handleWaiterPhoneCapture,
   showCleanGreetingOrResume,
+  startCartInChatCheckout,
 } from "./waiter.js"
 import { decideTelegramWebhookLane } from "./update-guard-pure.js"
 import { isExpiredCallbackError } from "./update-guard.js"
@@ -1800,6 +1804,10 @@ async function onCallback(
       const method = data === "co:wallet" ? "wallet" : "khqr_direct"
       await checkoutCart(ctx, botCtx, customer, method, screen)
       return
+    } else if (data === "co:cod") {
+      if (!(await answerOnce())) return
+      await startCartInChatCheckout(ctx, botCtx, customer, screen)
+      return
     } else if (data === "co:clear") {
       const cleared = await clearCart(store.id, chat, screen)
       await ctx.answerCallbackQuery({ text: "Cart cleared" })
@@ -1885,11 +1893,14 @@ async function onCallback(
         typeof details?.amountMinor === "number"
           ? formatMinor(details.amountMinor, store.currency)
           : null
-      const fallbackKhqrData = data.startsWith("w:")
-        ? `k:${data.slice(2)}`
-        : data === "co:wallet"
-          ? "co:khqr"
-          : null
+      const khqrData =
+        data === "w:pay:wallet"
+          ? "w:pay:khqr_direct"
+          : data === "co:wallet"
+            ? "co:khqr"
+            : null
+      const fallbackKhqrData =
+        khqrData && (await storeAcceptsKhqr(store)) ? khqrData : null
       const locale = resolveBotLocale(
         store.botUiConfigJson,
         screen,
@@ -1915,6 +1926,13 @@ async function onCallback(
           : `<b>${copy.notEnoughWalletTitle}</b>\n${copy.walletBalance}: <b>${escapeHtml(balanceLabel)}</b>`,
         inlineRows(actionRows, { config: store.botUiConfigJson })
       )
+      return
+    }
+    if (isPaymentCallback(data)) {
+      // The tap was already answered with "Generating KHQR...", and Telegram
+      // shows only one answer per tap, so the reason has to be a chat message.
+      await answerOnce()
+      await sendPaymentFailure(ctx, botCtx, customer, data, error, screen)
       return
     }
     const message =

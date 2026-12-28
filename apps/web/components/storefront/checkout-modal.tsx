@@ -111,7 +111,9 @@ interface CheckoutModalProps {
   freeShippingRemainingMinor: number | null
   selectedRateSupportsCod: boolean
   khrEquivalentMinor: number
-  paymentMethod: StorefrontPaymentMethod
+  /** Empty when the shop cannot take payment for this order. */
+  paymentMethods: readonly StorefrontPaymentMethod[]
+  paymentMethod: StorefrontPaymentMethod | null
   onPaymentMethodChange: (method: StorefrontPaymentMethod) => void
   qrAccounts?: readonly PublicStoreQrAccountDto[]
   selectedQrAccountId?: string
@@ -136,6 +138,23 @@ interface CheckoutModalProps {
   onNoteChange: (next: string) => void
   submitting: boolean
   onSubmit: (event: React.FormEvent) => void
+}
+
+const PAYMENT_METHOD_COPY: Partial<
+  Record<StorefrontPaymentMethod, { title: string; subtitle: string }>
+> = {
+  khqr_direct: {
+    title: "KHQR",
+    subtitle: "Direct Bakong KHQR scan with any local bank",
+  },
+  cod: {
+    title: "Cash on Delivery (COD)",
+    subtitle: "Pay cash to the courier upon delivery",
+  },
+  wallet: {
+    title: "Wallet",
+    subtitle: "Pay instantly using your store wallet balance",
+  },
 }
 
 /** Two choices side by side, across the card. */
@@ -206,6 +225,7 @@ export function CheckoutModal({
   freeShippingRemainingMinor,
   selectedRateSupportsCod,
   khrEquivalentMinor,
+  paymentMethods,
   paymentMethod,
   onPaymentMethodChange,
   qrAccounts = [],
@@ -242,41 +262,18 @@ export function CheckoutModal({
     inTelegram
   )
 
-  const enabledMethodSet = new Set(payway.enabledMethods)
-  const availableMethods: Array<{
-    id: StorefrontPaymentMethod
-    title: string
-    subtitle: string
-  }> = []
-
-  if (enabledMethodSet.has("khqr")) {
-    availableMethods.push({
-      id: "khqr_direct",
-      title: "KHQR",
-      subtitle: "Direct Bakong KHQR scan with any local bank",
-    })
-  }
-  if (enabledMethodSet.has("cod") && selectedRateSupportsCod) {
-    availableMethods.push({
-      id: "cod",
-      title: "Cash on Delivery (COD)",
-      subtitle: "Pay cash to the courier upon delivery",
-    })
-  }
-  if (store.walletEnabled && enabledMethodSet.has("wallet")) {
-    availableMethods.push({
-      id: "wallet",
-      title: "Wallet",
-      subtitle: "Pay instantly using your store wallet balance",
-    })
-  }
-  if (availableMethods.length === 0) {
-    availableMethods.push({
-      id: "khqr_direct",
-      title: "KHQR",
-      subtitle: "Direct Bakong KHQR scan with any local bank",
-    })
-  }
+  const availableMethods = paymentMethods.flatMap((id) => {
+    const copy = PAYMENT_METHOD_COPY[id]
+    return copy ? [{ id, ...copy }] : []
+  })
+  const codNeedsOtherDelivery =
+    payway.enabledMethods.includes("cod") &&
+    !selectedRateSupportsCod &&
+    (pickupEnabled || deliveryRates.some((rate) => rate.supportsCod))
+  const supportName = store.supportHandle?.trim().replace(/^@/, "") ?? ""
+  const contactUrl = supportName
+    ? `https://t.me/${encodeURIComponent(supportName)}`
+    : startBotUrl
 
   const selectedRate =
     deliveryRates.find((rate) => rate.rateId === selectedRateId) ??
@@ -562,6 +559,44 @@ export function CheckoutModal({
 
           {deliverySection}
 
+          {availableMethods.length === 0 ? (
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-2xl bg-status-yellow-background p-4 text-text-primary"
+            >
+              <RiErrorWarningLine
+                aria-hidden="true"
+                className="size-5 shrink-0 text-status-yellow-text"
+              />
+              <div className="flex min-w-0 flex-col items-start gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <p className="text-body-medium">
+                    {codNeedsOtherDelivery
+                      ? "This delivery option doesn't take cash"
+                      : "This shop can't take payment right now"}
+                  </p>
+                  <p className="text-body-regular">
+                    {codNeedsOtherDelivery
+                      ? "Choose another delivery option to pay by cash, or contact the shop."
+                      : "Contact the shop to finish your order."}
+                  </p>
+                </div>
+                {contactUrl ? (
+                  <ButtonLink
+                    href={contactUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiExternalLinkLine}
+                  >
+                    Contact shop
+                  </ButtonLink>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           {availableMethods.length > 1 ||
           showQrAccounts ||
           showWallet ||
@@ -575,7 +610,7 @@ export function CheckoutModal({
                     title: method.title,
                     hint: method.subtitle,
                   }))}
-                  value={paymentMethod}
+                  value={paymentMethod ?? ""}
                   onChange={(id) => {
                     const method = availableMethods.find(
                       (option) => option.id === id
@@ -825,7 +860,9 @@ export function CheckoutModal({
           <LoadingButton
             type="submit"
             className="h-11 min-w-0 flex-1 tabular-nums"
-            disabled={!initData || cartSummary.count === 0}
+            disabled={
+              !initData || cartSummary.count === 0 || paymentMethod === null
+            }
             isLoading={submitting}
           >
             {payway.allowDeposits && useDeposit

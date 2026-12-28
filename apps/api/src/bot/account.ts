@@ -1,6 +1,6 @@
 import type { Context } from "grammy"
 
-import { formatMinor } from "@hangbong/contracts"
+import { canTopUpWithKhqr, formatMinor } from "@hangbong/contracts"
 import type { Customer, Store } from "@hangbong/db"
 
 import { escapeHtml } from "../lib/html.js"
@@ -16,6 +16,7 @@ import {
 } from "../modules/wallet/service.js"
 
 import { getBotCopy, resolveBotLocale } from "./i18n.js"
+import { paymentErrorText } from "./payment-error.js"
 import {
   inlineRows,
   renderBotIcon,
@@ -296,16 +297,19 @@ export async function showWallet(
   const summary = await walletSummary(store.id, customer.id, store.currency)
   const cfg = store.botUiConfigJson
   const khqrIconId = resolveButtonIcon(cfg, "khqr")
+  const canTopUp = canTopUpWithKhqr(store.paymentConfigJson)
   const rows: Array<Array<BotButtonSpec>> = [
-    [
-      {
-        text: "💳 KHQR",
-        data: "wpg:khqr",
-        icon: "khqr",
-        iconCustomEmojiId: khqrIconId,
-        style: khqrIconId ? "primary" : undefined,
-      },
-    ],
+    canTopUp
+      ? [
+          {
+            text: "💳 KHQR",
+            data: "wpg:khqr",
+            icon: "khqr",
+            iconCustomEmojiId: khqrIconId,
+            style: khqrIconId ? "primary" : undefined,
+          },
+        ]
+      : [{ text: copy.talkToHumanButton, data: "sup:human", icon: "support" }],
     [
       { text: copy.history, data: "m:transactions", icon: "transactions" },
       { text: copy.menuButton, data: "m:home", icon: "home" },
@@ -317,9 +321,28 @@ export async function showWallet(
       `${renderBotIcon(cfg, "wallet", "💵")} <b>${copy.addFundsLabel}</b>`,
       "",
       `${copy.walletBalance}: <b>${escapeHtml(summary.balanceLabel)}</b>`,
-      copy.selectGateway,
+      canTopUp ? copy.selectGateway : copy.topUpUnavailable,
     ].join("\n"),
     inlineRows(rows, { config: cfg })
+  )
+}
+
+async function showTopupUnavailable(
+  ctx: Context,
+  store: Store,
+  locale: BotLanguage
+): Promise<void> {
+  const copy = getBotCopy(locale)
+  await renderText(
+    ctx,
+    copy.topUpUnavailable,
+    inlineRows(
+      [
+        [{ text: copy.talkToHumanButton, data: "sup:human", icon: "support" }],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
+      ],
+      { config: store.botUiConfigJson }
+    )
   )
 }
 
@@ -345,6 +368,10 @@ export async function showTopupAmountPrompt(
         config: store.botUiConfigJson,
       })
     )
+    return
+  }
+  if (!canTopUpWithKhqr(store.paymentConfigJson)) {
+    await showTopupUnavailable(ctx, store, locale)
     return
   }
   await patchScreen(
@@ -420,6 +447,11 @@ export async function handleTopupAmountText(
     { awaitingTopupAmount: false },
     screen
   )
+  // The shop may have removed its QR after the customer saw the option.
+  if (!canTopUpWithKhqr(store.paymentConfigJson)) {
+    await showTopupUnavailable(ctx, store, locale)
+    return
+  }
   await ctx
     .reply(copy.generatingKhqr)
     .catch(() => undefined)
@@ -428,7 +460,18 @@ export async function handleTopupAmountText(
     store,
     customer,
     amountMinor,
+  }).catch(async (error: unknown) => {
+    await renderText(
+      ctx,
+      escapeHtml(paymentErrorText(copy, error)),
+      inlineRows(
+        [[{ text: copy.backButton, data: "m:wallet", icon: "back" }]],
+        { config: store.botUiConfigJson }
+      )
+    )
+    return null
   })
+  if (!payment) return
   const isStaticImageQr = !payment.khqrString
   const qrRows: Array<Array<BotButtonSpec>> = isStaticImageQr
     ? [

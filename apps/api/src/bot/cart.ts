@@ -9,11 +9,13 @@ import {
   getDb,
   getStorePaywayCredentials,
   loadDeliveryCalculationEntities,
+  storeAcceptsKhqr,
   type Customer,
 } from "@hangbong/db"
 
 import { escapeHtml } from "../lib/html.js"
 import { publicCatalog } from "../modules/catalog/service.js"
+import { walletSummary } from "../modules/wallet/service.js"
 
 import {
   buildProductKeyboard,
@@ -32,6 +34,7 @@ import {
   type CartEntry,
 } from "./state.js"
 import { editMarkupSafe, renderText, type BotStoreContext } from "./telegram-ui.js"
+import { classifyCartFulfillment } from "./waiter-pure.js"
 
 export type ResolvedCartLine = {
   product: CatalogProduct
@@ -92,10 +95,10 @@ export async function showCart(
   inPlace = false,
   screen?: BotScreen
 ): Promise<void> {
-  const { store } = botCtx
+  const { store, entitlement } = botCtx
   const chatId = ctx.chat?.id
   if (!chatId) return
-  const [{ lines, subtotalMinor, pruned }, paywayCreds, deliveryEntities] =
+  const [{ lines, subtotalMinor, pruned }, paywayCreds, deliveryEntities, khqrAvailable] =
     await Promise.all([
       resolveLiveCart(store.id, chatId, screen),
       getStorePaywayCredentials(store.id).catch(() => null),
@@ -103,6 +106,7 @@ export async function showCart(
         storeId: store.id,
         useStoreDefaultRate: true,
       }).catch(() => null),
+      storeAcceptsKhqr(store),
     ])
   const locale = resolveBotLocale(
     store.botUiConfigJson,
@@ -262,6 +266,41 @@ export async function showCart(
     bodyLines.push(`\n<i>${copy.cartAdjusted}</i>`)
   }
 
+  const payRows: Array<Array<BotButtonSpec>> = []
+  if (khqrAvailable) {
+    payRows.push([{ text: copy.payWithKhqr, data: "co:khqr", icon: "khqr" }])
+  } else {
+    const wallet = entitlement.walletEnabled
+      ? await walletSummary(store.id, customer.id, store.currency).catch(
+          () => null
+        )
+      : null
+    if (wallet && totalMinor > 0 && wallet.balanceMinor >= totalMinor) {
+      payRows.push([
+        { text: copy.payWithWallet, data: "co:wallet", icon: "wallet" },
+      ])
+    }
+    // The chat checkout asks for the address and confirms COD for the courier.
+    const codPossible =
+      classifyCartFulfillment(
+        lines.map((line) => ({
+          fulfillmentType: line.product.fulfillmentType,
+        }))
+      ) === "physical" &&
+      Boolean(paywayCreds?.enabledMethods.includes("cod")) &&
+      ((deliveryEntities?.settings.pickupEnabled ?? true) ||
+        (deliveryEntities?.provider?.supportsCod ?? true))
+    if (codPossible) {
+      payRows.push([{ text: copy.payCashOnDelivery, data: "co:cod" }])
+    }
+    if (payRows.length === 0) {
+      bodyLines.push(`\n⚠️ ${copy.noPaymentMethod}`)
+      payRows.push([
+        { text: copy.talkToHumanButton, data: "sup:human", icon: "support" },
+      ])
+    }
+  }
+
   const rows: Array<Array<BotButtonSpec>> = []
   lines.slice(0, 6).forEach((line, index) => {
     const label = localizedName(line.product, locale).slice(0, 18)
@@ -272,13 +311,7 @@ export async function showCart(
     ])
   })
 
-  rows.push([
-    {
-      text: copy.payWithKhqr,
-      data: "co:khqr",
-      icon: "khqr",
-    },
-  ])
+  rows.push(...payRows)
   rows.push([
     { text: copy.keepShopping, data: "m:catalog", icon: "catalog" },
     { text: copy.clearCart, data: "co:clear", icon: "trash" },
@@ -329,6 +362,7 @@ export async function handleProductAddToCart(
     qty: updated.screen.qty,
     cartQty: totalCartQty(updated.cart),
     locale,
+    khqrAvailable: await storeAcceptsKhqr(store),
   })
   await editMarkupSafe(ctx, keyboard)
   await ctx.answerCallbackQuery({

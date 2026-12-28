@@ -5,6 +5,7 @@ export type Currency = "USD" | "KHR"
 
 import {
   convertMinorWithRate,
+  hasConfiguredKhqr,
   hasStorePermission,
   type AiAutoReplyConfig,
   type BusinessType,
@@ -251,11 +252,11 @@ export function hasPaymentQr(store: {
   staticQrImageUrl?: string | null
   bakongAccountId: string
 }): boolean {
-  return (
-    (store.paymentMode === "static_qr" &&
-      Boolean(store.staticQrImageUrl?.trim())) ||
-    store.bakongAccountId.trim().length > 0
-  )
+  return hasConfiguredKhqr({
+    mode: store.paymentMode,
+    staticQrImageUrl: store.staticQrImageUrl,
+    bakongAccountId: store.bakongAccountId,
+  })
 }
 
 export type OnboardingStepId = "password" | "store" | "business_type" | "bot"

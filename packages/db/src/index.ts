@@ -308,6 +308,7 @@ export {
   listStoreQrAccounts,
   markOrderPaymentProofsReviewed,
   resolveStoreQrAccount,
+  storeAcceptsKhqr,
   toOrderPaymentProofDto,
   toPublicStoreQrAccountDto,
   toStoreQrAccountDto,
