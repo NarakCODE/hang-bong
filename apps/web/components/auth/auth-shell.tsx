@@ -45,17 +45,14 @@ export function AuthShell({
         >
           <HangBongLogo className="text-text-white" />
         </Link>
-        <p
-          key={headline}
-          className="page-enter max-w-2xl text-[clamp(1.75rem,5vw,4.25rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance text-text-white"
-        >
+        <p className="page-fade-in max-w-2xl text-[clamp(1.75rem,5vw,4.25rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance text-text-white">
           {headline}
         </p>
       </div>
 
       <main
         aria-label={mainLabel}
-        className="relative flex flex-1 flex-col rounded-t-3xl bg-background-full px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-text-primary sm:px-10 lg:w-115 lg:flex-none lg:rounded-3xl"
+        className="relative flex flex-1 flex-col overflow-x-clip rounded-t-3xl bg-background-full px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-text-primary sm:px-10 lg:w-115 lg:flex-none lg:rounded-3xl"
       >
         <div className="flex justify-end">
           <ModeToggle />

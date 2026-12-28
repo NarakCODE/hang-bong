@@ -128,6 +128,18 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
+  if (route === "/dashboard/live" && (can("orders:view") || can("catalog:edit"))) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.liveSessions(scope),
+      staleTime: QUERY_POLICIES.orders.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listLiveSessions(scope.storeId, { limit: 20 }, call)
+        ),
+    })
+    return
+  }
+
   if (route === "/dashboard/orders" && can("orders:view")) {
     void queryClient.prefetchInfiniteQuery({
       queryKey: queryKeys.orderInfinite(scope, { limit: 100 }),

@@ -42,6 +42,18 @@ export function storeProductLink(storeSlug: string, productId: string): string {
   return `${resolveClientAppOrigin()}/s/${encodeURIComponent(storeSlug)}?product=${productId}`
 }
 
+export function storeTrackedPostLink(
+  storeSlug: string,
+  trackingToken: string
+): string {
+  return `${resolveClientAppOrigin()}/s/${encodeURIComponent(storeSlug)}?post=${encodeURIComponent(trackingToken)}`
+}
+
+export function formatConversionRate(pct: number): string {
+  const safe = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0
+  return `${safe.toFixed(1)}%`
+}
+
 const COPY_KEY = "hangbong:post-copy"
 
 /** Keeps an old post's text for the form: it is too long for the address. */

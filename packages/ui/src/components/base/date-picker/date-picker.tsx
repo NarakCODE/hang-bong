@@ -7,7 +7,7 @@ import type { RefObject } from "react";
 import { Calendar, Dialog, Popover, useLocale } from "react-aria-components";
 import type { CalendarDate } from "@internationalized/date";
 import { RiCalendarLine } from "@remixicon/react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@workspace/ui/components/base/buttons/button";
 import {
   DateChipInput,
@@ -77,6 +77,7 @@ export function DatePicker({
 }: DatePickerProps) {
   const localize = useTemplateCopy();
   const { locale } = useLocale();
+  const reducedMotion = Boolean(useReducedMotion());
   const ownTriggerRef = useRef<HTMLButtonElement>(null);
   const triggerRef = externalTriggerRef ?? ownTriggerRef;
   const isExternal = externalTriggerRef !== undefined;
@@ -165,17 +166,24 @@ export function DatePicker({
             maxValue={maxValue}
           >
             <div className="flex flex-col pt-2 pe-2 pb-3 ps-2">
-              <MonthPanel offset={0} showPrev showNext />
+              <MonthPanel offset={0} showPrev showNext animateMonth />
               <div className="flex items-center justify-between pt-3 pe-4 ps-4">
                 <div>
-                  <AnimatePresence>
+                  <AnimatePresence initial={false}>
                     {pendingValue && (
                       <motion.div
                         key="date-summary"
-                        initial={{ opacity: 0, y: -12 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -12 }}
-                        transition={{ duration: 0.25, ease: [0.34, 1.2, 0.64, 1] }}
+                        initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                        animate={{
+                          opacity: 1,
+                          y: 0,
+                          transition: { duration: reducedMotion ? 0.12 : 0.16, ease: [0.23, 1, 0.32, 1] },
+                        }}
+                        exit={
+                          reducedMotion
+                            ? { opacity: 0, transition: { duration: 0.1, ease: [0.23, 1, 0.32, 1] } }
+                            : { opacity: 0, y: -4, transition: { duration: 0.12, ease: [0.23, 1, 0.32, 1] } }
+                        }
                       >
                         <DateChipInput date={pendingValue} label="Date" onCommit={setPendingValue} />
                       </motion.div>

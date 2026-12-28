@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -10,12 +11,17 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
  * animate when the dataset or the hovered point changes.
  */
 export function useCountUp(target: number, duration = 320) {
+  const reducedMotion = Boolean(useReducedMotion());
   const [display, setDisplay] = useState(target);
   const fromRef = useRef(target);
 
   useEffect(() => {
     const from = fromRef.current;
     if (from === target) return;
+    if (reducedMotion) {
+      fromRef.current = target;
+      return;
+    }
     const start = performance.now();
     let raf = 0;
     const tick = (now: number) => {
@@ -30,7 +36,7 @@ export function useCountUp(target: number, duration = 320) {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [target, duration]);
+  }, [target, duration, reducedMotion]);
 
-  return display;
+  return reducedMotion ? target : display;
 }

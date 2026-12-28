@@ -14,6 +14,7 @@ import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { TextNextLink } from "@/components/ui/links"
 import { ActionForm } from "@/components/ui/action-form"
+import { StepSwap } from "@/components/ui/step-swap"
 import {
   cancelSignupOtpAction,
   resendSignupOtpAction,
@@ -268,64 +269,68 @@ export function SignupForm({
           : "Your shop could be open tonight."
       }
     >
-      <AuthHeading title={heading}>
+      <StepSwap
+        activeKey={activeStep}
+        direction={activeStep === "details" ? -1 : 1}
+        variant="step"
+      >
+        <AuthHeading title={heading}>
+          {activeStep === "verify" ? (
+            <>
+              Enter the 6-digit verification code sent to{" "}
+              <span className="font-medium text-text-primary">
+                {pendingEmail}
+              </span>
+              .
+            </>
+          ) : activeStep === "password" ? (
+            <>
+              Add your name and a password for{" "}
+              <span className="font-medium text-text-primary">
+                {pendingEmail}
+              </span>
+              .
+            </>
+          ) : invite ? (
+            <span className="wrap-anywhere">
+              Create an account with {invite.email} to join {invite.storeName}.
+            </span>
+          ) : (
+            "Set up your owner account to launch your Telegram store."
+          )}
+        </AuthHeading>
+
+        {oauthError && activeStep === "details" ? (
+          <AuthNotice tone="error" className="mt-4">
+            {oauthError}
+          </AuthNotice>
+        ) : null}
+
+        {activeNotice && activeStep !== "details" ? (
+          <AuthNotice tone="success" className="mt-4">
+            {activeNotice}
+          </AuthNotice>
+        ) : null}
+
+        {activeError && activeStep !== "details" ? (
+          <AuthNotice tone="error" className="mt-4">
+            {activeError}
+          </AuthNotice>
+        ) : null}
+
         {activeStep === "verify" ? (
           <>
-            Enter the 6-digit verification code sent to{" "}
-            <span className="font-medium text-text-primary">
-              {pendingEmail}
-            </span>
-            .
-          </>
-        ) : activeStep === "password" ? (
-          <>
-            Add your name and a password for{" "}
-            <span className="font-medium text-text-primary">
-              {pendingEmail}
-            </span>
-            .
-          </>
-        ) : invite ? (
-          <span className="wrap-anywhere">
-            Create an account with {invite.email} to join {invite.storeName}.
-          </span>
-        ) : (
-          "Set up your owner account to launch your Telegram store."
-        )}
-      </AuthHeading>
+            <ActionForm
+              ref={verifyFormRef}
+              className="mt-6 flex flex-col gap-4"
+              action={formAction}
+              onSubmit={handleSubmit}
+            >
+              <input type="hidden" name="step" value="verify" />
+              {nextPath ? (
+                <input type="hidden" name="next" value={nextPath} />
+              ) : null}
 
-      {oauthError && activeStep === "details" ? (
-        <AuthNotice tone="error" className="mt-4">
-          {oauthError}
-        </AuthNotice>
-      ) : null}
-
-      {activeNotice && activeStep !== "details" ? (
-        <AuthNotice tone="success" className="mt-4">
-          {activeNotice}
-        </AuthNotice>
-      ) : null}
-
-      {activeError && activeStep !== "details" ? (
-        <AuthNotice tone="error" className="mt-4">
-          {activeError}
-        </AuthNotice>
-      ) : null}
-
-      {activeStep === "verify" ? (
-        <>
-          <ActionForm
-            ref={verifyFormRef}
-            className="mt-6 flex flex-col gap-4"
-            action={formAction}
-            onSubmit={handleSubmit}
-          >
-            <input type="hidden" name="step" value="verify" />
-            {nextPath ? (
-              <input type="hidden" name="next" value={nextPath} />
-            ) : null}
-
-            <div className="transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
               <AuthCodeField
                 align="start"
                 value={code}
@@ -341,219 +346,219 @@ export function SignupForm({
                 errorMessage={clientErrors.code ?? state.fieldErrors?.code}
                 autoFocus
               />
+
+              <LoadingButton
+                type="submit"
+                isLoading={pending}
+                className="mt-1 w-full"
+              >
+                Verify code
+              </LoadingButton>
+            </ActionForm>
+
+            <div className="mt-4 flex flex-col gap-3">
+              <TurnstileWidget
+                key="signup-verify"
+                action="signup_resend"
+                onTokenChange={handleTurnstileTokenChange}
+                resetSignal={turnstileResetSignal}
+                errorMessage={turnstileError}
+              />
+
+              <LoadingButton
+                variant="secondary"
+                type="button"
+                onClick={handleResend}
+                disabled={cooldownSeconds > 0 || pending || cancelling}
+                isLoading={resending}
+                className="w-full tabular-nums"
+              >
+                {cooldownSeconds > 0
+                  ? `Resend code in ${cooldownSeconds}s`
+                  : "Resend code"}
+              </LoadingButton>
+
+              <LoadingButton
+                variant="ghost"
+                type="button"
+                onClick={handleCancel}
+                disabled={pending || resending}
+                isLoading={cancelling}
+                className="w-full"
+              >
+                Use a different email
+              </LoadingButton>
             </div>
-
-            <LoadingButton
-              type="submit"
-              isLoading={pending}
-              className="mt-1 w-full"
+          </>
+        ) : activeStep === "password" ? (
+          <>
+            <ActionForm
+              className="mt-6 flex flex-col gap-4"
+              action={formAction}
+              onSubmit={handleSubmit}
             >
-              Verify code
-            </LoadingButton>
-          </ActionForm>
+              <input type="hidden" name="step" value="password" />
+              {nextPath ? (
+                <input type="hidden" name="next" value={nextPath} />
+              ) : null}
 
-          <div className="mt-4 flex flex-col gap-3">
-            <TurnstileWidget
-              key="signup-verify"
-              action="signup_resend"
-              onTokenChange={handleTurnstileTokenChange}
-              resetSignal={turnstileResetSignal}
-              errorMessage={turnstileError}
-            />
+              <Input
+                label="Full name"
+                name="displayName"
+                type="text"
+                leadingIcon={RiUserLine}
+                validationBehavior="aria"
+                autoComplete="name"
+                placeholder="Sok Dara"
+                maxLength={80}
+                value={displayName}
+                onChange={(next) => {
+                  setDisplayName(next)
+                  setClientErrors({})
+                }}
+                autoFocus
+                isRequired
+                isInvalid={Boolean(
+                  clientErrors.displayName ?? state.fieldErrors?.displayName
+                )}
+                errorMessage={
+                  clientErrors.displayName ?? state.fieldErrors?.displayName
+                }
+              />
 
-            <LoadingButton
-              variant="secondary"
-              type="button"
-              onClick={handleResend}
-              disabled={cooldownSeconds > 0 || pending || cancelling}
-              isLoading={resending}
-              className="w-full tabular-nums"
-            >
-              {cooldownSeconds > 0
-                ? `Resend code in ${cooldownSeconds}s`
-                : "Resend code"}
-            </LoadingButton>
+              <div className="flex flex-col gap-2">
+                <PasswordField
+                  label="Password"
+                  name="password"
+                  autoComplete="new-password"
+                  placeholder="At least 10 characters"
+                  hint="Use letters and numbers for stronger protection."
+                  value={password}
+                  onChange={(next) => {
+                    setPassword(next)
+                    setClientErrors({})
+                  }}
+                  isRequired
+                  isInvalid={Boolean(
+                    clientErrors.password ?? state.fieldErrors?.password
+                  )}
+                  errorMessage={
+                    clientErrors.password ?? state.fieldErrors?.password
+                  }
+                />
 
-            <LoadingButton
-              variant="ghost"
-              type="button"
-              onClick={handleCancel}
-              disabled={pending || resending}
-              isLoading={cancelling}
-              className="w-full"
-            >
-              Use a different email
-            </LoadingButton>
-          </div>
-        </>
-      ) : activeStep === "password" ? (
-        <>
+                <PasswordStrengthMeter password={password} />
+              </div>
+
+              <PasswordField
+                label="Confirm password"
+                name="confirmPassword"
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(next) => {
+                  setConfirmPassword(next)
+                  setClientErrors({})
+                }}
+                isRequired
+                isInvalid={Boolean(
+                  clientErrors.confirmPassword ??
+                  state.fieldErrors?.confirmPassword
+                )}
+                errorMessage={
+                  clientErrors.confirmPassword ??
+                  state.fieldErrors?.confirmPassword
+                }
+              />
+
+              <LoadingButton
+                type="submit"
+                isLoading={pending}
+                className="mt-1 w-full"
+              >
+                Create account
+              </LoadingButton>
+            </ActionForm>
+
+            <div className="mt-3">
+              <LoadingButton
+                variant="ghost"
+                type="button"
+                onClick={handleCancel}
+                disabled={pending}
+                isLoading={cancelling}
+                className="w-full"
+              >
+                Start over
+              </LoadingButton>
+            </div>
+          </>
+        ) : (
           <ActionForm
             className="mt-6 flex flex-col gap-4"
             action={formAction}
             onSubmit={handleSubmit}
           >
-            <input type="hidden" name="step" value="password" />
+            <input type="hidden" name="step" value="details" />
             {nextPath ? (
               <input type="hidden" name="next" value={nextPath} />
             ) : null}
 
             <Input
-              label="Full name"
-              name="displayName"
-              type="text"
-              leadingIcon={RiUserLine}
+              label="Work email"
+              name="email"
+              type="email"
+              leadingIcon={RiMailLine}
               validationBehavior="aria"
-              autoComplete="name"
-              placeholder="Sok Dara"
-              maxLength={80}
-              value={displayName}
+              autoComplete="email"
+              placeholder="name@company.com"
+              value={email}
               onChange={(next) => {
-                setDisplayName(next)
-                setClientErrors({})
-              }}
-              autoFocus
-              isRequired
-              isInvalid={Boolean(
-                clientErrors.displayName ?? state.fieldErrors?.displayName
-              )}
-              errorMessage={
-                clientErrors.displayName ?? state.fieldErrors?.displayName
-              }
-            />
-
-            <div className="flex flex-col gap-2">
-              <PasswordField
-                label="Password"
-                name="password"
-                autoComplete="new-password"
-                placeholder="At least 10 characters"
-                hint="Use letters and numbers for stronger protection."
-                value={password}
-                onChange={(next) => {
-                  setPassword(next)
-                  setClientErrors({})
-                }}
-                isRequired
-                isInvalid={Boolean(
-                  clientErrors.password ?? state.fieldErrors?.password
-                )}
-                errorMessage={
-                  clientErrors.password ?? state.fieldErrors?.password
-                }
-              />
-
-              <PasswordStrengthMeter password={password} />
-            </div>
-
-            <PasswordField
-              label="Confirm password"
-              name="confirmPassword"
-              autoComplete="new-password"
-              placeholder="Re-enter your password"
-              value={confirmPassword}
-              onChange={(next) => {
-                setConfirmPassword(next)
+                setEmail(next)
                 setClientErrors({})
               }}
               isRequired
               isInvalid={Boolean(
-                clientErrors.confirmPassword ??
-                state.fieldErrors?.confirmPassword
+                clientErrors.email || state.fieldErrors?.email || activeError
               )}
               errorMessage={
-                clientErrors.confirmPassword ??
-                state.fieldErrors?.confirmPassword
+                clientErrors.email ?? state.fieldErrors?.email ?? activeError
               }
             />
 
-            <LoadingButton
-              type="submit"
-              isLoading={pending}
-              className="mt-1 w-full"
-            >
-              Create account
+            {emailTaken ? (
+              <AuthNotice>
+                Is it yours?{" "}
+                <TextNextLink href={signInHref}>Sign in instead</TextNextLink>
+              </AuthNotice>
+            ) : null}
+
+            <TurnstileWidget
+              key="signup-details"
+              action="signup"
+              onTokenChange={handleTurnstileTokenChange}
+              resetSignal={turnstileResetSignal}
+              errorMessage={turnstileError}
+            />
+
+            <LoadingButton type="submit" isLoading={pending} className="w-full">
+              Continue with email
             </LoadingButton>
           </ActionForm>
+        )}
 
-          <div className="mt-3">
-            <LoadingButton
-              variant="ghost"
-              type="button"
-              onClick={handleCancel}
-              disabled={pending}
-              isLoading={cancelling}
-              className="w-full"
-            >
-              Start over
-            </LoadingButton>
-          </div>
-        </>
-      ) : (
-        <ActionForm
-          className="mt-6 flex flex-col gap-4"
-          action={formAction}
-          onSubmit={handleSubmit}
-        >
-          <input type="hidden" name="step" value="details" />
-          {nextPath ? (
-            <input type="hidden" name="next" value={nextPath} />
-          ) : null}
-
-          <Input
-            label="Work email"
-            name="email"
-            type="email"
-            leadingIcon={RiMailLine}
-            validationBehavior="aria"
-            autoComplete="email"
-            placeholder="name@company.com"
-            value={email}
-            onChange={(next) => {
-              setEmail(next)
-              setClientErrors({})
-            }}
-            isRequired
-            isInvalid={Boolean(
-              clientErrors.email || state.fieldErrors?.email || activeError
-            )}
-            errorMessage={
-              clientErrors.email ?? state.fieldErrors?.email ?? activeError
-            }
-          />
-
-          {emailTaken ? (
-            <AuthNotice>
-              Is it yours?{" "}
-              <TextNextLink href={signInHref}>Sign in instead</TextNextLink>
-            </AuthNotice>
-          ) : null}
-
-          <TurnstileWidget
-            key="signup-details"
-            action="signup"
-            onTokenChange={handleTurnstileTokenChange}
-            resetSignal={turnstileResetSignal}
-            errorMessage={turnstileError}
-          />
-
-          <LoadingButton type="submit" isLoading={pending} className="w-full">
-            Continue with email
-          </LoadingButton>
-        </ActionForm>
-      )}
-
-      {activeStep === "details" ? (
-        <>
-          <OAuthButtons
-            nextPath={nextPath ?? "/onboarding"}
-            google={googleEnabled}
-            telegram={telegramEnabled}
-            facebook={facebookEnabled}
-          />
-          <AuthSwitchLine mode="signup" nextPath={nextPath} />
-        </>
-      ) : null}
+        {activeStep === "details" ? (
+          <>
+            <OAuthButtons
+              nextPath={nextPath ?? "/onboarding"}
+              google={googleEnabled}
+              telegram={telegramEnabled}
+              facebook={facebookEnabled}
+            />
+            <AuthSwitchLine mode="signup" nextPath={nextPath} />
+          </>
+        ) : null}
+      </StepSwap>
     </AuthShell>
   )
 }

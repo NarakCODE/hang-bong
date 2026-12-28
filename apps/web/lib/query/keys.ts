@@ -172,6 +172,12 @@ export const queryKeys = {
       "posted",
       canonicalFilters(filters),
     ] as const,
+  liveSelling: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "live-selling"] as const,
+  liveSessions: (scope: MerchantScope) =>
+    [...queryKeys.liveSelling(scope), "sessions"] as const,
+  liveSessionDetail: (scope: MerchantScope, sessionId: string) =>
+    [...queryKeys.liveSelling(scope), "session", sessionId] as const,
   channelPosts: (scope: MerchantScope, page: number) =>
     [...queryKeys.merchantStore(scope), "channel-posts", page] as const,
   storeWebhooks: (scope: MerchantScope) =>

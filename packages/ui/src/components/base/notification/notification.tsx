@@ -9,7 +9,10 @@ import type {
 } from "react";
 import {
   Children,
+  createContext,
   isValidElement,
+  useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -22,7 +25,7 @@ import {
   RiInformationFill,
   RiNotification3Fill,
 } from "@remixicon/react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { Avatar, type AvatarProps } from "@workspace/ui/components/base/avatar/avatar";
 import { Button, type ButtonProps } from "@workspace/ui/components/base/buttons/button";
 import { CloseButton } from "@workspace/ui/components/base/buttons/close-button";
@@ -167,6 +170,10 @@ const VIEWPORT_POSITION = {
   "bottom-right": "right-3 bottom-3 items-end sm:right-6 sm:bottom-6",
 } satisfies Record<NotificationPosition, string>;
 
+const NOTIFICATION_EASE = [0.23, 1, 0.32, 1] as const;
+
+const NotificationSlotContext = createContext<{ notifyDismiss: () => void } | null>(null);
+
 const subscribeToHydration = () => () => {};
 
 function NotificationAvatarVisual({
@@ -214,14 +221,21 @@ export function Notification({
   role,
   ...props
 }: NotificationProps) {
+  const slot = useContext(NotificationSlotContext);
+  const reducedMotion = Boolean(useReducedMotion());
   const [dismissedState, setDismissed] = useState(false);
   const dismissed = dismissedProp || dismissedState;
   const Icon = icon ?? STATUS_ICON[status];
   // A title with nothing under it sits level with the icon, and so does the close button.
   const titleOnly = !description && !actions?.length;
   const hasIntro = introDelay !== undefined;
-  const introDelayMs = (introDelay ?? 0) * 1000;
+  const introDelayMs = reducedMotion ? 0 : (introDelay ?? 0) * 1000;
   const timed = Boolean(autoDismissDuration && autoDismissDuration > 0);
+
+  const requestDismiss = useCallback(() => {
+    setDismissed(true);
+    slot?.notifyDismiss();
+  }, [slot]);
 
   // The countdown bar runs as one native Web Animation so `paused` can hold
   // and resume it in step with the timer below. (Motion's standalone
@@ -248,12 +262,79 @@ export function Notification({
     }
     bar.current?.play();
     const startedAt = performance.now();
-    const timer = window.setTimeout(() => setDismissed(true), remaining.current);
+    const timer = window.setTimeout(requestDismiss, remaining.current);
     return () => {
       window.clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (performance.now() - startedAt));
     };
-  }, [timed, paused, dismissed]);
+  }, [timed, paused, dismissed, requestDismiss]);
+
+  const cardBody = (
+    <>
+      {avatar ? (
+        <NotificationAvatarVisual {...avatar} />
+      ) : (
+        <span className={cx(styles.visual, styles.status[status])}>
+          <Icon className={styles.icon} aria-hidden />
+        </span>
+      )}
+
+      <div className={cx(styles.content, titleOnly && "self-center")}>
+        <div className={styles.header}>
+          <p className={styles.title}>{title}</p>
+          {timestamp ? <span className={styles.timestamp}>{timestamp}</span> : null}
+        </div>
+        {description ? <p className={styles.description}>{description}</p> : null}
+
+        {actions?.length ? (
+          <div className={styles.actions}>
+            {actions.map((action, index) => (
+              <Button
+                key={index}
+                size="small"
+                variant={action.variant ?? (index === 0 ? "secondary" : "primary")}
+                onClick={action.onClick}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {dismissible ? (
+        <CloseButton
+          size="xs"
+          aria-label={closeLabel}
+          onClick={requestDismiss}
+          className={cx(styles.close, titleOnly && "top-1/2 -translate-y-1/2")}
+        />
+      ) : null}
+
+      {timed ? (
+        <span
+          ref={barRef}
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 h-[3px] origin-left rtl:origin-right bg-accent-600"
+        />
+      ) : null}
+    </>
+  );
+
+  // Inside NotificationViewport, the viewport's popLayout slot owns enter/exit
+  // so dismissed cards leave layout immediately and siblings close the gap in sync.
+  if (slot) {
+    return (
+      <div
+        ref={ref}
+        role={role ?? (status === "error" ? "alert" : "status")}
+        className={cx(styles.card, className)}
+        {...props}
+      >
+        {cardBody}
+      </div>
+    );
+  }
 
   return (
     <AnimatePresence onExitComplete={onDismiss}>
@@ -263,7 +344,9 @@ export function Notification({
           role={role ?? (status === "error" ? "alert" : "status")}
           initial={
             hasIntro
-              ? { opacity: 0, y: 12, scale: 0.97, filter: "blur(4px)" }
+              ? reducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: 10, scale: 0.97, filter: "blur(3px)" }
               : false
           }
           animate={
@@ -274,73 +357,125 @@ export function Notification({
                   scale: 1,
                   filter: "blur(0px)",
                   transition: {
-                    duration: 0.25,
-                    delay: introDelay,
-                    ease: "easeOut",
+                    duration: reducedMotion ? 0.14 : 0.22,
+                    delay: reducedMotion ? 0 : introDelay,
+                    ease: NOTIFICATION_EASE,
                   },
                 }
               : undefined
           }
-          exit={{
-            opacity: 0,
-            y: 8,
-            scale: 0.96,
-            filter: "blur(3px)",
-            transition: { duration: 0.18, ease: "easeOut" },
-          }}
+          exit={
+            reducedMotion
+              ? { opacity: 0, transition: { duration: 0.12, ease: NOTIFICATION_EASE } }
+              : {
+                  opacity: 0,
+                  y: 6,
+                  scale: 0.97,
+                  filter: "blur(2px)",
+                  transition: { duration: 0.15, ease: NOTIFICATION_EASE },
+                }
+          }
           className={cx(styles.card, className)}
           {...props}
         >
-          {avatar ? (
-            <NotificationAvatarVisual {...avatar} />
-          ) : (
-            <span className={cx(styles.visual, styles.status[status])}>
-              <Icon className={styles.icon} aria-hidden />
-            </span>
-          )}
-
-          <div className={cx(styles.content, titleOnly && "self-center")}>
-            <div className={styles.header}>
-              <p className={styles.title}>{title}</p>
-              {timestamp ? <span className={styles.timestamp}>{timestamp}</span> : null}
-            </div>
-            {description ? <p className={styles.description}>{description}</p> : null}
-
-            {actions?.length ? (
-              <div className={styles.actions}>
-                {actions.map((action, index) => (
-                  <Button
-                    key={index}
-                    size="small"
-                    variant={action.variant ?? (index === 0 ? "secondary" : "primary")}
-                    onClick={action.onClick}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          {dismissible ? (
-            <CloseButton
-              size="xs"
-              aria-label={closeLabel}
-              onClick={() => setDismissed(true)}
-              className={cx(styles.close, titleOnly && "top-1/2 -translate-y-1/2")}
-            />
-          ) : null}
-
-          {timed ? (
-            <span
-              ref={barRef}
-              aria-hidden
-              className="absolute inset-x-0 bottom-0 h-[3px] origin-left rtl:origin-right bg-accent-600"
-            />
-          ) : null}
+          {cardBody}
         </motion.div>
       ) : null}
     </AnimatePresence>
+  );
+}
+
+function ViewportSlot({
+  slotKey,
+  introDelay,
+  onDismiss,
+  onRequestDismiss,
+  ref,
+  children,
+}: {
+  slotKey: string | number;
+  introDelay?: number;
+  onDismiss?: () => void;
+  onRequestDismiss: (key: string | number) => void;
+  ref?: Ref<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  const reducedMotion = Boolean(useReducedMotion());
+  const isPresent = useIsPresent();
+  const wasExitingRef = useRef(false);
+  const onDismissRef = useRef(onDismiss);
+
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  }, [onDismiss]);
+
+  useEffect(() => {
+    if (!isPresent) wasExitingRef.current = true;
+  }, [isPresent]);
+
+  useEffect(() => {
+    return () => {
+      if (wasExitingRef.current) {
+        onDismissRef.current?.();
+      }
+    };
+  }, [slotKey]);
+
+  const hasIntro = introDelay !== undefined;
+  const notifyDismiss = useCallback(() => {
+    onRequestDismiss(slotKey);
+  }, [onRequestDismiss, slotKey]);
+
+  return (
+    <motion.div
+      ref={ref}
+      layout={!reducedMotion}
+      initial={
+        hasIntro
+          ? reducedMotion
+            ? { opacity: 0 }
+            : { opacity: 0, y: 10, scale: 0.97, filter: "blur(3px)" }
+          : false
+      }
+      animate={{
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        filter: "blur(0px)",
+        transition: {
+          duration: reducedMotion ? 0.14 : 0.22,
+          delay: reducedMotion ? 0 : (introDelay ?? 0),
+          ease: NOTIFICATION_EASE,
+        },
+      }}
+      exit={
+        reducedMotion
+          ? { opacity: 0, transition: { duration: 0.12, ease: NOTIFICATION_EASE } }
+          : {
+              opacity: 0,
+              y: 6,
+              scale: 0.97,
+              filter: "blur(2px)",
+              transition: { duration: 0.15, ease: NOTIFICATION_EASE },
+            }
+      }
+      transition={{
+        layout: reducedMotion
+          ? { duration: 0 }
+          : {
+              type: "spring",
+              stiffness: 520,
+              damping: 42,
+              mass: 0.7,
+            },
+      }}
+      inert={!isPresent}
+      className={cx("w-full", isPresent ? "pointer-events-auto" : "pointer-events-none")}
+    >
+      <NotificationSlotContext.Provider value={{ notifyDismiss }}>
+        {children}
+      </NotificationSlotContext.Provider>
+    </motion.div>
   );
 }
 
@@ -359,13 +494,54 @@ export function NotificationViewport({
 }: NotificationViewportProps) {
   const direction = useDirection();
   const resolvedPosition = position ?? placement ?? "bottom-end";
+  const [dismissedKeys, setDismissedKeys] = useState<Set<string | number>>(() => new Set());
   const mounted = useSyncExternalStore(
     subscribeToHydration,
     () => true,
     () => false,
   );
 
+  const requestDismiss = useCallback((key: string | number) => {
+    setDismissedKeys((current) => {
+      if (current.has(key)) return current;
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
+  }, []);
+
+  const childEntries = Children.toArray(children).map((child, index) => ({
+    slotKey: isValidElement(child) && child.key !== null ? child.key : index,
+    child,
+  }));
+  const presentKeys = new Set(childEntries.map((entry) => entry.slotKey));
+
+  // Prune dismissed keys only after the parent actually removes those children
+  // so uncontrolled children never bounce back after their exit finishes.
+  if ([...dismissedKeys].some((key) => !presentKeys.has(key))) {
+    setDismissedKeys((current) => new Set([...current].filter((key) => presentKeys.has(key))));
+  }
+
   if (!mounted || typeof document === "undefined") return null;
+
+  const activeItems = childEntries.flatMap(({ slotKey, child }) => {
+    const childProps = isValidElement<{
+      dismissed?: boolean;
+      introDelay?: number;
+      onDismiss?: () => void;
+    }>(child)
+      ? child.props
+      : null;
+    if (childProps?.dismissed || dismissedKeys.has(slotKey)) return [];
+    return [
+      {
+        slotKey,
+        child,
+        introDelay: childProps?.introDelay,
+        onDismiss: childProps?.onDismiss,
+      },
+    ];
+  });
 
   return createPortal(
     <motion.div
@@ -380,22 +556,16 @@ export function NotificationViewport({
       {...props}
     >
       <AnimatePresence initial={false} mode="popLayout">
-        {Children.toArray(children).map((child, index) => (
-          <motion.div
-            layout
-            key={isValidElement(child) && child.key !== null ? child.key : index}
-            className="pointer-events-auto w-full"
-            transition={{
-              layout: {
-                type: "spring",
-                stiffness: 520,
-                damping: 42,
-                mass: 0.7,
-              },
-            }}
+        {activeItems.map(({ slotKey, child, introDelay, onDismiss }) => (
+          <ViewportSlot
+            key={slotKey}
+            slotKey={slotKey}
+            introDelay={introDelay}
+            onDismiss={onDismiss}
+            onRequestDismiss={requestDismiss}
           >
             {child}
-          </motion.div>
+          </ViewportSlot>
         ))}
       </AnimatePresence>
     </motion.div>,

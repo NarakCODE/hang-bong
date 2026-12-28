@@ -44,7 +44,10 @@ export function normalizeMessengerInboundPayload(
   if (change) {
     const field = asString(change.field)
     const value = asRecord(change.value)
-    if (value && (field === "feed" || field === "comments")) {
+    if (
+      value &&
+      (field === "feed" || field === "comments" || field === "live_videos")
+    ) {
       const commentId = asString(value.comment_id) ?? asString(value.id)
       const from = asRecord(value.from)
       const senderId = (from ? asString(from.id) : null) ?? "unknown"
@@ -57,6 +60,12 @@ export function normalizeMessengerInboundPayload(
           ? new Date(value.created_time * 1000).toISOString()
           : null
       if (!commentId) return []
+      const externalPostId =
+        asString(value.video_id) ??
+        asString(value.live_video_id) ??
+        asString(value.post_id) ??
+        asString(asRecord(value.media)?.id) ??
+        asString(wrapper.externalPostId)
       return [
         {
           provider: ctx.provider,
@@ -68,7 +77,7 @@ export function normalizeMessengerInboundPayload(
           providerMetadata: { pageId: ctx.externalAccountId },
           kind: "comment",
           externalCommentId: commentId,
-          externalPostId: asString(value.post_id) ?? asString(asRecord(value.media)?.id),
+          externalPostId,
           externalParentCommentId: asString(value.parent_id),
           actor: {
             externalUserId: senderId,

@@ -2,12 +2,17 @@ import {
   formatMinor,
   matchKeywordAutoReply,
   parseLiveCommentOrder,
+  type LiveCommentProvider,
   type NormalizedChannelEvent,
 } from "@hangbong/contracts"
 import {
+  captureLiveCommentWithStockHold,
   createNotificationsForStore,
+  findActiveLiveSession,
   findActiveVariantsByLiveCodes,
   loadStoreLiveCommentSettings,
+  markLiveCaptureReplied,
+  recordUnmatchedCommentCapture,
   type applyChannelReceiptWatermark,
   type markInboundEventProcessed,
   type recordChannelEchoMessage,
@@ -35,9 +40,14 @@ export type MessengerInboundDeps = {
   commentDeps?: {
     accessToken: string
     pageId: string
+    dmPageId?: string
     fetchImpl?: typeof fetch
     loadSettings?: typeof loadStoreLiveCommentSettings
     findVariants?: typeof findActiveVariantsByLiveCodes
+    findActiveSession?: typeof findActiveLiveSession
+    captureLiveComment?: typeof captureLiveCommentWithStockHold
+    recordUnmatchedComment?: typeof recordUnmatchedCommentCapture
+    markCaptureReplied?: typeof markLiveCaptureReplied
     createNotification?: typeof createNotificationsForStore
   }
 }
@@ -282,14 +292,30 @@ export async function processNormalizedMessengerEvents(
 
     if (event.kind === "comment") {
       const pageId = deps.commentDeps?.pageId
+      const dmPageId = deps.commentDeps?.dmPageId ?? pageId
       // Skip the Page's own replies to prevent infinite webhook reply loops.
       if (pageId && event.actor.externalUserId === pageId) {
         continue
       }
       const loadSettings =
         deps.commentDeps?.loadSettings ?? loadStoreLiveCommentSettings
+      const useLegacyVariantsOnly =
+        Boolean(deps.commentDeps?.findVariants) &&
+        !deps.commentDeps?.captureLiveComment
       const findVariants =
         deps.commentDeps?.findVariants ?? findActiveVariantsByLiveCodes
+      const findActiveSession =
+        deps.commentDeps?.findActiveSession ??
+        (useLegacyVariantsOnly ? undefined : findActiveLiveSession)
+      const captureLiveComment =
+        deps.commentDeps?.captureLiveComment ??
+        (useLegacyVariantsOnly ? undefined : captureLiveCommentWithStockHold)
+      const recordUnmatchedComment =
+        deps.commentDeps?.recordUnmatchedComment ??
+        (useLegacyVariantsOnly ? undefined : recordUnmatchedCommentCapture)
+      const markCaptureReplied =
+        deps.commentDeps?.markCaptureReplied ??
+        (useLegacyVariantsOnly ? undefined : markLiveCaptureReplied)
       const createNotification =
         deps.commentDeps?.createNotification ?? createNotificationsForStore
 
@@ -304,6 +330,11 @@ export async function processNormalizedMessengerEvents(
         const sendDm = captureCfg.sendPrivateDm ?? true
         const replyKeywordComments = captureCfg.replyToKeywordComments ?? true
         const replyAllComments = captureCfg.replyToAllComments ?? false
+        const buyerName =
+          event.actor.displayName ||
+          event.actor.username ||
+          event.actor.firstName ||
+          "Buyer"
 
         if (parsed.hasPhone && captureCfg.autoHidePhoneComments && accessToken) {
           const hideParam =
@@ -322,9 +353,194 @@ export async function processNormalizedMessengerEvents(
           ).catch(() => undefined)
         }
 
+        const livePlatform =
+          event.provider === "instagram"
+            ? "instagram"
+            : event.provider === "telegram"
+              ? "telegram"
+              : "facebook"
+        const commentProvider: LiveCommentProvider =
+          event.provider === "instagram"
+            ? "instagram"
+            : event.provider === "telegram"
+              ? "telegram"
+              : "messenger"
+        const activeSession = findActiveSession
+          ? await findActiveSession(event.storeId, {
+              platform: livePlatform,
+              externalVideoId: event.externalPostId ?? null,
+            }).catch(() => null)
+          : null
+
         let handled = false
 
-        if (parsed.hasOrderIntent) {
+        if (parsed.hasOrderIntent && captureLiveComment) {
+          const captureResult = await captureLiveComment({
+            storeId: event.storeId,
+            liveSessionId: activeSession?.id ?? null,
+            provider: commentProvider,
+            externalPostId: event.externalPostId ?? null,
+            externalCommentId: event.externalCommentId,
+            externalUserId: event.actor.externalUserId,
+            buyerName,
+            commentText: event.text,
+            parsedItems: parsed.items,
+            phoneHidden: parsed.hasPhone,
+            ttlMinutes: activeSession?.reservationTtlMinutes,
+            connectionId: event.connectionId,
+          })
+
+          if (captureResult.matchedAnyCode && captureResult.capture) {
+            handled = true
+            if (!captureResult.deduplicated) {
+              await deps
+                .publishFrame(event.storeId, {
+                  type: "live.comment.captured",
+                  storeId: event.storeId,
+                  liveSessionId: captureResult.capture.liveSessionId,
+                  capture: captureResult.capture,
+                  cart: captureResult.cart,
+                })
+                .catch(() => {})
+
+              const reservedItems = captureResult.reservedItems
+              const waitlistedItems = captureResult.waitlistedItems
+              const cart = captureResult.cart
+
+              if (reservedItems.length > 0 && cart) {
+                const codeByVariantId = new Map<string, string>()
+                for (const item of reservedItems) {
+                  codeByVariantId.set(item.variantId, item.code)
+                }
+                const mergedSummary = cart.items
+                  .map((item) => {
+                    const code =
+                      item.liveCode ?? codeByVariantId.get(item.variantId)
+                    const codeSuffix = code ? ` (${code})` : ""
+                    return `${item.title}${codeSuffix} x${item.qty} · ${formatMinor(item.lineTotalMinor, cart.currency)}`
+                  })
+                  .join(", ")
+                const liveItemsParam = cart.items
+                  .map((item) => {
+                    const code =
+                      item.liveCode ?? codeByVariantId.get(item.variantId)
+                    return code ? `${code}:${item.qty}` : null
+                  })
+                  .filter((v): v is string => Boolean(v))
+                  .join(",")
+                const checkoutParams = new URLSearchParams()
+                if (liveItemsParam) checkoutParams.set("live", liveItemsParam)
+                else if (captureResult.capture.liveSessionId) {
+                  checkoutParams.set("live", captureResult.capture.liveSessionId)
+                }
+                checkoutParams.set("draft", cart.draftId)
+                const checkoutUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}?${checkoutParams.toString()}`
+                const waitlistNote =
+                  waitlistedItems.length > 0
+                    ? `\n(Waitlisted / sold out: ${waitlistedItems.map((w) => `${w.productName} (${w.code}) x${w.waitlistedQty}`).join(", ")})`
+                    : ""
+                const publicMessage = (
+                  captureCfg.publicReplyTemplate ??
+                  (event.provider === "instagram"
+                    ? "Thanks! We sent your checkout link in Instagram DM."
+                    : "Thanks! We sent your checkout link in Messenger.")
+                ).replaceAll("{{itemsSummary}}", mergedSummary)
+                const replyMessage = `${captureCfg.replyTemplate.replaceAll("{{itemsSummary}}", mergedSummary)}${waitlistNote}\n\n${checkoutUrl}`
+
+                if (autoReplyPublic && accessToken) {
+                  await postPublicCommentReply(
+                    doFetch,
+                    graphVer,
+                    event.provider,
+                    event.externalCommentId,
+                    accessToken,
+                    publicMessage
+                  )
+                }
+
+                if (sendDm && accessToken && dmPageId) {
+                  await sendPrivateCommentDm(
+                    doFetch,
+                    graphVer,
+                    dmPageId,
+                    event.externalCommentId,
+                    accessToken,
+                    replyMessage
+                  )
+                }
+
+                if (markCaptureReplied) {
+                  await markCaptureReplied({
+                    storeId: event.storeId,
+                    captureId: captureResult.capture.id,
+                    replyText: replyMessage,
+                  }).catch(() => undefined)
+                }
+
+                await createNotification({
+                  storeId: event.storeId,
+                  permission: "orders:view",
+                  type: "live_comment.captured",
+                  severity: "info",
+                  title: `Live comment order · ${buyerName}`,
+                  body: `${mergedSummary}${parsed.hasPhone ? " (phone hidden automatically)" : ""}`,
+                  href: "/dashboard/live",
+                  entityType: "comment",
+                  entityId: event.externalCommentId,
+                  dedupeKey: `live-comment:${event.externalCommentId}`,
+                }).catch(() => undefined)
+              } else if (waitlistedItems.length > 0) {
+                const waitlistSummary = waitlistedItems
+                  .map((w) => `${w.productName} (${w.code}) x${w.waitlistedQty}`)
+                  .join(", ")
+                const waitlistReply = `Sorry ${buyerName}, ${waitlistSummary} is currently out of stock! You're on our waitlist — we'll notify you right away if stock becomes available.`
+
+                if (autoReplyPublic && accessToken) {
+                  await postPublicCommentReply(
+                    doFetch,
+                    graphVer,
+                    event.provider,
+                    event.externalCommentId,
+                    accessToken,
+                    waitlistReply
+                  )
+                }
+
+                if (sendDm && accessToken && dmPageId) {
+                  await sendPrivateCommentDm(
+                    doFetch,
+                    graphVer,
+                    dmPageId,
+                    event.externalCommentId,
+                    accessToken,
+                    waitlistReply
+                  )
+                }
+
+                if (markCaptureReplied) {
+                  await markCaptureReplied({
+                    storeId: event.storeId,
+                    captureId: captureResult.capture.id,
+                    replyText: waitlistReply,
+                  }).catch(() => undefined)
+                }
+
+                await createNotification({
+                  storeId: event.storeId,
+                  permission: "orders:view",
+                  type: "live_comment.captured",
+                  severity: "warning",
+                  title: `Waitlisted live comment · ${buyerName}`,
+                  body: `${waitlistSummary} (out of stock)`,
+                  href: "/dashboard/live",
+                  entityType: "comment",
+                  entityId: event.externalCommentId,
+                  dedupeKey: `live-comment:${event.externalCommentId}`,
+                }).catch(() => undefined)
+              }
+            }
+          }
+        } else if (parsed.hasOrderIntent) {
           const matched = await findVariants(
             event.storeId,
             parsed.items.map((item) => item.code)
@@ -368,11 +584,11 @@ export async function processNormalizedMessengerEvents(
               )
             }
 
-            if (sendDm && accessToken && pageId) {
+            if (sendDm && accessToken && dmPageId) {
               await sendPrivateCommentDm(
                 doFetch,
                 graphVer,
-                pageId,
+                dmPageId,
                 event.externalCommentId,
                 accessToken,
                 replyMessage
@@ -384,9 +600,9 @@ export async function processNormalizedMessengerEvents(
               permission: "orders:view",
               type: "live_comment.captured",
               severity: "info",
-              title: `Live comment order · ${event.actor.displayName || "Buyer"}`,
+              title: `Live comment order · ${buyerName}`,
               body: `${resolvedSummary}${parsed.hasPhone ? " (phone hidden automatically)" : ""}`,
-              href: "/dashboard/inbox",
+              href: "/dashboard/live",
               entityType: "comment",
               entityId: event.externalCommentId,
               dedupeKey: `live-comment:${event.externalCommentId}`,
@@ -397,7 +613,8 @@ export async function processNormalizedMessengerEvents(
         if (!handled && replyKeywordComments) {
           const matchedRule = matchKeywordAutoReply(
             store.growthConfigJson?.keywordRules ?? [],
-            event.text
+            event.text,
+            { externalPostId: event.externalPostId ?? null }
           )
           if (matchedRule) {
             handled = true
@@ -418,15 +635,43 @@ export async function processNormalizedMessengerEvents(
                 ruleMessage
               )
             }
-            if (sendDm && accessToken && pageId) {
+            if (sendDm && accessToken && dmPageId) {
               await sendPrivateCommentDm(
                 doFetch,
                 graphVer,
-                pageId,
+                dmPageId,
                 event.externalCommentId,
                 accessToken,
                 ruleMessage
               )
+            }
+
+            if (recordUnmatchedComment) {
+              const recordedKw = await recordUnmatchedComment({
+                storeId: event.storeId,
+                liveSessionId: activeSession?.id ?? null,
+                provider: commentProvider,
+                externalPostId: event.externalPostId ?? null,
+                externalCommentId: event.externalCommentId,
+                externalUserId: event.actor.externalUserId,
+                buyerName,
+                commentText: event.text,
+                status: "keyword_replied",
+                phoneHidden: parsed.hasPhone,
+                replyText: ruleMessage,
+                repliedAt: new Date(),
+              }).catch(() => null)
+              if (recordedKw && !recordedKw.deduplicated) {
+                await deps
+                  .publishFrame(event.storeId, {
+                    type: "live.comment.captured",
+                    storeId: event.storeId,
+                    liveSessionId: recordedKw.capture.liveSessionId,
+                    capture: recordedKw.capture,
+                    cart: null,
+                  })
+                  .catch(() => {})
+              }
             }
           }
         }
@@ -436,6 +681,7 @@ export async function processNormalizedMessengerEvents(
             !event.externalParentCommentId ||
             event.externalParentCommentId === event.externalPostId
           if (isTopLevel) {
+            handled = true
             const fallbackText =
               captureCfg.defaultReplyTemplate ??
               "Thanks for commenting! Please check your inbox for details."
@@ -449,16 +695,58 @@ export async function processNormalizedMessengerEvents(
                 fallbackText
               )
             }
-            if (sendDm && accessToken && pageId) {
+            if (sendDm && accessToken && dmPageId) {
               await sendPrivateCommentDm(
                 doFetch,
                 graphVer,
-                pageId,
+                dmPageId,
                 event.externalCommentId,
                 accessToken,
                 fallbackText
               )
             }
+          }
+        }
+
+        if (
+          !handled &&
+          captureCfg.surfaceUnmatchedComments !== false &&
+          recordUnmatchedComment
+        ) {
+          const unmatched = await recordUnmatchedComment({
+            storeId: event.storeId,
+            liveSessionId: activeSession?.id ?? null,
+            provider: commentProvider,
+            externalPostId: event.externalPostId ?? null,
+            externalCommentId: event.externalCommentId,
+            externalUserId: event.actor.externalUserId,
+            buyerName,
+            commentText: event.text,
+            status: "unmatched",
+            phoneHidden: parsed.hasPhone,
+          }).catch(() => null)
+          if (unmatched && !unmatched.deduplicated) {
+            await deps
+              .publishFrame(event.storeId, {
+                type: "live.comment.captured",
+                storeId: event.storeId,
+                liveSessionId: unmatched.capture.liveSessionId,
+                capture: unmatched.capture,
+                cart: null,
+              })
+              .catch(() => {})
+            await createNotification({
+              storeId: event.storeId,
+              permission: "orders:view",
+              type: "live_comment.captured",
+              severity: "info",
+              title: `Missed buying comment · ${buyerName}`,
+              body: event.text.slice(0, 140),
+              href: "/dashboard/live",
+              entityType: "comment",
+              entityId: event.externalCommentId,
+              dedupeKey: `live-comment-unmatched:${event.externalCommentId}`,
+            }).catch(() => undefined)
           }
         }
       }

@@ -113,6 +113,8 @@ export type InboxWsFrame = Extract<
       | "payment.verified"
       | "inbox.payment_request.updated"
       | "channel.connection.updated"
+      | "live.comment.captured"
+      | "live.session.updated"
   }
 >
 

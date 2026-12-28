@@ -1,5 +1,6 @@
 "use client"
 
+import type * as React from "react"
 import { useLocale } from "next-intl"
 
 import { HangBongMark } from "@/components/brand/hangbong-logo"
@@ -16,9 +17,12 @@ export default function RootLoading() {
       role="status"
       className="flex min-h-svh w-full items-center justify-center bg-background-full p-6"
     >
-      <div className="page-fade-in flex flex-col items-center gap-4 delay-150 select-none">
+      <div
+        className="page-fade-in flex flex-col items-center gap-4 select-none"
+        style={{ "--delay": "150ms" } as React.CSSProperties}
+      >
         <HangBongMark className="size-12" />
-        <span className="animate-pulse text-body-medium text-text-secondary motion-reduce:animate-none">
+        <span className="text-body-medium text-text-secondary">
           {isKm ? "កំពុងផ្ទុក…" : "Loading…"}
         </span>
       </div>

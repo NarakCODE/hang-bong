@@ -11,6 +11,7 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
+import { TextNextLink } from "@/components/ui/links"
 import { useUpdateGrowthSettings } from "@/hooks"
 import { useSyncedDraft } from "@/hooks/use-synced-draft"
 import { buildCommentsPatch } from "@/lib/auto-replies"
@@ -23,6 +24,7 @@ type SwitchKey =
   | "sendPrivateDm"
   | "replyToKeywordComments"
   | "replyToAllComments"
+  | "surfaceUnmatchedComments"
 type TextKey = "publicReplyTemplate" | "replyTemplate" | "defaultReplyTemplate"
 
 export function CommentRepliesTab({
@@ -192,6 +194,41 @@ export function CommentRepliesTab({
                 ? "ផ្ញើចម្លើយបម្រុង ពេលមតិមិនត្រូវនឹងលេខកូដបញ្ជាទិញ ឬពាក្យគន្លឹះ។"
                 : "Sends a fallback reply on top-level comments that do not match an order code or keyword."
             )}
+            <SettingsRow
+              title={
+                isKm
+                  ? "បង្ហាញមតិចង់ទិញដែលមិនទាន់ផ្គូផ្គង"
+                  : "Surface unmatched buying comments"
+              }
+              description={
+                <>
+                  {isKm
+                    ? "បង្ហាញមតិដែលមិនមានលេខកូដទំនិញ ឬពាក្យគន្លឹះនៅក្នុង "
+                    : "Queue comments without a matched code or keyword inside "}
+                  <TextNextLink href="/dashboard/live">
+                    {isKm ? "ផ្ទាំងលក់ផ្ទាល់ និងមតិ" : "Live & Comment queue"}
+                  </TextNextLink>
+                  .
+                </>
+              }
+              action={
+                <Switch
+                  aria-label={
+                    isKm
+                      ? "បង្ហាញមតិចង់ទិញដែលមិនទាន់ផ្គូផ្គង"
+                      : "Surface unmatched buying comments"
+                  }
+                  isSelected={draft.surfaceUnmatchedComments}
+                  onChange={(value) =>
+                    setDraft((current) => ({
+                      ...current,
+                      surfaceUnmatchedComments: value,
+                    }))
+                  }
+                  isDisabled={!canEdit}
+                />
+              }
+            />
             {draft.replyToAllComments
               ? textRow(
                   "defaultReplyTemplate",

@@ -1260,7 +1260,7 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-1 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
+                className="mt-1 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 <LabeledField label={isKm ? "ភាសាឆាតបូត" : "Bot language"}>
                   {(labelId) => (
@@ -1476,7 +1476,7 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="flex origin-top cursor-default flex-col gap-3 border-t border-border-button-default pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
+                className="flex origin-top cursor-default flex-col gap-3 border-t border-border-button-default pt-3 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 {config.commands.map((cmd, idx) => {
                   const issue = getCommandIssues(cmd, idx, config.commands)
@@ -1617,7 +1617,7 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-2 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
+                className="mt-2 flex origin-top cursor-default flex-col gap-4 border-t border-border-button-default pt-3.5 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 <LabeledField label={isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}>
                   {(labelId) => (
@@ -1826,7 +1826,7 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-3 flex origin-top cursor-default flex-col gap-3 border-t border-border-button-default pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
+                className="mt-3 flex origin-top cursor-default flex-col gap-3 border-t border-border-button-default pt-3 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
               >
                 <Input
                   label={isKm ? "អក្សរណែនាំក្នុងប្រអប់សារ" : "Chat input placeholder"}
@@ -1952,7 +1952,7 @@ function BotCanvasStudioInner({
                   <div
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="flex origin-top cursor-default flex-col gap-4 p-4 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
+                    className="flex origin-top cursor-default flex-col gap-4 p-4 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] select-text motion-reduce:transition-none starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98]"
                   >
                     <Input
                       label={isKm ? "ឈ្មោះប៊ូតុង" : "Button label"}
@@ -2268,7 +2268,7 @@ function BotCanvasStudioInner({
           data-canvas-ui
           role="group"
           aria-label={isKm ? "ឧបករណ៍ផ្ទាំងរចនា" : "Canvas controls"}
-          className="absolute bottom-6 left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] origin-bottom -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97]"
+          className="absolute bottom-6 left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] origin-bottom -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97]"
         >
           {canManageBot && selected.kind === "item" && selectedItem ? (
             <>
@@ -2369,7 +2369,7 @@ function BotCanvasStudioInner({
         <aside
           data-canvas-ui
           aria-label="Telegram bot preview"
-          className="flex w-96 max-w-full shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
+          className="flex w-96 max-w-full shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-button-default px-5 py-3.5">
             <div className="flex min-w-0 items-center gap-3">
@@ -2554,7 +2554,7 @@ function BotCanvasStudioInner({
         <aside
           data-canvas-ui
           aria-label="Checkout settings"
-          className="flex h-full min-h-0 w-full max-w-lg shrink-0 origin-right flex-col overflow-hidden border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
+          className="flex h-full min-h-0 w-full max-w-lg shrink-0 origin-right flex-col overflow-hidden border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-3.5">
             <span

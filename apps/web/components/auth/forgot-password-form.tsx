@@ -13,6 +13,7 @@ import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { ActionForm } from "@/components/ui/action-form"
 import { ButtonNextLink, TextNextLink } from "@/components/ui/links"
+import { StepSwap } from "@/components/ui/step-swap"
 import {
   cancelPasswordResetOtpAction,
   forgotPasswordAction,
@@ -337,55 +338,59 @@ export function ForgotPasswordForm({
       logoHref="/login"
       headline="Lost the key? We'll cut you a new one."
     >
-      <AuthHeading title={heading}>
-        {activeStep === "success" ? null : activeStep === "verify" ? (
+      <StepSwap
+        activeKey={activeStep}
+        direction={activeStep === "request" ? -1 : 1}
+        variant="step"
+      >
+        <AuthHeading title={heading}>
+          {activeStep === "success" ? null : activeStep === "verify" ? (
+            <>
+              If an account exists for{" "}
+              <span className="font-medium text-text-primary">
+                {pendingEmail}
+              </span>
+              , enter the 6-digit verification code sent to your inbox.
+            </>
+          ) : activeStep === "password" ? (
+            <>
+              Choose a new password for{" "}
+              <span className="font-medium text-text-primary">
+                {pendingEmail}
+              </span>
+              .
+            </>
+          ) : (
+            "Enter your work email and we will send a 6-digit verification code if an account exists."
+          )}
+        </AuthHeading>
+
+        {activeStep === "success" ? (
           <>
-            If an account exists for{" "}
-            <span className="font-medium text-text-primary">
-              {pendingEmail}
-            </span>
-            , enter the 6-digit verification code sent to your inbox.
-          </>
-        ) : activeStep === "password" ? (
-          <>
-            Choose a new password for{" "}
-            <span className="font-medium text-text-primary">
-              {pendingEmail}
-            </span>
-            .
+            <AuthNotice tone="success" className="mt-4">
+              Your password has been updated and active sessions were signed out.
+              Sign in with your new password.
+            </AuthNotice>
+
+            <div className="mt-6">
+              <ButtonNextLink href="/login?reset=1" className="w-full">
+                Sign in
+              </ButtonNextLink>
+            </div>
           </>
         ) : (
-          "Enter your work email and we will send a 6-digit verification code if an account exists."
-        )}
-      </AuthHeading>
+          <>
+            {activeStep === "verify" ? (
+              <>
+                <ActionForm
+                  ref={verifyFormRef}
+                  className="mt-6 flex flex-col gap-4"
+                  action={formAction}
+                  onSubmit={handleSubmit}
+                  noValidate
+                >
+                  <input type="hidden" name="step" value="verify" />
 
-      {activeStep === "success" ? (
-        <>
-          <AuthNotice tone="success" className="mt-4">
-            Your password has been updated and active sessions were signed out.
-            Sign in with your new password.
-          </AuthNotice>
-
-          <div className="mt-6">
-            <ButtonNextLink href="/login?reset=1" className="w-full">
-              Sign in
-            </ButtonNextLink>
-          </div>
-        </>
-      ) : (
-        <>
-          {activeStep === "verify" ? (
-            <>
-              <ActionForm
-                ref={verifyFormRef}
-                className="mt-6 flex flex-col gap-4"
-                action={formAction}
-                onSubmit={handleSubmit}
-                noValidate
-              >
-                <input type="hidden" name="step" value="verify" />
-
-                <div className="transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
                   <AuthCodeField
                     align="start"
                     value={code}
@@ -402,115 +407,173 @@ export function ForgotPasswordForm({
                     errorMessage={resolvedCodeError}
                     autoFocus
                   />
+
+                  <LoadingButton
+                    type="submit"
+                    isLoading={pending}
+                    className="w-full"
+                  >
+                    Verify code
+                  </LoadingButton>
+                </ActionForm>
+
+                <div className="mt-4 flex flex-col gap-3">
+                  <TurnstileWidget
+                    key="forgot-verify"
+                    action="forgot_password_resend"
+                    onTokenChange={handleTurnstileTokenChange}
+                    resetSignal={turnstileResetSignal}
+                    errorMessage={turnstileError}
+                  />
+
+                  <LoadingButton
+                    variant="secondary"
+                    type="button"
+                    onClick={handleResend}
+                    disabled={cooldownSeconds > 0 || pending || cancelling}
+                    isLoading={resending}
+                    className="w-full tabular-nums"
+                  >
+                    {cooldownSeconds > 0
+                      ? `Resend code in ${cooldownSeconds}s`
+                      : "Resend code"}
+                  </LoadingButton>
+
+                  <LoadingButton
+                    variant="ghost"
+                    type="button"
+                    onClick={handleCancel}
+                    disabled={pending || resending}
+                    isLoading={cancelling}
+                    className="w-full"
+                  >
+                    Use a different email
+                  </LoadingButton>
                 </div>
-
-                <LoadingButton
-                  type="submit"
-                  isLoading={pending}
-                  className="w-full"
+              </>
+            ) : activeStep === "password" ? (
+              <>
+                <ActionForm
+                  className="mt-6 flex flex-col gap-4"
+                  action={formAction}
+                  onSubmit={handleSubmit}
+                  noValidate
                 >
-                  Verify code
-                </LoadingButton>
-              </ActionForm>
+                  <input type="hidden" name="step" value="password" />
 
-              <div className="mt-4 flex flex-col gap-3">
-                <TurnstileWidget
-                  key="forgot-verify"
-                  action="forgot_password_resend"
-                  onTokenChange={handleTurnstileTokenChange}
-                  resetSignal={turnstileResetSignal}
-                  errorMessage={turnstileError}
-                />
+                  <div className="flex flex-col gap-2">
+                    <PasswordField
+                      label="New password"
+                      name="password"
+                      autoComplete="new-password"
+                      placeholder="At least 10 characters"
+                      hint="Use letters and numbers for stronger protection."
+                      minLength={10}
+                      maxLength={200}
+                      value={password}
+                      onChange={(next) => {
+                        setPassword(next)
+                        setClientErrors((prev) => ({
+                          ...prev,
+                          password: undefined,
+                        }))
+                        setDirtyFields((prev) => ({ ...prev, password: true }))
+                      }}
+                      autoFocus
+                      isRequired
+                      isInvalid={Boolean(resolvedPasswordError)}
+                      errorMessage={resolvedPasswordError}
+                    />
 
-                <LoadingButton
-                  variant="secondary"
-                  type="button"
-                  onClick={handleResend}
-                  disabled={cooldownSeconds > 0 || pending || cancelling}
-                  isLoading={resending}
-                  className="w-full tabular-nums"
-                >
-                  {cooldownSeconds > 0
-                    ? `Resend code in ${cooldownSeconds}s`
-                    : "Resend code"}
-                </LoadingButton>
+                    <PasswordStrengthMeter password={password} />
+                  </div>
 
-                <LoadingButton
-                  variant="ghost"
-                  type="button"
-                  onClick={handleCancel}
-                  disabled={pending || resending}
-                  isLoading={cancelling}
-                  className="w-full"
-                >
-                  Use a different email
-                </LoadingButton>
-              </div>
-            </>
-          ) : activeStep === "password" ? (
-            <>
+                  <PasswordField
+                    label="Confirm new password"
+                    name="confirmPassword"
+                    autoComplete="new-password"
+                    placeholder="Re-enter your new password"
+                    minLength={10}
+                    maxLength={200}
+                    value={confirmPassword}
+                    onChange={(next) => {
+                      setConfirmPassword(next)
+                      setClientErrors((prev) => ({
+                        ...prev,
+                        confirmPassword: undefined,
+                      }))
+                      setDirtyFields((prev) => ({
+                        ...prev,
+                        confirmPassword: true,
+                      }))
+                    }}
+                    isRequired
+                    isInvalid={Boolean(resolvedConfirmError)}
+                    errorMessage={resolvedConfirmError}
+                  />
+
+                  <TurnstileWidget
+                    key="forgot-password"
+                    action="reset_password"
+                    onTokenChange={handleTurnstileTokenChange}
+                    resetSignal={turnstileResetSignal}
+                    errorMessage={turnstileError}
+                  />
+
+                  <LoadingButton
+                    type="submit"
+                    isLoading={pending}
+                    className="w-full"
+                  >
+                    Update password
+                  </LoadingButton>
+                </ActionForm>
+
+                <div className="mt-3">
+                  <LoadingButton
+                    variant="ghost"
+                    type="button"
+                    onClick={handleCancel}
+                    disabled={pending}
+                    isLoading={cancelling}
+                    className="w-full"
+                  >
+                    Start over
+                  </LoadingButton>
+                </div>
+              </>
+            ) : (
               <ActionForm
                 className="mt-6 flex flex-col gap-4"
                 action={formAction}
                 onSubmit={handleSubmit}
                 noValidate
               >
-                <input type="hidden" name="step" value="password" />
+                <input type="hidden" name="step" value="request" />
 
-                <div className="flex flex-col gap-2 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
-                  <PasswordField
-                    label="New password"
-                    name="password"
-                    autoComplete="new-password"
-                    placeholder="At least 10 characters"
-                    hint="Use letters and numbers for stronger protection."
-                    minLength={10}
-                    maxLength={200}
-                    value={password}
-                    onChange={(next) => {
-                      setPassword(next)
-                      setClientErrors((prev) => ({
-                        ...prev,
-                        password: undefined,
-                      }))
-                      setDirtyFields((prev) => ({ ...prev, password: true }))
-                    }}
-                    autoFocus
-                    isRequired
-                    isInvalid={Boolean(resolvedPasswordError)}
-                    errorMessage={resolvedPasswordError}
-                  />
-
-                  <PasswordStrengthMeter password={password} />
-                </div>
-
-                <PasswordField
-                  label="Confirm new password"
-                  name="confirmPassword"
-                  autoComplete="new-password"
-                  placeholder="Re-enter your new password"
-                  minLength={10}
-                  maxLength={200}
-                  value={confirmPassword}
+                <Input
+                  label="Work email"
+                  name="email"
+                  type="email"
+                  leadingIcon={RiMailLine}
+                  validationBehavior="aria"
+                  autoComplete="email"
+                  placeholder="name@company.com"
+                  value={email}
                   onChange={(next) => {
-                    setConfirmPassword(next)
-                    setClientErrors((prev) => ({
-                      ...prev,
-                      confirmPassword: undefined,
-                    }))
-                    setDirtyFields((prev) => ({
-                      ...prev,
-                      confirmPassword: true,
-                    }))
+                    setEmail(next)
+                    setClientErrors((prev) => ({ ...prev, email: undefined }))
+                    setDirtyFields((prev) => ({ ...prev, email: true }))
                   }}
+                  autoFocus
                   isRequired
-                  isInvalid={Boolean(resolvedConfirmError)}
-                  errorMessage={resolvedConfirmError}
+                  isInvalid={Boolean(resolvedEmailError)}
+                  errorMessage={resolvedEmailError}
                 />
 
                 <TurnstileWidget
-                  key="forgot-password"
-                  action="reset_password"
+                  key="forgot-request"
+                  action="forgot_password"
                   onTokenChange={handleTurnstileTokenChange}
                   resetSignal={turnstileResetSignal}
                   errorMessage={turnstileError}
@@ -521,88 +584,30 @@ export function ForgotPasswordForm({
                   isLoading={pending}
                   className="w-full"
                 >
-                  Update password
+                  Send verification code
                 </LoadingButton>
               </ActionForm>
+            )}
 
-              <div className="mt-3">
-                <LoadingButton
-                  variant="ghost"
-                  type="button"
-                  onClick={handleCancel}
-                  disabled={pending}
-                  isLoading={cancelling}
-                  className="w-full"
-                >
-                  Start over
-                </LoadingButton>
-              </div>
-            </>
-          ) : (
-            <ActionForm
-              className="mt-6 flex flex-col gap-4"
-              action={formAction}
-              onSubmit={handleSubmit}
-              noValidate
-            >
-              <input type="hidden" name="step" value="request" />
+            <p className="mt-6 text-body-regular text-text-secondary">
+              Remembered your password?{" "}
+              <TextNextLink href="/login">Back to sign in</TextNextLink>
+            </p>
 
-              <Input
-                label="Work email"
-                name="email"
-                type="email"
-                leadingIcon={RiMailLine}
-                validationBehavior="aria"
-                autoComplete="email"
-                placeholder="name@company.com"
-                value={email}
-                onChange={(next) => {
-                  setEmail(next)
-                  setClientErrors((prev) => ({ ...prev, email: undefined }))
-                  setDirtyFields((prev) => ({ ...prev, email: true }))
-                }}
-                autoFocus
-                isRequired
-                isInvalid={Boolean(resolvedEmailError)}
-                errorMessage={resolvedEmailError}
-              />
+            {activeNotice && activeStep !== "request" ? (
+              <AuthNotice tone="success" className="mt-4">
+                {activeNotice}
+              </AuthNotice>
+            ) : null}
 
-              <TurnstileWidget
-                key="forgot-request"
-                action="forgot_password"
-                onTokenChange={handleTurnstileTokenChange}
-                resetSignal={turnstileResetSignal}
-                errorMessage={turnstileError}
-              />
-
-              <LoadingButton
-                type="submit"
-                isLoading={pending}
-                className="w-full"
-              >
-                Send verification code
-              </LoadingButton>
-            </ActionForm>
-          )}
-
-          <p className="mt-6 text-body-regular text-text-secondary">
-            Remembered your password?{" "}
-            <TextNextLink href="/login">Back to sign in</TextNextLink>
-          </p>
-
-          {activeNotice && activeStep !== "request" ? (
-            <AuthNotice tone="success" className="mt-4">
-              {activeNotice}
-            </AuthNotice>
-          ) : null}
-
-          {showBannerError ? (
-            <AuthNotice tone="error" className="mt-4">
-              {activeError}
-            </AuthNotice>
-          ) : null}
-        </>
-      )}
+            {showBannerError ? (
+              <AuthNotice tone="error" className="mt-4">
+                {activeError}
+              </AuthNotice>
+            ) : null}
+          </>
+        )}
+      </StepSwap>
     </AuthShell>
   )
 }

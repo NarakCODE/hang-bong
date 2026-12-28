@@ -13,6 +13,7 @@ import {
   COURIERS,
   CourierLogo,
   LandingHeading,
+  motionVars,
   Photo,
 } from "@/components/marketing/landing-parts"
 import { LandingStory } from "@/components/marketing/landing-story"
@@ -129,8 +130,13 @@ export function SaasLandingPage({
           />
           <div className="relative mx-auto grid w-full max-w-7xl items-end gap-6 px-5 pb-14 sm:px-8 md:grid-cols-[1.6fr_1fr] md:gap-16 md:pb-16">
             <h1
+              style={motionVars({
+                "--enter-y": "14px",
+                "--enter-dur": "540ms",
+                "--delay": "0ms",
+              })}
               className={cx(
-                "page-enter font-medium",
+                "landing-enter font-medium",
                 isKm
                   ? "text-[clamp(2.1rem,5vw,4rem)] leading-normal"
                   : "text-[clamp(2.75rem,7vw,5.75rem)] leading-[1.02] tracking-[-0.035em]"
@@ -138,9 +144,25 @@ export function SaasLandingPage({
             >
               {copy.hero.heading}
             </h1>
-            <div className="page-enter">
-              <p className={cx(body, "text-white/85")}>{copy.hero.subtitle}</p>
-              <div className="mt-5 flex flex-wrap items-center gap-5">
+            <div>
+              <p
+                style={motionVars({
+                  "--enter-y": "8px",
+                  "--enter-dur": "450ms",
+                  "--delay": "90ms",
+                })}
+                className={cx(body, "landing-enter text-white/85")}
+              >
+                {copy.hero.subtitle}
+              </p>
+              <div
+                style={motionVars({
+                  "--enter-y": "4px",
+                  "--enter-dur": "390ms",
+                  "--delay": "150ms",
+                })}
+                className="landing-enter mt-5 flex flex-wrap items-center gap-5"
+              >
                 <ButtonNextLink
                   href={startHref}
                   trailingIcon={RiArrowRightLine}

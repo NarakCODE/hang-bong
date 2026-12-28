@@ -178,7 +178,7 @@ export function ComboBox<T extends object, M extends ComboBoxSelectionMode = "si
                 )
               }
             >
-              <ChevronDownSmall className={cx("size-4 transition-transform duration-200 ease", isOpen && "rotate-180")} />
+              <ChevronDownSmall className={cx("size-4 transition-transform duration-200 ease motion-reduce:transition-none", isOpen && "rotate-180")} />
             </AriaButton>
           );
 
@@ -403,7 +403,7 @@ function useTagPresence<T>(selected: TagSource<T>[]) {
 
 /** The gap-1 between tags, which a tag takes with it as it collapses. */
 const TAG_GAP = 4;
-const TAG_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+const TAG_EASING = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 function tagKeyframes(width: number): Keyframe[] {
   return [
@@ -437,7 +437,7 @@ function animateTag(wrapper: HTMLElement, direction: "in" | "out") {
   }
   const keyframes = tagKeyframes(width);
   const animation = wrapper.animate(direction === "in" ? keyframes : keyframes.reverse(), {
-    duration: direction === "in" ? 200 : 180,
+    duration: direction === "in" ? 200 : 140,
     easing: TAG_EASING,
     fill: direction === "in" ? "none" : "forwards",
   });

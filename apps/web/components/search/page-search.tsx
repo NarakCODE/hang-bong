@@ -20,6 +20,7 @@ import {
   RiGroupLine,
   RiHistoryLine,
   RiInbox2Line,
+  RiLiveLine,
   RiMegaphoneLine,
   RiNotification3Line,
   RiPaletteLine,
@@ -103,6 +104,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 const ENTRY_ICONS: Record<PageSearchIconId, RemixiconComponentType> = {
   inbox: RiInbox2Line,
+  live: RiLiveLine,
   overview: RiDashboardLine,
   orders: RiFileList3Line,
   customers: RiUserLine,

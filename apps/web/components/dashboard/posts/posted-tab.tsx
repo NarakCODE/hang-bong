@@ -9,9 +9,13 @@ import {
   type PostedPostDto,
   type PostedPostSort,
 } from "@hangbong/contracts"
-import { RiFileCopyLine } from "@remixicon/react"
+import {
+  RiFileCopyLine,
+  RiLinkM,
+} from "@remixicon/react"
 
 import { Chip } from "@workspace/ui/components/base/badges/chip"
+import { Button } from "@workspace/ui/components/base/buttons/button"
 import {
   ActionMenu,
   ActionMenuItem,
@@ -27,13 +31,14 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/base/table/table"
+import { cx } from "@workspace/ui/utils/cx"
 import { DashboardQueryError } from "@/components/dashboard/dashboard-skeletons"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { PostModal } from "@/components/dashboard/posts/post-modal"
 import {
   NETWORK_ICONS,
   PostSummary,
 } from "@/components/dashboard/posts/post-parts"
-import { ResourceIndexKpiStrip } from "@/components/dashboard/resource-index-layout"
 import {
   DataTableCard,
   DataTableList,
@@ -51,7 +56,14 @@ import {
   postedItem,
 } from "@/lib/content-calendar"
 import type { Currency } from "@/lib/hangbong-types"
-import { formatPaidRevenue, keepPostCopy, writePostHref } from "@/lib/posts"
+import {
+  formatConversionRate,
+  formatPaidRevenue,
+  keepPostCopy,
+  storeTrackedPostLink,
+  writePostHref,
+} from "@/lib/posts"
+import { toast } from "@/lib/toast"
 
 const PAGE_SIZE = 20
 
@@ -74,6 +86,7 @@ export function PostedTab({
   impersonationSessionId?: string
 }) {
   const router = useRouter()
+  const { activeStore } = useHangBong()
   const [search, setSearch] = React.useState("")
   const [network, setNetwork] = React.useState<PlannedPostNetwork | null>(null)
   const [sort, setSort] = React.useState<PostedPostSort>("newest")
@@ -121,23 +134,31 @@ export function PostedTab({
         table: "ការផុសដែលបានផុស",
         post: "ការផុស",
         posted: "បានផុសនៅ",
-        people: "អ្នកចុច",
+        clicks: "ចុចតំណ",
+        drafts: "ព្រាង",
         orders: "បញ្ជាទិញ",
+        paid: "បានបង់",
+        conv: "អត្រាបំប្លែង",
         revenue: "ចំណូល",
         untracked: "មិនតាមដាន",
         search: "ស្វែងរកការផុស",
         actions: "សកម្មភាព",
+        copyLink: "ចម្លងតំណ",
       }
     : {
         table: "Posted",
         post: "Post",
         posted: "Posted",
-        people: "People",
+        clicks: "Clicks",
+        drafts: "Drafts",
         orders: "Orders",
-        revenue: "Paid revenue",
+        paid: "Paid",
+        conv: "Conv %",
+        revenue: "Revenue",
         untracked: "Not tracked",
         search: "Search posts",
         actions: "Actions",
+        copyLink: "Copy link",
       }
   const summary = data?.summary
   const best = summary?.best
@@ -147,6 +168,17 @@ export function PostedTab({
     keepPostCopy(post.caption ?? "")
     // A deleted product leaves only the words: the form asks for another.
     router.push(writePostHref({ productId: post.productId, isCopy: true }))
+  }
+  const copyTrackedLink = async (post: PostedPostDto) => {
+    const url = storeTrackedPostLink(activeStore.slug, post.trackingToken)
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success(isKm ? "បានចម្លងតំណតាមដាន" : "Tracked link copied", {
+        description: url,
+      })
+    } catch {
+      toast.warning(isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link")
+    }
   }
   const menu = (post: PostedPostDto) => (
     <ActionMenu
@@ -162,6 +194,12 @@ export function PostedTab({
       }
     >
       <ActionMenuSection>
+        <ActionMenuItem
+          icon={RiLinkM}
+          onAction={() => void copyTrackedLink(post)}
+        >
+          {isKm ? "ចម្លងតំណតាមដាន" : "Copy tracked link"}
+        </ActionMenuItem>
         <ActionMenuItem icon={RiFileCopyLine} onAction={() => reuse(post)}>
           {isKm ? "ប្រើជាការផុសថ្មី" : "Use as a new post"}
         </ActionMenuItem>
@@ -172,34 +210,70 @@ export function PostedTab({
   return (
     <div className="flex flex-col gap-4">
       {summary && summary.postCount > 0 ? (
-        <ResourceIndexKpiStrip
-          ariaLabel={isKm ? "លទ្ធផលការផុស Telegram" : "Results of Telegram posts"}
-          items={[
+        <section
+          aria-label={isKm ? "លទ្ធផលការផុសគ្រប់បណ្តាញ" : "Cross-platform post funnel"}
+          className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-separator-border sm:grid-cols-3 lg:grid-cols-6"
+        >
+          {[
             {
-              label: isKm ? "អ្នកដែលបានចុច" : "People who tapped",
-              value: summary.visitorCount.toLocaleString("en-US"),
+              label: labels.clicks,
+              value: summary.clickCount.toLocaleString("en-US"),
               detail: isKm
-                ? `ការផុស Telegram ${summary.postCount}`
-                : `${summary.postCount} Telegram ${summary.postCount === 1 ? "post" : "posts"}`,
+                ? `ការផុស ${summary.postCount}`
+                : `${summary.postCount} ${summary.postCount === 1 ? "post" : "posts"}`,
             },
             {
-              label: isKm ? "ការបញ្ជាទិញ" : "Orders",
+              label: labels.drafts,
+              value: summary.draftCount.toLocaleString("en-US"),
+            },
+            {
+              label: labels.orders,
               value: summary.orderCount.toLocaleString("en-US"),
-              detail: isKm
-                ? `បានបង់ ${summary.paidOrderCount}`
-                : `${summary.paidOrderCount} paid`,
+            },
+            {
+              label: labels.paid,
+              value: summary.paidOrderCount.toLocaleString("en-US"),
+            },
+            {
+              label: labels.conv,
+              value: formatConversionRate(summary.conversionRatePct),
             },
             {
               label: labels.revenue,
               value: formatPaidRevenue(summary.paidRevenue, currency),
-            },
-            {
-              label: isKm ? "ការផុសល្អបំផុត" : "Best post",
-              value: best ? formatPaidRevenue(best.paidRevenue, currency) : "–",
               detail: best ? nameOf(best) : undefined,
             },
-          ]}
-        />
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="flex min-w-0 flex-col justify-between gap-1.5 surface-card px-4 py-3.5 text-start"
+            >
+              <span
+                className={cx(
+                  "truncate text-body-2-medium text-text-secondary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {kpi.label}
+              </span>
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="text-title-1-medium text-text-primary tabular-nums">
+                  {kpi.value}
+                </span>
+                {kpi.detail ? (
+                  <span
+                    className={cx(
+                      "truncate text-body-2-regular text-text-tertiary tabular-nums",
+                      isKm && "leading-relaxed"
+                    )}
+                  >
+                    {kpi.detail}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </section>
       ) : null}
       <DataTableCard
         isBusy={query.isPlaceholderData}
@@ -305,7 +379,7 @@ export function PostedTab({
           </DataTableMessage>
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden overflow-x-auto md:block">
               <Table aria-label={labels.table}>
                 <TableHeader>
                   <TableColumn isRowHeader>{labels.post}</TableColumn>
@@ -313,17 +387,26 @@ export function PostedTab({
                   {summary ? (
                     <>
                       <TableColumn className="text-end">
-                        {labels.people}
+                        {labels.clicks}
+                      </TableColumn>
+                      <TableColumn className="text-end">
+                        {labels.drafts}
                       </TableColumn>
                       <TableColumn className="text-end">
                         {labels.orders}
+                      </TableColumn>
+                      <TableColumn className="text-end">
+                        {labels.paid}
+                      </TableColumn>
+                      <TableColumn className="text-end">
+                        {labels.conv}
                       </TableColumn>
                       <TableColumn className="text-end whitespace-nowrap">
                         {labels.revenue}
                       </TableColumn>
                     </>
                   ) : null}
-                  <TableColumn className="w-14">
+                  <TableColumn>
                     <span className="sr-only">{labels.actions}</span>
                   </TableColumn>
                 </TableHeader>
@@ -343,7 +426,11 @@ export function PostedTab({
                           <PostSummary
                             photo={photoOf(post.productId)}
                             title={post.caption ?? nameOf(post)}
-                            detail={nameOf(post)}
+                            detail={
+                              post.externalPostId
+                                ? `${nameOf(post)} · ${post.externalPostId}`
+                                : nameOf(post)
+                            }
                           />
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
@@ -359,10 +446,21 @@ export function PostedTab({
                         {summary ? (
                           <>
                             <TableCell className="text-end tabular-nums">
-                              {stats ? stats.visitorCount : "–"}
+                              {stats ? stats.clickCount : "–"}
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
+                              {stats ? stats.draftCount : "–"}
                             </TableCell>
                             <TableCell className="text-end tabular-nums">
                               {stats ? stats.orderCount : "–"}
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
+                              {stats ? stats.paidOrderCount : "–"}
+                            </TableCell>
+                            <TableCell className="text-end tabular-nums">
+                              {stats
+                                ? formatConversionRate(stats.conversionRatePct)
+                                : "–"}
                             </TableCell>
                             <TableCell className="text-end whitespace-nowrap">
                               {stats ? (
@@ -384,8 +482,18 @@ export function PostedTab({
                             </TableCell>
                           </>
                         ) : null}
-                        <TableCell>
-                          <span className="flex justify-end">{menu(post)}</span>
+                        <TableCell className="whitespace-nowrap">
+                          <span className="flex items-center justify-end gap-1.5">
+                            <Button
+                              variant="secondary"
+                              size="small"
+                              leadingIcon={RiLinkM}
+                              onClick={() => void copyTrackedLink(post)}
+                            >
+                              {labels.copyLink}
+                            </Button>
+                            {menu(post)}
+                          </span>
                         </TableCell>
                       </TableRow>
                     )
@@ -404,37 +512,65 @@ export function PostedTab({
                 return (
                   <div
                     key={post.id}
-                    className="flex items-center gap-2 px-3 py-3"
+                    className="flex flex-col gap-2 px-3 py-3"
                   >
-                    <button
-                      type="button"
-                      onClick={() => setOpenPost(post)}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-                    >
-                      <PostSummary
-                        photo={photoOf(post.productId)}
-                        title={nameOf(post)}
-                        detail={
-                          stats
-                            ? `${when} · ${
-                                isKm
-                                  ? `បញ្ជាទិញ ${stats.orderCount}`
-                                  : `${stats.orderCount} ${stats.orderCount === 1 ? "order" : "orders"}`
-                              }`
-                            : `${when} · ${NETWORK_LABELS[post.network]}`
-                        }
-                      />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setOpenPost(post)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                      >
+                        <PostSummary
+                          photo={photoOf(post.productId)}
+                          title={nameOf(post)}
+                          detail={
+                            stats
+                              ? `${when} · ${NETWORK_LABELS[post.network]} · ${
+                                  isKm
+                                    ? `ចុច ${stats.clickCount} · បញ្ជាទិញ ${stats.orderCount}`
+                                    : `${stats.clickCount} clicks · ${stats.orderCount} orders`
+                                }`
+                              : `${when} · ${NETWORK_LABELS[post.network]}`
+                          }
+                        />
+                        {stats ? (
+                          <Chip
+                            variant="subtle"
+                            color="gray"
+                            className="shrink-0 tabular-nums"
+                          >
+                            {formatPaidRevenue(stats.paidRevenue, currency)}
+                          </Chip>
+                        ) : null}
+                      </button>
+                      {menu(post)}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 ps-13">
                       {stats ? (
-                        <Chip
-                          variant="subtle"
-                          color="gray"
-                          className="shrink-0 tabular-nums"
+                        <span
+                          className={cx(
+                            "text-caption-1-regular text-text-secondary tabular-nums",
+                            isKm && "leading-relaxed"
+                          )}
                         >
-                          {formatPaidRevenue(stats.paidRevenue, currency)}
-                        </Chip>
-                      ) : null}
-                    </button>
-                    {menu(post)}
+                          {isKm
+                            ? `ព្រាង ${stats.draftCount} · បង់ ${stats.paidOrderCount} · ${formatConversionRate(stats.conversionRatePct)}`
+                            : `${stats.draftCount} drafts · ${stats.paidOrderCount} paid · ${formatConversionRate(stats.conversionRatePct)}`}
+                        </span>
+                      ) : (
+                        <span className="text-caption-1-regular text-text-tertiary">
+                          {labels.untracked}
+                        </span>
+                      )}
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        leadingIcon={RiLinkM}
+                        onClick={() => void copyTrackedLink(post)}
+                      >
+                        {labels.copyLink}
+                      </Button>
+                    </div>
                   </div>
                 )
               })}

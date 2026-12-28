@@ -83,9 +83,15 @@
   }
 }
 
-/* Entrances */
+/* Entrances & view swaps */
 @keyframes page-fade-in {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes page-fade-out {
+  to {
     opacity: 0;
   }
 }
@@ -97,18 +103,104 @@
   }
 }
 
+@keyframes step-enter-forward {
+  from {
+    opacity: 0;
+    translate: 20px 0;
+  }
+}
+
+@keyframes step-enter-backward {
+  from {
+    opacity: 0;
+    translate: -20px 0;
+  }
+}
+
+@keyframes step-exit-forward {
+  to {
+    opacity: 0;
+    translate: -20px 0;
+  }
+}
+
+@keyframes step-exit-backward {
+  to {
+    opacity: 0;
+    translate: 20px 0;
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes view-exit {
+  to {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
 .page-fade-in {
-  animation: page-fade-in 120ms var(--ease-out) both;
+  animation: page-fade-in 120ms var(--ease-out) var(--delay, 0ms) both;
 }
 
 .page-enter {
-  animation: page-enter 200ms var(--ease-out) both;
+  animation: page-enter 200ms var(--ease-out) var(--delay, 0ms) both;
+}
+
+.step-enter-forward {
+  animation: step-enter-forward 220ms var(--ease-out) var(--delay, 0ms) both;
+}
+
+.step-enter-backward {
+  animation: step-enter-backward 220ms var(--ease-out) var(--delay, 0ms) both;
+}
+
+.step-exit-forward {
+  animation: step-exit-forward 160ms var(--ease-out) forwards;
+}
+
+.step-exit-backward {
+  animation: step-exit-backward 160ms var(--ease-out) forwards;
+}
+
+.view-enter {
+  animation: view-enter 180ms var(--ease-out) var(--delay, 0ms) both;
+}
+
+.view-exit {
+  animation: view-exit 140ms var(--ease-out) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .page-fade-in {
+    animation-delay: 0ms;
+  }
   .page-enter {
     animation-name: page-fade-in;
     animation-duration: 150ms;
+    animation-delay: 0ms;
+  }
+  .step-enter-forward,
+  .step-enter-backward,
+  .view-enter {
+    animation-name: page-fade-in;
+    animation-duration: 120ms;
+    animation-delay: 0ms;
+    translate: none;
+  }
+  .step-exit-forward,
+  .step-exit-backward,
+  .view-exit {
+    animation-name: page-fade-out;
+    animation-duration: 120ms;
+    animation-delay: 0ms;
+    translate: none;
   }
 }
 
@@ -126,11 +218,11 @@
   }
 }
 
-/* The sample chat on the landing page. A bubble grows from its tail. */
+/* The sample chat & marketing transitions on the landing page. */
 @keyframes landing-chat-bubble {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: translateY(var(--bubble-y, 4px)) scale(var(--bubble-scale, 0.95));
   }
 }
 @keyframes landing-chat-dot {
@@ -143,15 +235,40 @@
     opacity: 1;
   }
 }
+@keyframes landing-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--enter-x, 0px), var(--enter-y, 10px), 0);
+  }
+}
+@keyframes landing-exit {
+  to {
+    opacity: 0;
+    transform: translate3d(var(--exit-x, 0px), var(--exit-y, -8px), 0);
+  }
+}
+@keyframes landing-fade-out {
+  to {
+    opacity: 0;
+  }
+}
 .landing-chat-bubble {
-  animation: landing-chat-bubble 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: landing-chat-bubble var(--bubble-dur, 240ms) var(--ease-out)
+    var(--delay, 0ms) both;
   transform-origin: 0% 100%;
 }
 .landing-chat-bubble[data-own] {
   transform-origin: 100% 100%;
 }
 .landing-chat-dot {
-  animation: landing-chat-dot 900ms ease-in-out infinite;
+  animation: landing-chat-dot 900ms ease-in-out var(--delay, 0ms) infinite;
+}
+.landing-enter {
+  animation: landing-enter var(--enter-dur, 280ms) var(--ease-out)
+    var(--delay, 0ms) both;
+}
+.landing-exit {
+  animation: landing-exit var(--exit-dur, 180ms) var(--ease-out) both;
 }
 /* A faint krama check. The landing page is always dark. */
 .landing-chat-wall {
@@ -176,10 +293,22 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-chat-bubble {
     animation-name: page-fade-in;
+    animation-duration: 150ms;
+    animation-delay: 0ms;
   }
   .landing-chat-dot {
     animation: none;
     opacity: 0.6;
+  }
+  .landing-enter {
+    animation-name: page-fade-in;
+    animation-duration: 150ms;
+    animation-delay: 0ms;
+  }
+  .landing-exit {
+    animation-name: landing-fade-out;
+    animation-duration: 120ms;
+    animation-delay: 0ms;
   }
 }
 

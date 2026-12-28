@@ -61,6 +61,7 @@ export const createPlannedPostBodySchema = z.object({
   caption: captionTextSchema,
   goal: captionGoalSchema.nullish(),
   scheduledAt: z.iso.datetime({ offset: true }),
+  externalPostId: z.string().trim().max(128).nullish(),
 })
 export type CreatePlannedPostBody = z.infer<typeof createPlannedPostBodySchema>
 
@@ -84,6 +85,8 @@ export const plannedPostSchema = z.object({
   publishedAt: z.string().nullable(),
   /** The Telegram post it became. */
   channelPostId: z.uuid().nullable(),
+  trackingToken: z.string(),
+  externalPostId: z.string().nullable(),
 })
 export type PlannedPostDto = z.infer<typeof plannedPostSchema>
 
@@ -152,20 +155,45 @@ export const postedPostListQuerySchema = z.object({
 })
 export type PostedPostListQuery = z.infer<typeof postedPostListQuerySchema>
 
+export const recordPlannedPostVisitBodySchema = z.object({
+  token: z.string().trim().min(1).max(64),
+  visitorKey: z.string().trim().min(1).max(128),
+})
+export type RecordPlannedPostVisitBody = z.infer<
+  typeof recordPlannedPostVisitBodySchema
+>
+
+export const postedPostStatsSchema = channelPostStatsSchema
+  .pick({
+    visitorCount: true,
+    orderCount: true,
+    paidOrderCount: true,
+    paidRevenue: true,
+  })
+  .extend({
+    clickCount: z.number().int().nonnegative(),
+    draftCount: z.number().int().nonnegative(),
+    conversionRatePct: z.number().min(0).max(100),
+  })
+export type PostedPostStatsDto = z.infer<typeof postedPostStatsSchema>
+
 export const postedPostSchema = calendarChannelPostSchema.extend({
   network: plannedPostNetworkSchema,
   /** The calendar post it came from. Null when it was posted right away. */
   plannedPostId: z.uuid().nullable(),
+  trackingToken: z.string(),
+  externalPostId: z.string().nullable(),
+  stats: postedPostStatsSchema.nullable(),
 })
 export type PostedPostDto = z.infer<typeof postedPostSchema>
+export type PostedPostItemDto = PostedPostDto
 
 export const postedPostListSchema = z.object({
   /** How many posts match the search and the network. */
   total: z.number().int().nonnegative(),
   posts: z.array(postedPostSchema),
-  /** All Telegram posts together. Null for staff who may not see sales. */
-  summary: calendarChannelPostSchema.shape.stats
-    .unwrap()
+  /** Cross-platform funnel summary across all published posts. Null for staff who may not see sales. */
+  summary: postedPostStatsSchema
     .extend({
       postCount: z.number().int().nonnegative(),
       best: postedPostSchema

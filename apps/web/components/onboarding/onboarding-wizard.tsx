@@ -72,9 +72,17 @@ import {
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { ButtonNextLink } from "@/components/ui/links"
+import { StepSwap, type StepSwapDirection } from "@/components/ui/step-swap"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 type FlowStepId = Exclude<OnboardingStepId, "password">
+
+const STEP_ORDER: Record<OnboardingStepId, number> = {
+  password: 0,
+  store: 1,
+  business_type: 2,
+  bot: 3,
+}
 
 const ONBOARDING_STEPS: readonly FlowStepId[] = [
   "store",
@@ -204,6 +212,10 @@ export function OnboardingWizard({
 
   const [activeStep, setActiveStep] =
     React.useState<OnboardingStepId>(initialStep)
+  const [stepDirection, setStepDirection] =
+    React.useState<StepSwapDirection>(1)
+  const [passwordSubDirection, setPasswordSubDirection] =
+    React.useState<StepSwapDirection>(1)
   const [completed, setCompleted] = React.useState(false)
   const [submitting, setSubmitting] = React.useState(false)
   const [loggingOut, setLoggingOut] = React.useState(false)
@@ -274,6 +286,17 @@ export function OnboardingWizard({
     }, 1000)
     return () => window.clearInterval(timer)
   }, [bindCooldown])
+
+  const goToStep = React.useCallback(
+    (next: OnboardingStepId, explicitDirection?: StepSwapDirection) => {
+      setStepDirection(
+        explicitDirection ??
+          (STEP_ORDER[next] >= STEP_ORDER[activeStep] ? 1 : -1)
+      )
+      setActiveStep(next)
+    },
+    [activeStep]
+  )
 
   const clearError = React.useCallback((field: string) => {
     setErrors((prev) => {
@@ -371,6 +394,7 @@ export function OnboardingWizard({
             setErrors({ bindCode: res.message })
             return
           }
+          setPasswordSubDirection(1)
           setEmailBound(true)
           setBindToken(null)
           if (res.email) setAccountEmail(res.email)
@@ -393,6 +417,7 @@ export function OnboardingWizard({
           setErrors({ email: res.message })
           return
         }
+        setPasswordSubDirection(1)
         setBindToken(res.verificationToken)
         setAccountEmail(res.email)
         setBindCode("")
@@ -426,7 +451,7 @@ export function OnboardingWizard({
       }
       setPasswordRequired(false)
       setErrors({})
-      setActiveStep("store")
+      goToStep("store", 1)
       toast.success("Password saved")
     } finally {
       setSubmitting(false)
@@ -439,7 +464,7 @@ export function OnboardingWizard({
       return
     }
     setErrors({})
-    setActiveStep("business_type")
+    goToStep("business_type", 1)
   }
 
   const handleBusinessTypeProceed = async (skipped: boolean) => {
@@ -475,7 +500,7 @@ export function OnboardingWizard({
       }
     }
     setErrors({})
-    setActiveStep("bot")
+    goToStep("bot", 1)
   }
 
   const handleConnectBotToken = async (): Promise<boolean> => {
@@ -557,14 +582,14 @@ export function OnboardingWizard({
   const goBack = () => {
     if (isBusy || stepIndex <= 0) return
     const prev = ONBOARDING_STEPS[stepIndex - 1]
-    if (prev) setActiveStep(prev)
+    if (prev) goToStep(prev, -1)
   }
 
   const handleStepSelect = (target: FlowStepId) => {
     if (isBusy || passwordRequired) return
     const targetIdx = ONBOARDING_STEPS.indexOf(target)
     if (targetIdx <= stepIndex) {
-      setActiveStep(target)
+      goToStep(target, targetIdx < stepIndex ? -1 : 1)
       return
     }
     if (activeStep === "store" && targetIdx > 0) {
@@ -574,7 +599,7 @@ export function OnboardingWizard({
       }
       if (target === "business_type") {
         setErrors({})
-        setActiveStep("business_type")
+        goToStep("business_type", 1)
       }
     }
   }
@@ -633,7 +658,7 @@ export function OnboardingWizard({
           aria-label="Store onboarding"
           className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-5 py-8 text-center sm:py-12"
         >
-          <div className="page-enter flex w-full flex-col items-center gap-3 sm:gap-4">
+          <div className="page-fade-in flex w-full flex-col items-center gap-3 sm:gap-4">
             <OnboardingIllustration
               kind="ready"
               className="size-40 sm:size-48"
@@ -724,11 +749,12 @@ export function OnboardingWizard({
 
       <main
         aria-label="Store onboarding"
-        className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-start px-5 pt-4 pb-24 sm:px-8 lg:max-w-4xl lg:justify-center lg:py-12"
+        className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-start overflow-x-clip px-5 pt-4 pb-24 sm:px-8 lg:max-w-4xl lg:justify-center lg:py-12"
       >
-        <div
-          key={activeStep}
-          className="page-enter"
+        <StepSwap
+          activeKey={activeStep}
+          direction={stepDirection}
+          variant="step"
         >
           {activeStep === "password" && passwordRequired ? (
             <form
@@ -759,7 +785,18 @@ export function OnboardingWizard({
                 />
               </div>
 
-              <div className="flex flex-col gap-5">
+              <StepSwap
+                activeKey={
+                  !emailBound
+                    ? bindToken
+                      ? "verify"
+                      : "email"
+                    : "set-password"
+                }
+                direction={passwordSubDirection}
+                variant="step"
+                className="flex flex-col gap-5"
+              >
                 {!emailBound ? (
                   !bindToken ? (
                     <Input
@@ -813,6 +850,7 @@ export function OnboardingWizard({
                           size="small"
                           type="button"
                           onClick={() => {
+                            setPasswordSubDirection(-1)
                             setBindToken(null)
                             setBindCode("")
                           }}
@@ -823,7 +861,7 @@ export function OnboardingWizard({
                     </div>
                   )
                 ) : (
-                  <>
+                  <div className="flex flex-col gap-5">
                     <Input
                       label={copy.password.passwordLabel}
                       type="password"
@@ -849,9 +887,9 @@ export function OnboardingWizard({
                       isInvalid={Boolean(errors.confirmPassword)}
                       validationBehavior="aria"
                     />
-                  </>
+                  </div>
                 )}
-              </div>
+              </StepSwap>
             </form>
           ) : null}
 
@@ -1131,7 +1169,7 @@ export function OnboardingWizard({
               </div>
             </div>
           ) : null}
-        </div>
+        </StepSwap>
 
         <div
           role="progressbar"
