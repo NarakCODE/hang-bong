@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { buildProductDeepLink } from "@hangbong/contracts"
 import {
   RiArchiveLine,
@@ -9,6 +10,7 @@ import {
   RiEyeLine,
   RiLinkM,
   RiPencilLine,
+  RiQuillPenLine,
   RiSendPlane2Line,
 } from "@remixicon/react"
 
@@ -65,6 +67,7 @@ export function ProductRowActions({
   onPostToChannel,
   onDelete,
 }: ProductRowActionsProps) {
+  const router = useRouter()
   const [postingChannel, setPostingChannel] = React.useState(false)
   const postingChannelRef = React.useRef(false)
   const isRowPending = postingChannel || isTogglingPublish
@@ -137,6 +140,16 @@ export function ProductRowActions({
             {hasBotLink ? (
               <ActionMenuItem icon={RiLinkM} onAction={handleCopyLink}>
                 Copy Telegram link
+              </ActionMenuItem>
+            ) : null}
+            {canEditCatalog ? (
+              <ActionMenuItem
+                icon={RiQuillPenLine}
+                onAction={() =>
+                  router.push(`/dashboard/products/${product.id}/post`)
+                }
+              >
+                Write a post
               </ActionMenuItem>
             ) : null}
             {canPostChannel ? (

@@ -37,6 +37,7 @@ import {
   DashboardQueryError,
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
+import { ChannelPostsSection } from "@/components/dashboard/channel-posts-section"
 import {
   FinanceHeaderControls,
   FinancePanel,
@@ -1023,6 +1024,16 @@ function DashboardOverviewContent() {
             />
           </div>
         </div>
+      ) : null}
+
+      {canViewAnalytics && activeTab === "overview" && !redirectToInbox ? (
+        <ChannelPostsSection
+          key={activeStore.id}
+          storeId={activeStore.id}
+          currency={activeStore.currency}
+          isKm={isKm}
+          impersonationSessionId={impersonation?.id}
+        />
       ) : null}
 
       {canViewCustomers && acquisitionQuery.data ? (

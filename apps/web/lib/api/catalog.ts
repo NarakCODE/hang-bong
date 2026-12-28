@@ -1,14 +1,19 @@
 "use server"
 
 import {
+  captionDraftSchema,
+  captionOptionsSchema,
   categoryBodySchema,
   categoryPatchSchema,
   digitalKeysBulkBodySchema,
+  generatedCaptionsSchema,
   numberedPageMetaSchema,
+  postToChannelBodySchema,
   productBodySchema,
   productListMetaSchema,
   productListQuerySchema,
   productPatchSchema,
+  saveCaptionDraftBodySchema,
   slipBodySchema,
   stockAdjustmentBodySchema,
   stockAdjustmentListQuerySchema,
@@ -183,15 +188,52 @@ export async function deleteProduct(
 export async function postProductToChannel(
   storeId: string,
   productId: string,
+  input?: z.input<typeof postToChannelBodySchema>,
   call?: ApiCall
 ) {
-  return settle(() =>
-    apiData(
+  return settle(() => {
+    const parsed = postToChannelBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
       `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/post-to-channel`,
       productSchema,
-      { method: "POST", ...call }
+      { method: "POST", body: parsed.data ?? undefined, ...call }
     )
-  )
+  })
+}
+
+export async function generateCaptions(
+  storeId: string,
+  productId: string,
+  input: z.input<typeof captionOptionsSchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = captionOptionsSchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/captions/generate`,
+      generatedCaptionsSchema,
+      { method: "POST", body: parsed.data, ...call }
+    )
+  })
+}
+
+export async function saveCaptionDraft(
+  storeId: string,
+  productId: string,
+  input: z.input<typeof saveCaptionDraftBodySchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = saveCaptionDraftBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/caption`,
+      captionDraftSchema,
+      { method: "PUT", body: parsed.data, ...call }
+    )
+  })
 }
 
 export async function listStockAdjustments(

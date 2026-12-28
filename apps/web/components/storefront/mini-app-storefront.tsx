@@ -69,6 +69,10 @@ import {
   type CartSummary,
   type CartSummaryItem,
 } from "@/lib/storefront-helpers"
+import {
+  buildContinueInTelegramLink,
+  type ShopLinkTarget,
+} from "@/lib/shop-link"
 import { toast } from "@/lib/toast"
 
 const UUID_RE =
@@ -76,14 +80,16 @@ const UUID_RE =
 
 export function MiniAppStorefront({
   data: initialData,
+  linkTarget = null,
 }: {
   data: PublicStorefrontData
+  /** What the link that opened the shop asked for. */
+  linkTarget?: ShopLinkTarget | null
 }) {
   const { data, refresh: refreshStorefront } = useStorefrontCatalog(initialData)
   const { store, categories, products } = data
   const ui = store.uiConfig
   const botHandle = store.botUsername?.replace(/^@/, "") ?? ""
-  const startBotUrl = botHandle ? `https://t.me/${botHandle}?start=shop` : null
 
   const effectivePayway = React.useMemo<StorefrontPaywayConfig>(() => {
     if (data.payway) {
@@ -155,10 +161,14 @@ export function MiniAppStorefront({
 
   const tg = useTelegramWebApp()
 
-  const [activeTab, setActiveTab] = React.useState<StorefrontTab>("shop")
+  const linkCart = linkTarget?.cart ?? {}
+  const hasLinkCart = Object.keys(linkCart).length > 0
+  const [activeTab, setActiveTab] = React.useState<StorefrontTab>(
+    hasLinkCart && !linkTarget?.productId ? "cart" : "shop"
+  )
   const [activeCategory, setActiveCategory] = React.useState<string>("all")
   const [search, setSearch] = React.useState("")
-  const [cart, setCart] = React.useState<Record<string, number>>({})
+  const [cart, setCart] = React.useState<Record<string, number>>(linkCart)
   const [itemNotes, setItemNotes] = React.useState<Record<string, string>>({})
   const [savingDraft, setSavingDraft] = React.useState(false)
   const [clearCartOpen, setClearCartOpen] = React.useState(false)
@@ -168,7 +178,7 @@ export function MiniAppStorefront({
   const useChatWaiterHandoff =
     store.checkoutFlowMode === "chat_waiter" && Boolean(tg.initData)
   const [detailProductId, setDetailProductId] = React.useState<string | null>(
-    null
+    linkTarget?.productId ?? null
   )
   const [detailVariantId, setDetailVariantId] = React.useState<string | null>(
     null
@@ -264,12 +274,46 @@ export function MiniAppStorefront({
         if (item.note?.trim()) nextNotes[item.variantId] = item.note.trim()
       }
       if (Object.keys(nextCart).length > 0) {
-        setCart((prev) => (Object.keys(prev).length > 0 ? prev : nextCart))
+        setCart((prev) =>
+          hasLinkCart
+            ? { ...nextCart, ...prev }
+            : Object.keys(prev).length > 0
+              ? prev
+              : nextCart
+        )
         setItemNotes((prev) => ({ ...nextNotes, ...prev }))
         if (wantsEditDraft) setActiveTab("cart")
       }
     })
-  }, [store.slug, tg.initData, useChatWaiterHandoff, variantLookup])
+  }, [
+    hasLinkCart,
+    store.slug,
+    tg.initData,
+    useChatWaiterHandoff,
+    variantLookup,
+  ])
+
+  const linkHasMissing = linkTarget?.hasMissing ?? false
+  const linkNoticeShownRef = React.useRef(false)
+  React.useEffect(() => {
+    if (!linkHasMissing || linkNoticeShownRef.current) return
+    linkNoticeShownRef.current = true
+    toast.warning("Some items from your link are sold out or not available.")
+  }, [linkHasMissing])
+
+  const continueInTelegram = React.useMemo(
+    () =>
+      botHandle
+        ? buildContinueInTelegramLink({
+            botHandle,
+            products,
+            cart,
+            productId: detailProductId ?? linkTarget?.productId ?? null,
+          })
+        : null,
+    [botHandle, cart, detailProductId, linkTarget?.productId, products]
+  )
+  const startBotUrl = continueInTelegram?.url ?? null
 
   const effectiveFulfillmentMode: OrderFulfillmentMode = pickupEnabled
     ? fulfillmentMode
@@ -1018,6 +1062,7 @@ export function MiniAppStorefront({
         inTelegram={tg.inTelegram}
         initData={tg.initData}
         startBotUrl={startBotUrl}
+        carriesCart={continueInTelegram?.carriesCart ?? false}
         cartSummary={cartSummary}
         fulfillmentMode={effectiveFulfillmentMode}
         pickupEnabled={pickupEnabled}

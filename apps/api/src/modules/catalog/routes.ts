@@ -4,6 +4,7 @@ import {
   categoryBodySchema,
   categoryPatchSchema,
   digitalKeysBulkBodySchema,
+  postToChannelBodySchema,
   productBodySchema,
   productListQuerySchema,
   productPatchSchema,
@@ -202,12 +203,14 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
         params: idParams
           .required({ productId: true })
           .pick({ storeId: true, productId: true }),
+        body: postToChannelBodySchema,
       },
     },
     async (request) => ({
       data: await publishProductToChannel(
         request.params.storeId,
-        request.params.productId
+        request.params.productId,
+        request.body
       ),
     })
   )

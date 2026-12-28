@@ -19,6 +19,7 @@ import {
   RiSearchLine,
   RiSendPlane2Line,
   RiUpload2Line,
+  RiQuillPenLine,
 } from "@remixicon/react"
 
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
@@ -2283,6 +2284,15 @@ export function ProductFormPage({
                           ? "Repost to channel"
                           : "Post to channel"}
                       </LoadingButton>
+                      <ButtonNextLink
+                        variant="secondary"
+                        size="small"
+                        leadingIcon={RiQuillPenLine}
+                        href={`/dashboard/products/${product.id}/post`}
+                        disabled={saving || deleting}
+                      >
+                        {locale === "km" ? "សរសេរការផុស" : "Write a post"}
+                      </ButtonNextLink>
                     </div>
                   ) : null}
                 </div>

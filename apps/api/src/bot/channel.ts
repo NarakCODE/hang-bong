@@ -3,18 +3,19 @@ import { Api, GrammyError } from "grammy"
 
 import {
   ERROR_CODES,
-  applyBotButtonIcon,
+  buildChannelPostKeyboard,
   buildChannelProductCard,
-  isTelegramCustomEmojiError,
-  stripInlineKeyboardCustomEmojis,
+  type PostToChannelBody,
 } from "@hangbong/contracts"
 import {
   decryptSecret,
   getActiveTelegramConnection,
   getDb,
+  newChannelPostToken,
   orderProductIdsForChannelSync,
   productVariants,
   products,
+  saveChannelPost,
   stores,
 } from "@hangbong/db"
 
@@ -27,7 +28,8 @@ const db = getDb()
 
 export async function postProductToChannel(
   storeId: string,
-  productId: string
+  productId: string,
+  custom?: PostToChannelBody
 ): Promise<{
   channelChatId: string
   channelMessageId: number
@@ -78,12 +80,15 @@ export async function postProductToChannel(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
   }
 
+  const postToken = newChannelPostToken()
   const card = buildChannelProductCard({
     botUsername,
+    postToken,
     productId: product.id,
     name: product.name,
     nameKm: product.nameKm,
     description: product.description,
+    caption: custom?.caption,
     active: product.active,
     variants: variants.map((v) => ({
       title: v.title,
@@ -94,27 +99,7 @@ export async function postProductToChannel(
   })
 
   const api = new Api(decryptSecret(activeTelegram.encryptedToken))
-  const channelButtonIcon = card.soldOut
-    ? product.active
-      ? ("cross" as const)
-      : ("catalog" as const)
-    : ("cart" as const)
-  // Channel posts require Fragment usernames for custom emoji (owner Premium does not cover channels).
-  const replyMarkup = {
-    inline_keyboard: [
-      [
-        applyBotButtonIcon(
-          { text: card.buttonText, url: card.buttonUrl },
-          {
-            icon: channelButtonIcon,
-            customEmojis: store.botUiConfigJson.customEmojis,
-            allowCustomEmoji: false,
-          }
-        ),
-      ],
-    ],
-  }
-  const fallbackReplyMarkup = stripInlineKeyboardCustomEmojis(replyMarkup)
+  const replyMarkup = buildChannelPostKeyboard(card, product.active)
   const channelPhotoUrl =
     product.imageUrl ?? product.galleryUrlsJson?.[0] ?? null
   const photo = await photoSource(channelPhotoUrl, storeId)
@@ -122,41 +107,21 @@ export async function postProductToChannel(
   let sentMessageId: number
   let hasPhoto = false
   try {
+    const options = {
+      parse_mode: "HTML" as const,
+      reply_markup: replyMarkup as never,
+    }
     if (photo) {
-      let sent
-      try {
-        sent = await api.sendPhoto(channelId, photo, {
-          caption: card.captionHtml,
-          parse_mode: "HTML",
-          reply_markup: replyMarkup as never,
-        })
-      } catch (error) {
-        if (!isTelegramCustomEmojiError(error)) throw error
-        sent = await api.sendPhoto(channelId, photo, {
-          caption: card.captionHtml,
-          parse_mode: "HTML",
-          reply_markup: fallbackReplyMarkup as never,
-        })
-      }
+      const sent = await api.sendPhoto(channelId, photo, {
+        caption: card.captionHtml,
+        ...options,
+      })
       await cacheTelegramPhotoId(storeId, channelPhotoUrl, sent.photo)
       sentMessageId = sent.message_id
       hasPhoto = true
     } else {
-      let sent
-      try {
-        sent = await api.sendMessage(channelId, card.captionHtml, {
-          parse_mode: "HTML",
-          reply_markup: replyMarkup as never,
-        })
-      } catch (error) {
-        if (!isTelegramCustomEmojiError(error)) throw error
-        sent = await api.sendMessage(channelId, card.captionHtml, {
-          parse_mode: "HTML",
-          reply_markup: fallbackReplyMarkup as never,
-        })
-      }
+      const sent = await api.sendMessage(channelId, card.captionHtml, options)
       sentMessageId = sent.message_id
-      hasPhoto = false
     }
   } catch (error) {
     if (error instanceof GrammyError) {
@@ -176,16 +141,19 @@ export async function postProductToChannel(
   }
 
   const postedAt = new Date()
-  await db
-    .update(products)
-    .set({
-      telegramChannelChatId: channelId,
-      telegramChannelMessageId: sentMessageId,
-      telegramChannelHasPhoto: hasPhoto,
-      telegramChannelPostedAt: postedAt,
-      updatedAt: postedAt,
-    })
-    .where(and(eq(products.id, product.id), eq(products.storeId, storeId)))
+  await saveChannelPost({
+    storeId,
+    productId: product.id,
+    productName: product.name,
+    productNameKm: product.nameKm,
+    token: postToken,
+    chatId: channelId,
+    messageId: sentMessageId,
+    hasPhoto,
+    caption: custom?.caption ?? null,
+    captionGoal: custom?.caption ? (custom.goal ?? null) : null,
+    postedAt,
+  })
 
   return {
     channelChatId: channelId,

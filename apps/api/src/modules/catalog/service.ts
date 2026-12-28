@@ -2,6 +2,7 @@ import { and, asc, desc, eq, exists, gt, gte, ilike, inArray, lt, or, sql } from
 
 import {
   ERROR_CODES,
+  type PostToChannelBody,
   type ProductListQuery,
   type StockAdjustmentListQuery,
 } from "@hangbong/contracts"
@@ -704,9 +705,10 @@ export async function updateProduct(
 
 export async function publishProductToChannel(
   storeId: string,
-  productId: string
+  productId: string,
+  custom?: PostToChannelBody
 ) {
-  await postProductToChannel(storeId, productId)
+  await postProductToChannel(storeId, productId, custom)
   return getProduct(storeId, productId)
 }
 

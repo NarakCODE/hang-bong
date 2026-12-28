@@ -22,6 +22,9 @@ import {
 import type {
   AiAutoReplyConfig,
   BotUiConfig,
+  CaptionGoal,
+  CaptionLanguage,
+  CaptionTone,
   DeliveryFeeCollectionMode,
   DeliveryFeeSource,
   DeliveryZoneCoverageDto,
@@ -29,6 +32,9 @@ import type {
   OrderDraftItem,
   OrderFulfillmentMode,
   PaymentConfig,
+  PlannedPostNetwork,
+  PlannedPostProblem,
+  PlannedPostStatus,
   StoreGrowthConfig,
   StorePrintConfig,
   StructuredLocationSnapshotDto,
@@ -1245,6 +1251,109 @@ export const products = pgTable(
   ]
 )
 
+/** Every product post in a store's Telegram channel, kept after a repost. */
+export const channelPosts = pgTable(
+  "channel_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, {
+      onDelete: "set null",
+    }),
+    productName: text("product_name").notNull(),
+    productNameKm: text("product_name_km").notNull().default(""),
+    token: text("token").notNull(),
+    chatId: text("chat_id").notNull(),
+    messageId: bigint("message_id", { mode: "number" }).notNull(),
+    /** The seller's caption. Null when the post uses the product's own text. */
+    caption: text("caption"),
+    captionGoal: text("caption_goal"),
+    postedAt: timestamp("posted_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("channel_posts_token_uidx").on(table.token),
+    uniqueIndex("channel_posts_store_message_uidx").on(
+      table.storeId,
+      table.chatId,
+      table.messageId
+    ),
+    index("channel_posts_store_posted_idx").on(
+      table.storeId,
+      table.postedAt.desc(),
+      table.id.desc()
+    ),
+    index("channel_posts_product_idx").on(table.productId),
+  ]
+)
+
+/** A post on the content calendar. The worker acts on it at its time. */
+export const plannedPosts = pgTable(
+  "planned_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    network: text("network").$type<PlannedPostNetwork>().notNull(),
+    caption: text("caption").notNull(),
+    captionGoal: text("caption_goal").$type<CaptionGoal>(),
+    status: text("status")
+      .$type<PlannedPostStatus>()
+      .notNull()
+      .default("scheduled"),
+    problem: text("problem").$type<PlannedPostProblem>(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    channelPostId: uuid("channel_post_id").references(() => channelPosts.id, {
+      onDelete: "set null",
+    }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("planned_posts_store_scheduled_idx").on(
+      table.storeId,
+      table.scheduledAt
+    ),
+    index("planned_posts_due_idx")
+      .on(table.scheduledAt)
+      .where(sql`${table.status} IN ('scheduled', 'publishing')`),
+    index("planned_posts_product_idx").on(table.productId),
+    index("planned_posts_channel_post_idx").on(table.channelPostId),
+  ]
+)
+
+/** The caption a shop is working on, one for each product. */
+export const productCaptionDrafts = pgTable(
+  "product_caption_drafts",
+  {
+    productId: uuid("product_id")
+      .primaryKey()
+      .references(() => products.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    caption: text("caption").notNull(),
+    goal: text("goal").$type<CaptionGoal>().notNull(),
+    language: text("language").$type<CaptionLanguage>().notNull(),
+    tone: text("tone").$type<CaptionTone>().notNull(),
+    note: text("note").notNull().default(""),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("product_caption_drafts_store_idx").on(table.storeId)]
+)
+
 export const productVariants = pgTable(
   "product_variants",
   {
@@ -1355,6 +1464,39 @@ export const customers = pgTable(
       table.storeId,
       table.archivedAt,
       table.updatedAt.desc()
+    ),
+  ]
+)
+
+/** One row per customer and post, moved forward on every new tap. */
+export const channelPostVisits = pgTable(
+  "channel_post_visits",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => channelPosts.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    firstVisitedAt: timestamp("first_visited_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastVisitedAt: timestamp("last_visited_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "channel_post_visits_pk",
+      columns: [table.postId, table.customerId],
+    }),
+    index("channel_post_visits_customer_last_idx").on(
+      table.storeId,
+      table.customerId,
+      table.lastVisitedAt.desc()
     ),
   ]
 )
@@ -1913,6 +2055,10 @@ export const orders = pgTable(
       .notNull()
       .default("pending"),
     origin: orderOriginEnum("origin").notNull().default("storefront"),
+    /** The channel post that led to the order. Null when none is known. */
+    channelPostId: uuid("channel_post_id").references(() => channelPosts.id, {
+      onDelete: "set null",
+    }),
     paymentMethod: paymentMethodEnum("payment_method").notNull(),
     currency: currencyEnum("currency").notNull(),
     subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
@@ -2036,6 +2182,9 @@ export const orders = pgTable(
       table.updatedAt.asc(),
       table.id.asc()
     ),
+    index("orders_channel_post_idx")
+      .on(table.channelPostId)
+      .where(sql`${table.channelPostId} IS NOT NULL`),
     index("orders_store_parcel_printed_idx").on(
       table.storeId,
       table.parcelLabelPrintedAt,

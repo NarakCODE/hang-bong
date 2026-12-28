@@ -1,5 +1,8 @@
 import {
   adminAuditLogQuerySchema,
+  captionEditorSchema,
+  contentCalendarSchema,
+  plannedPostSchema,
   adminBillingSubmissionsQuerySchema,
   adminCountryAccessPolicyDtoSchema,
   adminDeadLetterOutboxItemSchema,
@@ -17,6 +20,7 @@ import {
   channelEntitlementSummarySchema,
   channelProviderSchema,
   conversationListQuerySchema,
+  channelPostListSchema,
   customerAcquisitionDtoSchema,
   customerDetailDtoSchema,
   customerLabelDtoSchema,
@@ -1010,6 +1014,63 @@ export function createReadApi(transport: ReadTransport) {
         transport.data(
           `${storePath(storeId)}/orders/${requireUuid(orderId, "Order id")}/document-context`,
           orderDocumentContextSchema,
+          call
+        )
+      )
+    },
+
+    listChannelPosts(
+      storeId: string,
+      query: { page: number; limit: number },
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          storePath(
+            storeId,
+            `/channel-posts?page=${query.page}&limit=${query.limit}`
+          ),
+          channelPostListSchema,
+          call
+        )
+      )
+    },
+
+    getContentCalendar(
+      storeId: string,
+      range: { from: string; to: string },
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          storePath(
+            storeId,
+            `/content-calendar?${new URLSearchParams(range).toString()}`
+          ),
+          contentCalendarSchema,
+          call
+        )
+      )
+    },
+
+    getPlannedPost(storeId: string, postId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(
+            storeId,
+            `/planned-posts/${requireUuid(postId, "Post id")}`
+          ),
+          plannedPostSchema,
+          call
+        )
+      )
+    },
+
+    getCaptionEditor(storeId: string, productId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/caption`,
+          captionEditorSchema,
           call
         )
       )

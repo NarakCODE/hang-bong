@@ -15,6 +15,7 @@ import {
 } from "@hangbong/db"
 
 import { env } from "./env.js"
+import { runPlannedPostsTick } from "./planned-posts.js"
 import { buildScheduledBroadcastJobs } from "./scheduled-broadcast-pure.js"
 import {
   enqueueOutbound,
@@ -139,7 +140,15 @@ export async function scheduleGrowthJobs(): Promise<void> {
 export function createGrowthSchedulerWorker(): Worker {
   return new Worker(
     QUEUE_NAMES.growthScheduler,
-    async () => runGrowthSchedulerTick(),
+    async () => {
+      const [growth, posts] = await Promise.allSettled([
+        runGrowthSchedulerTick(),
+        runPlannedPostsTick(),
+      ])
+      if (growth.status === "rejected") throw growth.reason
+      if (posts.status === "rejected") throw posts.reason
+      return { ...growth.value, plannedPosts: posts.value.handled }
+    },
     { connection: bullConnection(), concurrency: 1 }
   )
 }
