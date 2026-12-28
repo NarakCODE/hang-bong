@@ -86,8 +86,8 @@ importers:
         specifier: ^1.0.20
         version: 1.0.20(debug@4.4.3(supports-color@7.2.0))
       bullmq:
-        specifier: ^6.7.15
-        version: 6.7.15(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
+        specifier: ^6.9.1
+        version: 6.9.1(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -217,8 +217,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/db
       bullmq:
-        specifier: ^6.7.15
-        version: 6.7.15(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
+        specifier: ^6.9.1
+        version: 6.9.1(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
       grammy:
         specifier: ^1.38.4
         version: 1.48.0(supports-color@7.2.0)
@@ -395,7 +395,7 @@ importers:
         version: 10.15.0(jiti@2.7.0)(supports-color@7.2.0)
       next:
         specifier: ^16.4.6
-        version: 16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.6(@babel/core@8.1.2)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       outtrue:
         specifier: ^0.7.0
         version: 0.7.0(@typescript-eslint/parser@8.75.0(eslint@10.15.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(eslint@10.15.0(jiti@2.7.0)(supports-color@7.2.0))(oxlint@1.98.0)
@@ -2728,8 +2728,8 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
-  bullmq@6.7.15:
-    resolution: {integrity: sha512-fWNR5ilCKdapBifrHtg8VjtBqNW01XrayUcBCtaTF12PmDHm0oaPN2SjaHoseBSaJdgVAJbhdnbuydipppM6UQ==}
+  bullmq@6.9.1:
+    resolution: {integrity: sha512-ns6HMRJWsoioGb+MAZ3B8HXxZSv1jpHhmf4fHIyIfFPoshk2bo36qs6UqIM7JKK+yyscjHRxROL5KiP5VGWYCw==}
     engines: {node: '>=14.18.0'}
     peerDependencies:
       bullmq-otel: '>=2.0.0'
@@ -6401,7 +6401,7 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  bullmq@6.7.15(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1):
+  bullmq@6.9.1(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1):
     dependencies:
       cron-parser: 5.10.7
       msgpackr: 2.1.4
@@ -7330,31 +7330,6 @@ snapshots:
     transitivePeerDependencies:
       - '@swc/helpers'
 
-  next@16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
-    dependencies:
-      '@next/env': 16.4.6
-      '@swc/helpers': 0.5.23
-      baseline-browser-mapping: 2.10.32
-      caniuse-lite: 1.0.30001793
-      postcss: 8.5.23
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-      styled-jsx: 5.1.6(@babel/core@7.29.7(supports-color@7.2.0))(react@19.3.1)
-    optionalDependencies:
-      '@next/swc-darwin-arm64': 16.4.6
-      '@next/swc-darwin-x64': 16.4.6
-      '@next/swc-linux-arm64-gnu': 16.4.6
-      '@next/swc-linux-arm64-musl': 16.4.6
-      '@next/swc-linux-x64-gnu': 16.4.6
-      '@next/swc-linux-x64-musl': 16.4.6
-      '@next/swc-win32-arm64-msvc': 16.4.6
-      '@next/swc-win32-x64-msvc': 16.4.6
-      sharp: 0.35.5(@types/node@20.19.43)
-    transitivePeerDependencies:
-      - '@babel/core'
-      - '@types/node'
-      - babel-plugin-macros
-
   next@16.4.6(@babel/core@8.1.2)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@next/env': 16.4.6
@@ -7915,13 +7890,6 @@ snapshots:
   strip-ansi@6.0.1:
     dependencies:
       ansi-regex: 5.0.1
-
-  styled-jsx@5.1.6(@babel/core@7.29.7(supports-color@7.2.0))(react@19.3.1):
-    dependencies:
-      client-only: 0.0.1
-      react: 19.3.1
-    optionalDependencies:
-      '@babel/core': 7.29.7(supports-color@7.2.0)
 
   styled-jsx@5.1.6(@babel/core@8.1.2)(react@19.3.1):
     dependencies:
