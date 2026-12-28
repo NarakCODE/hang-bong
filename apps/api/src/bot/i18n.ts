@@ -242,6 +242,11 @@ export type BotCopy = {
   directContact: string
   notEnoughWalletTitle: string
   payKhqrShort: string
+  payCashOnDelivery: string
+  khqrUnavailable: string
+  topUpUnavailable: string
+  noPaymentMethod: string
+  paymentFailed: string
   topUpWallet: string
   productsLabel: string
   addFundsLabel: string
@@ -354,6 +359,12 @@ const EN_COPY: BotCopy = {
   directContact: "Direct contact",
   notEnoughWalletTitle: "Not enough wallet balance",
   payKhqrShort: "💳 Pay with KHQR",
+  payCashOnDelivery: "💵 Cash on Delivery",
+  khqrUnavailable: "KHQR isn't available at this shop right now.",
+  topUpUnavailable: "Wallet top-up isn't available at this shop right now.",
+  noPaymentMethod:
+    "This shop can't take payment right now. Your cart is saved. Please contact the shop to finish your order.",
+  paymentFailed: "Payment didn't go through. Please try again.",
   topUpWallet: "💼 Top up wallet",
   productsLabel: "Products",
   addFundsLabel: "Add Funds",
@@ -465,6 +476,12 @@ const KM_COPY: BotCopy = {
   directContact: "ទំនាក់ទំនងផ្ទាល់",
   notEnoughWalletTitle: "សមតុល្យកាបូបមិនគ្រប់គ្រាន់",
   payKhqrShort: "💳 បង់តាម KHQR",
+  payCashOnDelivery: "💵 បង់ប្រាក់ពេលទំនិញទៅដល់",
+  khqrUnavailable: "ហាងនេះមិនអាចទទួលការបង់ប្រាក់តាម KHQR បានទេនៅពេលនេះ។",
+  topUpUnavailable: "ហាងនេះមិនអាចទទួលការបញ្ចូលទឹកប្រាក់បានទេនៅពេលនេះ។",
+  noPaymentMethod:
+    "ហាងនេះមិនអាចទទួលការបង់ប្រាក់បានទេនៅពេលនេះ។ កន្ត្រករបស់អ្នកត្រូវបានរក្សាទុក។ សូមទាក់ទងហាងដើម្បីបញ្ចប់ការបញ្ជាទិញ។",
+  paymentFailed: "ការបង់ប្រាក់មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀត។",
   topUpWallet: "💼 បញ្ចូលទឹកប្រាក់",
   productsLabel: "ទំនិញ",
   addFundsLabel: "បញ្ចូលទឹកប្រាក់",

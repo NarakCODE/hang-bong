@@ -1,7 +1,12 @@
 import { randomInt } from "node:crypto"
 import { and, desc, eq, lt, or } from "drizzle-orm"
 
-import { ERROR_CODES, formatMinor, type Currency } from "@hangbong/contracts"
+import {
+  canTopUpWithKhqr,
+  ERROR_CODES,
+  formatMinor,
+  type Currency,
+} from "@hangbong/contracts"
 import {
   RESERVATION_TTL_MS,
   checkTransactionByMd5,
@@ -103,7 +108,7 @@ export async function createWalletTopup(input: {
   }
   const config = input.store.paymentConfigJson
   const staticQrImageUrl = config.staticQrImageUrl?.trim() || null
-  if (!staticQrImageUrl && !config.bakongAccountId.trim()) {
+  if (!canTopUpWithKhqr(config)) {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,

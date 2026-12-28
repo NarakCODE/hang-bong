@@ -1,3 +1,7 @@
+import type {
+  StorefrontPaymentMethod,
+  StorefrontPaywayConfig,
+} from "@/lib/api/storefront"
 import type { ProductRecord } from "@/lib/api/schemas"
 
 export type TelegramColorScheme = "light" | "dark"
@@ -34,6 +38,34 @@ export interface CartProductGroup {
   items: CartSummaryItem[]
   totalCount: number
   totalMinor: number
+}
+
+/**
+ * The payment methods this order can use, in the order checkout lists them.
+ * Empty when the shop cannot take payment: the API leaves out KHQR for a shop
+ * without a QR.
+ */
+export function resolveCheckoutMethods(input: {
+  enabledMethods: StorefrontPaywayConfig["enabledMethods"]
+  walletEnabled: boolean
+  codSupported: boolean
+}): StorefrontPaymentMethod[] {
+  const enabled = new Set(input.enabledMethods)
+  const methods: StorefrontPaymentMethod[] = []
+  if (enabled.has("khqr")) methods.push("khqr_direct")
+  if (enabled.has("cod") && input.codSupported) methods.push("cod")
+  if (enabled.has("wallet") && input.walletEnabled) methods.push("wallet")
+  return methods
+}
+
+/** The customer's choice while it is still possible, otherwise the default. */
+export function resolveSelectedMethod(
+  methods: readonly StorefrontPaymentMethod[],
+  chosen: StorefrontPaymentMethod | null
+): StorefrontPaymentMethod | null {
+  if (chosen && methods.includes(chosen)) return chosen
+  const preferred: StorefrontPaymentMethod[] = ["khqr_direct", "wallet", "cod"]
+  return preferred.find((method) => methods.includes(method)) ?? null
 }
 
 export function buildVariantLookup(

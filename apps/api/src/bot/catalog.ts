@@ -1,7 +1,7 @@
 import type { Context, InlineKeyboard, InputFile } from "grammy"
 
 import { formatMinor } from "@hangbong/contracts"
-import type { Customer } from "@hangbong/db"
+import { storeAcceptsKhqr, type Customer } from "@hangbong/db"
 
 import { escapeHtml } from "../lib/html.js"
 import {
@@ -397,6 +397,7 @@ export async function showProduct(
     qty: 1,
     cartQty: currentScreen ? totalCartQty(currentScreen.cart) : 0,
     locale,
+    khqrAvailable: await storeAcceptsKhqr(store),
   })
   const allUrls = [
     ...new Set(
@@ -527,6 +528,7 @@ export async function updateProductSelection(
     qty: nextQty,
     cartQty: totalCartQty(screen.cart),
     locale,
+    khqrAvailable: await storeAcceptsKhqr(store),
   })
   await editMarkupSafe(ctx, keyboard)
   await ctx.answerCallbackQuery({
@@ -552,6 +554,7 @@ export function buildProductKeyboard(input: {
   qty: number
   cartQty?: number
   locale?: BotLanguage
+  khqrAvailable: boolean
 }): InlineKeyboard {
   const copy = getBotCopy(input.locale ?? "en")
   const inStock = input.variants.filter((v) => v.availableQty > 0)
@@ -592,13 +595,15 @@ export function buildProductKeyboard(input: {
       cartRow.push({ text: copy.viewCart, data: "m:cart", icon: "cart" })
     }
     rows.push(cartRow)
-    rows.push([
-      {
-        text: copy.payWithKhqr,
-        data: `k:${selected.id}:${safeQty}`,
-        icon: "khqr",
-      },
-    ])
+    if (input.khqrAvailable) {
+      rows.push([
+        {
+          text: copy.payWithKhqr,
+          data: `k:${selected.id}:${safeQty}`,
+          icon: "khqr",
+        },
+      ])
+    }
   }
 
   rows.push([
