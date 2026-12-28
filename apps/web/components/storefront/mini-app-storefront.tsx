@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { RiDeleteBinLine } from "@remixicon/react"
 import {
   DEFAULT_USD_TO_KHR_RATE,
   calculateOrderDeliveryFee,
@@ -14,6 +15,7 @@ import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
+import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { cx } from "@workspace/ui/utils/cx"
 import { ActiveOrderSection } from "@/components/storefront/active-order-section"
 import { CartProductSections } from "@/components/storefront/cart-product-sections"
@@ -35,6 +37,7 @@ import { TelegramAppShell } from "@/components/storefront/telegram-app-shell"
 import {
   closeTelegramWebApp,
   triggerHaptic,
+  useTelegramBackButton,
   useTelegramWebApp,
 } from "@/components/storefront/telegram-webapp"
 import {
@@ -47,6 +50,7 @@ import {
 } from "@/hooks"
 import type { OrderRecord } from "@/lib/api/schemas"
 import {
+  clearStorefrontDraft,
   getActiveStorefrontDraft,
   saveStorefrontDraft,
   type PublicStorefrontData,
@@ -157,7 +161,10 @@ export function MiniAppStorefront({
   const [cart, setCart] = React.useState<Record<string, number>>({})
   const [itemNotes, setItemNotes] = React.useState<Record<string, string>>({})
   const [savingDraft, setSavingDraft] = React.useState(false)
+  const [clearCartOpen, setClearCartOpen] = React.useState(false)
+  const [clearingCart, setClearingCart] = React.useState(false)
   const draftHydratedRef = React.useRef(false)
+  const cartClearedRef = React.useRef(false)
   const useChatWaiterHandoff =
     store.checkoutFlowMode === "chat_waiter" && Boolean(tg.initData)
   const [detailProductId, setDetailProductId] = React.useState<string | null>(
@@ -246,6 +253,8 @@ export function MiniAppStorefront({
       new URLSearchParams(window.location.search).get("editDraft") === "1"
     void getActiveStorefrontDraft(store.slug, tg.initData).then((res) => {
       if (!res.ok || res.data.items.length === 0) return
+      // The customer cleared the cart while the saved one was loading.
+      if (cartClearedRef.current) return
       const nextCart: Record<string, number> = {}
       const nextNotes: Record<string, string> = {}
       for (const item of res.data.items) {
@@ -611,6 +620,38 @@ export function MiniAppStorefront({
     }
   }
 
+  useTelegramBackButton(
+    clearCartOpen && !clearingCart,
+    () => setClearCartOpen(false),
+    tg.inTelegram
+  )
+
+  const handleClearCart = async () => {
+    if (clearingCart) return
+    // The bot chat keeps its own copy, which would load again on reopen.
+    if (useChatWaiterHandoff) {
+      setClearingCart(true)
+      // The call itself rejects when the phone is offline.
+      const res = await clearStorefrontDraft(store.slug, tg.initData).catch(
+        () => ({
+          ok: false as const,
+          message: "Could not clear your cart. Check your connection.",
+        })
+      )
+      setClearingCart(false)
+      if (!res.ok) {
+        triggerHaptic("warning")
+        toast.warning(res.message)
+        return
+      }
+    }
+    cartClearedRef.current = true
+    setCart({})
+    setItemNotes({})
+    setClearCartOpen(false)
+    triggerHaptic("success")
+  }
+
   const handleCheckPayment = async () => {
     if (!activeOrder || orderActionRef.current) return
     orderActionRef.current = true
@@ -779,18 +820,43 @@ export function MiniAppStorefront({
         </>
       ) : (
         <main className="flex flex-1 flex-col gap-5 px-4 pt-4">
-          <header className="flex items-baseline justify-between gap-3">
-            <h1 className="text-title-1-medium text-text-primary">
-              {activeTab === "cart" ? "Your cart" : "Order status"}
-            </h1>
-            <span className="text-body-regular text-text-secondary tabular-nums select-text">
-              {activeTab === "order"
-                ? activeOrder?.orderNumber
-                : cartSummary.count > 0
-                  ? `${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}`
-                  : null}
-            </span>
-          </header>
+          {activeTab === "cart" ? (
+            <header className="flex min-h-9 items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 whitespace-nowrap">
+                <h1 className="text-title-1-medium text-text-primary">
+                  Your cart
+                </h1>
+                {cartSummary.count > 0 ? (
+                  <span className="text-body-regular text-text-secondary tabular-nums">
+                    {`${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}`}
+                  </span>
+                ) : null}
+              </div>
+              {cartSummary.count > 0 ? (
+                <Button
+                  variant="ghost"
+                  leadingIcon={RiDeleteBinLine}
+                  className="-me-2 shrink-0"
+                  disabled={savingDraft}
+                  onClick={() => {
+                    triggerHaptic("light")
+                    setClearCartOpen(true)
+                  }}
+                >
+                  Clear cart
+                </Button>
+              ) : null}
+            </header>
+          ) : (
+            <header className="flex items-baseline justify-between gap-3">
+              <h1 className="text-title-1-medium text-text-primary">
+                Order status
+              </h1>
+              <span className="text-body-regular text-text-secondary tabular-nums select-text">
+                {activeOrder?.orderNumber}
+              </span>
+            </header>
+          )}
 
           {activeTab === "order" ? (
             activeOrder ? (
@@ -929,6 +995,19 @@ export function MiniAppStorefront({
         onItemNoteChange={(vid, nextNote) =>
           setItemNotes((prev) => ({ ...prev, [vid]: nextNote }))
         }
+      />
+
+      <ConfirmModal
+        isOpen={clearCartOpen}
+        onOpenChange={setClearCartOpen}
+        variant="danger"
+        icon={RiDeleteBinLine}
+        title="Clear your cart?"
+        description="This removes every item from your cart. You can't undo it."
+        cancelLabel="Keep items"
+        confirmLabel="Clear cart"
+        isLoading={clearingCart}
+        onConfirm={() => void handleClearCart()}
       />
 
       <CheckoutModal

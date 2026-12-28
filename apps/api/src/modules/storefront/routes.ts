@@ -25,6 +25,7 @@ import { requireTma } from "../../middleware/auth-tma.js"
 import { requireIdempotency } from "../../middleware/idempotency.js"
 import type { ZodApp } from "../../types.js"
 import {
+  clearMiniAppDraft,
   getActiveMiniAppDraft,
   saveMiniAppDraftAndHandoff,
 } from "../../bot/waiter.js"
@@ -162,6 +163,19 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
           customerId: loaded.customer.id,
         }),
       }
+    }
+  )
+
+  app.delete(
+    "/api/v1/storefront/:storeSlug/drafts/active",
+    { preHandler: requireTma, schema: { params: slugParams } },
+    async (request) => {
+      const loaded = requireShopperContext(request)
+      await clearMiniAppDraft({
+        storeId: loaded.store.id,
+        customerId: loaded.customer.id,
+      })
+      return { data: { cleared: true } }
     }
   )
 
