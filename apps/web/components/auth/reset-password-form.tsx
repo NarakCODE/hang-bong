@@ -9,6 +9,7 @@ import { PasswordField } from "@/components/auth/password-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { ActionForm } from "@/components/ui/action-form"
 import { ButtonNextLink, TextNextLink } from "@/components/ui/links"
+import { StepSwap } from "@/components/ui/step-swap"
 import {
   resetPasswordAction,
   type ResetPasswordFormState,
@@ -59,54 +60,6 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     password: false,
     confirmPassword: false,
   })
-
-  if (!token) {
-    return (
-      <AuthShell
-        mainLabel="Reset password"
-        logoHref="/login"
-        headline="Lost the key? We'll cut you a new one."
-      >
-        <AuthHeading title="Reset link invalid or expired" />
-
-        <AuthNotice tone="error" className="mt-4">
-          This password reset link is missing or invalid. Request a new link to
-          continue.
-        </AuthNotice>
-
-        <div className="mt-6 flex flex-col gap-3">
-          <ButtonNextLink href="/forgot-password" className="w-full">
-            Request a new reset code
-          </ButtonNextLink>
-          <p className="text-body-regular text-text-secondary">
-            <TextNextLink href="/login">Back to sign in</TextNextLink>
-          </p>
-        </div>
-      </AuthShell>
-    )
-  }
-
-  if (state.succeeded) {
-    return (
-      <AuthShell
-        mainLabel="Reset password"
-        logoHref="/login"
-        headline="Lost the key? We'll cut you a new one."
-      >
-        <AuthHeading title="Password updated" />
-
-        <AuthNotice tone="success" className="mt-4">
-          Your password has been updated. Sign in with your new password.
-        </AuthNotice>
-
-        <div className="mt-6">
-          <ButtonNextLink href="/login?reset=1" className="w-full">
-            Sign in
-          </ButtonNextLink>
-        </div>
-      </AuthShell>
-    )
-  }
 
   const resolvedPasswordError =
     clientErrors.password ??
@@ -161,91 +114,142 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     setClientErrors({})
   }
 
+  const viewKey = !token ? "invalid" : state.succeeded ? "success" : "form"
+
   return (
     <AuthShell
       mainLabel="Reset password"
       logoHref="/login"
       headline="Lost the key? We'll cut you a new one."
     >
-      <AuthHeading title="Create a new password">
-        Enter a new password for your HangBong account.
-      </AuthHeading>
-
-      <ActionForm
-        className="mt-6 flex flex-col gap-4"
-        action={formAction}
-        onSubmit={handleSubmit}
-        noValidate
+      <StepSwap
+        activeKey={viewKey}
+        direction={viewKey === "success" ? 1 : 0}
+        variant={viewKey === "success" ? "step" : "view"}
       >
-        <input type="hidden" name="token" value={token} />
+        {viewKey === "invalid" ? (
+          <>
+            <AuthHeading title="Reset link invalid or expired" />
 
-        <PasswordField
-          label="New password"
-          name="password"
-          autoComplete="new-password"
-          placeholder="At least 10 characters"
-          hint="At least 10 characters."
-          minLength={10}
-          maxLength={200}
-          value={password}
-          onChange={(next) => {
-            setPassword(next)
-            setClientErrors((prev) => ({ ...prev, password: undefined }))
-            setDirtyFields((prev) => ({ ...prev, password: true }))
-          }}
-          autoFocus
-          isRequired
-          isInvalid={Boolean(resolvedPasswordError)}
-          errorMessage={resolvedPasswordError}
-        />
+            <AuthNotice tone="error" className="mt-4">
+              This password reset link is missing or invalid. Request a new link
+              to continue.
+            </AuthNotice>
 
-        <PasswordField
-          label="Confirm new password"
-          name="confirmPassword"
-          autoComplete="new-password"
-          placeholder="Re-enter your new password"
-          minLength={10}
-          maxLength={200}
-          value={confirmPassword}
-          onChange={(next) => {
-            setConfirmPassword(next)
-            setClientErrors((prev) => ({
-              ...prev,
-              confirmPassword: undefined,
-            }))
-            setDirtyFields((prev) => ({ ...prev, confirmPassword: true }))
-          }}
-          isRequired
-          isInvalid={Boolean(resolvedConfirmError)}
-          errorMessage={resolvedConfirmError}
-        />
-
-        <TurnstileWidget
-          action="reset_password"
-          onTokenChange={handleTurnstileTokenChange}
-          resetSignal={turnstileResetSignal}
-          errorMessage={turnstileError}
-        />
-
-        <LoadingButton type="submit" isLoading={pending} className="w-full">
-          Update password
-        </LoadingButton>
-
-        {showBannerError ? (
-          <AuthNotice tone="error">
-            <span>{state.error}</span>
-            {state.tokenInvalid ? (
-              <TextNextLink href="/forgot-password" className="mt-1">
+            <div className="mt-6 flex flex-col gap-3">
+              <ButtonNextLink href="/forgot-password" className="w-full">
                 Request a new reset code
-              </TextNextLink>
-            ) : null}
-          </AuthNotice>
-        ) : null}
-      </ActionForm>
+              </ButtonNextLink>
+              <p className="text-body-regular text-text-secondary">
+                <TextNextLink href="/login">Back to sign in</TextNextLink>
+              </p>
+            </div>
+          </>
+        ) : viewKey === "success" ? (
+          <>
+            <AuthHeading title="Password updated" />
 
-      <p className="mt-6 text-body-regular text-text-secondary">
-        <TextNextLink href="/login">Back to sign in</TextNextLink>
-      </p>
+            <AuthNotice tone="success" className="mt-4">
+              Your password has been updated. Sign in with your new password.
+            </AuthNotice>
+
+            <div className="mt-6">
+              <ButtonNextLink href="/login?reset=1" className="w-full">
+                Sign in
+              </ButtonNextLink>
+            </div>
+          </>
+        ) : (
+          <>
+            <AuthHeading title="Create a new password">
+              Enter a new password for your HangBong account.
+            </AuthHeading>
+
+            <ActionForm
+              className="mt-6 flex flex-col gap-4"
+              action={formAction}
+              onSubmit={handleSubmit}
+              noValidate
+            >
+              <input type="hidden" name="token" value={token ?? ""} />
+
+              <PasswordField
+                label="New password"
+                name="password"
+                autoComplete="new-password"
+                placeholder="At least 10 characters"
+                hint="At least 10 characters."
+                minLength={10}
+                maxLength={200}
+                value={password}
+                onChange={(next) => {
+                  setPassword(next)
+                  setClientErrors((prev) => ({ ...prev, password: undefined }))
+                  setDirtyFields((prev) => ({ ...prev, password: true }))
+                }}
+                autoFocus
+                isRequired
+                isInvalid={Boolean(resolvedPasswordError)}
+                errorMessage={resolvedPasswordError}
+              />
+
+              <PasswordField
+                label="Confirm new password"
+                name="confirmPassword"
+                autoComplete="new-password"
+                placeholder="Re-enter your new password"
+                minLength={10}
+                maxLength={200}
+                value={confirmPassword}
+                onChange={(next) => {
+                  setConfirmPassword(next)
+                  setClientErrors((prev) => ({
+                    ...prev,
+                    confirmPassword: undefined,
+                  }))
+                  setDirtyFields((prev) => ({
+                    ...prev,
+                    confirmPassword: true,
+                  }))
+                }}
+                isRequired
+                isInvalid={Boolean(resolvedConfirmError)}
+                errorMessage={resolvedConfirmError}
+              />
+
+              <TurnstileWidget
+                action="reset_password"
+                onTokenChange={handleTurnstileTokenChange}
+                resetSignal={turnstileResetSignal}
+                errorMessage={turnstileError}
+              />
+
+              <LoadingButton
+                type="submit"
+                isLoading={pending}
+                className="w-full"
+              >
+                Update password
+              </LoadingButton>
+
+              {showBannerError ? (
+                <AuthNotice tone="error">
+                  <span>{state.error}</span>
+                  {state.tokenInvalid ? (
+                    <TextNextLink href="/forgot-password" className="mt-1">
+                      Request a new reset code
+                    </TextNextLink>
+                  ) : null}
+                </AuthNotice>
+              ) : null}
+            </ActionForm>
+
+            <p className="mt-6 text-body-regular text-text-secondary">
+              <TextNextLink href="/login">Back to sign in</TextNextLink>
+            </p>
+          </>
+        )}
+      </StepSwap>
     </AuthShell>
   )
 }

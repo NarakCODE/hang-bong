@@ -12,9 +12,11 @@ import {
   expireDuePaymentRequests,
   expireDueReservations,
   expireDueSubscriptionInvoices,
+  getLiveSessionDetail,
   orderProductIdsForChannelSync,
   pruneExpiredInboxMessages,
   pruneOperationalRecords,
+  releaseExpiredLiveDraftReservations,
 } from "@hangbong/db"
 
 import { enqueueOutboundBulk, reservationQueue } from "./queues.js"
@@ -107,10 +109,12 @@ export function startReservationWorker(): Worker {
         }
       }
       const data = reservationSweepJobSchema.parse(job.data ?? {})
-      const [expired, expiredPaymentRequests] = await Promise.all([
-        expireDueReservations(data.limit),
-        expireDuePaymentRequests(data.limit),
-      ])
+      const [expired, expiredPaymentRequests, releasedLiveDrafts] =
+        await Promise.all([
+          expireDueReservations(data.limit),
+          expireDuePaymentRequests(data.limit),
+          releaseExpiredLiveDraftReservations(data.limit),
+        ])
       const jobs: TelegramOutboundJob[] = []
       for (const order of expired) {
         try {
@@ -217,9 +221,31 @@ export function startReservationWorker(): Worker {
           }).catch(() => {})
         )
       )
+      const releasedSessionKeys = new Set<string>()
+      await Promise.all(
+        releasedLiveDrafts.map(async (item) => {
+          await redis.del(`catalog:public:${item.storeId}`).catch(() => {})
+          if (!item.liveSessionId) return
+          const dedupeKey = `${item.storeId}:${item.liveSessionId}`
+          if (releasedSessionKeys.has(dedupeKey)) return
+          releasedSessionKeys.add(dedupeKey)
+          const detail = await getLiveSessionDetail(
+            item.storeId,
+            item.liveSessionId
+          ).catch(() => null)
+          if (detail) {
+            await publishWorkerInboxFrame(item.storeId, {
+              type: "live.session.updated",
+              storeId: item.storeId,
+              session: detail.session,
+            }).catch(() => {})
+          }
+        })
+      )
       return {
         expired: expired.length,
         expiredPaymentRequests: expiredPaymentRequests.length,
+        releasedLiveDrafts: releasedLiveDrafts.length,
       }
     },
     { connection: bullConnection(), concurrency: 1 }

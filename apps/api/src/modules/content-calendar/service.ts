@@ -138,6 +138,7 @@ export async function createPlannedPost(
       network: body.network,
       caption: body.caption,
       captionGoal: body.goal ?? null,
+      externalPostId: body.externalPostId ?? null,
       scheduledAt,
       createdBy: userId,
     },
@@ -165,6 +166,7 @@ export async function recordPosted(
     network: body.network,
     caption: body.caption,
     captionGoal: body.goal ?? null,
+    externalPostId: body.externalPostId ?? null,
     createdBy: userId,
   })
   return getPlannedPost(storeId, postId)

@@ -9,7 +9,10 @@ import {
 } from "@workspace/ui/components/base/segmented-control/segmented-control"
 import { cx } from "@workspace/ui/utils/cx"
 import type { LandingCopy } from "@/components/marketing/landing-copy"
-import { LandingHeading } from "@/components/marketing/landing-parts"
+import {
+  LandingHeading,
+  motionVars,
+} from "@/components/marketing/landing-parts"
 import { ButtonNextLink } from "@/components/ui/links"
 
 type Period = "monthly" | "yearly"
@@ -21,8 +24,13 @@ export function Pricing({
   copy: LandingCopy["pricing"]
   isKm: boolean
 }) {
-  const [period, setPeriod] = React.useState<Period>("yearly")
+  const [periodState, setPeriodState] = React.useState<{
+    period: Period
+    direction: 1 | -1
+    seq: number
+  }>({ period: "yearly", direction: 1, seq: 0 })
   const [openTier, setOpenTier] = React.useState<string | null>("growth")
+  const period = periodState.period
 
   return (
     <section
@@ -40,7 +48,14 @@ export function Pricing({
             selectedKeys={[period]}
             onSelectionChange={(keys) => {
               const [next] = keys
-              if (next != null) setPeriod(next as Period)
+              if (next != null && next !== period) {
+                const nextPeriod = next as Period
+                setPeriodState((current) => ({
+                  period: nextPeriod,
+                  direction: nextPeriod === "yearly" ? 1 : -1,
+                  seq: current.seq + 1,
+                }))
+              }
             }}
           >
             <SegmentedControlItem id="monthly">
@@ -55,6 +70,9 @@ export function Pricing({
         <div className="mt-10">
           {copy.tiers.map((tier) => {
             const open = tier.id === openTier
+            const tierTiming = open
+              ? "duration-[240ms] ease-[var(--ease-out)]"
+              : "duration-[180ms] ease-[var(--ease-out)]"
             return (
               <div key={tier.id} className="border-t border-white/15">
                 <h3>
@@ -68,7 +86,25 @@ export function Pricing({
                     <span className={cx("flex-1", isKm && "leading-relaxed")}>
                       {tier.name}
                     </span>
-                    <span className="tabular-nums">
+                    <span
+                      key={
+                        periodState.seq > 0
+                          ? `${tier.id}-${period}-${periodState.seq}`
+                          : tier.id
+                      }
+                      style={
+                        periodState.seq > 0
+                          ? motionVars({
+                              "--enter-y": `${periodState.direction * 4}px`,
+                              "--enter-dur": "180ms",
+                            })
+                          : undefined
+                      }
+                      className={cx(
+                        "tabular-nums",
+                        periodState.seq > 0 && "landing-enter"
+                      )}
+                    >
                       ${period === "yearly" ? tier.yearlyUsd : tier.monthlyUsd}
                     </span>
                     <span className="w-16 text-body-regular text-white/65 sm:w-20">
@@ -77,7 +113,8 @@ export function Pricing({
                     <RiAddLine
                       aria-hidden="true"
                       className={cx(
-                        "size-6 shrink-0 text-white/65 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                        "size-6 shrink-0 text-white/65 transition-transform motion-reduce:transition-none",
+                        tierTiming,
                         open && "rotate-45"
                       )}
                     />
@@ -87,7 +124,8 @@ export function Pricing({
                   id={`plan-${tier.id}`}
                   inert={!open}
                   className={cx(
-                    "grid transition-[grid-template-rows,opacity] duration-250 ease-out motion-reduce:transition-none",
+                    "grid transition-[grid-template-rows,opacity] motion-reduce:transition-none",
+                    tierTiming,
                     open
                       ? "grid-rows-[1fr] opacity-100"
                       : "grid-rows-[0fr] opacity-0"

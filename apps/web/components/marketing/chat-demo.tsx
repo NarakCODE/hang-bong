@@ -22,6 +22,7 @@ import {
   COURIERS,
   CourierLogo,
   DemoKhqr,
+  motionVars,
   Photo,
 } from "@/components/marketing/landing-parts"
 import { ButtonNextLink } from "@/components/ui/links"
@@ -31,6 +32,8 @@ interface LogItem {
   key: number
   own: boolean
   message: ChatMessage
+  /** 0 = lead bubble in newly arrived batch, 1+ = support bubbles; null when settled. */
+  batchIndex: number | null
 }
 
 interface Log {
@@ -42,22 +45,56 @@ interface Log {
 const FIRST: ChatThreadId = "shop"
 const REPLY_DELAY_MS = 450
 
+/** Shrinking gaps (0 -> 90 -> 145 -> capped 180ms) with decreasing travel/scale. */
+const BOT_BATCH_TIMING = [
+  { delay: "0ms", dur: "240ms", y: "8px", scale: "0.94" },
+  { delay: "90ms", dur: "210ms", y: "5px", scale: "0.96" },
+  { delay: "145ms", dur: "190ms", y: "3px", scale: "0.98" },
+  { delay: "180ms", dur: "180ms", y: "2px", scale: "0.99" },
+] as const
+
+const TYPING_DOT_DELAYS = ["0ms", "110ms", "190ms"] as const
+
+function bubbleMotionVars(own: boolean, batchIndex: number) {
+  if (own) {
+    return motionVars({
+      "--delay": "0ms",
+      "--bubble-dur": "200ms",
+      "--bubble-y": "6px",
+      "--bubble-scale": "0.94",
+    })
+  }
+  const spec =
+    BOT_BATCH_TIMING[Math.min(batchIndex, BOT_BATCH_TIMING.length - 1)]!
+  return motionVars({
+    "--delay": spec.delay,
+    "--bubble-dur": spec.dur,
+    "--bubble-y": spec.y,
+    "--bubble-scale": spec.scale,
+  })
+}
+
 function append(
   items: readonly LogItem[],
   messages: readonly ChatMessage[],
-  own = false
+  own = false,
+  animate = false
 ): LogItem[] {
   return [
-    ...items,
+    ...items.map((item) =>
+      item.batchIndex === null ? item : { ...item, batchIndex: null }
+    ),
     ...messages.map((message, index) => ({
       key: items.length + index,
       own,
       message,
+      batchIndex: animate ? index : null,
     })),
   ]
 }
 
 const prefersCalm = () =>
+  typeof window !== "undefined" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /** A scripted Telegram-style chat. The visitor buys from a sample shop. */
@@ -80,19 +117,35 @@ export function ChatDemo({
     typing: false,
   })
 
-  const [active, setActive] = React.useState<ChatThreadId>(FIRST)
+  const [threadNav, setThreadNav] = React.useState<{
+    active: ChatThreadId
+    direction: 1 | -1
+    seq: number
+    animateLog: boolean
+  }>({ active: FIRST, direction: 1, seq: 0, animateLog: false })
   /** On a phone, the chat covers the list of chats. */
-  const [showChat, setShowChat] = React.useState(true)
+  const [mobileNav, setMobileNav] = React.useState<{
+    showChat: boolean
+    seq: number
+  }>({ showChat: true, seq: 0 })
   const [logs, setLogs] = React.useState<Partial<Record<ChatThreadId, Log>>>(
     () => ({ [FIRST]: begin(FIRST) })
   )
-  const timers = React.useRef<ReturnType<typeof setTimeout>[]>([])
+  const timers = React.useRef<Map<ChatThreadId, ReturnType<typeof setTimeout>>>(
+    new Map()
+  )
   const scroller = React.useRef<HTMLDivElement>(null)
   const lastOwnRef = React.useRef<HTMLDivElement>(null)
 
+  const active = threadNav.active
+  const showChat = mobileNav.showChat
+
   React.useEffect(() => {
     const pending = timers.current
-    return () => pending.forEach(clearTimeout)
+    return () => {
+      pending.forEach(clearTimeout)
+      pending.clear()
+    }
   }, [])
 
   const thread = find(active)
@@ -106,39 +159,90 @@ export function ChatDemo({
       })
       return
     }
-    setLogs((current) =>
-      current[id] ? current : { ...current, [id]: begin(id) }
-    )
-    setActive(id)
-    setShowChat(true)
+    setLogs((current) => {
+      const target = current[id]
+      if (!target) return { ...current, [id]: begin(id) }
+      // Settle prior batch items so switching tabs never replays bubble stagger.
+      const settled = target.items.some((item) => item.batchIndex !== null)
+      if (!settled) return current
+      return {
+        ...current,
+        [id]: {
+          ...target,
+          items: target.items.map((item) =>
+            item.batchIndex === null ? item : { ...item, batchIndex: null }
+          ),
+        },
+      }
+    })
+    const panelWasHidden = !mobileNav.showChat
+    setThreadNav((current) => {
+      if (current.active === id) {
+        return panelWasHidden && current.animateLog
+          ? { ...current, animateLog: false }
+          : current
+      }
+      const prevIdx = script.threads.findIndex((t) => t.id === current.active)
+      const nextIdx = script.threads.findIndex((t) => t.id === id)
+      return {
+        active: id,
+        direction: nextIdx >= prevIdx ? 1 : -1,
+        seq: current.seq + 1,
+        // Avoid double parent+child animation when mobile panel itself slides in.
+        animateLog: !panelWasHidden,
+      }
+    })
+    if (panelWasHidden) {
+      setMobileNav((current) => ({ showChat: true, seq: current.seq + 1 }))
+    }
   }
 
   function send(reply: ChatReply) {
     if ("open" in reply) return open(reply.open)
     const id = active
     const next = thread.nodes[reply.to]!
+    const existingTimer = timers.current.get(id)
+    if (existingTimer) {
+      clearTimeout(existingTimer)
+      timers.current.delete(id)
+    }
+
+    if (prefersCalm()) {
+      setLogs((current) => {
+        const withOwn = append(current[id]!.items, [reply.label], true, false)
+        return {
+          ...current,
+          [id]: {
+            items: append(withOwn, next.say, false, false),
+            node: reply.to,
+            typing: false,
+          },
+        }
+      })
+      return
+    }
+
     setLogs((current) => ({
       ...current,
       [id]: {
         ...current[id]!,
-        items: append(current[id]!.items, [reply.label], true),
+        items: append(current[id]!.items, [reply.label], true, true),
         typing: true,
       },
     }))
-    timers.current.push(
-      setTimeout(
-        () =>
-          setLogs((current) => ({
-            ...current,
-            [id]: {
-              items: append(current[id]!.items, next.say),
-              node: reply.to,
-              typing: false,
-            },
-          })),
-        prefersCalm() ? 0 : REPLY_DELAY_MS
-      )
-    )
+
+    const timer = setTimeout(() => {
+      timers.current.delete(id)
+      setLogs((current) => ({
+        ...current,
+        [id]: {
+          items: append(current[id]!.items, next.say, false, true),
+          node: reply.to,
+          typing: false,
+        },
+      }))
+    }, REPLY_DELAY_MS)
+    timers.current.set(id, timer)
   }
 
   // A new message scrolls in. A newly opened chat starts at its top.
@@ -165,9 +269,24 @@ export function ChatDemo({
   return (
     <div className="flex h-[min(680px,calc(100svh-120px))] min-h-125 w-full overflow-hidden rounded-3xl bg-background-full text-text-primary ring-1 ring-white/10 md:h-[min(680px,calc(100svh-220px))] md:min-h-115">
       <aside
+        key={
+          !showChat && mobileNav.seq > 0
+            ? `list-${mobileNav.seq}`
+            : "list-steady"
+        }
+        style={
+          !showChat && mobileNav.seq > 0
+            ? motionVars({
+                "--enter-x": "-12px",
+                "--enter-y": "0px",
+                "--enter-dur": "180ms",
+              })
+            : undefined
+        }
         className={cx(
           "w-full flex-col border-separator-border md:flex md:w-80 md:shrink-0 md:border-e lg:w-90",
-          showChat ? "hidden" : "flex"
+          showChat ? "hidden" : "flex",
+          !showChat && mobileNav.seq > 0 && "landing-enter"
         )}
       >
         <p className="flex h-16 shrink-0 items-center px-5 text-headline-semibold">
@@ -231,9 +350,24 @@ export function ChatDemo({
       </aside>
 
       <div
+        key={
+          showChat && mobileNav.seq > 0
+            ? `panel-${mobileNav.seq}`
+            : "panel-steady"
+        }
+        style={
+          showChat && mobileNav.seq > 0
+            ? motionVars({
+                "--enter-x": "12px",
+                "--enter-y": "0px",
+                "--enter-dur": "180ms",
+              })
+            : undefined
+        }
         className={cx(
           "min-w-0 flex-1 flex-col md:flex",
-          showChat ? "flex" : "hidden"
+          showChat ? "flex" : "hidden",
+          showChat && mobileNav.seq > 0 && "landing-enter"
         )}
       >
         <div className="flex h-16 shrink-0 items-center gap-3 border-b border-separator-border px-4 md:px-6">
@@ -243,7 +377,15 @@ export function ChatDemo({
             iconOnly
             leadingIcon={RiArrowLeftLine}
             aria-label={script.allChats}
-            onClick={() => setShowChat(false)}
+            onClick={() => {
+              setThreadNav((current) =>
+                current.animateLog ? { ...current, animateLog: false } : current
+              )
+              setMobileNav((current) => ({
+                showChat: false,
+                seq: current.seq + 1,
+              }))
+            }}
           />
           <ThreadAvatar id={thread.id} small />
           <div className="min-w-0 flex-1">
@@ -259,9 +401,26 @@ export function ChatDemo({
           className="landing-chat-wall relative min-h-0 flex-1 overflow-y-auto"
         >
           <div
+            key={
+              threadNav.animateLog
+                ? `${active}-${threadNav.seq}`
+                : `steady-${active}`
+            }
             role="log"
             aria-label={`${script.chatWith} ${thread.name}`}
-            className="mx-auto flex min-h-full max-w-2xl flex-col justify-end gap-2 px-4 py-5"
+            style={
+              threadNav.animateLog
+                ? motionVars({
+                    "--enter-x": "0px",
+                    "--enter-y": `${threadNav.direction * 6}px`,
+                    "--enter-dur": "180ms",
+                  })
+                : undefined
+            }
+            className={cx(
+              "mx-auto flex min-h-full max-w-2xl flex-col justify-end gap-2 px-4 py-5",
+              threadNav.animateLog && "landing-enter"
+            )}
           >
             {log.items.map((item, index) => (
               <div
@@ -271,11 +430,13 @@ export function ChatDemo({
               >
                 <div
                   data-own={item.own ? "" : undefined}
-                  style={{
-                    animationDelay: `${Math.max(0, index - lastOwn - 1) * 50}ms`,
-                  }}
+                  style={
+                    item.batchIndex !== null
+                      ? bubbleMotionVars(item.own, item.batchIndex)
+                      : undefined
+                  }
                   className={cx(
-                    "landing-chat-bubble",
+                    item.batchIndex !== null && "landing-chat-bubble",
                     typeof item.message === "string"
                       ? cx(
                           "w-fit max-w-[88%] rounded-2xl px-4 py-2.5 text-headline-regular sm:max-w-[78%]",
@@ -303,13 +464,19 @@ export function ChatDemo({
             {log.typing ? (
               <div
                 aria-hidden="true"
+                style={motionVars({
+                  "--delay": "110ms",
+                  "--bubble-dur": "180ms",
+                  "--bubble-y": "4px",
+                  "--bubble-scale": "0.94",
+                })}
                 className="landing-chat-bubble flex h-10 w-fit items-center gap-1 rounded-2xl rounded-bl-xs bg-background-full px-4"
               >
-                {[0, 140, 280].map((delay) => (
+                {TYPING_DOT_DELAYS.map((delay) => (
                   <span
                     key={delay}
+                    style={motionVars({ "--delay": delay })}
                     className="landing-chat-dot size-1.5 rounded-full bg-text-secondary"
-                    style={{ animationDelay: `${delay}ms` }}
                   />
                 ))}
               </div>

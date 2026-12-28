@@ -434,33 +434,41 @@ export function CheckoutModal({
   if (fulfillmentMode === "delivery") {
     if (deliveryRates.length > 1) {
       deliverySection = (
-        <ShopSection title="Delivery carrier & rate">
-          <ShopChoiceList
-            label="Delivery carrier and rate"
-            choices={rateChoices()}
-            value={selectedRate?.rateId ?? ""}
-            onChange={onSelectRateId}
-          />
-          {freeShippingBar}
-        </ShopSection>
+        <div className="transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0">
+          <ShopSection title="Delivery carrier & rate">
+            <ShopChoiceList
+              label="Delivery carrier and rate"
+              choices={rateChoices()}
+              value={selectedRate?.rateId ?? ""}
+              onChange={onSelectRateId}
+            />
+            {freeShippingBar}
+          </ShopSection>
+        </div>
       )
     } else if (deliveryRates.length === 0 && deliveryZones.length > 1) {
       deliverySection = (
-        <ShopSection title="Delivery zone">
-          <ShopChoiceList
-            label="Delivery zone"
-            choices={zoneChoices()}
-            value={selectedZone?.id ?? ""}
-            onChange={onSelectZoneId}
-          />
-          {selectedZone ? freeShippingBar : null}
-        </ShopSection>
+        <div className="transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0">
+          <ShopSection title="Delivery zone">
+            <ShopChoiceList
+              label="Delivery zone"
+              choices={zoneChoices()}
+              value={selectedZone?.id ?? ""}
+              onChange={onSelectZoneId}
+            />
+            {selectedZone ? freeShippingBar : null}
+          </ShopSection>
+        </div>
       )
     } else if (
       freeShippingBar &&
       (deliveryRates.length === 1 || deliveryZones.length === 1)
     ) {
-      deliverySection = <ShopSection>{freeShippingBar}</ShopSection>
+      deliverySection = (
+        <div className="transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0">
+          <ShopSection>{freeShippingBar}</ShopSection>
+        </div>
+      )
     }
   }
 
@@ -551,7 +559,7 @@ export function CheckoutModal({
               {fulfillmentMode === "pickup" && pickupInstructions ? (
                 <p
                   className={cx(
-                    "px-1 text-body-regular text-text-secondary",
+                    "px-1 text-body-regular text-text-secondary transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0",
                     khmerLeading(pickupInstructions)
                   )}
                 >
@@ -683,7 +691,7 @@ export function CheckoutModal({
                     onChange={(id) => onUseDepositChange(id === "deposit")}
                   />
                   {useDeposit ? (
-                    <div className="flex flex-wrap justify-between gap-x-3 text-body-2-regular text-text-secondary tabular-nums">
+                    <div className="flex flex-wrap justify-between gap-x-3 text-body-2-regular text-text-secondary tabular-nums transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0">
                       <span>
                         Due today:{" "}
                         {formatMoney(depositDueMinor, store.currency)}
@@ -744,14 +752,16 @@ export function CheckoutModal({
                 ) : null}
                 {ui.checkoutFields.note ? (
                   isNoteOpen ? (
-                    <Textarea
-                      label="Order note"
-                      enterKeyHint="done"
-                      rows={2}
-                      placeholder="Optional delivery instructions"
-                      value={note}
-                      onChange={onNoteChange}
-                    />
+                    <div className="transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0">
+                      <Textarea
+                        label="Order note"
+                        enterKeyHint="done"
+                        rows={2}
+                        placeholder="Optional delivery instructions"
+                        value={note}
+                        onChange={onNoteChange}
+                      />
+                    </div>
                   ) : (
                     <Button
                       variant="secondary"

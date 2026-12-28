@@ -473,12 +473,14 @@ test("reset password OTP cookie helpers scope to /forgot-password and validate p
 test("apiBaseUrl defaults when unset or blank, strips trailing slashes, and rejects non-http(s) URLs", () => {
   const mutableEnv = process.env as Record<string, string | undefined>
   const originalUrl = mutableEnv.API_PUBLIC_URL
+  const originalApiUrl = mutableEnv.API_URL
   const originalNodeEnv = mutableEnv.NODE_ENV
 
   try {
     mutableEnv.NODE_ENV = "test"
 
     delete mutableEnv.API_PUBLIC_URL
+    delete mutableEnv.API_URL
     assert.equal(apiBaseUrl(), "http://127.0.0.1:4000")
 
     mutableEnv.API_PUBLIC_URL = "   "
@@ -506,6 +508,11 @@ test("apiBaseUrl defaults when unset or blank, strips trailing slashes, and reje
       delete mutableEnv.API_PUBLIC_URL
     } else {
       mutableEnv.API_PUBLIC_URL = originalUrl
+    }
+    if (originalApiUrl === undefined) {
+      delete mutableEnv.API_URL
+    } else {
+      mutableEnv.API_URL = originalApiUrl
     }
     if (originalNodeEnv === undefined) {
       delete mutableEnv.NODE_ENV

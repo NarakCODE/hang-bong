@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useContext } from "react";
+import type { Ref } from "react";
 import {
   Button as RACButton,
   CalendarCell,
@@ -14,6 +15,8 @@ import {
 } from "react-aria-components";
 import type { CalendarCellRenderProps } from "react-aria-components";
 import { CalendarDate, endOfWeek, getLocalTimeZone, isSameDay, startOfWeek } from "@internationalized/date";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { useDirection } from "@workspace/ui/components/foundations/direction/direction";
 import { cx } from "@workspace/ui/utils/cx";
 
 /**
@@ -169,6 +172,95 @@ export function DayCell(props: CalendarCellRenderProps & { isRange: boolean; sho
   );
 }
 
+const MONTH_EASE = [0.23, 1, 0.32, 1] as const;
+
+type MonthTransitionCustom = { d: number; reduced: boolean };
+
+const monthSlideVariants = {
+  initial: ({ d, reduced }: MonthTransitionCustom) =>
+    reduced ? { opacity: 0 } : { opacity: 0, x: d * 10 },
+  active: ({ reduced }: MonthTransitionCustom) => ({
+    opacity: 1,
+    x: 0,
+    transition: { duration: reduced ? 0.12 : 0.18, ease: MONTH_EASE },
+  }),
+  exit: ({ d, reduced }: MonthTransitionCustom) =>
+    reduced
+      ? { opacity: 0, transition: { duration: 0.1, ease: MONTH_EASE } }
+      : { opacity: 0, x: d * -10, transition: { duration: 0.14, ease: MONTH_EASE } },
+};
+
+function MonthGridFrame({
+  targetMonth,
+  fallbackOffset,
+  latinWeekdays,
+  fullWidth,
+  showToday,
+  isRange,
+  custom,
+  ref,
+}: {
+  targetMonth: CalendarDate | null;
+  fallbackOffset: number;
+  latinWeekdays: boolean;
+  fullWidth: boolean;
+  showToday: boolean;
+  isRange: boolean;
+  custom: MonthTransitionCustom;
+  ref?: Ref<HTMLDivElement>;
+}) {
+  const isPresent = useIsPresent();
+  const rangeState = useContext(RangeCalendarStateContext);
+  const singleState = useContext(CalendarStateContext);
+  const state = rangeState ?? singleState;
+
+  // Freeze an exiting month's grid onto its own month even after the parent
+  // Calendar context advances to the newly selected month.
+  const currentStart = state?.visibleRange.start;
+  const relativeOffset =
+    targetMonth && currentStart
+      ? (targetMonth.year - currentStart.year) * 12 + (targetMonth.month - currentStart.month)
+      : fallbackOffset;
+
+  return (
+    <motion.div
+      ref={ref}
+      custom={custom}
+      variants={monthSlideVariants}
+      initial="initial"
+      animate="active"
+      exit="exit"
+      inert={!isPresent}
+      className={cx(!isPresent && "pointer-events-none")}
+    >
+      <CalendarGrid
+        offset={{ months: relativeOffset }}
+        weekdayStyle={latinWeekdays ? "short" : "narrow"}
+        className={cx(
+          "border-separate outline-none",
+          fullWidth ? "-my-2 w-full table-fixed" : "-m-3 self-start",
+        )}
+        style={{ borderSpacing: fullWidth ? "0 8px" : "12px 12px" }}
+      >
+        <CalendarGridHeader>
+          {(day) => (
+            <CalendarHeaderCell className={cx("pb-0 text-center text-body-medium text-text-secondary", fullWidth ? "h-6" : "size-6")}>
+              {latinWeekdays ? day.slice(0, 2) : day}
+            </CalendarHeaderCell>
+          )}
+        </CalendarGridHeader>
+        <CalendarGridBody>
+          {(date) => (
+            <CalendarCell date={date} className="p-0 outline-none">
+              {(cellProps) => <DayCell {...cellProps} isRange={isRange} showToday={showToday} fullWidth={fullWidth} />}
+            </CalendarCell>
+          )}
+        </CalendarGridBody>
+      </CalendarGrid>
+    </motion.div>
+  );
+}
+
 export function MonthPanel({
   offset,
   showPrev,
@@ -177,6 +269,7 @@ export function MonthPanel({
   hideHeader = false,
   showToday = false,
   fullWidth = false,
+  animateMonth = false,
 }: {
   offset: number;
   showPrev?: boolean;
@@ -196,8 +289,12 @@ export function MonthPanel({
    *  the day cells grow to 36px, and the range band runs unbroken across
    *  each week. Off, the panel keeps its fixed 326px. */
   fullWidth?: boolean;
+  /** Crossfade + directional slide when navigating between months. */
+  animateMonth?: boolean;
 }) {
   const { locale } = useLocale();
+  const direction = useDirection();
+  const reducedMotion = Boolean(useReducedMotion());
   // Works inside either a RangeCalendar (DateRangePicker) or a plain Calendar
   // (DatePicker) — exactly one of these contexts is non-null depending on
   // which root rendered it, and both expose the same `visibleRange` shape.
@@ -206,6 +303,17 @@ export function MonthPanel({
   const state = rangeState ?? singleState;
   const isRange = rangeState != null;
   const panelDate = state ? state.visibleRange.start.add({ months: offset }) : null;
+  const monthId = panelDate ? panelDate.year * 12 + panelDate.month : 0;
+
+  const [trackedMonth, setTrackedMonth] = useState(monthId);
+  const [navDir, setNavDir] = useState<1 | -1>(1);
+  if (trackedMonth !== monthId) {
+    setNavDir(monthId > trackedMonth ? 1 : -1);
+    setTrackedMonth(monthId);
+  }
+  const visualDir = direction === "rtl" ? -navDir : navDir;
+  const custom: MonthTransitionCustom = { d: visualDir, reduced: reducedMotion };
+
   const title = panelDate
     ? new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(panelDate.toDate(getLocalTimeZone()))
     : "";
@@ -231,18 +339,36 @@ export function MonthPanel({
             {showPrev ? (
               <RACButton
                 slot="previous"
-                className="flex size-4 cursor-pointer items-center justify-center rounded-[3px] text-text-secondary outline-none transition-colors duration-150 ease hover:bg-background-secondary-hover"
+                className="relative z-10 flex size-4 cursor-pointer items-center justify-center rounded-[3px] text-text-secondary outline-none transition-colors duration-150 ease hover:bg-background-secondary-hover"
               >
                 <ChevronLeft16 />
               </RACButton>
             ) : (
               <span className="size-4" aria-hidden />
             )}
-            <span className="flex-1 text-center text-body-medium text-text-primary">{title}</span>
+            {animateMonth ? (
+              <div className="relative flex flex-1 items-center justify-center overflow-hidden">
+                <AnimatePresence mode="popLayout" initial={false} custom={custom}>
+                  <motion.span
+                    key={monthId}
+                    custom={custom}
+                    variants={monthSlideVariants}
+                    initial="initial"
+                    animate="active"
+                    exit="exit"
+                    className="block text-center text-body-medium text-text-primary"
+                  >
+                    {title}
+                  </motion.span>
+                </AnimatePresence>
+              </div>
+            ) : (
+              <span className="flex-1 text-center text-body-medium text-text-primary">{title}</span>
+            )}
             {showNext ? (
               <RACButton
                 slot="next"
-                className="flex size-4 cursor-pointer items-center justify-center rounded-[3px] text-text-secondary outline-none transition-colors duration-150 ease hover:bg-background-secondary-hover"
+                className="relative z-10 flex size-4 cursor-pointer items-center justify-center rounded-[3px] text-text-secondary outline-none transition-colors duration-150 ease hover:bg-background-secondary-hover"
               >
                 <ChevronRight16 />
               </RACButton>
@@ -251,30 +377,47 @@ export function MonthPanel({
             )}
           </div>
         )}
-        <CalendarGrid
-          offset={{ months: offset }}
-          weekdayStyle={latinWeekdays ? "short" : "narrow"}
-          className={cx(
-            "border-separate outline-none",
-            fullWidth ? "-my-2 w-full table-fixed" : "-m-3 self-start",
-          )}
-          style={{ borderSpacing: fullWidth ? "0 8px" : "12px 12px" }}
-        >
-          <CalendarGridHeader>
-            {(day) => (
-              <CalendarHeaderCell className={cx("pb-0 text-center text-body-medium text-text-secondary", fullWidth ? "h-6" : "size-6")}>
-                {latinWeekdays ? day.slice(0, 2) : day}
-              </CalendarHeaderCell>
+        {animateMonth ? (
+          <div className="relative -m-1 overflow-hidden p-1">
+            <AnimatePresence mode="popLayout" initial={false} custom={custom}>
+              <MonthGridFrame
+                key={monthId}
+                targetMonth={panelDate}
+                fallbackOffset={offset}
+                latinWeekdays={latinWeekdays}
+                fullWidth={fullWidth}
+                showToday={showToday}
+                isRange={isRange}
+                custom={custom}
+              />
+            </AnimatePresence>
+          </div>
+        ) : (
+          <CalendarGrid
+            offset={{ months: offset }}
+            weekdayStyle={latinWeekdays ? "short" : "narrow"}
+            className={cx(
+              "border-separate outline-none",
+              fullWidth ? "-my-2 w-full table-fixed" : "-m-3 self-start",
             )}
-          </CalendarGridHeader>
-          <CalendarGridBody>
-            {(date) => (
-              <CalendarCell date={date} className="p-0 outline-none">
-                {(cellProps) => <DayCell {...cellProps} isRange={isRange} showToday={showToday} fullWidth={fullWidth} />}
-              </CalendarCell>
-            )}
-          </CalendarGridBody>
-        </CalendarGrid>
+            style={{ borderSpacing: fullWidth ? "0 8px" : "12px 12px" }}
+          >
+            <CalendarGridHeader>
+              {(day) => (
+                <CalendarHeaderCell className={cx("pb-0 text-center text-body-medium text-text-secondary", fullWidth ? "h-6" : "size-6")}>
+                  {latinWeekdays ? day.slice(0, 2) : day}
+                </CalendarHeaderCell>
+              )}
+            </CalendarGridHeader>
+            <CalendarGridBody>
+              {(date) => (
+                <CalendarCell date={date} className="p-0 outline-none">
+                  {(cellProps) => <DayCell {...cellProps} isRange={isRange} showToday={showToday} fullWidth={fullWidth} />}
+                </CalendarCell>
+              )}
+            </CalendarGridBody>
+          </CalendarGrid>
+        )}
       </div>
     </div>
   );
@@ -341,7 +484,8 @@ export const triggerButtonClassName = cx(
 export const popoverClassName = cx(
   // Above the modal layer (z-100), like the menu surfaces.
   "z-110 origin-top rounded-3xl bg-background-secondary-default shadow-dropdown",
-  "transition duration-150 ease-out",
-  "data-[entering]:opacity-0 data-[entering]:scale-95 data-[entering]:blur-[2px]",
-  "data-[exiting]:opacity-0 data-[exiting]:scale-95 data-[exiting]:blur-[2px]",
+  "transition-[opacity,scale,filter] duration-150 ease-out data-[exiting]:duration-100",
+  "data-[entering]:opacity-0 data-[exiting]:opacity-0",
+  "motion-safe:data-[entering]:scale-95 motion-safe:data-[entering]:blur-[2px]",
+  "motion-safe:data-[exiting]:scale-95 motion-safe:data-[exiting]:blur-[2px]",
 );

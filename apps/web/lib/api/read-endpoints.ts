@@ -2,6 +2,11 @@ import {
   adminAuditLogQuerySchema,
   captionDraftListSchema,
   contentCalendarSchema,
+  liveCapturesListQuerySchema,
+  liveCommentCaptureSchema,
+  liveSessionDetailSchema,
+  liveSessionSchema,
+  liveSessionsListQuerySchema,
   plannedPostSchema,
   postedPostListSchema,
   type PostedPostListQuery,
@@ -1097,6 +1102,79 @@ export function createReadApi(transport: ReadTransport) {
           call
         )
       )
+    },
+
+    listLiveSessions(
+      storeId: string,
+      query?: z.input<typeof liveSessionsListQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = liveSessionsListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          storePath(storeId, "/live-sessions"),
+          z
+            .array(liveSessionSchema)
+            .or(
+              z
+                .object({ sessions: z.array(liveSessionSchema) })
+                .transform((r) => r.sessions)
+            )
+            .or(
+              z
+                .object({ items: z.array(liveSessionSchema) })
+                .transform((r) => r.items)
+            ),
+          {
+            ...call,
+            query: {
+              status: parsed.data.status,
+              limit: parsed.data.limit,
+            },
+          }
+        )
+      })
+    },
+
+    getLiveSessionDetail(
+      storeId: string,
+      sessionId: string,
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          storePath(
+            storeId,
+            `/live-sessions/${requireUuid(sessionId, "Session id")}`
+          ),
+          liveSessionDetailSchema,
+          call
+        )
+      )
+    },
+
+    listLiveComments(
+      storeId: string,
+      query?: z.input<typeof liveCapturesListQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = liveCapturesListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          storePath(storeId, "/live-comments"),
+          z.array(liveCommentCaptureSchema),
+          {
+            ...call,
+            query: {
+              liveSessionId: parsed.data.liveSessionId,
+              status: parsed.data.status,
+              limit: parsed.data.limit,
+            },
+          }
+        )
+      })
     },
 
     getCustomerAcquisition(storeId: string, call?: ApiCall) {

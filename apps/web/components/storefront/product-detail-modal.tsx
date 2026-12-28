@@ -339,13 +339,13 @@ export function ProductDetailModal({
             {!detailOut && detailQty === 0 ? (
               <Button
                 leadingIcon={RiAddLine}
-                className="h-11 flex-1 tabular-nums"
+                className="h-11 flex-1 tabular-nums transition-opacity duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0"
                 onClick={handleAddToCart}
               >
                 {`Add to cart · ${formatMoney(renderedVariant.priceMinor, currency)}`}
               </Button>
             ) : (
-              <>
+              <div className="flex w-full items-center gap-2 transition-opacity duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0">
                 {!detailOut ? (
                   <QuantityStepper
                     name={renderedProduct.name}
@@ -378,7 +378,7 @@ export function ProductDetailModal({
                     Close
                   </Button>
                 )}
-              </>
+              </div>
             )}
           </DrawerFooter>
         </>

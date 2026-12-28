@@ -9,6 +9,7 @@ import { Input } from "@workspace/ui/components/base/input/input"
 import { cx } from "@workspace/ui/utils/cx"
 import { khmerLeading, ShopSection } from "@/components/storefront/shop-parts"
 import { LightboxImage } from "@/components/ui/image-lightbox"
+import { StepSwap } from "@/components/ui/step-swap"
 import type { OrderRecord } from "@/lib/api/schemas"
 import { chipColor } from "@/lib/chip-color"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -188,7 +189,7 @@ export function ActiveOrderSection({
       ) : null}
 
       {canUploadSlip ? (
-        <div className="flex flex-col gap-3 px-4 py-3">
+        <div className="px-4 py-3">
           <input
             ref={fileRef}
             type="file"
@@ -196,117 +197,129 @@ export function ActiveOrderSection({
             className="hidden"
             onChange={handleFileChange}
           />
-          {!slipOpen ? (
-            <LoadingButton
-              variant="secondary"
-              className="w-full"
-              disabled={isBusy && orderAction !== "slip"}
-              isLoading={orderAction === "slip"}
-              onClick={() => setSlipOpen(true)}
-            >
-              {activeOrder.status === "rejected"
-                ? "Resubmit transfer slip"
-                : "Upload transfer slip"}
-            </LoadingButton>
-          ) : (
-            <>
-              <Input
-                label="Transaction reference"
-                hint="Optional"
-                enterKeyHint="next"
-                autoCorrect="off"
-                spellCheck="false"
-                placeholder="ABA-20261206-12345"
-                value={txRef}
-                onChange={setTxRef}
-              />
-              <Input
-                label="Sender bank"
-                hint="Optional"
-                enterKeyHint="done"
-                autoCorrect="off"
-                placeholder="ABA Bank"
-                value={senderBank}
-                onChange={setSenderBank}
-              />
-              {fileError ? (
-                <p
-                  role="alert"
-                  className="text-body-regular text-text-error-primary"
-                >
-                  {fileError}
-                </p>
-              ) : null}
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  disabled={orderAction === "slip"}
-                  onClick={() => setSlipOpen(false)}
-                >
-                  Close
-                </Button>
-                <LoadingButton
-                  className="flex-1"
-                  isLoading={orderAction === "slip"}
-                  disabled={isBusy && orderAction !== "slip"}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  Choose screenshot & send
-                </LoadingButton>
+          <StepSwap
+            activeKey={slipOpen ? "form" : "trigger"}
+            variant="view"
+          >
+            {!slipOpen ? (
+              <LoadingButton
+                variant="secondary"
+                className="w-full"
+                disabled={isBusy && orderAction !== "slip"}
+                isLoading={orderAction === "slip"}
+                onClick={() => setSlipOpen(true)}
+              >
+                {activeOrder.status === "rejected"
+                  ? "Resubmit transfer slip"
+                  : "Upload transfer slip"}
+              </LoadingButton>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <Input
+                  label="Transaction reference"
+                  hint="Optional"
+                  enterKeyHint="next"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  placeholder="ABA-20261206-12345"
+                  value={txRef}
+                  onChange={setTxRef}
+                />
+                <Input
+                  label="Sender bank"
+                  hint="Optional"
+                  enterKeyHint="done"
+                  autoCorrect="off"
+                  placeholder="ABA Bank"
+                  value={senderBank}
+                  onChange={setSenderBank}
+                />
+                {fileError ? (
+                  <p
+                    role="alert"
+                    className="text-body-regular text-text-error-primary"
+                  >
+                    {fileError}
+                  </p>
+                ) : null}
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    disabled={orderAction === "slip"}
+                    onClick={() => setSlipOpen(false)}
+                  >
+                    Close
+                  </Button>
+                  <LoadingButton
+                    className="flex-1"
+                    isLoading={orderAction === "slip"}
+                    disabled={isBusy && orderAction !== "slip"}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    Choose screenshot & send
+                  </LoadingButton>
+                </div>
               </div>
-            </>
-          )}
+            )}
+          </StepSwap>
         </div>
       ) : null}
 
-      {canCancel && confirmingCancel ? (
-        <div role="alert" className="flex flex-col gap-3 px-4 py-3">
-          <p className="text-body-regular text-text-primary">
-            Cancel order #{activeOrder.orderNumber}? Reserved items will be
-            released.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => setConfirmingCancel(false)}
-            >
-              Keep order
-            </Button>
-            <Button
-              variant="danger"
-              disabled={isBusy}
-              onClick={() => {
-                setConfirmingCancel(false)
-                onCancelOrder()
-              }}
-            >
-              Cancel order
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex gap-2 px-4 py-3">
-          {canCancel ? (
-            <LoadingButton
-              variant="secondary"
-              className="shrink-0"
-              disabled={isBusy && orderAction !== "cancel"}
-              isLoading={orderAction === "cancel"}
-              onClick={() => setConfirmingCancel(true)}
-            >
-              Cancel
-            </LoadingButton>
-          ) : null}
-          <LoadingButton
-            className="flex-1"
-            disabled={isBusy && orderAction !== "check"}
-            isLoading={orderAction === "check"}
-            onClick={onCheckPayment}
-          >
-            Check payment
-          </LoadingButton>
-        </div>
-      )}
+      <div className="px-4 py-3">
+        <StepSwap
+          activeKey={canCancel && confirmingCancel ? "confirm" : "actions"}
+          variant="view"
+        >
+          {canCancel && confirmingCancel ? (
+            <div role="alert" className="flex flex-col gap-3">
+              <p className="text-body-regular text-text-primary">
+                Cancel order #{activeOrder.orderNumber}? Reserved items will be
+                released.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => setConfirmingCancel(false)}
+                >
+                  Keep order
+                </Button>
+                <Button
+                  variant="danger"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setConfirmingCancel(false)
+                    onCancelOrder()
+                  }}
+                >
+                  Cancel order
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              {canCancel ? (
+                <LoadingButton
+                  variant="secondary"
+                  className="shrink-0"
+                  disabled={isBusy && orderAction !== "cancel"}
+                  isLoading={orderAction === "cancel"}
+                  onClick={() => setConfirmingCancel(true)}
+                >
+                  Cancel
+                </LoadingButton>
+              ) : null}
+              <LoadingButton
+                className="flex-1"
+                disabled={isBusy && orderAction !== "check"}
+                isLoading={orderAction === "check"}
+                onClick={onCheckPayment}
+              >
+                Check payment
+              </LoadingButton>
+            </div>
+          )}
+        </StepSwap>
+      </div>
     </ShopSection>
   )
 }

@@ -11,6 +11,7 @@ import {
   RiFileList3Line,
   RiGroupLine,
   RiInbox2Line,
+  RiLiveLine,
   RiMegaphoneLine,
   RiPriceTag3Line,
   RiReplyLine,
@@ -166,6 +167,13 @@ function SidebarContents({
       icon: RiInbox2Line,
       permission: "inbox:view",
       badgeCount: inboxUnreadCount,
+      section: "desk",
+    },
+    {
+      key: "live",
+      href: "/dashboard/live",
+      icon: RiLiveLine,
+      permission: "orders:view",
       section: "desk",
     },
     {

@@ -6,6 +6,7 @@ import {
   createOrderBodySchema,
   cursorQuerySchema,
   hasConfiguredKhqr,
+  recordPlannedPostVisitBodySchema,
   resolveEffectiveCheckoutFlowMode,
   saveStorefrontDraftBodySchema,
   slipBodySchema,
@@ -13,9 +14,11 @@ import {
 } from "@hangbong/contracts"
 import {
   getActiveTelegramConnection,
+  getLiveOrderDraft,
   getPublicStoreDelivery,
   getStorePaywayConfigDto,
   listStoreQrAccounts,
+  recordPlannedPostVisit,
   toPublicStoreQrAccountDto,
 } from "@hangbong/db"
 
@@ -47,8 +50,13 @@ import {
 } from "../wallet/service.js"
 
 const slugParams = z.object({ storeSlug: z.string().min(2).max(48) })
+const publicSlugParams = z.object({ slug: z.string().min(2).max(48) })
+const publicLiveDraftParams = publicSlugParams.extend({ draftId: z.uuid() })
 const orderParams = slugParams.extend({ orderId: z.uuid() })
 const topupParams = slugParams.extend({ paymentId: z.uuid() })
+const storefrontCreateOrderBodySchema = createOrderBodySchema.extend({
+  draftId: z.uuid().optional(),
+})
 
 async function loadPublicStorefrontContext(storeSlug: string) {
   const { store, entitlement } = await loadStoreBySlugCached(storeSlug)
@@ -116,6 +124,68 @@ async function loadPublicStorefrontContext(storeSlug: string) {
 }
 
 export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
+  app.post(
+    "/api/v1/public/stores/:slug/post-visits",
+    {
+      config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+      schema: {
+        params: publicSlugParams,
+        body: recordPlannedPostVisitBodySchema,
+      },
+    },
+    async (request) => {
+      const { store } = await loadStoreBySlugCached(request.params.slug)
+      if (store.status !== "active") {
+        throw new AppError(
+          ERROR_CODES.STORE_NOT_SHOPPABLE,
+          403,
+          "This store is not accepting orders"
+        )
+      }
+      const visit = await recordPlannedPostVisit({
+        storeId: store.id,
+        token: request.body.token,
+        visitorKey: request.body.visitorKey,
+      })
+      return { data: visit }
+    }
+  )
+
+  app.get(
+    "/api/v1/public/stores/:slug/live-drafts/:draftId",
+    {
+      config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+      schema: { params: publicLiveDraftParams },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      const { store } = await loadStoreBySlugCached(request.params.slug)
+      if (store.status !== "active") {
+        throw new AppError(
+          ERROR_CODES.STORE_NOT_SHOPPABLE,
+          403,
+          "This store is not accepting orders"
+        )
+      }
+      const draft = await getLiveOrderDraft(store.id, request.params.draftId)
+      if (!draft) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Live draft not found")
+      }
+      return {
+        data: {
+          draftId: draft.draftId,
+          liveSessionId: draft.liveSessionId,
+          status: draft.status,
+          currency: draft.currency,
+          items: draft.items,
+          subtotalMinor: draft.subtotalMinor,
+          totalMinor: draft.totalMinor,
+          holdExpiresAt: draft.holdExpiresAt,
+        },
+      }
+    }
+  )
+
   app.get(
     "/api/v1/storefront/:storeSlug",
     { schema: { params: slugParams } },
@@ -192,6 +262,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         entitlement: loaded.entitlement,
         customer: loaded.customer,
         items: request.body.items,
+        postToken: request.body.postToken,
       })
       return reply.code(201).send({ data: result })
     }
@@ -201,7 +272,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     "/api/v1/storefront/:storeSlug/orders",
     {
       preHandler: [requireTma, requireIdempotency],
-      schema: { params: slugParams, body: createOrderBodySchema },
+      schema: { params: slugParams, body: storefrontCreateOrderBodySchema },
     },
     async (request, reply) => {
       const loaded = requireShopperContext(request)
@@ -210,6 +281,8 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         entitlement: loaded.entitlement,
         customer: loaded.customer,
         items: request.body.items,
+        postToken: request.body.postToken,
+        draftId: request.body.draftId,
         paymentMethod: request.body.paymentMethod,
         qrAccountId: request.body.qrAccountId,
         fulfillmentMode: request.body.fulfillmentMode,

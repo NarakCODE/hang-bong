@@ -361,6 +361,7 @@ export const checkoutItemSchema = z.object({
 
 export const saveStorefrontDraftBodySchema = z.object({
   items: z.array(checkoutItemSchema).min(1).max(20),
+  postToken: z.string().trim().min(1).max(64).optional(),
 })
 export type SaveStorefrontDraftBody = z.infer<
   typeof saveStorefrontDraftBodySchema
@@ -368,6 +369,7 @@ export type SaveStorefrontDraftBody = z.infer<
 
 export const createOrderBodySchema = z.object({
   items: z.array(checkoutItemSchema).min(1).max(20),
+  postToken: z.string().trim().min(1).max(64).optional(),
   paymentMethod: z.enum(["khqr_direct", "aba_payway", "cod", "wallet"]),
   qrAccountId: z.uuid().optional(),
   fulfillmentMode: orderFulfillmentModeSchema.default("delivery"),

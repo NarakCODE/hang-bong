@@ -80,12 +80,12 @@ export function ShopTabs({
             <span className="relative">
               <Icon aria-hidden="true" className="size-6" />
               {tab.id === "cart" && cartCount > 0 ? (
-                <span className="absolute start-4 -top-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent-600 px-1 text-caption-1-medium text-white tabular-nums ring-2 ring-background-full">
+                <span className="absolute start-4 -top-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent-600 px-1 text-caption-1-medium text-white tabular-nums ring-2 ring-background-full transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity starting:opacity-0 motion-safe:starting:scale-75">
                   {cartCount}
                 </span>
               ) : null}
               {tab.id === "order" && hasOrder ? (
-                <span className="absolute start-5 -top-0.5 size-2.5 rounded-full bg-accent-600 ring-2 ring-background-full" />
+                <span className="absolute start-5 -top-0.5 size-2.5 rounded-full bg-accent-600 ring-2 ring-background-full transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity starting:opacity-0 motion-safe:starting:scale-75" />
               ) : null}
             </span>
             {tab.label}

@@ -14,18 +14,24 @@ import {
 
 import {
   hasStorePermission,
+  CHANNEL_POST_ATTRIBUTION_DAYS,
   type PlannedPostDto,
+  type PlannedPostNetwork,
   type PlannedPostProblem,
   type UpdatePlannedPostBody,
 } from "@hangbong/contracts"
 
+import { newChannelPostToken } from "./channel-posts.js"
 import {
   getActiveTelegramConnection,
   type ActiveTelegramConnectionInfo,
 } from "./channels.js"
-import { getDb } from "./client.js"
+import { getDb, type Transaction } from "./client.js"
 import {
+  channelPosts,
+  channelPostVisits,
   plannedPosts,
+  plannedPostVisits,
   products,
   productVariants,
   storeMembers,
@@ -58,6 +64,8 @@ function toDto(
     scheduledAt: post.scheduledAt.toISOString(),
     publishedAt: post.publishedAt?.toISOString() ?? null,
     channelPostId: post.channelPostId,
+    trackingToken: post.trackingToken,
+    externalPostId: post.externalPostId ?? null,
   }
 }
 
@@ -115,13 +123,18 @@ export async function recordPostedPost(
     | "caption"
     | "captionGoal"
     | "createdBy"
-  >
+  > & {
+    externalPostId?: string | null
+    trackingToken?: string
+  }
 ): Promise<string> {
   const now = new Date()
   const [created] = await getDb()
     .insert(plannedPosts)
     .values({
       ...input,
+      externalPostId: input.externalPostId?.trim() || null,
+      trackingToken: input.trackingToken ?? newChannelPostToken(),
       status: "published",
       scheduledAt: now,
       publishedAt: now,
@@ -155,7 +168,10 @@ export async function createPlannedPost(
     | "captionGoal"
     | "scheduledAt"
     | "createdBy"
-  >,
+  > & {
+    externalPostId?: string | null
+    trackingToken?: string
+  },
   maxWaiting: number
 ): Promise<string | null> {
   return getDb().transaction(async (tx) => {
@@ -177,7 +193,11 @@ export async function createPlannedPost(
     if ((count?.waiting ?? 0) >= maxWaiting) return null
     const [created] = await tx
       .insert(plannedPosts)
-      .values(input)
+      .values({
+        ...input,
+        externalPostId: input.externalPostId?.trim() || null,
+        trackingToken: input.trackingToken ?? newChannelPostToken(),
+      })
       .returning({ id: plannedPosts.id })
     return created?.id ?? null
   })
@@ -195,6 +215,9 @@ export async function updatePlannedPost(
       network: input.network,
       caption: input.caption,
       captionGoal: input.goal ?? null,
+      ...(input.externalPostId !== undefined
+        ? { externalPostId: input.externalPostId?.trim() || null }
+        : {}),
       scheduledAt: input.scheduledAt,
       status: "scheduled",
       problem: null,
@@ -447,4 +470,224 @@ export async function plannedPostRecipients(
   return (planner.length > 0 ? planner : allowed).flatMap((member) =>
     member.chatId === null ? [] : [member.chatId]
   )
+}
+
+export type PlannedPostTokenMatch = {
+  id: string
+  storeId: string
+  productId: string
+  network: PlannedPostNetwork
+  trackingToken: string
+  externalPostId: string | null
+  channelPostId: string | null
+}
+
+export async function findPlannedPostByToken(
+  storeId: string,
+  token: string
+): Promise<PlannedPostTokenMatch | null> {
+  const cleanToken = token.trim()
+  if (!cleanToken) return null
+  const [row] = await getDb()
+    .select({
+      id: plannedPosts.id,
+      storeId: plannedPosts.storeId,
+      productId: plannedPosts.productId,
+      network: plannedPosts.network,
+      trackingToken: plannedPosts.trackingToken,
+      externalPostId: plannedPosts.externalPostId,
+      channelPostId: plannedPosts.channelPostId,
+    })
+    .from(plannedPosts)
+    .where(
+      and(
+        eq(plannedPosts.storeId, storeId),
+        eq(plannedPosts.trackingToken, cleanToken)
+      )
+    )
+    .limit(1)
+  return row ?? null
+}
+
+export type PostTokenAttribution = {
+  plannedPostId: string | null
+  channelPostId: string | null
+  productId: string | null
+  network: PlannedPostNetwork
+  source: "planned_post" | "channel_post"
+}
+
+export async function resolvePostTokenAttribution(
+  storeId: string,
+  token: string
+): Promise<PostTokenAttribution | null> {
+  const cleanToken = token.trim()
+  if (!cleanToken) return null
+  const db = getDb()
+
+  const planned = await findPlannedPostByToken(storeId, cleanToken)
+  if (planned) {
+    return {
+      plannedPostId: planned.id,
+      channelPostId: planned.channelPostId,
+      productId: planned.productId,
+      network: planned.network,
+      source: "planned_post",
+    }
+  }
+
+  const [channelPost] = await db
+    .select({
+      id: channelPosts.id,
+      productId: channelPosts.productId,
+    })
+    .from(channelPosts)
+    .where(
+      and(
+        eq(channelPosts.storeId, storeId),
+        eq(channelPosts.token, cleanToken)
+      )
+    )
+    .limit(1)
+
+  if (!channelPost) return null
+
+  const [linkedPlanned] = await db
+    .select({ id: plannedPosts.id })
+    .from(plannedPosts)
+    .where(
+      and(
+        eq(plannedPosts.storeId, storeId),
+        eq(plannedPosts.channelPostId, channelPost.id)
+      )
+    )
+    .limit(1)
+
+  return {
+    plannedPostId: linkedPlanned?.id ?? null,
+    channelPostId: channelPost.id,
+    productId: channelPost.productId,
+    network: "telegram",
+    source: "channel_post",
+  }
+}
+
+export async function recordPlannedPostVisit(input: {
+  storeId: string
+  token: string
+  visitorKey: string
+  customerId?: string | null
+  at?: Date
+}): Promise<{
+  recorded: boolean
+  plannedPostId: string | null
+  channelPostId: string | null
+  productId: string | null
+  network: PlannedPostNetwork | null
+}> {
+  const cleanToken = input.token.trim()
+  const cleanVisitorKey = input.visitorKey.trim()
+  if (!cleanToken || !cleanVisitorKey) {
+    return {
+      recorded: false,
+      plannedPostId: null,
+      channelPostId: null,
+      productId: null,
+      network: null,
+    }
+  }
+
+  const attribution = await resolvePostTokenAttribution(
+    input.storeId,
+    cleanToken
+  )
+  if (!attribution) {
+    return {
+      recorded: false,
+      plannedPostId: null,
+      channelPostId: null,
+      productId: null,
+      network: null,
+    }
+  }
+
+  const db = getDb()
+  const at = input.at ?? new Date()
+  let recorded = false
+
+  if (attribution.plannedPostId) {
+    await db
+      .insert(plannedPostVisits)
+      .values({
+        storeId: input.storeId,
+        plannedPostId: attribution.plannedPostId,
+        visitorKey: cleanVisitorKey,
+        customerId: input.customerId ?? null,
+        network: attribution.network,
+        firstVisitedAt: at,
+        lastVisitedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: [plannedPostVisits.plannedPostId, plannedPostVisits.visitorKey],
+        set: {
+          lastVisitedAt: sql`greatest(${plannedPostVisits.lastVisitedAt}, excluded.last_visited_at)`,
+          ...(input.customerId
+            ? {
+                customerId: sql`coalesce(${plannedPostVisits.customerId}, excluded.customer_id)`,
+              }
+            : {}),
+        },
+      })
+    recorded = true
+  }
+
+  if (attribution.channelPostId && input.customerId) {
+    await db
+      .insert(channelPostVisits)
+      .values({
+        postId: attribution.channelPostId,
+        customerId: input.customerId,
+        storeId: input.storeId,
+        firstVisitedAt: at,
+        lastVisitedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: [channelPostVisits.postId, channelPostVisits.customerId],
+        set: {
+          lastVisitedAt: sql`greatest(${channelPostVisits.lastVisitedAt}, excluded.last_visited_at)`,
+        },
+      })
+    recorded = true
+  }
+
+  return {
+    recorded,
+    plannedPostId: attribution.plannedPostId,
+    channelPostId: attribution.channelPostId,
+    productId: attribution.productId,
+    network: attribution.network,
+  }
+}
+
+export async function findOrderPlannedPostId(
+  tx: Transaction,
+  storeId: string,
+  customerId: string
+): Promise<string | null> {
+  const since = new Date(
+    Date.now() - CHANNEL_POST_ATTRIBUTION_DAYS * 86_400_000
+  )
+  const [visit] = await tx
+    .select({ plannedPostId: plannedPostVisits.plannedPostId })
+    .from(plannedPostVisits)
+    .where(
+      and(
+        eq(plannedPostVisits.storeId, storeId),
+        eq(plannedPostVisits.customerId, customerId),
+        gte(plannedPostVisits.lastVisitedAt, since)
+      )
+    )
+    .orderBy(desc(plannedPostVisits.lastVisitedAt))
+    .limit(1)
+  return visit?.plannedPostId ?? null
 }

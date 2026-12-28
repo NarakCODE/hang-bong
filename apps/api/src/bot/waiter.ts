@@ -18,6 +18,8 @@ import {
   getPublicStoreDelivery,
   getStorePaywayConfigDto,
   orderDrafts,
+  recordPlannedPostVisit,
+  resolvePostTokenAttribution,
   storeAcceptsKhqr,
   type Customer,
   type Store,
@@ -272,6 +274,7 @@ async function persistOrderDraftRecord(input: {
   fulfillmentMode: "delivery" | "pickup" | "digital"
   deliveryFeeMinor: number
   existingDraftId: string | null
+  plannedPostId?: string | null
 }): Promise<string | null> {
   const conversation = await findLatestCustomerChannelConversation(
     input.store.id,
@@ -310,6 +313,15 @@ async function persistOrderDraftRecord(input: {
       input.fulfillmentMode === "pickup" ? "pickup" : "delivery",
     note: null,
   })
+  if (input.plannedPostId) {
+    await db
+      .update(orderDrafts)
+      .set({ plannedPostId: input.plannedPostId, updatedAt: new Date() })
+      .where(
+        and(eq(orderDrafts.id, created.id), eq(orderDrafts.storeId, input.store.id))
+      )
+      .catch(() => undefined)
+  }
   return created.id
 }
 
@@ -691,12 +703,28 @@ export async function saveMiniAppDraftAndHandoff(input: {
   entitlement: { walletEnabled: boolean }
   customer: Customer
   items: ReadonlyArray<{ variantId: string; qty: number; note?: string }>
+  postToken?: string
 }): Promise<{ draftId: string | null; itemCount: number; stage: WaiterCheckoutState["stage"] }> {
-  const [catalog, delivery, tgContact] = await Promise.all([
+  const cleanPostToken = input.postToken?.trim()
+  const [catalog, delivery, tgContact, postAttribution] = await Promise.all([
     publicCatalog(input.store.id),
     getPublicStoreDelivery(input.store.id),
     findCustomerChannelContact(input.store.id, input.customer.id, "telegram"),
+    cleanPostToken
+      ? resolvePostTokenAttribution(input.store.id, cleanPostToken).catch(
+          () => null
+        )
+      : Promise.resolve(null),
   ])
+
+  if (cleanPostToken && postAttribution) {
+    await recordPlannedPostVisit({
+      storeId: input.store.id,
+      token: cleanPostToken,
+      visitorKey: `customer:${input.customer.id}`,
+      customerId: input.customer.id,
+    }).catch(() => undefined)
+  }
 
   const normalizedEntries: CartEntry[] = input.items.map((i) => ({
     variantId: i.variantId,
@@ -751,6 +779,7 @@ export async function saveMiniAppDraftAndHandoff(input: {
     deliveryFeeMinor:
       initialMode === "delivery" ? deliveryChoice.deliveryFeeMinor : 0,
     existingDraftId: screen?.waiter?.draftId ?? null,
+    plannedPostId: postAttribution?.plannedPostId ?? null,
   })
 
   const baseWaiter: WaiterCheckoutState = {

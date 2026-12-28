@@ -16,7 +16,10 @@ export const keywordRuleSchema = z.object({
   replyText: z.string().trim().min(1).max(1500),
   productId: z.string().uuid().nullable().default(null),
   attachStorefrontButton: z.boolean().default(false),
+  externalPostId: z.string().trim().max(128).nullable().optional(),
+  plannedPostId: z.uuid().nullable().optional(),
 })
+export const keywordAutoReplyRuleSchema = keywordRuleSchema
 export type KeywordRule = z.infer<typeof keywordRuleSchema>
 
 export const unpaidReminderConfigSchema = z.object({
@@ -54,6 +57,7 @@ export const liveCommentCaptureConfigSchema = z.object({
     ),
   replyToKeywordComments: z.boolean().default(true),
   replyToAllComments: z.boolean().default(false),
+  surfaceUnmatchedComments: z.boolean().default(true),
   defaultReplyTemplate: z
     .string()
     .trim()
@@ -65,33 +69,117 @@ export type LiveCommentCaptureConfig = z.infer<
   typeof liveCommentCaptureConfigSchema
 >
 
+export type KhmerBuyingIntentPreset = KeywordRule & {
+  name: string
+  nameKm: string
+}
+
+export const KHMER_BUYING_INTENT_PRESETS: readonly KhmerBuyingIntentPreset[] = [
+  {
+    id: "kh-price-inquiry",
+    name: "Price Inquiry",
+    nameKm: "សួរតម្លៃ",
+    enabled: true,
+    matchType: "contains",
+    keywords: ["តម្លៃ", "ប៉ុន្មាន", "price", "how much"],
+    replyText:
+      "សួស្តីបង! សូមចុចតំណខាងក្រោមដើម្បីមើលតម្លៃ និងទំហំលម្អិត។ Hi! Tap below to view exact pricing and variants.",
+    productId: null,
+    attachStorefrontButton: true,
+    externalPostId: null,
+    plannedPostId: null,
+  },
+  {
+    id: "kh-order-intent",
+    name: "Order Intent",
+    nameKm: "ចង់កម្មង់",
+    enabled: true,
+    matchType: "contains",
+    keywords: ["យក", "កម្មង់", "order", "buy"],
+    replyText:
+      "អរគុណបង! សូមផ្ញើកូដទំនិញ ឬចុចតំណខាងក្រោមដើម្បីកម្មង់ភ្លាមៗ។ Thank you! Tap below or reply with the item code to order.",
+    productId: null,
+    attachStorefrontButton: true,
+    externalPostId: null,
+    plannedPostId: null,
+  },
+  {
+    id: "kh-stock-check",
+    name: "Stock Check",
+    nameKm: "សួរស្តុក",
+    enabled: true,
+    matchType: "contains",
+    keywords: ["មានស្តុក", "នៅសល់", "stock", "available"],
+    replyText:
+      "មានស្តុកបង! សូមចុចតំណខាងក្រោមដើម្បីពិនិត្យចំនួនស្តុកផ្ទាល់។ In stock now — tap below to check live availability.",
+    productId: null,
+    attachStorefrontButton: true,
+    externalPostId: null,
+    plannedPostId: null,
+  },
+  {
+    id: "kh-delivery-info",
+    name: "Delivery Info",
+    nameKm: "ព័ត៌មានដឹកជញ្ជូន",
+    enabled: true,
+    matchType: "contains",
+    keywords: ["ដឹកជញ្ជូន", "delivery", "shipping"],
+    replyText:
+      "ខាងហាងដឹកជញ្ជូនទូទាំងប្រទេស (ភ្នំពេញថ្ងៃតែមួយ និងតាមខេត្ត 1-2 ថ្ងៃ)។ Same-day delivery in Phnom Penh & 1-2 days nationwide.",
+    productId: null,
+    attachStorefrontButton: false,
+    externalPostId: null,
+    plannedPostId: null,
+  },
+]
+
+function matchesKeywordRule(
+  rule: KeywordRule,
+  trimmed: string,
+  lower: string
+): boolean {
+  if (!rule.enabled || rule.keywords.length === 0) return false
+  for (const kw of rule.keywords) {
+    const candidate = kw.trim()
+    if (!candidate) continue
+    if (rule.matchType === "exact") {
+      if (lower === candidate.toLowerCase()) return true
+    } else if (rule.matchType === "contains") {
+      if (lower.includes(candidate.toLowerCase())) return true
+    } else if (rule.matchType === "regex") {
+      if (candidate.length > 64) continue
+      try {
+        const re = new RegExp(candidate, "i")
+        if (re.test(trimmed)) return true
+      } catch {
+        // Ignore malformed user regex patterns safely.
+      }
+    }
+  }
+  return false
+}
+
 export function matchKeywordAutoReply(
   rules: readonly KeywordRule[],
-  text: string
+  text: string,
+  context?: { externalPostId?: string | null }
 ): KeywordRule | null {
   const trimmed = text.trim()
   if (!trimmed || rules.length === 0) return null
   const lower = trimmed.toLowerCase()
+  const contextPostId = context?.externalPostId?.trim() || null
 
-  for (const rule of rules) {
-    if (!rule.enabled || rule.keywords.length === 0) continue
-    for (const kw of rule.keywords) {
-      const candidate = kw.trim()
-      if (!candidate) continue
-      if (rule.matchType === "exact") {
-        if (lower === candidate.toLowerCase()) return rule
-      } else if (rule.matchType === "contains") {
-        if (lower.includes(candidate.toLowerCase())) return rule
-      } else if (rule.matchType === "regex") {
-        if (candidate.length > 64) continue
-        try {
-          const re = new RegExp(candidate, "i")
-          if (re.test(trimmed)) return rule
-        } catch {
-          // Ignore malformed user regex patterns safely.
-        }
+  if (contextPostId) {
+    for (const rule of rules) {
+      if (rule.externalPostId?.trim() === contextPostId) {
+        if (matchesKeywordRule(rule, trimmed, lower)) return rule
       }
     }
+  }
+
+  for (const rule of rules) {
+    if (rule.externalPostId?.trim()) continue
+    if (matchesKeywordRule(rule, trimmed, lower)) return rule
   }
   return null
 }
@@ -119,6 +207,7 @@ export const storeGrowthConfigSchema = z.object({
       "Got your order {{itemsSummary}}! Tap the link below to confirm quantity and pay quickly.",
     replyToKeywordComments: true,
     replyToAllComments: false,
+    surfaceUnmatchedComments: true,
     defaultReplyTemplate:
       "Thanks for commenting! Please check your inbox for details.",
   })),

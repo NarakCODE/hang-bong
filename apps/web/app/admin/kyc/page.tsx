@@ -267,7 +267,7 @@ export default function AdminKycPage() {
               <section
                 key={activeSubmission.id}
                 aria-label="KYC submission details"
-                className="flex min-w-0 flex-col gap-6 rounded-2xl surface-card p-5 transition-[opacity,filter] duration-200 ease-out motion-reduce:transition-none md:p-6 lg:col-span-7 starting:opacity-0 starting:blur-xs"
+                className="flex min-w-0 flex-col gap-6 rounded-2xl surface-card p-5 transition-opacity duration-150 ease-out motion-reduce:transition-none md:p-6 lg:col-span-7 starting:opacity-0"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">

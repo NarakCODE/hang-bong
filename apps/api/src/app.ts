@@ -55,6 +55,7 @@ import { registerDeliveryRoutes } from "./modules/delivery/routes.js"
 import { registerFinanceRoutes } from "./modules/finance/routes.js"
 import { registerGrowthRoutes } from "./modules/growth/routes.js"
 import { registerInboxRoutes, registerPublicPayRoutes } from "./modules/inbox/routes.js"
+import { registerLiveRoutes } from "./modules/live/routes.js"
 import { registerManualQrRoutes } from "./modules/manual-qr/routes.js"
 import { isAllowedMcpCorsOrigin } from "./modules/mcp/pure.js"
 import { registerMcpRoutes } from "./modules/mcp/routes.js"
@@ -455,6 +456,7 @@ export async function buildApp(options?: {
   await registerRealtimeRoutes(app)
   await registerWebhookRoutes(app)
   await registerGrowthRoutes(app)
+  await registerLiveRoutes(app)
   await registerSyncRoutes(app)
   await registerTmaAdminRoutes(app)
   await registerMcpRoutes(app)

@@ -255,11 +255,21 @@ async function processClaimedInboundEvent(
     inboundEvent.provider === "messenger" ||
     inboundEvent.provider === "instagram"
   ) {
+    const metadata = connWithCred.connection.metadataJson as
+      | Record<string, unknown>
+      | undefined
+    const linkedPageId =
+      inboundEvent.provider === "instagram" &&
+      typeof metadata?.linkedPageId === "string" &&
+      metadata.linkedPageId
+        ? metadata.linkedPageId
+        : connWithCred.connection.externalAccountId
     return processClaimedMessengerInboundEvent(inboundEvent, ctx, {
       ...DEFAULT_MESSENGER_INBOUND_DEPS,
       commentDeps: {
         accessToken,
         pageId: connWithCred.connection.externalAccountId,
+        dmPageId: linkedPageId,
       },
     })
   }

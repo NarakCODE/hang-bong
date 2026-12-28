@@ -6,6 +6,7 @@ import { StorefrontUnavailable } from "@/components/storefront/storefront-unavai
 import { loadPublicStorefront } from "@/lib/api/storefront"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { resolveShopLink } from "@/lib/shop-link"
+import { readQueryParam } from "@/lib/storefront-post-tracking"
 
 const getCachedStorefront = cache((slug: string) => loadPublicStorefront(slug))
 
@@ -63,6 +64,8 @@ export default async function StorefrontPage({
     <MiniAppStorefront
       data={loaded.data}
       linkTarget={resolveShopLink(loaded.data.products, query)}
+      postToken={readQueryParam(query, "post")}
+      draftId={readQueryParam(query, "draft")}
     />
   )
 }

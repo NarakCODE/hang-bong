@@ -50,12 +50,12 @@ const styles = sortCx({
   overlay: "group/drawer fixed inset-x-0 top-0 z-100 flex h-(--visual-viewport-height) p-2 sm:p-3",
   backdrop: [
     "absolute inset-0 bg-black/40",
-    "transition-opacity duration-300 ease-out",
+    "transition-opacity duration-300 ease-out group-data-[exiting]/drawer:duration-200",
     "group-data-[entering]/drawer:opacity-0 group-data-[exiting]/drawer:opacity-0",
   ].join(" "),
   modal: [
     "relative flex w-full flex-col outline-none",
-    "transform-gpu transition-[translate,filter,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+    "transform-gpu transition-[translate,filter,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-[exiting]:duration-200",
     "motion-safe:data-[entering]:blur-[4px] motion-safe:data-[exiting]:blur-[4px]",
     "motion-reduce:data-[entering]:opacity-0 motion-reduce:data-[exiting]:opacity-0",
   ].join(" "),

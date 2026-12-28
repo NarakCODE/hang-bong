@@ -29,7 +29,7 @@
   "dependencies": {
     "@hangbong/contracts": "workspace:*",
     "@hangbong/location": "workspace:*",
-    "argon2": "^0.44.0",
+    "argon2": "^0.45.3",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.16.3"
   },

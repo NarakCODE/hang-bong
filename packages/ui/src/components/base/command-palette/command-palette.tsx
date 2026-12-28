@@ -254,12 +254,12 @@ export function CommandPalette({
     >
       <div
         aria-hidden
-        className="absolute inset-0 bg-black/20 transition-opacity duration-150 ease-out group-data-[entering]/palette:opacity-0 group-data-[exiting]/palette:opacity-0"
+        className="absolute inset-0 bg-black/20 transition-opacity duration-200 ease-out group-data-[entering]/palette:opacity-0 group-data-[exiting]/palette:duration-150 group-data-[exiting]/palette:opacity-0"
       />
       <AriaModal
         className={cx(
           "relative flex max-h-[min(520px,76vh)] w-full max-w-[520px] flex-col outline-none",
-          "transition-[opacity,translate,scale,filter] duration-200 ease-out",
+          "transition-[opacity,translate,scale,filter] duration-200 ease-out data-[exiting]:duration-150",
           "data-[entering]:opacity-0 data-[exiting]:opacity-0",
           "motion-safe:data-[entering]:translate-y-2.5 motion-safe:data-[entering]:scale-[0.98] motion-safe:data-[entering]:blur-[4px]",
           "motion-safe:data-[exiting]:translate-y-2 motion-safe:data-[exiting]:scale-[0.98] motion-safe:data-[exiting]:blur-[3px]",
@@ -333,7 +333,7 @@ export function CommandPalette({
                     onAction?.(key);
                   }}
                   renderEmptyState={() => (
-                    <div className="flex min-h-28 flex-col items-center justify-center gap-1 px-4 text-center text-body-medium text-text-tertiary transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0">
+                    <div className="flex min-h-28 flex-col items-center justify-center gap-1 px-4 text-center text-body-medium text-text-tertiary transition-opacity duration-150 ease-out starting:opacity-0">
                       {localize(emptyState)}
                     </div>
                   )}
@@ -394,8 +394,8 @@ export function CommandPaletteItem({ icon: Icon, description, shortcut, classNam
       textValue={props.textValue ?? (typeof children === "string" ? children : undefined)}
       className={cx(
         // The highlight is the palette's gliding layer behind the list, so rows stay transparent.
+        // Rows appear with the panel (Hard Rules #1 & #2: one entrance per container, no per-row animation on keyboard UI).
         "flex w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-2lg px-2 py-1.5 text-start outline-none",
-        "transition-[opacity,translate] duration-200 ease-out starting:opacity-0 motion-safe:starting:translate-y-1",
         "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
         className,
       )}
@@ -426,7 +426,7 @@ export function CommandPaletteSection({ title, className, children }: CommandPal
   return (
     <AriaMenuSection className={cx("flex flex-col gap-0.5 [&:not(:first-child)]:pt-1.5", className)}>
       {title ? (
-        <AriaHeader className="px-2 pt-1 pb-0.5 text-body-2-medium text-text-tertiary transition-opacity duration-200 ease-out starting:opacity-0">
+        <AriaHeader className="px-2 pt-1 pb-0.5 text-body-2-medium text-text-tertiary">
           {title}
         </AriaHeader>
       ) : null}
