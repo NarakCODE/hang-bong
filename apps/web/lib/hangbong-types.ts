@@ -360,6 +360,7 @@ export const NAV_LABELS: Record<
   Locale,
   {
     inbox: string
+    live: string
     overview: string
     orders: string
     customers: string
@@ -380,6 +381,7 @@ export const NAV_LABELS: Record<
 > = {
   en: {
     inbox: "Inbox",
+    live: "Live",
     overview: "Overview",
     orders: "Orders",
     customers: "Customers",
@@ -399,6 +401,7 @@ export const NAV_LABELS: Record<
   },
   km: {
     inbox: "ប្រអប់សារ",
+    live: "លក់ផ្ទាល់",
     overview: "ទិដ្ឋភាពទូទៅ",
     orders: "ការបញ្ជាទិញ",
     customers: "អតិថិជន",

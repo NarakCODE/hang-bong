@@ -21,6 +21,7 @@ export type PageSearchGroupId =
 
 export type PageSearchIconId =
   | "inbox"
+  | "live"
   | "overview"
   | "orders"
   | "customers"
@@ -134,6 +135,25 @@ export function buildMerchantPageSearchGroups(input: {
     badgeTone: "blue",
     keywords: ["inbox", "chat", "dm", "telegram", "messenger", "messages", "khqr"],
   })
+  addPage(
+    hasStorePermission(role, "orders:view") ||
+      hasStorePermission(role, "catalog:edit"),
+    {
+      id: "page-live",
+      titleEn: labelsEn.live,
+      titleKm: labelsKm.live,
+      href: "/dashboard/live",
+      icon: "live",
+      keywords: [
+        "live",
+        "live selling",
+        "comments",
+        "facebook live",
+        "instagram live",
+        "stock hold",
+      ],
+    }
+  )
   addPage(true, {
     id: "page-notifications",
     titleEn: "Notifications",

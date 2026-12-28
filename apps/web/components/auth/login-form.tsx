@@ -13,6 +13,7 @@ import { PasswordField } from "@/components/auth/password-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { ActionForm } from "@/components/ui/action-form"
 import { TextNextLink } from "@/components/ui/links"
+import { StepSwap } from "@/components/ui/step-swap"
 import { signInAction, type LoginFormState } from "@/lib/auth/actions"
 import {
   TURNSTILE_MISSING_MESSAGE,
@@ -151,140 +152,146 @@ export function LoginForm({
     <AuthShell
       mainLabel={state.mfaRequired ? "Two-factor verification" : "Sign in"}
     >
-      <AuthHeading
-        title={state.mfaRequired ? "Verification code" : "Sign in to HangBong"}
-        hintId={state.mfaRequired ? "login-mfa-hint" : undefined}
+      <StepSwap
+        activeKey={state.mfaRequired ? "mfa" : "credentials"}
+        direction={state.mfaRequired ? 1 : -1}
+        variant="step"
       >
-        {state.mfaRequired
-          ? "Enter the 6-digit code from your authenticator app."
-          : invite
-            ? `Sign in with ${invite.email} to join ${invite.storeName}.`
-            : "Your orders, stock and chats are waiting."}
-      </AuthHeading>
+        <AuthHeading
+          title={state.mfaRequired ? "Verification code" : "Sign in to HangBong"}
+          hintId={state.mfaRequired ? "login-mfa-hint" : undefined}
+        >
+          {state.mfaRequired
+            ? "Enter the 6-digit code from your authenticator app."
+            : invite
+              ? `Sign in with ${invite.email} to join ${invite.storeName}.`
+              : "Your orders, stock and chats are waiting."}
+        </AuthHeading>
 
-      {expired ? (
-        <AuthNotice className="mt-4">
-          Your session ended. Sign in again.
-        </AuthNotice>
-      ) : null}
-
-      {resetSuccess && !state.mfaRequired ? (
-        <AuthNotice tone="success" className="mt-4">
-          Your password was updated. Sign in with your new password.
-        </AuthNotice>
-      ) : null}
-
-      {oauthError && !state.mfaRequired ? (
-        <AuthNotice tone="error" className="mt-4">
-          {oauthError}
-        </AuthNotice>
-      ) : null}
-
-      <div role="status" className="sr-only">
-        {pending && state.mfaRequired ? "Verifying code…" : ""}
-      </div>
-
-      <ActionForm
-        ref={formRef}
-        className="mt-6 flex flex-col gap-4"
-        action={formAction}
-        noValidate={Boolean(state.mfaRequired)}
-        onSubmit={handleSubmit}
-      >
-        {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
-
-        {state.mfaRequired ? (
-          <div className="transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0">
-            <input
-              type="hidden"
-              name="challengeToken"
-              value={state.challengeToken ?? ""}
-            />
-            <AuthCodeField
-              align="start"
-              value={mfaCode}
-              onChange={(next) => {
-                setMfaCode(next)
-                if (localMfaError) setLocalMfaError(null)
-                if (state.error) setDismissedServerError(true)
-              }}
-              errorMessage={activeMfaError}
-              describedBy="login-mfa-hint"
-              boxesRef={mfaBoxesRef}
-              autoFocus={Boolean(initialChallengeToken)}
-            />
-          </div>
-        ) : (
-          <>
-            <Input
-              label="Work email"
-              name="email"
-              type="email"
-              leadingIcon={RiMailLine}
-              validationBehavior="aria"
-              autoComplete="email"
-              placeholder="name@company.com"
-              value={email}
-              onChange={(next) => {
-                setEmail(next)
-                setClientErrors((prev) => ({ ...prev, email: undefined }))
-              }}
-              isRequired
-              isInvalid={Boolean(clientErrors.email)}
-              errorMessage={clientErrors.email}
-            />
-            <div className="relative">
-              <PasswordField
-                label="Password"
-                name="password"
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(next) => {
-                  setPassword(next)
-                  setClientErrors((prev) => ({ ...prev, password: undefined }))
-                }}
-                isRequired
-                isInvalid={Boolean(passwordError)}
-                errorMessage={passwordError}
-              />
-              {/* After the input in the tab order, beside the label on screen. */}
-              <TextNextLink
-                href="/forgot-password"
-                variant="secondary"
-                className="absolute top-0 right-0 text-body-regular"
-              >
-                Forgot password?
-              </TextNextLink>
-            </div>
-          </>
-        )}
-
-        {!state.mfaRequired ? (
-          <TurnstileWidget
-            action="login"
-            onTokenChange={handleTurnstileTokenChange}
-            resetSignal={turnstileResetSignal}
-            errorMessage={turnstileError}
-          />
+        {expired ? (
+          <AuthNotice className="mt-4">
+            Your session ended. Sign in again.
+          </AuthNotice>
         ) : null}
 
-        <LoadingButton type="submit" isLoading={pending} className="w-full">
-          {state.mfaRequired ? "Verify" : "Sign in"}
-        </LoadingButton>
-      </ActionForm>
+        {resetSuccess && !state.mfaRequired ? (
+          <AuthNotice tone="success" className="mt-4">
+            Your password was updated. Sign in with your new password.
+          </AuthNotice>
+        ) : null}
 
-      {state.mfaRequired ? null : (
-        <>
-          <OAuthButtons
-            nextPath={nextPath}
-            google={googleEnabled}
-            telegram={telegramEnabled}
-            facebook={facebookEnabled}
-          />
-          <AuthSwitchLine mode="signin" nextPath={nextPath} />
-        </>
-      )}
+        {oauthError && !state.mfaRequired ? (
+          <AuthNotice tone="error" className="mt-4">
+            {oauthError}
+          </AuthNotice>
+        ) : null}
+
+        <div role="status" className="sr-only">
+          {pending && state.mfaRequired ? "Verifying code…" : ""}
+        </div>
+
+        <ActionForm
+          ref={formRef}
+          className="mt-6 flex flex-col gap-4"
+          action={formAction}
+          noValidate={Boolean(state.mfaRequired)}
+          onSubmit={handleSubmit}
+        >
+          {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
+
+          {state.mfaRequired ? (
+            <div>
+              <input
+                type="hidden"
+                name="challengeToken"
+                value={state.challengeToken ?? ""}
+              />
+              <AuthCodeField
+                align="start"
+                value={mfaCode}
+                onChange={(next) => {
+                  setMfaCode(next)
+                  if (localMfaError) setLocalMfaError(null)
+                  if (state.error) setDismissedServerError(true)
+                }}
+                errorMessage={activeMfaError}
+                describedBy="login-mfa-hint"
+                boxesRef={mfaBoxesRef}
+                autoFocus={Boolean(initialChallengeToken)}
+              />
+            </div>
+          ) : (
+            <>
+              <Input
+                label="Work email"
+                name="email"
+                type="email"
+                leadingIcon={RiMailLine}
+                validationBehavior="aria"
+                autoComplete="email"
+                placeholder="name@company.com"
+                value={email}
+                onChange={(next) => {
+                  setEmail(next)
+                  setClientErrors((prev) => ({ ...prev, email: undefined }))
+                }}
+                isRequired
+                isInvalid={Boolean(clientErrors.email)}
+                errorMessage={clientErrors.email}
+              />
+              <div className="relative">
+                <PasswordField
+                  label="Password"
+                  name="password"
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(next) => {
+                    setPassword(next)
+                    setClientErrors((prev) => ({ ...prev, password: undefined }))
+                  }}
+                  isRequired
+                  isInvalid={Boolean(passwordError)}
+                  errorMessage={passwordError}
+                />
+                {/* After the input in the tab order, beside the label on screen. */}
+                <TextNextLink
+                  href="/forgot-password"
+                  variant="secondary"
+                  className="absolute top-0 right-0 text-body-regular"
+                >
+                  Forgot password?
+                </TextNextLink>
+              </div>
+            </>
+          )}
+
+          {!state.mfaRequired ? (
+            <TurnstileWidget
+              action="login"
+              onTokenChange={handleTurnstileTokenChange}
+              resetSignal={turnstileResetSignal}
+              errorMessage={turnstileError}
+            />
+          ) : null}
+
+          <LoadingButton type="submit" isLoading={pending} className="w-full">
+            {state.mfaRequired ? "Verify" : "Sign in"}
+          </LoadingButton>
+        </ActionForm>
+
+        {state.mfaRequired ? null : (
+          <>
+            <OAuthButtons
+              nextPath={nextPath}
+              google={googleEnabled}
+              telegram={telegramEnabled}
+              facebook={facebookEnabled}
+            />
+            <AuthSwitchLine mode="signin" nextPath={nextPath} />
+          </>
+        )}
+      </StepSwap>
     </AuthShell>
   )
 }

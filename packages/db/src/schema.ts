@@ -28,6 +28,11 @@ import type {
   DeliveryFeeCollectionMode,
   DeliveryFeeSource,
   DeliveryZoneCoverageDto,
+  LiveCaptureStatus,
+  LiveCommentProvider,
+  LiveMatchedItem,
+  LiveSessionPlatform,
+  LiveSessionStatus,
   OnboardingMeta,
   OrderDraftItem,
   OrderFulfillmentMode,
@@ -607,6 +612,7 @@ export const stores = pgTable(
             "Got your order {{itemsSummary}}! Tap the link below to confirm quantity and pay quickly.",
           replyToKeywordComments: true,
           replyToAllComments: false,
+          surfaceUnmatchedComments: true,
           defaultReplyTemplate:
             "Thanks for commenting! Please check your inbox for details.",
         },
@@ -1315,6 +1321,10 @@ export const plannedPosts = pgTable(
     channelPostId: uuid("channel_post_id").references(() => channelPosts.id, {
       onDelete: "set null",
     }),
+    trackingToken: text("tracking_token")
+      .notNull()
+      .default(sql`left(replace(gen_random_uuid()::text, '-', ''), 16)`),
+    externalPostId: text("external_post_id"),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -1331,6 +1341,51 @@ export const plannedPosts = pgTable(
       .where(sql`${table.status} IN ('scheduled', 'publishing')`),
     index("planned_posts_product_idx").on(table.productId),
     index("planned_posts_channel_post_idx").on(table.channelPostId),
+    uniqueIndex("planned_posts_store_tracking_token_uidx").on(
+      table.storeId,
+      table.trackingToken
+    ),
+    index("planned_posts_store_external_post_idx")
+      .on(table.storeId, table.externalPostId)
+      .where(sql`${table.externalPostId} IS NOT NULL`),
+  ]
+)
+
+/** Cross-platform visits to a planned post tracking link (?post=token). */
+export const plannedPostVisits = pgTable(
+  "planned_post_visits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    plannedPostId: uuid("planned_post_id")
+      .notNull()
+      .references(() => plannedPosts.id, { onDelete: "cascade" }),
+    visitorKey: text("visitor_key").notNull(),
+    customerId: uuid("customer_id").references(() => customers.id, {
+      onDelete: "set null",
+    }),
+    network: text("network").$type<PlannedPostNetwork>().notNull(),
+    firstVisitedAt: timestamp("first_visited_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastVisitedAt: timestamp("last_visited_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("planned_post_visits_post_visitor_uidx").on(
+      table.plannedPostId,
+      table.visitorKey
+    ),
+    index("planned_post_visits_store_post_idx").on(
+      table.storeId,
+      table.plannedPostId
+    ),
+    index("planned_post_visits_store_customer_idx")
+      .on(table.storeId, table.customerId, table.lastVisitedAt.desc())
+      .where(sql`${table.customerId} IS NOT NULL`),
   ]
 )
 
@@ -2059,6 +2114,9 @@ export const orders = pgTable(
     channelPostId: uuid("channel_post_id").references(() => channelPosts.id, {
       onDelete: "set null",
     }),
+    plannedPostId: uuid("planned_post_id").references(() => plannedPosts.id, {
+      onDelete: "set null",
+    }),
     paymentMethod: paymentMethodEnum("payment_method").notNull(),
     currency: currencyEnum("currency").notNull(),
     subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
@@ -2185,6 +2243,9 @@ export const orders = pgTable(
     index("orders_channel_post_idx")
       .on(table.channelPostId)
       .where(sql`${table.channelPostId} IS NOT NULL`),
+    index("orders_store_planned_post_idx")
+      .on(table.storeId, table.plannedPostId)
+      .where(sql`${table.plannedPostId} IS NOT NULL`),
     index("orders_store_parcel_printed_idx").on(
       table.storeId,
       table.parcelLabelPrintedAt,
@@ -2407,7 +2468,8 @@ export const stockReservations = pgTable(
     storeId: uuid("store_id")
       .notNull()
       .references(() => stores.id, { onDelete: "restrict" }),
-    orderId: uuid("order_id").notNull(),
+    orderId: uuid("order_id"),
+    orderDraftId: uuid("order_draft_id"),
     variantId: uuid("variant_id").notNull(),
     digitalStockItemId: uuid("digital_stock_item_id"),
     qty: integer("qty").notNull(),
@@ -2423,6 +2485,9 @@ export const stockReservations = pgTable(
       table.storeId,
       table.orderId
     ),
+    index("stock_reservations_store_draft_idx")
+      .on(table.storeId, table.orderDraftId)
+      .where(sql`${table.orderDraftId} IS NOT NULL`),
     uniqueIndex("stock_res_active_digital_uidx")
       .on(table.digitalStockItemId)
       .where(
@@ -2433,6 +2498,11 @@ export const stockReservations = pgTable(
       columns: [table.storeId, table.orderId],
       foreignColumns: [orders.storeId, orders.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "stock_res_order_draft_store_fk",
+      columns: [table.storeId, table.orderDraftId],
+      foreignColumns: [orderDrafts.storeId, orderDrafts.id],
+    }).onDelete("cascade"),
     foreignKey({
       name: "stock_res_variant_store_fk",
       columns: [table.storeId, table.variantId],
@@ -2448,6 +2518,10 @@ export const stockReservations = pgTable(
       ],
     }).onDelete("restrict"),
     check("stock_reservations_qty_check", sql`${table.qty} > 0`),
+    check(
+      "stock_reservations_target_check",
+      sql`${table.orderId} IS NOT NULL OR ${table.orderDraftId} IS NOT NULL`
+    ),
   ]
 )
 
@@ -2744,6 +2818,45 @@ export const quickReplies = pgTable(
   ]
 )
 
+export const liveSessions = pgTable(
+  "live_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    platform: text("platform").$type<LiveSessionPlatform>().notNull(),
+    externalVideoId: text("external_video_id"),
+    status: text("status")
+      .$type<LiveSessionStatus>()
+      .notNull()
+      .default("active"),
+    reservationTtlMinutes: integer("reservation_ttl_minutes")
+      .notNull()
+      .default(15),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("live_sessions_store_status_started_idx").on(
+      table.storeId,
+      table.status,
+      table.startedAt.desc()
+    ),
+    index("live_sessions_store_video_idx")
+      .on(table.storeId, table.externalVideoId)
+      .where(sql`${table.externalVideoId} IS NOT NULL`),
+  ]
+)
+
 export const orderDrafts = pgTable(
   "order_drafts",
   {
@@ -2751,8 +2864,15 @@ export const orderDrafts = pgTable(
     storeId: uuid("store_id")
       .notNull()
       .references(() => stores.id, { onDelete: "restrict" }),
-    conversationId: uuid("conversation_id").notNull(),
+    conversationId: uuid("conversation_id"),
     customerId: uuid("customer_id").notNull(),
+    plannedPostId: uuid("planned_post_id").references(() => plannedPosts.id, {
+      onDelete: "set null",
+    }),
+    liveSessionId: uuid("live_session_id").references(() => liveSessions.id, {
+      onDelete: "set null",
+    }),
+    externalUserId: text("external_user_id"),
     createdByUserId: uuid("created_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -2807,6 +2927,7 @@ export const orderDrafts = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("order_drafts_store_id_id_uq").on(table.storeId, table.id),
     index("order_drafts_store_conv_created_idx").on(
       table.storeId,
       table.conversationId,
@@ -2817,6 +2938,14 @@ export const orderDrafts = pgTable(
       table.status,
       table.createdAt.desc()
     ),
+    index("order_drafts_store_planned_post_idx")
+      .on(table.storeId, table.plannedPostId)
+      .where(sql`${table.plannedPostId} IS NOT NULL`),
+    index("order_drafts_store_live_buyer_idx")
+      .on(table.storeId, table.liveSessionId, table.externalUserId)
+      .where(
+        sql`${table.liveSessionId} IS NOT NULL AND ${table.status} = 'draft'`
+      ),
     uniqueIndex("order_drafts_confirmed_order_uidx")
       .on(table.confirmedOrderId)
       .where(sql`${table.confirmedOrderId} IS NOT NULL`),
@@ -2853,6 +2982,54 @@ export const orderDrafts = pgTable(
     check(
       "order_drafts_totals_check",
       sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.courierPayableFeeMinor} >= 0 AND (${table.manualDeliveryFeeMinor} IS NULL OR ${table.manualDeliveryFeeMinor} >= 0) AND ${table.totalMinor} >= 0`
+    ),
+  ]
+)
+
+export const liveCommentCaptures = pgTable(
+  "live_comment_captures",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    liveSessionId: uuid("live_session_id").references(() => liveSessions.id, {
+      onDelete: "set null",
+    }),
+    provider: text("provider").$type<LiveCommentProvider>().notNull(),
+    externalPostId: text("external_post_id"),
+    externalCommentId: text("external_comment_id").notNull(),
+    externalUserId: text("external_user_id").notNull(),
+    buyerName: text("buyer_name").notNull(),
+    commentText: text("comment_text").notNull(),
+    status: text("status").$type<LiveCaptureStatus>().notNull(),
+    matchedItemsJson: jsonb("matched_items_json")
+      .$type<LiveMatchedItem[]>()
+      .notNull()
+      .default([]),
+    orderDraftId: uuid("order_draft_id").references(() => orderDrafts.id, {
+      onDelete: "set null",
+    }),
+    phoneHidden: boolean("phone_hidden").notNull().default(false),
+    repliedAt: timestamp("replied_at", { withTimezone: true }),
+    replyText: text("reply_text"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("live_comment_captures_store_provider_comment_uidx").on(
+      table.storeId,
+      table.provider,
+      table.externalCommentId
+    ),
+    index("live_comment_captures_store_session_created_idx").on(
+      table.storeId,
+      table.liveSessionId,
+      table.createdAt.desc()
+    ),
+    index("live_comment_captures_store_status_created_idx").on(
+      table.storeId,
+      table.status,
+      table.createdAt.desc()
     ),
   ]
 )
@@ -3532,3 +3709,6 @@ export type StoreSyncAction = typeof storeSyncActions.$inferSelect
 export type StoreWebhook = typeof storeWebhooks.$inferSelect
 export type StoreWebhookDelivery = typeof storeWebhookDeliveries.$inferSelect
 export type IdempotencyKey = typeof idempotencyKeys.$inferSelect
+export type PlannedPostVisit = typeof plannedPostVisits.$inferSelect
+export type LiveSession = typeof liveSessions.$inferSelect
+export type LiveCommentCapture = typeof liveCommentCaptures.$inferSelect

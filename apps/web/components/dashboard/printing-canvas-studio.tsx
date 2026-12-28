@@ -543,7 +543,7 @@ export function PrintingCanvasStudio({
           data-canvas-ui
           role="group"
           aria-label={isKm ? "ឧបករណ៍ផ្ទាំងរចនា" : "Canvas controls"}
-          className="absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] origin-bottom -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97]"
+          className="absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] origin-bottom -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-button-default bg-background-full/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97]"
         >
           <span className="max-w-36 truncate ps-1.5 text-body-medium text-text-primary max-sm:hidden">
             {DOC_TYPE_LABELS[selectedBoard]}
@@ -603,7 +603,7 @@ export function PrintingCanvasStudio({
         <aside
           data-canvas-ui
           aria-label="Print options"
-          className="flex w-80 max-w-full shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
+          className="flex w-80 max-w-full shrink-0 origin-right flex-col border-s border-border-button-default bg-background-full transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 starting:opacity-0 motion-safe:starting:translate-x-4"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-button-default px-4 py-3">
             <div className="flex min-w-0 flex-col">

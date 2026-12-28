@@ -1,7 +1,27 @@
+import type { CSSProperties, ReactNode } from "react"
 import Image from "next/image"
 
 import { cx } from "@workspace/ui/utils/cx"
 import { QR_PATH, QR_SIZE } from "@/components/marketing/demo-qr"
+
+export type MotionVarName =
+  | "--delay"
+  | "--enter-x"
+  | "--enter-y"
+  | "--enter-dur"
+  | "--exit-x"
+  | "--exit-y"
+  | "--exit-dur"
+  | "--bubble-dur"
+  | "--bubble-y"
+  | "--bubble-scale"
+
+/** Typed CSS custom properties for marketing choreography classes in globals.css. */
+export function motionVars(
+  vars: Partial<Record<MotionVarName, string>>
+): CSSProperties {
+  return vars as CSSProperties
+}
 
 const PHOTOS = {
   shophouse: { src: "/editorial/auth-shophouse-dusk.jpg", w: 1530, h: 2720 },
@@ -132,7 +152,7 @@ export function LandingHeading({
   isKm: boolean
   id?: string
   className?: string
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return (
     <h2

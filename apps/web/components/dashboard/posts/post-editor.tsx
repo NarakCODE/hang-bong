@@ -19,6 +19,7 @@ import {
 import {
   RiArrowLeftLine,
   RiCheckLine,
+  RiLinkM,
   RiSparkling2Line,
 } from "@remixicon/react"
 
@@ -65,7 +66,11 @@ import {
   NETWORK_LABELS,
   repeatRange,
 } from "@/lib/content-calendar"
-import { postsHref, storeProductLink } from "@/lib/posts"
+import {
+  postsHref,
+  storeProductLink,
+  storeTrackedPostLink,
+} from "@/lib/posts"
 import { buildProductPostPreview, productPickerInfo } from "@/lib/product-post"
 import { toast } from "@/lib/toast"
 
@@ -229,6 +234,9 @@ export function PostEditor({
     )
   })
   const [schedule, setSchedule] = React.useState(firstSchedule)
+  const [externalPostId, setExternalPostId] = React.useState(
+    planned?.externalPostId ?? ""
+  )
   const { network } = schedule
   const isLater = schedule.timing === "later"
 
@@ -269,7 +277,8 @@ export function PostEditor({
     planned !== null &&
     (text !== planned.caption ||
       options.goal !== (planned.goal ?? DEFAULT_OPTIONS.goal) ||
-      schedule !== firstSchedule)
+      schedule !== firstSchedule ||
+      (externalPostId.trim() || null) !== (planned.externalPostId ?? null))
   const guard = useLeaveGuard(
     planned
       ? isPlannedChanged
@@ -443,6 +452,7 @@ export function PostEditor({
       caption: text,
       goal: options.goal,
       scheduledAt: scheduledAt.toISOString(),
+      externalPostId: externalPostId.trim() || null,
       impersonationSessionId,
     })
     if (!result.ok) {
@@ -496,6 +506,7 @@ export function PostEditor({
       network,
       caption: text,
       goal: options.goal,
+      externalPostId: externalPostId.trim() || null,
       impersonationSessionId,
     })
     if (!result.ok) {
@@ -889,6 +900,26 @@ export function PostEditor({
               isPlanned={planned !== null}
               isKm={isKm}
             />
+            {network !== "telegram" ? (
+              <Input
+                label={
+                  isKm
+                    ? "លេខសម្គាល់ការផុសខាងក្រៅ (FB / IG)"
+                    : "FB / IG Post ID"
+                }
+                hint={
+                  isKm
+                    ? "មិនចាំបាច់ · ភ្ជាប់មតិ និងការឆ្លើយតបស្វ័យប្រវត្តិទៅការផុសនេះ"
+                    : "Optional · Links comments and per-post auto-replies to this post"
+                }
+                placeholder={
+                  isKm ? "ឧ. 1234567890_9876543210" : "e.g. 1234567890_9876543210"
+                }
+                maxLength={128}
+                value={externalPostId}
+                onChange={setExternalPostId}
+              />
+            ) : null}
             {channelProblem ? (
               <Notice isKm={isKm}>
                 {channelProblem.text}{" "}
@@ -957,6 +988,34 @@ export function PostEditor({
           >
             {submitLabel}
           </LoadingButton>
+          {planned?.trackingToken ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="small"
+              className="w-full"
+              leadingIcon={RiLinkM}
+              onClick={async () => {
+                const url = storeTrackedPostLink(
+                  activeStore.slug,
+                  planned.trackingToken
+                )
+                try {
+                  await navigator.clipboard.writeText(url)
+                  toast.success(
+                    isKm ? "បានចម្លងតំណតាមដាន" : "Tracked link copied",
+                    { description: url }
+                  )
+                } catch {
+                  toast.warning(
+                    isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link"
+                  )
+                }
+              }}
+            >
+              {isKm ? "ចម្លងតំណតាមដាន" : "Copy tracked link"}
+            </Button>
+          ) : null}
           {hasTried && firstProblem ? (
             <p
               role="alert"

@@ -6,9 +6,20 @@ import { RiCheckLine } from "@remixicon/react"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { cx } from "@workspace/ui/utils/cx"
 import type { LandingCopy, StoryId } from "@/components/marketing/landing-copy"
-import { CourierLogo, Photo } from "@/components/marketing/landing-parts"
+import {
+  CourierLogo,
+  motionVars,
+  Photo,
+} from "@/components/marketing/landing-parts"
 
 type StoryCopy = LandingCopy["story"]
+
+interface StoryStage {
+  active: number
+  prev: number | null
+  direction: 1 | -1
+  seq: number
+}
 
 /** The part of each photo that must stay in view. */
 const POSITION: Record<StoryId, string> = {
@@ -26,7 +37,12 @@ export function LandingStory({
   copy: StoryCopy
   isKm: boolean
 }) {
-  const [active, setActive] = React.useState(0)
+  const [stage, setStage] = React.useState<StoryStage>({
+    active: 0,
+    prev: null,
+    direction: 1,
+    seq: 0,
+  })
   const refs = React.useRef<(HTMLElement | null)[]>([])
 
   React.useEffect(() => {
@@ -34,7 +50,17 @@ export function LandingStory({
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            setActive(refs.current.indexOf(entry.target as HTMLElement))
+            const next = refs.current.indexOf(entry.target as HTMLElement)
+            if (next < 0) continue
+            setStage((current) => {
+              if (next === current.active) return current
+              return {
+                active: next,
+                prev: current.active,
+                direction: next > current.active ? 1 : -1,
+                seq: current.seq + 1,
+              }
+            })
           }
         }
       },
@@ -58,8 +84,8 @@ export function LandingStory({
             sizes="(min-width: 768px) 56vw, 1px"
             position={POSITION[chapter.id]}
             className={cx(
-              "absolute inset-0 size-full transition-opacity duration-300 ease-out",
-              index === active ? "opacity-100" : "opacity-0"
+              "absolute inset-0 size-full transition-opacity duration-[280ms] ease-[var(--ease-out)] motion-reduce:duration-150",
+              index === stage.active ? "opacity-100" : "opacity-0"
             )}
           />
         ))}
@@ -67,8 +93,46 @@ export function LandingStory({
           aria-hidden="true"
           className="absolute inset-0 bg-linear-to-t from-neutral-950/80 to-transparent to-40%"
         />
-        <div key={active} className="page-enter absolute bottom-10 left-8 w-80">
-          <StoryPiece id={copy.chapters[active]!.id} copy={copy} />
+        <div className="absolute bottom-10 left-8 w-80">
+          {stage.prev !== null ? (
+            <div
+              key={`exit-${stage.prev}-${stage.seq}`}
+              aria-hidden="true"
+              inert
+              style={motionVars({
+                "--exit-y": `${stage.direction * -8}px`,
+                "--exit-dur": "180ms",
+              })}
+              onAnimationEnd={(event) => {
+                if (event.target !== event.currentTarget) return
+                const exitedSeq = stage.seq
+                setStage((current) =>
+                  current.seq === exitedSeq
+                    ? { ...current, prev: null }
+                    : current
+                )
+              }}
+              className="landing-exit pointer-events-none absolute inset-x-0 bottom-0"
+            >
+              <StoryPiece id={copy.chapters[stage.prev]!.id} copy={copy} />
+            </div>
+          ) : null}
+          <div
+            key={
+              stage.seq > 0 ? `enter-${stage.active}-${stage.seq}` : "initial"
+            }
+            style={
+              stage.seq > 0
+                ? motionVars({
+                    "--enter-y": `${stage.direction * 10}px`,
+                    "--enter-dur": "280ms",
+                  })
+                : undefined
+            }
+            className={stage.seq > 0 ? "landing-enter" : undefined}
+          >
+            <StoryPiece id={copy.chapters[stage.active]!.id} copy={copy} />
+          </div>
         </div>
       </div>
       <div>
@@ -183,6 +247,7 @@ function StoryPiece({ id, copy }: { id: StoryId; copy: StoryCopy }) {
 
 function PackingList({ rows }: { rows: StoryCopy["packing"] }) {
   const [done, setDone] = React.useState<readonly string[]>([rows[0]!.order])
+  const [interacted, setInteracted] = React.useState(false)
   return (
     <ul className="-my-1">
       {rows.map(({ order, item }) => {
@@ -192,27 +257,57 @@ function PackingList({ rows }: { rows: StoryCopy["packing"] }) {
             <button
               type="button"
               aria-pressed={checked}
-              onClick={() =>
+              onClick={() => {
+                setInteracted(true)
                 setDone((current) =>
                   checked
                     ? current.filter((entry) => entry !== order)
                     : [...current, order]
                 )
-              }
+              }}
               className="flex w-full items-center gap-3 rounded-lg py-2 text-start text-body-regular outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <span
                 className={cx(
-                  "flex size-5 shrink-0 items-center justify-center rounded-md ring-1 transition-colors duration-150",
+                  "flex size-5 shrink-0 items-center justify-center rounded-md ring-1 transition-colors duration-150 ease-[var(--ease-out)]",
                   checked ? "bg-accent-600 ring-accent-600" : "ring-white/35"
                 )}
               >
                 {checked ? (
-                  <RiCheckLine aria-hidden="true" className="size-4" />
+                  <RiCheckLine
+                    aria-hidden="true"
+                    style={
+                      interacted
+                        ? motionVars({
+                            "--bubble-dur": "150ms",
+                            "--bubble-y": "0px",
+                            "--bubble-scale": "0.75",
+                          })
+                        : undefined
+                    }
+                    className={cx(
+                      "size-4 origin-center",
+                      interacted && "landing-chat-bubble"
+                    )}
+                  />
                 ) : null}
               </span>
-              <span className="w-12 tabular-nums">{order}</span>
-              <span className="text-white/70">{item}</span>
+              <span
+                className={cx(
+                  "w-12 tabular-nums transition-opacity duration-150 ease-[var(--ease-out)]",
+                  checked && "opacity-65"
+                )}
+              >
+                {order}
+              </span>
+              <span
+                className={cx(
+                  "transition-opacity duration-150 ease-[var(--ease-out)]",
+                  checked ? "text-white/50" : "text-white/75"
+                )}
+              >
+                {item}
+              </span>
             </button>
           </li>
         )

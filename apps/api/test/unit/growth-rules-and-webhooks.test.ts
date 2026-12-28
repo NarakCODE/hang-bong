@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
+import { KHMER_BUYING_INTENT_PRESETS } from "@hangbong/contracts"
+
 import { matchKeywordAutoReply } from "../../src/modules/growth/pure.js"
 import { splitMessengerWebhookBody } from "../../src/modules/channels/messenger-pure.js"
 
@@ -41,7 +43,52 @@ describe("keyword auto-reply matcher & Meta comment/IG webhook parser", () => {
     assert.equal(matchKeywordAutoReply(rules, "មានទំហំ M អត់?")?.id, "r3")
   })
 
-  it("extracts Meta page feed comment events and Instagram messaging events", () => {
+  it("prioritizes post-scoped rules over store-wide rules and matches Khmer buying presets", () => {
+    const rules = [
+      {
+        id: "store-wide-price",
+        enabled: true,
+        matchType: "contains" as const,
+        keywords: ["price", "តម្លៃ"],
+        replyText: "Store-wide price reply",
+        productId: null,
+        attachStorefrontButton: false,
+        externalPostId: null,
+      },
+      {
+        id: "post-specific-price",
+        enabled: true,
+        matchType: "contains" as const,
+        keywords: ["price", "តម្លៃ"],
+        replyText: "Promo post price $12!",
+        productId: null,
+        attachStorefrontButton: true,
+        externalPostId: "fb_post_999",
+      },
+    ]
+
+    // Post-specific rule wins even when listed after store-wide rule
+    assert.equal(
+      matchKeywordAutoReply(rules, "តម្លៃប៉ុន្មាន?", {
+        externalPostId: "fb_post_999",
+      })?.id,
+      "post-specific-price"
+    )
+    // Different post falls back to store-wide rule
+    assert.equal(
+      matchKeywordAutoReply(rules, "តម្លៃប៉ុន្មាន?", {
+        externalPostId: "fb_post_other",
+      })?.id,
+      "store-wide-price"
+    )
+    // Built-in Khmer presets match Khmer buying intent
+    assert.equal(
+      matchKeywordAutoReply(KHMER_BUYING_INTENT_PRESETS, "មានស្តុកអត់បង?")?.id,
+      "kh-stock-check"
+    )
+  })
+
+  it("extracts Meta page feed comment events, live_videos comments, and Instagram messaging events", () => {
     const commentBody = {
       object: "page",
       entry: [
@@ -60,16 +107,38 @@ describe("keyword auto-reply matcher & Meta comment/IG webhook parser", () => {
                 created_time: 1796680000,
               },
             },
+            {
+              field: "live_videos",
+              value: {
+                verb: "add",
+                comment_id: "lc_555",
+                video_id: "vid_777",
+                message: "B02 x1",
+                from: { id: "u_2", name: "Sophea" },
+                created_time: 1796680005,
+              },
+            },
+            {
+              field: "live_videos",
+              value: {
+                id: "vid_777",
+                status: "live",
+              },
+            },
           ],
         },
       ],
     }
 
     const parsedComment = splitMessengerWebhookBody(commentBody)
-    assert.equal(parsedComment.events.length, 1)
+    assert.equal(parsedComment.events.length, 2)
+    assert.equal(parsedComment.ignored, 1)
     assert.equal(parsedComment.events[0]?.provider, "messenger")
     assert.equal(parsedComment.events[0]?.eventType, "comment")
     assert.equal(parsedComment.events[0]?.dedupeKey, "messenger:comment:1234567890:c_999")
+    assert.equal(parsedComment.events[1]?.eventType, "comment")
+    assert.equal(parsedComment.events[1]?.dedupeKey, "messenger:comment:1234567890:lc_555")
+    assert.equal(parsedComment.events[1]?.payload.externalPostId, "vid_777")
 
     const igBody = {
       object: "instagram",

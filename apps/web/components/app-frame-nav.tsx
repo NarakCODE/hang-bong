@@ -156,7 +156,7 @@ function Foldable({
     <span
       className={cx(
         "flex min-w-0 items-center overflow-hidden transition-[max-width,opacity,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity",
-        folded ? "max-w-0 opacity-0 blur-[3px]" : "max-w-full opacity-100",
+        folded ? "max-w-0 opacity-0 motion-safe:blur-xs" : "max-w-full opacity-100",
         className
       )}
     >
@@ -197,17 +197,16 @@ export function SidebarNav({
             aria-label={group.title}
             className="flex flex-col gap-1"
           >
-            {folded ? null : (
-              <span
-                aria-hidden="true"
-                className={cx(
-                  "truncate px-2 pb-0.5 text-body-2-medium text-text-tertiary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {group.title}
-              </span>
-            )}
+            <span
+              aria-hidden="true"
+              className={cx(
+                "truncate overflow-hidden px-2 text-body-2-medium text-text-tertiary transition-[max-height,opacity,padding] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity",
+                folded ? "max-h-0 pb-0 opacity-0" : "max-h-6 pb-0.5 opacity-100",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {group.title}
+            </span>
             {group.items.map((item) => (
               <SidebarLink
                 key={item.href}

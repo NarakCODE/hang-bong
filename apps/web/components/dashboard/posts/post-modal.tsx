@@ -2,8 +2,12 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { RiFileCopyLine } from "@remixicon/react"
+import {
+  RiFileCopyLine,
+  RiLinkM,
+} from "@remixicon/react"
 
+import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
@@ -29,7 +33,13 @@ import {
   PROBLEM_LABELS,
   type CalendarItem,
 } from "@/lib/content-calendar"
-import { formatPaidRevenue, keepPostCopy, writePostHref } from "@/lib/posts"
+import {
+  formatConversionRate,
+  formatPaidRevenue,
+  keepPostCopy,
+  storeTrackedPostLink,
+  writePostHref,
+} from "@/lib/posts"
 import { toast } from "@/lib/toast"
 
 /** One post: what it says, how it did, and what to do next. */
@@ -54,12 +64,27 @@ export function PostModal({
   )
 
   const { planned, channelPost } = item
-  const stats = channelPost?.stats
+  const stats = item.postedStats ?? channelPost?.stats ?? null
+  const trackedUrl = item.trackingToken
+    ? storeTrackedPostLink(activeStore.slug, item.trackingToken)
+    : null
   const product = products.find((entry) => entry.id === item.productId)
   const canChange =
     planned !== null &&
     ["scheduled", "stopped", "reminded"].includes(planned.status)
   const isReminder = planned?.status === "reminded"
+
+  const copyTrackedLink = async () => {
+    if (!trackedUrl) return
+    try {
+      await navigator.clipboard.writeText(trackedUrl)
+      toast.success(isKm ? "បានចម្លងតំណតាមដាន" : "Tracked link copied", {
+        description: trackedUrl,
+      })
+    } catch {
+      toast.warning(isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link")
+    }
+  }
 
   const handleDelete = async () => {
     if (!planned) return
@@ -104,11 +129,14 @@ export function PostModal({
       />
       <ModalBody>
         <div className="flex flex-col gap-4">
-          <PostStatusChip
-            status={item.status}
-            isKm={isKm}
-            className="self-start"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <PostStatusChip status={item.status} isKm={isKm} />
+            {item.externalPostId ? (
+              <Chip variant="caption" color="neutral" className="font-mono">
+                {item.externalPostId}
+              </Chip>
+            ) : null}
+          </div>
           {planned?.problem ? (
             <p
               className={cx(
@@ -128,19 +156,53 @@ export function PostModal({
             </div>
           ) : null}
           {stats ? (
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-4">
-              {[
-                [isKm ? "អ្នកចុច" : "People", String(stats.visitorCount)],
-                [isKm ? "បញ្ជាទិញ" : "Orders", String(stats.orderCount)],
-                [
-                  isKm ? "បានបង់ប្រាក់" : "Paid orders",
-                  String(stats.paidOrderCount),
-                ],
-                [
-                  isKm ? "ចំណូល" : "Paid revenue",
-                  formatPaidRevenue(stats.paidRevenue, activeStore.currency),
-                ],
-              ].map(([label, value]) => (
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
+              {(item.postedStats
+                ? [
+                    [
+                      isKm ? "ចុចតំណ" : "Clicks",
+                      item.postedStats.clickCount.toLocaleString("en-US"),
+                    ],
+                    [
+                      isKm ? "ព្រាងកម្មង់" : "Drafts",
+                      item.postedStats.draftCount.toLocaleString("en-US"),
+                    ],
+                    [
+                      isKm ? "បញ្ជាទិញ" : "Orders",
+                      item.postedStats.orderCount.toLocaleString("en-US"),
+                    ],
+                    [
+                      isKm ? "បានបង់" : "Paid",
+                      item.postedStats.paidOrderCount.toLocaleString("en-US"),
+                    ],
+                    [
+                      isKm ? "អត្រាបំប្លែង" : "Conv %",
+                      formatConversionRate(item.postedStats.conversionRatePct),
+                    ],
+                    [
+                      isKm ? "ចំណូល" : "Revenue",
+                      formatPaidRevenue(
+                        item.postedStats.paidRevenue,
+                        activeStore.currency
+                      ),
+                    ],
+                  ]
+                : [
+                    [isKm ? "អ្នកចុច" : "People", String(stats.visitorCount)],
+                    [isKm ? "បញ្ជាទិញ" : "Orders", String(stats.orderCount)],
+                    [
+                      isKm ? "បានបង់ប្រាក់" : "Paid orders",
+                      String(stats.paidOrderCount),
+                    ],
+                    [
+                      isKm ? "ចំណូល" : "Paid revenue",
+                      formatPaidRevenue(
+                        stats.paidRevenue,
+                        activeStore.currency
+                      ),
+                    ],
+                  ]
+              ).map(([label, value]) => (
                 <div key={label} className="flex min-w-0 flex-col">
                   <dt
                     className={cx(
@@ -157,26 +219,37 @@ export function PostModal({
               ))}
             </dl>
           ) : null}
-          {channelPost?.postUrl ? (
-            <TextNextLink
-              href={channelPost.postUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="self-start"
-            >
-              {isKm ? "បើកក្នុង Telegram" : "Open in Telegram"}
-            </TextNextLink>
-          ) : null}
-          {planned && isReminder && product ? (
-            <Button
-              variant="secondary"
-              className="self-start"
-              leadingIcon={RiFileCopyLine}
-              onClick={() => void copyPost(planned)}
-            >
-              {isKm ? "ចម្លងការផុស" : "Copy post"}
-            </Button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {trackedUrl ? (
+              <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiLinkM}
+                onClick={() => void copyTrackedLink()}
+              >
+                {isKm ? "ចម្លងតំណតាមដាន" : "Copy tracked link"}
+              </Button>
+            ) : null}
+            {channelPost?.postUrl ? (
+              <TextNextLink
+                href={channelPost.postUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {isKm ? "បើកក្នុង Telegram" : "Open in Telegram"}
+              </TextNextLink>
+            ) : null}
+            {planned && isReminder && product ? (
+              <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiFileCopyLine}
+                onClick={() => void copyPost(planned)}
+              >
+                {isKm ? "ចម្លងការផុស" : "Copy post"}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </ModalBody>
       {canChange ? (

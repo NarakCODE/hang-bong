@@ -933,12 +933,19 @@ export async function expireDueReservations(limit = 50): Promise<Order[]> {
     .where(
       and(
         eq(stockReservations.status, "active"),
+        isNotNull(stockReservations.orderId),
         lt(stockReservations.expiresAt, new Date()),
         sql`${orders.paymentMethod} <> 'cod'`
       )
     )
     .limit(limit)
-  const orderIds = [...new Set(due.map((row) => row.orderId))]
+  const orderIds = [
+    ...new Set(
+      due
+        .map((row) => row.orderId)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
   const expired: Order[] = []
   for (const orderId of orderIds) {
     const result = await db.transaction(async (tx) =>

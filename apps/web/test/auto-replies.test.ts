@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  KHMER_BUYING_INTENT_PRESETS,
   defaultBotUiConfig,
   updateStoreGrowthConfigBodySchema,
   type StoreRole,
@@ -10,6 +11,7 @@ import {
   applyReviewForm,
   buildCommentsPatch,
   buildReminderPatch,
+  mergeKhmerBuyingIntentPresets,
   resolveAutoReplyTab,
   resolveOldWebhooksHref,
   toReviewForm,
@@ -117,6 +119,7 @@ test("each auto-reply form saves only its own settings", () => {
     replyTemplate: "",
     replyToKeywordComments: true,
     replyToAllComments: false,
+    surfaceUnmatchedComments: true,
     defaultReplyTemplate: "Hello",
   })
   assert.deepEqual(Object.keys(comments), ["liveCommentCapture"])
@@ -151,4 +154,31 @@ test("review requests keep the rest of the bot config", () => {
     reviewCooldownDays: 365,
   })
   assert.equal(applyReviewForm(config, { ...form, url: "not a link" }), null)
+})
+
+test("mergeKhmerBuyingIntentPresets adds missing presets without overwriting custom rules", () => {
+  const customRule = {
+    id: "custom-1",
+    enabled: true,
+    matchType: "contains" as const,
+    keywords: ["promo"],
+    replyText: "Promo active",
+    productId: null,
+    attachStorefrontButton: false,
+  }
+  const first = mergeKhmerBuyingIntentPresets([customRule])
+  assert.equal(first.addedCount, KHMER_BUYING_INTENT_PRESETS.length)
+  assert.equal(first.rules.length, 1 + KHMER_BUYING_INTENT_PRESETS.length)
+  assert.equal(first.rules[0]?.id, "custom-1")
+
+  // Re-running is idempotent even if the seller customized a preset's replyText.
+  const customized = first.rules.map((r) =>
+    r.id === "kh-price-inquiry" ? { ...r, replyText: "Custom price reply" } : r
+  )
+  const second = mergeKhmerBuyingIntentPresets(customized)
+  assert.equal(second.addedCount, 0)
+  assert.equal(
+    second.rules.find((r) => r.id === "kh-price-inquiry")?.replyText,
+    "Custom price reply"
+  )
 })

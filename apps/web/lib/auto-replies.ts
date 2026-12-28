@@ -1,7 +1,10 @@
 import {
+  KHMER_BUYING_INTENT_PRESETS,
   isValidBotButtonUrl,
   resolveReviewConfig,
   type BotUiConfig,
+  type KeywordRule,
+  type KhmerBuyingIntentPreset,
   type LiveCommentCaptureConfig,
   type UnpaidReminderConfig,
   type UpdateStoreGrowthConfigBody,
@@ -130,5 +133,48 @@ export function applyReviewForm(
     googleMapsReviewUrl: url,
     reviewPromptDelayMinutes: clampWhole(form.delayMinutes, 1, 10_080, 30),
     reviewCooldownDays: clampWhole(form.cooldownDays, 1, 365, 30),
+  }
+}
+
+function normalizedKeywordSignature(keywords: readonly string[]): string {
+  return keywords
+    .map((k) => k.trim().toLowerCase())
+    .filter(Boolean)
+    .sort()
+    .join("|")
+}
+
+/** Non-destructively merges missing Khmer & English buying-intent presets into existing rules. */
+export function mergeKhmerBuyingIntentPresets(
+  existingRules: readonly KeywordRule[],
+  presets: readonly KhmerBuyingIntentPreset[] = KHMER_BUYING_INTENT_PRESETS
+): { rules: KeywordRule[]; addedCount: number } {
+  const existingIds = new Set(existingRules.map((rule) => rule.id))
+  const existingSignatures = new Set(
+    existingRules.map((rule) => normalizedKeywordSignature(rule.keywords))
+  )
+
+  const toAdd: KeywordRule[] = []
+  for (const preset of presets) {
+    const signature = normalizedKeywordSignature(preset.keywords)
+    if (existingIds.has(preset.id) || existingSignatures.has(signature)) {
+      continue
+    }
+    toAdd.push({
+      id: preset.id,
+      enabled: preset.enabled,
+      matchType: preset.matchType,
+      keywords: [...preset.keywords],
+      replyText: preset.replyText,
+      productId: preset.productId,
+      attachStorefrontButton: preset.attachStorefrontButton,
+      externalPostId: preset.externalPostId ?? null,
+      plannedPostId: preset.plannedPostId ?? null,
+    })
+  }
+
+  return {
+    rules: [...existingRules, ...toAdd],
+    addedCount: toAdd.length,
   }
 }

@@ -5,8 +5,10 @@ import {
   checkoutFlowModeSchema,
   deliveryQuoteExpectationSchema,
   deliveryZoneSchema,
+  liveMergedCartItemSchema,
   publicStoreDeliverySchema,
   publicStoreQrAccountSchema,
+  recordPlannedPostVisitBodySchema,
   slipBodySchema,
   structuredLocationSnapshotSchema,
   type StructuredLocationInputDto,
@@ -166,6 +168,8 @@ export async function createStorefrontOrder(
   initData: string,
   input: {
     items: Array<{ variantId: string; qty: number; note?: string }>
+    postToken?: string
+    draftId?: string
     paymentMethod: StorefrontPaymentMethod
     qrAccountId?: string
     fulfillmentMode?: "delivery" | "pickup"
@@ -186,6 +190,37 @@ export async function createStorefrontOrder(
     input,
     true
   )
+}
+
+export async function recordStorefrontPostVisit(
+  slug: string,
+  input: z.input<typeof recordPlannedPostVisitBodySchema>
+): Promise<StorefrontResult<{ recorded: boolean }>> {
+  const parsed = recordPlannedPostVisitBodySchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, message: "Invalid post tracking token." }
+  }
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}/api/v1/public/stores/${encodeURIComponent(slug)}/post-visits`,
+      {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(parsed.data),
+        cache: "no-store",
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      }
+    )
+    if (!response.ok) {
+      return { ok: false, message: "Could not record post visit." }
+    }
+    return { ok: true, data: { recorded: true } }
+  } catch {
+    return { ok: false, message: "HangBong API is unavailable." }
+  }
 }
 
 export async function checkStorefrontOrderPayment(
@@ -357,11 +392,59 @@ export async function clearStorefrontDraft(
   }
 }
 
+const publicLiveDraftSchema = z.object({
+  draftId: z.uuid(),
+  liveSessionId: z.uuid().nullable(),
+  status: z.string(),
+  currency: z.enum(["USD", "KHR"]),
+  items: z.array(liveMergedCartItemSchema),
+  subtotalMinor: z.number().int().nonnegative(),
+  totalMinor: z.number().int().nonnegative(),
+  holdExpiresAt: z.string().nullable(),
+})
+
+export type PublicLiveDraftData = z.infer<typeof publicLiveDraftSchema>
+
+export async function getPublicLiveDraft(
+  slug: string,
+  draftId: string
+): Promise<StorefrontResult<PublicLiveDraftData>> {
+  const parsedId = z.uuid().safeParse(draftId.trim())
+  if (!parsedId.success) {
+    return { ok: false, message: "Invalid live draft id." }
+  }
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}/api/v1/public/stores/${encodeURIComponent(slug)}/live-drafts/${encodeURIComponent(parsedId.data)}`,
+      {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      }
+    )
+    const payload = (await response.json().catch(() => null)) as unknown
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: extractError(payload, "Live checkout draft not found."),
+      }
+    }
+    const parsed = z.object({ data: publicLiveDraftSchema }).safeParse(payload)
+    if (!parsed.success) {
+      return { ok: false, message: "Unexpected live draft response." }
+    }
+    return { ok: true, data: parsed.data.data }
+  } catch {
+    return { ok: false, message: "HangBong API is unavailable." }
+  }
+}
+
 export async function saveStorefrontDraft(
   slug: string,
   initData: string,
   input: {
     items: Array<{ variantId: string; qty: number; note?: string }>
+    postToken?: string
   }
 ): Promise<StorefrontResult<z.infer<typeof savedDraftResponseSchema>>> {
   return tmaPost(

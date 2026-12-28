@@ -54,6 +54,8 @@ describe("channel registry and Telegram adapter", () => {
       telegramAdapter: new TelegramChannelAdapter({
         resolveToken: async () => null,
       }),
+      messengerEnabled: false,
+      instagramEnabled: false,
     })
 
     assert.deepEqual(registry.listProviders(), ["telegram"])

@@ -90,7 +90,7 @@ function useStaggerState(active: boolean): StaggerState {
 
   useEffect(() => {
     if (!hiding) return
-    const timer = setTimeout(() => setHiding(false), 200)
+    const timer = setTimeout(() => setHiding(false), 140)
     return () => clearTimeout(timer)
   }, [hiding])
 
@@ -104,14 +104,14 @@ const staggerContainer = (state: StaggerState) =>
     state === "hiding" && "is-hiding"
   )
 
-const staggerLine = (state: StaggerState) =>
+const statusSwapLine = (state: StaggerState) =>
   cx(
     state === "shown" &&
-      "translate-y-0 opacity-100 blur-0 [transition:opacity_var(--stagger-dur)_var(--stagger-ease),translate_var(--stagger-dur)_var(--stagger-ease),filter_var(--stagger-dur)_var(--stagger-ease)]",
+      "translate-y-0 opacity-100 [transition:opacity_180ms_var(--stagger-ease),translate_180ms_var(--stagger-ease)]",
     state === "hiding" &&
-      "translate-y-0 opacity-0 blur-0 [transition:opacity_200ms_ease]",
-    state === "hidden" && "translate-y-3 opacity-0 blur-[3px] transition-none",
-    "motion-reduce:translate-y-0 motion-reduce:blur-0"
+      "translate-y-0 opacity-0 [transition:opacity_var(--stagger-exit-dur)_var(--stagger-ease)]",
+    state === "hidden" && "translate-y-1 opacity-0 transition-none",
+    "motion-reduce:translate-y-0 motion-reduce:[transition:opacity_var(--stagger-exit-dur)_var(--stagger-ease)]"
   )
 
 /** Rounded-rect progress path beginning at top-center and running clockwise. */
@@ -321,7 +321,7 @@ export function FileUpload({
       }}
       className={cx(
         "group relative h-41 w-full shrink-0 rounded-2xl outline-none",
-        "transition-colors duration-300 ease-out motion-reduce:transition-none",
+        "transition-colors duration-[220ms] ease-[var(--stagger-ease)] motion-reduce:transition-none",
         busy
           ? "bg-background-primary-default"
           : disabled
@@ -356,8 +356,8 @@ export function FileUpload({
           dragOver
             ? "border-border-button-active"
             : "border-border-checkbox-default group-hover:border-border-button-active",
-          "transition-[opacity,border-color] duration-300 ease-out motion-reduce:transition-none",
-          busy ? "opacity-0" : "opacity-100"
+          "transition-[opacity,border-color] duration-[220ms] ease-[var(--stagger-ease)] motion-reduce:transition-opacity motion-reduce:duration-[140ms]",
+          busy ? "opacity-0 duration-[140ms]" : "opacity-100"
         )}
       />
 
@@ -366,8 +366,8 @@ export function FileUpload({
         viewBox={`0 0 ${box.width} ${box.height}`}
         preserveAspectRatio="none"
         className={cx(
-          "pointer-events-none absolute inset-0 size-full transition-opacity duration-300 ease-out motion-reduce:transition-none",
-          busy ? "opacity-100" : "opacity-0"
+          "pointer-events-none absolute inset-0 size-full transition-opacity duration-[220ms] ease-[var(--stagger-ease)] motion-reduce:duration-[140ms]",
+          busy ? "opacity-100" : "opacity-0 duration-[140ms]"
         )}
       >
         <rect
@@ -397,10 +397,10 @@ export function FileUpload({
         className={cx(
           "absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-accent-400 px-1.5 py-0.5",
           "text-caption-1-medium whitespace-nowrap text-white tabular-nums",
-          "[transition:opacity_160ms_ease-out,filter_160ms_ease-out,translate_300ms_ease-out] motion-reduce:transition-none",
           busy
-            ? "translate-y-0 opacity-100 blur-0"
-            : "-translate-y-2.5 opacity-0 blur-[2px] motion-reduce:translate-y-0 motion-reduce:blur-0"
+            ? "translate-y-0 opacity-100 [transition:opacity_200ms_var(--stagger-ease),translate_220ms_var(--stagger-ease)]"
+            : "-translate-y-1.5 opacity-0 [transition:opacity_var(--stagger-exit-dur)_var(--stagger-ease)]",
+          "motion-reduce:translate-y-0 motion-reduce:[transition:opacity_var(--stagger-exit-dur)_var(--stagger-ease)]"
         )}
       >
         {progress}%
@@ -462,7 +462,7 @@ export function FileUpload({
           <p
             className={cx(
               "absolute inset-x-0 text-center text-body-2-regular text-text-secondary",
-              staggerLine(uploadingLine)
+              statusSwapLine(uploadingLine)
             )}
           >
             Uploading {file ? formatFileSize(batchCount > 1 ? batchBytes : file.size) : ""}
@@ -471,7 +471,7 @@ export function FileUpload({
           <p
             className={cx(
               "absolute inset-x-0 text-center text-body-2-regular text-text-secondary",
-              staggerLine(completeLine)
+              statusSwapLine(completeLine)
             )}
           >
             Uploaded

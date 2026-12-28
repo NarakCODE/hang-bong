@@ -180,6 +180,9 @@ export type OrderDraftRowLike = Omit<
   | "freeShippingOverride"
   | "manualDeliveryFeeMinor"
   | "courierPayableFeeMinor"
+  | "plannedPostId"
+  | "liveSessionId"
+  | "externalUserId"
 > &
   Partial<
     Pick<
@@ -195,6 +198,9 @@ export type OrderDraftRowLike = Omit<
       | "freeShippingOverride"
       | "manualDeliveryFeeMinor"
       | "courierPayableFeeMinor"
+      | "plannedPostId"
+      | "liveSessionId"
+      | "externalUserId"
     >
   >
 
@@ -202,7 +208,7 @@ export function toOrderDraft(row: OrderDraftRowLike): OrderDraftDto {
   return {
     id: row.id,
     storeId: row.storeId,
-    conversationId: row.conversationId,
+    conversationId: row.conversationId ?? row.id,
     customerId: row.customerId,
     createdByUserId: row.createdByUserId,
     status: row.status,

@@ -4,10 +4,12 @@ import test from "node:test"
 import type { StoreCaptionDraftDto } from "@hangbong/contracts"
 
 import {
+  formatConversionRate,
   formatPaidRevenue,
   postsHref,
   readPostTab,
   searchDrafts,
+  storeTrackedPostLink,
   writePostHref,
 } from "@/lib/posts"
 
@@ -66,4 +68,15 @@ test("paid revenue shows each currency, or zero in the shop's", () => {
     ),
     /^\$12\.00 \+ .*8,000/
   )
+})
+
+test("tracked post links and conversion percentages format cleanly", () => {
+  assert.match(
+    storeTrackedPostLink("roast co", "tok_123"),
+    /\/s\/roast%20co\?post=tok_123$/
+  )
+  assert.equal(formatConversionRate(0), "0.0%")
+  assert.equal(formatConversionRate(12.345), "12.3%")
+  assert.equal(formatConversionRate(140), "100.0%")
+  assert.equal(formatConversionRate(Number.NaN), "0.0%")
 })

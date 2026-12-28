@@ -61,6 +61,8 @@ export type InboxWsFrame = Extract<
       | "payment.verified"
       | "inbox.payment_request.updated"
       | "channel.connection.updated"
+      | "live.comment.captured"
+      | "live.session.updated"
       | "inbox.resync_required"
       | "inbox.access_revoked"
   }
@@ -154,6 +156,8 @@ const SSE_EVENT_NAMES = [
   "payment.verified",
   "inbox.payment_request.updated",
   "channel.connection.updated",
+  "live.comment.captured",
+  "live.session.updated",
   "inbox.resync_required",
   "inbox.access_revoked",
   "session.revoked",
@@ -865,6 +869,8 @@ export function NotificationsProvider({
           case "payment.verified":
           case "inbox.payment_request.updated":
           case "channel.connection.updated":
+          case "live.comment.captured":
+          case "live.session.updated":
           case "inbox.resync_required": {
             notifyInboxListeners(frame)
             break

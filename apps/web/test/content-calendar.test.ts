@@ -32,6 +32,8 @@ const planned = (patch: Partial<PlannedPostDto>): PlannedPostDto => ({
   scheduledAt: new Date(2026, 11, 30, 9).toISOString(),
   publishedAt: null,
   channelPostId: null,
+  trackingToken: "tok_abc123",
+  externalPostId: null,
   ...patch,
 })
 const channelPost = (

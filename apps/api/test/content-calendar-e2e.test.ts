@@ -445,7 +445,18 @@ describe("content calendar", () => {
     const all = await getPostedPosts(storeId, list, { withStats: true })
     assert.equal(all.total, all.posts.length)
     assert.equal(all.posts[0]?.id, recorded.id)
-    assert.equal(all.posts[0]?.stats, null)
+    assert.deepEqual(all.posts[0]?.stats, {
+      visitorCount: 0,
+      clickCount: 0,
+      draftCount: 0,
+      orderCount: 0,
+      paidOrderCount: 0,
+      conversionRatePct: 0,
+      paidRevenue: [],
+    })
+    assert.ok(all.posts[0]?.trackingToken)
+    const noStats = await getPostedPosts(storeId, list, { withStats: false })
+    assert.equal(noStats.posts[0]?.stats, null)
     const planned = all.posts.filter((post) => post.network === "telegram")
     assert.ok(planned.length > 0)
     assert.ok(planned.every((post) => post.plannedPostId && post.stats))

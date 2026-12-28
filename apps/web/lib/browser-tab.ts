@@ -114,6 +114,7 @@ export function resolveDashboardRouteTitle(
     }
   }
   if (pathname.startsWith("/dashboard/inbox")) return labels.inbox
+  if (pathname.startsWith("/dashboard/live")) return labels.live
   if (pathname.startsWith("/dashboard/orders/")) {
     const rawSegment =
       pathname.slice("/dashboard/orders/".length).split("/")[0] ?? ""

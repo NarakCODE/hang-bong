@@ -188,50 +188,95 @@ html:has([data-shop-accent="purple"]) {
   --color-accent-950: var(--color-purple-950);
 }
 
-/* FileUpload staggered text reveal */
+/* FileUpload choreographed text reveal (Lead -> Support -> Decoration) */
 :root {
-  --stagger-dur: 280ms;
-  --stagger-ease: cubic-bezier(0.2, 0, 0, 1);
+  --stagger-ease: var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --stagger-exit-dur: 140ms;
 }
 
 .t-stagger-line {
-  translate: 0 12px;
   opacity: 0;
-  filter: blur(3px);
   transition: none;
+}
+
+.t-stagger-line--1 {
+  translate: 0 10px;
+  filter: blur(2px);
+}
+
+.t-stagger-line--2 {
+  translate: 0 6px;
+  filter: blur(1px);
+}
+
+.t-stagger-line--3 {
+  translate: 0 0;
+  filter: blur(0);
 }
 
 .t-stagger.is-shown .t-stagger-line {
   translate: 0 0;
   opacity: 1;
   filter: blur(0);
+}
+
+/* Lead: moves first, travels furthest, stays on screen longest (260ms). */
+.t-stagger.is-shown .t-stagger-line--1 {
   transition:
-    opacity var(--stagger-dur) var(--stagger-ease),
-    translate var(--stagger-dur) var(--stagger-ease),
-    filter var(--stagger-dur) var(--stagger-ease);
+    opacity 260ms var(--stagger-ease),
+    translate 260ms var(--stagger-ease),
+    filter 260ms var(--stagger-ease);
+  transition-delay: 0ms;
 }
 
+/* Support: overlaps lead (45ms gap), shorter distance & duration, lands together at 260ms. */
 .t-stagger.is-shown .t-stagger-line--2 {
-  transition-delay: 50ms;
+  transition:
+    opacity 215ms var(--stagger-ease),
+    translate 215ms var(--stagger-ease),
+    filter 215ms var(--stagger-ease);
+  transition-delay: 45ms;
 }
 
+/* Decoration: shrinking gap (25ms after support), fades in place with no movement or blur. */
 .t-stagger.is-shown .t-stagger-line--3 {
-  transition-delay: 100ms;
+  transition: opacity 180ms var(--stagger-ease);
+  transition-delay: 70ms;
 }
 
+/* Simultaneous, shorter exit across all roles. */
 .t-stagger.is-hiding .t-stagger-line {
   translate: 0 0;
   opacity: 0;
   filter: blur(0);
-  transition: opacity 200ms ease;
+  transition: opacity var(--stagger-exit-dur) var(--stagger-ease);
+  transition-delay: 0ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .t-stagger-line,
-  .t-stagger.is-shown .t-stagger-line {
+  .t-stagger.is-shown .t-stagger-line,
+  .t-stagger.is-hiding .t-stagger-line {
     translate: 0 0;
     filter: blur(0);
-    transition: opacity 150ms ease;
+    transition: opacity var(--stagger-exit-dur) var(--stagger-ease);
     transition-delay: 0ms;
+  }
+}
+
+/* StatCards sparkline point-label crossfade */
+@keyframes number-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.animate-number-fade {
+  animation: number-fade 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-number-fade {
+    animation: none;
   }
 }

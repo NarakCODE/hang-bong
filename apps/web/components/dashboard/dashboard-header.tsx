@@ -95,6 +95,7 @@ function resolveBreadcrumbItems(
   }
   if (
     pathname.startsWith("/dashboard/inbox") ||
+    pathname.startsWith("/dashboard/live") ||
     pathname.startsWith("/dashboard/orders") ||
     pathname.startsWith("/dashboard/quick-replies")
   ) {

@@ -591,4 +591,397 @@ describe("worker channel-inbound pure helpers", () => {
       })
     }
   })
+
+  it("holds live stock, merges buyer carts, waitlists OOS, prioritizes post rules, and surfaces unmatched comments", async () => {
+    const storeId = "11111111-1111-4111-8111-111111111111"
+    const connId = "22222222-2222-4222-8222-222222222222"
+    const sessionId = "55555555-5555-4555-8555-555555555555"
+    const draftId = "66666666-6666-4666-8666-666666666666"
+    const fbCtx: ChannelContext = {
+      storeId,
+      connectionId: connId,
+      provider: "messenger",
+      externalAccountId: "page-100",
+    }
+
+    const fetchCalls: Array<{ url: string; body: string }> = []
+    const publishedFrames: Array<Record<string, unknown>> = []
+    const notifications: Array<Record<string, unknown>> = []
+    const unmatchedRecords: Array<Record<string, unknown>> = []
+    const captureInputs: Array<Record<string, unknown>> = []
+
+    const mergedCartItems: Array<{
+      variantId: string
+      title: string
+      qty: number
+      unitPriceMinor: number
+      lineTotalMinor: number
+      liveCode: string | null
+    }> = []
+
+    const deps: MessengerInboundDeps = {
+      downloadImage: async () => {
+        throw new Error("unexpected download")
+      },
+      recordInbound: async () => {
+        throw new Error("unexpected inbound")
+      },
+      recordEcho: async () => {
+        throw new Error("unexpected echo")
+      },
+      applyReceipt: async () => [],
+      markProcessed: async () => {},
+      publishFrame: async (_storeId, frame) => {
+        publishedFrames.push(frame as unknown as Record<string, unknown>)
+      },
+      commentDeps: {
+        accessToken: "meta-token",
+        pageId: "page-100",
+        fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+          fetchCalls.push({ url: String(url), body: String(init?.body ?? "") })
+          return new Response("{}", { status: 200 })
+        }) as typeof fetch,
+        loadSettings: async () => ({
+          id: storeId,
+          slug: "demo-shop",
+          growthConfigJson: {
+            autoPrint80mmOnPaid: false,
+            unpaidReminder: {
+              enabled: false,
+              delayMinutes: 30,
+              messageTemplate: "Pay soon",
+            },
+            liveCommentCapture: {
+              enabled: true,
+              autoHidePhoneComments: true,
+              autoReplyOnComment: true,
+              publicReplyTemplate: "Got {{itemsSummary}}! Check DM.",
+              sendPrivateDm: true,
+              replyTemplate: "Held {{itemsSummary}} for you!",
+              replyToKeywordComments: true,
+              replyToAllComments: false,
+              surfaceUnmatchedComments: true,
+              defaultReplyTemplate: "Thanks!",
+            },
+            securityAlerts: { notifyOnLogin: false },
+            keywordRules: [
+              {
+                id: "store-price",
+                enabled: true,
+                matchType: "contains",
+                keywords: ["តម្លៃ", "price"],
+                replyText: "Store-wide price reply",
+                productId: null,
+                attachStorefrontButton: false,
+                externalPostId: null,
+              },
+              {
+                id: "post-price",
+                enabled: true,
+                matchType: "contains",
+                keywords: ["តម្លៃ", "price"],
+                replyText: "Live special price $9!",
+                productId: null,
+                attachStorefrontButton: true,
+                externalPostId: "vid-live-1",
+              },
+            ],
+          },
+        }),
+        findActiveSession: async (_storeId, opts) => ({
+          id: sessionId,
+          storeId,
+          title: "Flash Live",
+          platform: "facebook",
+          externalVideoId: opts?.externalVideoId ?? "vid-live-1",
+          status: "active",
+          reservationTtlMinutes: 20,
+          startedAt: new Date().toISOString(),
+          endedAt: null,
+          createdBy: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }),
+        captureLiveComment: async (input) => {
+          captureInputs.push(input as unknown as Record<string, unknown>)
+          const code = input.parsedItems[0]!.code.toUpperCase()
+          const qty = input.parsedItems[0]!.quantity
+          if (code === "C03") {
+            const waitItem = {
+              code: "C03",
+              productId: "33333333-3333-4333-8333-333333333333",
+              productName: "Sold Out Bag",
+              variantId: "77777777-7777-4777-8777-777777777777",
+              variantTitle: "Black",
+              requestedQty: qty,
+              reservedQty: 0,
+              waitlistedQty: qty,
+              unitPriceMinor: 1500,
+              currency: "USD" as const,
+              status: "waitlisted" as const,
+            }
+            return {
+              deduplicated: false,
+              matchedAnyCode: true,
+              capture: {
+                id: "cap-wait",
+                storeId,
+                liveSessionId: input.liveSessionId ?? null,
+                provider: input.provider,
+                externalPostId: input.externalPostId ?? null,
+                externalCommentId: input.externalCommentId,
+                externalUserId: input.externalUserId,
+                buyerName: input.buyerName,
+                commentText: input.commentText,
+                status: "waitlisted" as const,
+                matchedItems: [waitItem],
+                orderDraftId: null,
+                phoneHidden: Boolean(input.phoneHidden),
+                repliedAt: null,
+                replyText: null,
+                createdAt: new Date().toISOString(),
+              },
+              cart: null,
+              reservedItems: [],
+              waitlistedItems: [waitItem],
+            }
+          }
+
+          const variantId =
+            code === "A01"
+              ? "44444444-4444-4444-8444-444444444444"
+              : "88888888-8888-4888-8888-888888888888"
+          const priceMinor = code === "A01" ? 250 : 400
+          const productName = code === "A01" ? "Coffee" : "Cake"
+          mergedCartItems.push({
+            variantId,
+            title: `${productName} (Default)`,
+            qty,
+            unitPriceMinor: priceMinor,
+            lineTotalMinor: priceMinor * qty,
+            liveCode: code,
+          })
+          const reservedItem = {
+            code,
+            productId: "33333333-3333-4333-8333-333333333333",
+            productName,
+            variantId,
+            variantTitle: "Default",
+            requestedQty: qty,
+            reservedQty: qty,
+            waitlistedQty: 0,
+            unitPriceMinor: priceMinor,
+            currency: "USD" as const,
+            status: "reserved" as const,
+          }
+          const totalMinor = mergedCartItems.reduce(
+            (s, i) => s + i.lineTotalMinor,
+            0
+          )
+          return {
+            deduplicated: false,
+            matchedAnyCode: true,
+            capture: {
+              id: `cap-${code}`,
+              storeId,
+              liveSessionId: input.liveSessionId ?? null,
+              provider: input.provider,
+              externalPostId: input.externalPostId ?? null,
+              externalCommentId: input.externalCommentId,
+              externalUserId: input.externalUserId,
+              buyerName: input.buyerName,
+              commentText: input.commentText,
+              status: "captured" as const,
+              matchedItems: [reservedItem],
+              orderDraftId: draftId,
+              phoneHidden: Boolean(input.phoneHidden),
+              repliedAt: null,
+              replyText: null,
+              createdAt: new Date().toISOString(),
+            },
+            cart: {
+              draftId,
+              storeId,
+              liveSessionId: input.liveSessionId ?? null,
+              customerId: "99999999-9999-4999-8999-999999999999",
+              externalUserId: input.externalUserId,
+              buyerName: input.buyerName,
+              status: "draft" as const,
+              currency: "USD" as const,
+              items: [...mergedCartItems],
+              subtotalMinor: totalMinor,
+              totalMinor,
+              holdExpiresAt: new Date().toISOString(),
+              checkoutUrl: `/s/demo-shop?live=${sessionId}&draft=${draftId}`,
+              confirmedOrderId: null,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            },
+            reservedItems: [reservedItem],
+            waitlistedItems: [],
+          }
+        },
+        recordUnmatchedComment: async (input) => {
+          unmatchedRecords.push(input as unknown as Record<string, unknown>)
+          return {
+            deduplicated: false,
+            capture: {
+              id: `cap-unmatched-${unmatchedRecords.length}`,
+              storeId,
+              liveSessionId: input.liveSessionId ?? null,
+              provider: input.provider,
+              externalPostId: input.externalPostId ?? null,
+              externalCommentId: input.externalCommentId,
+              externalUserId: input.externalUserId,
+              buyerName: input.buyerName,
+              commentText: input.commentText,
+              status: input.status ?? "unmatched",
+              matchedItems: [],
+              orderDraftId: null,
+              phoneHidden: Boolean(input.phoneHidden),
+              repliedAt: input.repliedAt ? input.repliedAt.toISOString() : null,
+              replyText: input.replyText ?? null,
+              createdAt: new Date().toISOString(),
+            },
+          }
+        },
+        markCaptureReplied: async () => null,
+        createNotification: async (input) => {
+          notifications.push(input as unknown as Record<string, unknown>)
+          return 1
+        },
+      },
+    }
+
+    // 1. Live video comment 1 reserves A01 x1
+    await processNormalizedMessengerEvents(
+      "evt-live-1",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "live_videos",
+            value: {
+              verb: "add",
+              comment_id: "lc-1",
+              video_id: "vid-live-1",
+              from: { id: "buyer-1", name: "Dara" },
+              message: "A01 x1",
+            },
+          },
+        },
+        "live:1"
+      ),
+      deps
+    )
+    assert.equal(captureInputs[0]?.externalPostId, "vid-live-1")
+    assert.equal(captureInputs[0]?.ttlMinutes, 20)
+    assert.match(fetchCalls[1]!.body, /live=A01%3A1&draft=66666666-6666-4666-8666-666666666666/)
+
+    // 2. Live video comment 2 from same buyer merges B02 x2 into same draft
+    fetchCalls.length = 0
+    await processNormalizedMessengerEvents(
+      "evt-live-2",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "live_videos",
+            value: {
+              verb: "add",
+              comment_id: "lc-2",
+              video_id: "vid-live-1",
+              from: { id: "buyer-1", name: "Dara" },
+              message: "B02 x2",
+            },
+          },
+        },
+        "live:2"
+      ),
+      deps
+    )
+    assert.match(
+      fetchCalls[1]!.body,
+      /live=A01%3A1%2CB02%3A2&draft=66666666-6666-4666-8666-666666666666/
+    )
+
+    // 3. Out-of-stock live comment waitlists politely instead of checkout link
+    fetchCalls.length = 0
+    await processNormalizedMessengerEvents(
+      "evt-live-3",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "live_videos",
+            value: {
+              verb: "add",
+              comment_id: "lc-3",
+              video_id: "vid-live-1",
+              from: { id: "buyer-2", name: "Malis" },
+              message: "C03 x1",
+            },
+          },
+        },
+        "live:3"
+      ),
+      deps
+    )
+    assert.match(fetchCalls[0]!.body, /waitlist/i)
+    assert.doesNotMatch(fetchCalls[0]!.body, /draft=/)
+
+    // 4. Post-scoped keyword rule beats store-wide rule and records keyword_replied
+    fetchCalls.length = 0
+    await processNormalizedMessengerEvents(
+      "evt-live-kw",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "live_videos",
+            value: {
+              verb: "add",
+              comment_id: "lc-4",
+              video_id: "vid-live-1",
+              from: { id: "buyer-3", name: "Sok" },
+              message: "តម្លៃប៉ុន្មាន?",
+            },
+          },
+        },
+        "live:4"
+      ),
+      deps
+    )
+    assert.match(fetchCalls[0]!.body, /Live special price \$9!/)
+    assert.equal(unmatchedRecords[0]?.status, "keyword_replied")
+
+    // 5. Unmatched comment is surfaced to Live & Comment queue + emits SSE + notification
+    await processNormalizedMessengerEvents(
+      "evt-live-unmatched",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "feed",
+            value: {
+              item: "comment",
+              verb: "add",
+              comment_id: "fc-5",
+              post_id: "post-1",
+              from: { id: "buyer-4", name: "Nita" },
+              message: "Can you deliver to Siem Reap tomorrow morning?",
+            },
+          },
+        },
+        "live:5"
+      ),
+      deps
+    )
+    assert.equal(unmatchedRecords[1]?.status, "unmatched")
+    assert.equal(publishedFrames.length, 5)
+    assert.ok(
+      publishedFrames.every((f) => f.type === "live.comment.captured")
+    )
+    assert.equal(notifications.length, 4)
+  })
 })

@@ -7,6 +7,11 @@ import {
   inboxMessageSchema,
   messageDeliveryStatusSchema,
 } from "./inbox.js"
+import {
+  liveBuyerMergedCartSchema,
+  liveCommentCaptureSchema,
+  liveSessionSchema,
+} from "./live-selling.js"
 
 export const NOTIFICATION_TYPES = [
   "order.created",
@@ -269,6 +274,18 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     connection: channelConnectionDtoSchema,
   }),
   z.object({
+    type: z.literal("live.comment.captured"),
+    storeId: z.string().uuid(),
+    liveSessionId: z.string().uuid().nullable(),
+    capture: liveCommentCaptureSchema,
+    cart: liveBuyerMergedCartSchema.nullable().optional(),
+  }),
+  z.object({
+    type: z.literal("live.session.updated"),
+    storeId: z.string().uuid(),
+    session: liveSessionSchema,
+  }),
+  z.object({
     type: z.literal("pong"),
     serverTime: z.string(),
   }),
@@ -371,6 +388,18 @@ export const inboxSseEventSchema = z.discriminatedUnion("type", [
     type: z.literal("channel.connection.updated"),
     storeId: z.string().uuid(),
     connection: channelConnectionDtoSchema,
+  }),
+  z.object({
+    type: z.literal("live.comment.captured"),
+    storeId: z.string().uuid(),
+    liveSessionId: z.string().uuid().nullable(),
+    capture: liveCommentCaptureSchema,
+    cart: liveBuyerMergedCartSchema.nullable().optional(),
+  }),
+  z.object({
+    type: z.literal("live.session.updated"),
+    storeId: z.string().uuid(),
+    session: liveSessionSchema,
   }),
   sseInboxResyncSchema,
   sseInboxAccessRevokedSchema,
@@ -508,6 +537,18 @@ export const realtimeSseEventSchema = z.discriminatedUnion("type", [
     type: z.literal("channel.connection.updated"),
     storeId: z.string().uuid(),
     connection: channelConnectionDtoSchema,
+  }),
+  z.object({
+    type: z.literal("live.comment.captured"),
+    storeId: z.string().uuid(),
+    liveSessionId: z.string().uuid().nullable(),
+    capture: liveCommentCaptureSchema,
+    cart: liveBuyerMergedCartSchema.nullable().optional(),
+  }),
+  z.object({
+    type: z.literal("live.session.updated"),
+    storeId: z.string().uuid(),
+    session: liveSessionSchema,
   }),
   sseInboxResyncSchema,
   sseInboxAccessRevokedSchema,

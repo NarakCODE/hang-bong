@@ -7,6 +7,7 @@ import {
   type PlannedPostProblem,
   type PlannedPostStatus,
   type PostedPostDto,
+  type PostedPostStatsDto,
 } from "@hangbong/contracts"
 
 import type { ChipTone } from "@/lib/chip-color"
@@ -23,6 +24,9 @@ export type CalendarItem = {
   network: PlannedPostNetwork
   status: PlannedPostStatus
   caption: string | null
+  trackingToken: string | null
+  externalPostId: string | null
+  postedStats: PostedPostStatsDto | null
   planned: PlannedPostDto | null
   channelPost: CalendarChannelPostDto | null
 }
@@ -218,6 +222,9 @@ export function mergeCalendar(
       network: planned.network,
       status: planned.status,
       caption: planned.caption,
+      trackingToken: planned.trackingToken,
+      externalPostId: planned.externalPostId,
+      postedStats: null,
       planned,
       channelPost,
     }
@@ -232,6 +239,9 @@ export function mergeCalendar(
       network: "telegram",
       status: "published",
       caption: post.caption,
+      trackingToken: null,
+      externalPostId: null,
+      postedStats: null,
       planned: null,
       channelPost: post,
     })
@@ -250,6 +260,9 @@ export function postedItem(post: PostedPostDto): CalendarItem {
     network: post.network,
     status: "published",
     caption: post.caption,
+    trackingToken: post.trackingToken,
+    externalPostId: post.externalPostId,
+    postedStats: post.stats,
     planned: null,
     channelPost: post,
   }

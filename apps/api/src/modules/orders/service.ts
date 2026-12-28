@@ -35,27 +35,34 @@ import {
   ensureWallet,
   findCustomerChannelContact,
   findLatestCustomerChannelConversation,
+  findOrderChannelPostId,
+  findOrderPlannedPostId,
   getDb,
   getStorePaywayCredentials,
   insertOrderItems,
   insertReservations,
   listOrderPaymentProofs,
-  findOrderChannelPostId,
   markOrderPaymentProofsReviewed,
   markPaymentRaw,
+  orderDrafts,
   orderItems,
   orders,
   paymentTransactions,
   productVariants,
+  products,
   recordOrderStatusEvent,
+  recordPlannedPostVisit,
   releaseOrder,
   reserveLines,
   resolveOrderPaymentToken,
   resolvePaywayClient,
+  resolvePostTokenAttribution,
   resolveStoreQrAccount,
   settleTier2Payment,
+  stockReservations,
   stores,
   toOrderPaymentProofDto,
+  transferLiveDraftReservationsToOrder,
   withTenantTx,
   type Customer,
   type Order,
@@ -167,10 +174,274 @@ type CheckoutInput = {
   manualDeliveryFeeMinor?: number | null
   canOverrideDeliveryFee?: boolean
   channel?: CheckoutChannel
+  postToken?: string
+  draftId?: string
   phone?: string
   address?: string
   deliveryLocation?: StructuredLocationInputDto | null
   note?: string
+}
+
+type ResolvedCheckoutLinesResult = {
+  lines: Awaited<ReturnType<typeof reserveLines>>
+  extraLinesToReserve: Awaited<ReturnType<typeof reserveLines>>
+  transferDraftId: string | null
+  draftPlannedPostId: string | null
+}
+
+async function resolveCheckoutLinesWithDraftTransfer(
+  tx: Transaction,
+  input: {
+    storeId: string
+    customerId: string
+    draftId?: string | null
+    requireOwnership: boolean
+    items: Array<{ variantId: string; qty: number; note?: string | null }>
+  }
+): Promise<ResolvedCheckoutLinesResult> {
+  if (!input.draftId) {
+    const lines =
+      input.items.length > 0
+        ? await reserveLines(tx, { storeId: input.storeId, lines: input.items })
+        : []
+    return {
+      lines,
+      extraLinesToReserve: lines,
+      transferDraftId: null,
+      draftPlannedPostId: null,
+    }
+  }
+
+  const [draft] = await tx
+    .select({
+      id: orderDrafts.id,
+      customerId: orderDrafts.customerId,
+      liveSessionId: orderDrafts.liveSessionId,
+      plannedPostId: orderDrafts.plannedPostId,
+      status: orderDrafts.status,
+    })
+    .from(orderDrafts)
+    .where(
+      and(eq(orderDrafts.id, input.draftId), eq(orderDrafts.storeId, input.storeId))
+    )
+    .for("update")
+
+  const canUseDraft =
+    draft &&
+    draft.status === "draft" &&
+    (!input.requireOwnership ||
+      draft.customerId === input.customerId ||
+      draft.liveSessionId !== null)
+
+  if (!canUseDraft) {
+    const lines =
+      input.items.length > 0
+        ? await reserveLines(tx, { storeId: input.storeId, lines: input.items })
+        : []
+    return {
+      lines,
+      extraLinesToReserve: lines,
+      transferDraftId: null,
+      draftPlannedPostId: draft?.plannedPostId ?? null,
+    }
+  }
+
+  const activeDraftReservations = await tx
+    .select()
+    .from(stockReservations)
+    .where(
+      and(
+        eq(stockReservations.storeId, input.storeId),
+        eq(stockReservations.orderDraftId, draft.id),
+        eq(stockReservations.status, "active")
+      )
+    )
+    .for("update")
+
+  if (activeDraftReservations.length === 0) {
+    const lines =
+      input.items.length > 0
+        ? await reserveLines(tx, { storeId: input.storeId, lines: input.items })
+        : []
+    return {
+      lines,
+      extraLinesToReserve: lines,
+      transferDraftId: draft.liveSessionId ? draft.id : null,
+      draftPlannedPostId: draft.plannedPostId ?? null,
+    }
+  }
+
+  const mergedRequested = new Map<string, number>()
+  const notesByVariant = new Map<string, string[]>()
+  for (const item of input.items) {
+    mergedRequested.set(
+      item.variantId,
+      (mergedRequested.get(item.variantId) ?? 0) + item.qty
+    )
+    const cleanNote = item.note?.trim()
+    if (cleanNote) {
+      const existing = notesByVariant.get(item.variantId) ?? []
+      if (!existing.includes(cleanNote)) existing.push(cleanNote)
+      notesByVariant.set(item.variantId, existing)
+    }
+  }
+
+  const heldRowsByVariant = new Map<string, typeof activeDraftReservations>()
+  for (const row of activeDraftReservations) {
+    const list = heldRowsByVariant.get(row.variantId) ?? []
+    list.push(row)
+    heldRowsByVariant.set(row.variantId, list)
+  }
+
+  const now = new Date()
+  const lines: Awaited<ReturnType<typeof reserveLines>> = []
+  const extraRequests: Array<{ variantId: string; qty: number; note?: string | null }> = []
+
+  // Release any held reservations for items removed or reduced by the buyer.
+  for (const [variantId, rows] of heldRowsByVariant.entries()) {
+    const heldQty = rows.reduce((sum, r) => sum + r.qty, 0)
+    const requestedQty = mergedRequested.get(variantId) ?? 0
+    if (requestedQty >= heldQty) continue
+
+    let toRelease = heldQty - requestedQty
+    const releasedResIds: string[] = []
+    const releasedDigitalIds: string[] = []
+    let actuallyReleased = 0
+
+    for (const row of rows) {
+      if (toRelease <= 0) break
+      if (row.qty <= toRelease) {
+        releasedResIds.push(row.id)
+        if (row.digitalStockItemId) releasedDigitalIds.push(row.digitalStockItemId)
+        toRelease -= row.qty
+        actuallyReleased += row.qty
+        row.qty = 0
+      } else {
+        await tx
+          .update(stockReservations)
+          .set({ qty: row.qty - toRelease })
+          .where(eq(stockReservations.id, row.id))
+        actuallyReleased += toRelease
+        row.qty -= toRelease
+        toRelease = 0
+      }
+    }
+
+    if (releasedResIds.length > 0) {
+      await tx
+        .update(stockReservations)
+        .set({ status: "released" })
+        .where(inArray(stockReservations.id, releasedResIds))
+    }
+    if (releasedDigitalIds.length > 0) {
+      await tx
+        .update(digitalStockItems)
+        .set({ status: "available", reservedOrderId: null })
+        .where(
+          and(
+            inArray(digitalStockItems.id, releasedDigitalIds),
+            eq(digitalStockItems.status, "reserved")
+          )
+        )
+    }
+    if (actuallyReleased > 0) {
+      await tx
+        .update(productVariants)
+        .set({
+          reservedQty: sql`greatest(0, ${productVariants.reservedQty} - ${actuallyReleased})`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(productVariants.id, variantId),
+            eq(productVariants.storeId, input.storeId)
+          )
+        )
+    }
+  }
+
+  for (const variantId of [...mergedRequested.keys()].sort()) {
+    const requestedQty = mergedRequested.get(variantId) ?? 0
+    if (requestedQty <= 0) continue
+    const remainingHeldRows = (heldRowsByVariant.get(variantId) ?? []).filter(
+      (r) => r.qty > 0
+    )
+    const heldQty = remainingHeldRows.reduce((sum, r) => sum + r.qty, 0)
+    const coveredQty = Math.min(requestedQty, heldQty)
+    const extraQty = requestedQty - coveredQty
+
+    if (coveredQty > 0) {
+      const [row] = await tx
+        .select({
+          variant: productVariants,
+          product: products,
+        })
+        .from(productVariants)
+        .innerJoin(
+          products,
+          and(
+            eq(products.id, productVariants.productId),
+            eq(products.storeId, productVariants.storeId)
+          )
+        )
+        .where(
+          and(
+            eq(productVariants.id, variantId),
+            eq(productVariants.storeId, input.storeId)
+          )
+        )
+        .limit(1)
+      if (!row || !row.product.active) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product is not available")
+      }
+      const notes = notesByVariant.get(variantId)
+      lines.push({
+        variantId,
+        productId: row.product.id,
+        name: row.product.name,
+        variantTitle: row.variant.title,
+        fulfillmentType: row.product.fulfillmentType,
+        qty: coveredQty,
+        unitPriceMinor: row.variant.priceMinor,
+        currency: row.variant.currency,
+        digitalItemIds: remainingHeldRows
+          .map((r) => r.digitalStockItemId)
+          .filter((id): id is string => Boolean(id)),
+        itemNote: notes?.length ? notes.join("; ").slice(0, 240) : null,
+      })
+    }
+
+    if (extraQty > 0) {
+      const notes = notesByVariant.get(variantId)
+      extraRequests.push({
+        variantId,
+        qty: extraQty,
+        note: notes?.length ? notes.join("; ").slice(0, 240) : null,
+      })
+    }
+  }
+
+  const extraReserved =
+    extraRequests.length > 0
+      ? await reserveLines(tx, { storeId: input.storeId, lines: extraRequests })
+      : []
+
+  for (const extra of extraReserved) {
+    const existing = lines.find((l) => l.variantId === extra.variantId)
+    if (existing) {
+      existing.qty += extra.qty
+      existing.digitalItemIds.push(...extra.digitalItemIds)
+    } else {
+      lines.push(extra)
+    }
+  }
+
+  return {
+    lines,
+    extraLinesToReserve: extraReserved,
+    transferDraftId: draft.id,
+    draftPlannedPostId: draft.plannedPostId ?? null,
+  }
 }
 
 async function validateOrderDeliveryLocation(
@@ -260,13 +531,33 @@ export async function createCheckout(input: CheckoutInput) {
     )
   }
 
+  const cleanPostToken = input.postToken?.trim()
+  const postAttribution = cleanPostToken
+    ? await resolvePostTokenAttribution(input.store.id, cleanPostToken).catch(
+        () => null
+      )
+    : null
+  if (cleanPostToken && postAttribution) {
+    await recordPlannedPostVisit({
+      storeId: input.store.id,
+      token: cleanPostToken,
+      visitorKey: `customer:${input.customer.id}`,
+      customerId: input.customer.id,
+    }).catch(() => undefined)
+  }
+
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const created = await withTenantTx(input.store.id, async (tx) => {
-        const lines = await reserveLines(tx, {
+        const resolvedLines = await resolveCheckoutLinesWithDraftTransfer(tx, {
           storeId: input.store.id,
-          lines: input.items,
+          customerId: input.customer.id,
+          draftId: input.draftId,
+          requireOwnership: true,
+          items: input.items,
         })
+        const { lines, extraLinesToReserve, transferDraftId, draftPlannedPostId } =
+          resolvedLines
         if (
           isDigitalKeyKhqrBlocked({
             paymentMethod: input.paymentMethod,
@@ -359,11 +650,13 @@ export async function createCheckout(input: CheckoutInput) {
             )
           }
         }
-        const channelPostId = await findOrderChannelPostId(
-          tx,
-          input.store.id,
-          input.customer.id
-        )
+        const channelPostId =
+          postAttribution?.channelPostId ??
+          (await findOrderChannelPostId(tx, input.store.id, input.customer.id))
+        const plannedPostId =
+          postAttribution?.plannedPostId ??
+          draftPlannedPostId ??
+          (await findOrderPlannedPostId(tx, input.store.id, input.customer.id))
         const [order] = await tx
           .insert(orders)
           .values({
@@ -375,6 +668,7 @@ export async function createCheckout(input: CheckoutInput) {
             fulfillmentStatus: "pending",
             origin: input.channel === "telegram_bot" ? "telegram" : "storefront",
             channelPostId,
+            plannedPostId,
             paymentMethod: input.paymentMethod,
             currency: input.store.currency,
             subtotalMinor,
@@ -409,12 +703,22 @@ export async function createCheckout(input: CheckoutInput) {
           reason: "order_created",
         })
         await insertOrderItems(tx, { storeId: input.store.id, orderId, lines })
-        await insertReservations(tx, {
-          storeId: input.store.id,
-          orderId,
-          expiresAt,
-          lines,
-        })
+        if (transferDraftId) {
+          await transferLiveDraftReservationsToOrder(tx, {
+            storeId: input.store.id,
+            draftId: transferDraftId,
+            orderId,
+            expiresAt,
+          })
+        }
+        if (extraLinesToReserve.length > 0) {
+          await insertReservations(tx, {
+            storeId: input.store.id,
+            orderId,
+            expiresAt,
+            lines: extraLinesToReserve,
+          })
+        }
         if (input.paymentMethod !== "aba_payway") {
           await tx.insert(paymentTransactions).values({
             storeId: input.store.id,
@@ -709,16 +1013,18 @@ export async function createOrderFromDraftInTx(
     (item) => item.kind === "custom"
   )
 
-  const lines =
-    catalogDraftItems.length > 0
-      ? await reserveLines(tx, {
-          storeId: input.store.id,
-          lines: catalogDraftItems.map((item) => ({
-            variantId: item.variantId,
-            qty: item.qty,
-          })),
-        })
-      : []
+  const resolvedDraftLines = await resolveCheckoutLinesWithDraftTransfer(tx, {
+    storeId: input.store.id,
+    customerId: input.draft.customerId,
+    draftId: input.draft.id,
+    requireOwnership: false,
+    items: catalogDraftItems.map((item) => ({
+      variantId: item.variantId,
+      qty: item.qty,
+    })),
+  })
+  const { lines, extraLinesToReserve, transferDraftId, draftPlannedPostId } =
+    resolvedDraftLines
 
   if (
     isDigitalKeyKhqrBlocked({
@@ -884,6 +1190,9 @@ export async function createOrderFromDraftInTx(
     input.store.id,
     input.draft.customerId
   )
+  const plannedPostId =
+    draftPlannedPostId ??
+    (await findOrderPlannedPostId(tx, input.store.id, input.draft.customerId))
   const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
 
   let order: Order | undefined
@@ -928,6 +1237,7 @@ export async function createOrderFromDraftInTx(
           fulfillmentStatus: "pending",
           origin: "inbox",
           channelPostId,
+          plannedPostId,
           paymentMethod: input.paymentMethod,
           currency: input.draft.currency,
           subtotalMinor,
@@ -976,11 +1286,21 @@ export async function createOrderFromDraftInTx(
       orderId: order.id,
       lines,
     })
+  }
+  if (transferDraftId) {
+    await transferLiveDraftReservationsToOrder(tx, {
+      storeId: input.store.id,
+      draftId: transferDraftId,
+      orderId: order.id,
+      expiresAt,
+    })
+  }
+  if (extraLinesToReserve.length > 0) {
     await insertReservations(tx, {
       storeId: input.store.id,
       orderId: order.id,
       expiresAt,
-      lines,
+      lines: extraLinesToReserve,
     })
   }
 

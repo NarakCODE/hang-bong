@@ -229,21 +229,39 @@ export function splitMessengerWebhookBody(body: unknown): {
       const change = asRecord(rawChange)
       const field = change ? asString(change.field) : null
       const value = change ? asRecord(change.value) : null
-      if (!change || !value || (field !== "feed" && field !== "comments")) {
+      if (
+        !change ||
+        !value ||
+        (field !== "feed" && field !== "comments" && field !== "live_videos")
+      ) {
         ignored += 1
         continue
       }
       const itemKind = asString(value.item)
       const verb = asString(value.verb)
+      const hasLiveCommentId = Boolean(
+        asString(value.comment_id) ??
+          (asString(value.message) ?? asString(value.text)
+            ? asString(value.id)
+            : null)
+      )
       const isComment =
         (field === "feed" && itemKind === "comment" && verb === "add") ||
-        (field === "comments" && Boolean(asString(value.id)))
+        (field === "comments" && Boolean(asString(value.id))) ||
+        (field === "live_videos" &&
+          (verb === "add" || itemKind === "comment" || !verb) &&
+          hasLiveCommentId)
       if (!isComment) {
         ignored += 1
         continue
       }
       const commentId =
         asString(value.comment_id) ?? asString(value.id) ?? shortHash([pageId, value])
+      const externalPostId =
+        asString(value.video_id) ??
+        asString(value.live_video_id) ??
+        asString(value.post_id) ??
+        asString(asRecord(value.media)?.id)
       const tsSec =
         typeof value.created_time === "number" ? value.created_time * 1000 : NaN
       events.push({
@@ -252,7 +270,12 @@ export function splitMessengerWebhookBody(body: unknown): {
         eventType: "comment",
         dedupeKey: `${provider}:comment:${pageId}:${commentId}`,
         providerEventAt: Number.isFinite(tsSec) ? new Date(tsSec) : null,
-        payload: { provider, pageId, change },
+        payload: {
+          provider,
+          pageId,
+          ...(externalPostId ? { externalPostId } : {}),
+          change,
+        },
       })
     }
   }

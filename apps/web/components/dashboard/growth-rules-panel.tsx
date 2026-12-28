@@ -3,6 +3,7 @@
 import * as React from "react"
 import {
   BOT_FLOW_TEMPLATES,
+  KHMER_BUYING_INTENT_PRESETS,
   type BotFlowTemplate,
   type BusinessType,
   type KeywordMatchType,
@@ -14,6 +15,7 @@ import {
   RiDeleteBinLine,
   RiMacbookLine,
   RiShoppingBag3Line,
+  RiSparkling2Line,
   RiSparklingLine,
   RiStore2Line,
   RiWallet3Line,
@@ -24,13 +26,20 @@ import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { LoadingButton } from "@workspace/ui/components/base/buttons/loading-button"
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { Input } from "@workspace/ui/components/base/input/input"
+import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { Textarea } from "@workspace/ui/components/base/textarea/textarea"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
 import { cx } from "@workspace/ui/utils/cx"
+import { mergeKhmerBuyingIntentPresets } from "@/lib/auto-replies"
+import { NETWORK_LABELS } from "@/lib/content-calendar"
 import { toast } from "@/lib/toast"
-import { useApplyBotFlowTemplate, useUpdateGrowthSettings } from "@/hooks"
+import {
+  useApplyBotFlowTemplate,
+  usePostedPosts,
+  useUpdateGrowthSettings,
+} from "@/hooks"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
 
 const MATCH_TYPE_LABELS: Record<KeywordMatchType, { en: string; km: string }> =
@@ -62,6 +71,12 @@ export function GrowthRulesPanel({
 }) {
   const updateGrowth = useUpdateGrowthSettings(storeId)
   const applyTemplate = useApplyBotFlowTemplate(storeId)
+  const postedPostsQuery = usePostedPosts(storeId, {
+    page: 1,
+    limit: 50,
+    search: "",
+    sort: "newest",
+  })
 
   const [rules, setRules] = React.useState<KeywordRule[]>(savedRules)
   const [newKeywords, setNewKeywords] = React.useState("")
@@ -71,14 +86,30 @@ export function GrowthRulesPanel({
   const [newMatchType, setNewMatchType] =
     React.useState<KeywordMatchType>("contains")
   const [newAttachButton, setNewAttachButton] = React.useState(true)
+  const [newPostScope, setNewPostScope] = React.useState<string>("all")
+  const [newExternalPostId, setNewExternalPostId] = React.useState("")
   const [templateConfirm, setTemplateConfirm] =
     React.useState<BotFlowTemplate | null>(null)
   const [applyingTemplateId, setApplyingTemplateId] = React.useState<
     string | null
   >(null)
+  const [addingKhmerPack, setAddingKhmerPack] = React.useState(false)
   const [deleteRuleId, setDeleteRuleId] = React.useState<string | null>(null)
   const keywordsInputRef = React.useRef<HTMLInputElement | null>(null)
   const replyInputRef = React.useRef<HTMLTextAreaElement | null>(null)
+
+  const postedOptions = React.useMemo(
+    () => postedPostsQuery.data?.posts ?? [],
+    [postedPostsQuery.data?.posts]
+  )
+  const postByPlannedId = React.useMemo(() => {
+    const map = new Map<string, (typeof postedOptions)[number]>()
+    for (const post of postedOptions) {
+      if (post.plannedPostId) map.set(post.plannedPostId, post)
+      if (post.externalPostId) map.set(post.externalPostId, post)
+    }
+    return map
+  }, [postedOptions])
 
   const [prevSavedRules, setPrevSavedRules] = React.useState(savedRules)
   if (savedRules !== prevSavedRules) {
@@ -144,6 +175,16 @@ export function GrowthRulesPanel({
       return
     }
 
+    const selectedPost =
+      newPostScope !== "all" && newPostScope !== "custom"
+        ? postedOptions.find((p) => p.id === newPostScope) ?? null
+        : null
+    const resolvedExternalPostId =
+      newPostScope === "all"
+        ? null
+        : newExternalPostId.trim() || selectedPost?.externalPostId || null
+    const resolvedPlannedPostId = selectedPost?.plannedPostId ?? null
+
     const created: KeywordRule = {
       id: `kw-${Date.now()}`,
       enabled: true,
@@ -152,6 +193,8 @@ export function GrowthRulesPanel({
       replyText: newReply.trim(),
       productId: null,
       attachStorefrontButton: newAttachButton,
+      externalPostId: resolvedExternalPostId,
+      plannedPostId: resolvedPlannedPostId,
     }
     const ok = await saveRules(
       [...rules, created],
@@ -160,8 +203,37 @@ export function GrowthRulesPanel({
     if (ok) {
       setNewKeywords("")
       setNewReply("")
+      setNewPostScope("all")
+      setNewExternalPostId("")
       setKeywordsError(null)
       setReplyError(null)
+    }
+  }
+
+  const handleAddKhmerPack = async () => {
+    if (!canEdit || addingKhmerPack) return
+    const merged = mergeKhmerBuyingIntentPresets(
+      rules,
+      KHMER_BUYING_INTENT_PRESETS
+    )
+    if (merged.addedCount === 0) {
+      toast.info(
+        isKm
+          ? "ឈុតពាក្យគន្លឹះទិញទំនិញខ្មែរ និងអង់គ្លេសត្រូវបានបន្ថែមរួចហើយ"
+          : "Khmer & English buying-intent pack is already added"
+      )
+      return
+    }
+    setAddingKhmerPack(true)
+    try {
+      await saveRules(
+        merged.rules,
+        isKm
+          ? `បានបន្ថែមច្បាប់ចង់ទិញ ${merged.addedCount} (ខ្មែរ + អង់គ្លេស)`
+          : `Added ${merged.addedCount} Khmer & English buying-intent rules`
+      )
+    } finally {
+      setAddingKhmerPack(false)
     }
   }
 
@@ -293,6 +365,94 @@ export function GrowthRulesPanel({
               </SelectItem>
             </Select>
 
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
+              <LabeledField
+                label={isKm ? "គោលដៅការផុស" : "Target post"}
+                action={
+                  <span
+                    className={cx(
+                      "text-caption-1-regular text-text-tertiary",
+                      isKm && "leading-relaxed"
+                    )}
+                  >
+                    {isKm ? "មិនចាំបាច់" : "Optional"}
+                  </span>
+                }
+              >
+                {(labelId) => (
+                  <Select
+                    aria-labelledby={labelId}
+                    triggerClassName="w-full"
+                    popoverClassName="w-(--trigger-width)"
+                    selectedKey={newPostScope}
+                    onSelectionChange={(key) => {
+                      const next = String(key)
+                      setNewPostScope(next)
+                      if (next === "all") {
+                        setNewExternalPostId("")
+                      } else if (next !== "custom") {
+                        const matched = postedOptions.find((p) => p.id === next)
+                        setNewExternalPostId(matched?.externalPostId ?? "")
+                      }
+                    }}
+                  >
+                    <SelectItem
+                      id="all"
+                      textValue={
+                        isKm
+                          ? "គ្រប់ការផុស (ទូទាំងហាង)"
+                          : "All posts (store-wide)"
+                      }
+                    >
+                      {isKm
+                        ? "គ្រប់ការផុស (ទូទាំងហាង)"
+                        : "All posts (store-wide)"}
+                    </SelectItem>
+                    <SelectItem
+                      id="custom"
+                      textValue={
+                        isKm
+                          ? "បញ្ចូលលេខសម្គាល់ FB / IG ផ្ទាល់"
+                          : "Custom FB / IG Post ID"
+                      }
+                    >
+                      {isKm
+                        ? "បញ្ចូលលេខសម្គាល់ FB / IG ផ្ទាល់"
+                        : "Custom FB / IG Post ID"}
+                    </SelectItem>
+                    {postedOptions
+                      .filter(
+                        (post) => post.plannedPostId || post.externalPostId
+                      )
+                      .map((post) => {
+                        const label = `${(isKm && post.productNameKm) || post.productName} · ${NETWORK_LABELS[post.network]}${post.externalPostId ? ` (${post.externalPostId})` : ""}`
+                        return (
+                          <SelectItem
+                            key={post.id}
+                            id={post.id}
+                            textValue={label}
+                          >
+                            {label}
+                          </SelectItem>
+                        )
+                      })}
+                  </Select>
+                )}
+              </LabeledField>
+              <Input
+                label={
+                  isKm ? "លេខសម្គាល់ការផុស FB / IG" : "Specific FB / IG Post ID"
+                }
+                placeholder={
+                  isKm ? "ទុកទទេសម្រាប់ទូទាំងហាង" : "Leave blank for store-wide"
+                }
+                maxLength={128}
+                isDisabled={newPostScope === "all"}
+                value={newExternalPostId}
+                onChange={setNewExternalPostId}
+              />
+            </div>
+
             <Textarea
               ref={replyInputRef}
               label={isKm ? "សារឆ្លើយតបស្វ័យប្រវត្តិ" : "Auto-reply message"}
@@ -333,18 +493,33 @@ export function GrowthRulesPanel({
         </div>
 
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3
-              className={cx(
-                "text-body-medium text-text-primary",
-                isKm && "leading-relaxed"
-              )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3
+                className={cx(
+                  "text-body-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {isKm ? "ច្បាប់សកម្ម" : "Active rules"}
+              </h3>
+              <Chip variant="caption" color="neutral" className="tabular-nums">
+                {formatRuleCount(rules.length)}
+              </Chip>
+            </div>
+            <LoadingButton
+              type="button"
+              variant="secondary"
+              size="small"
+              leadingIcon={RiSparkling2Line}
+              isLoading={addingKhmerPack}
+              disabled={!canEdit || updateGrowth.pending}
+              onClick={() => void handleAddKhmerPack()}
             >
-              {isKm ? "ច្បាប់សកម្ម" : "Active rules"}
-            </h3>
-            <Chip variant="caption" color="neutral" className="tabular-nums">
-              {formatRuleCount(rules.length)}
-            </Chip>
+              {isKm
+                ? "បន្ថែមឈុតពាក្យចង់ទិញ ខ្មែរ & អង់គ្លេស"
+                : "Add Khmer & English buying-intent pack"}
+            </LoadingButton>
           </div>
 
           {rules.length === 0 ? (
@@ -373,6 +548,30 @@ export function GrowthRulesPanel({
                           ? MATCH_TYPE_LABELS[rule.matchType].km
                           : MATCH_TYPE_LABELS[rule.matchType].en}
                       </Chip>
+                      {rule.externalPostId || rule.plannedPostId ? (
+                        <Chip variant="caption" color="purple">
+                          {(() => {
+                            const linked =
+                              (rule.plannedPostId
+                                ? postByPlannedId.get(rule.plannedPostId)
+                                : undefined) ??
+                              (rule.externalPostId
+                                ? postByPlannedId.get(rule.externalPostId)
+                                : undefined)
+                            if (linked) {
+                              const pName =
+                                (isKm && linked.productNameKm) ||
+                                linked.productName
+                              return isKm
+                                ? `ការផុស៖ ${pName}`
+                                : `Post: ${pName}`
+                            }
+                            return isKm
+                              ? `ការផុស៖ ${rule.externalPostId ?? "បានភ្ជាប់"}`
+                              : `Post: ${rule.externalPostId ?? "Linked"}`
+                          })()}
+                        </Chip>
+                      ) : null}
                       {rule.keywords.map((kw, i) => (
                         <Chip
                           variant="caption"

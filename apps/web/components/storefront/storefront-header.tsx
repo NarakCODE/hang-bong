@@ -212,15 +212,31 @@ export function StorefrontHeader({
             onSelect={onCategoryChange}
           />
         ) : null}
-        {subCategories.length > 0 ? (
-          <CategoryRow
-            label="Subcategories"
-            size="small"
-            options={[{ id: selectedRootId, name: "All" }, ...subCategories]}
-            selectedId={activeCategory}
-            onSelect={onCategoryChange}
-          />
-        ) : null}
+        <div
+          className={cx(
+            "grid transition-[grid-template-rows,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity",
+            subCategories.length > 0
+              ? "grid-rows-[1fr] opacity-100"
+              : "pointer-events-none grid-rows-[0fr] opacity-0"
+          )}
+          aria-hidden={subCategories.length === 0 || undefined}
+          inert={subCategories.length === 0 || undefined}
+        >
+          <div className="min-h-0 overflow-hidden">
+            {subCategories.length > 0 ? (
+              <CategoryRow
+                label="Subcategories"
+                size="small"
+                options={[
+                  { id: selectedRootId, name: "All" },
+                  ...subCategories,
+                ]}
+                selectedId={activeCategory}
+                onSelect={onCategoryChange}
+              />
+            ) : null}
+          </div>
+        </div>
       </div>
     </>
   )
