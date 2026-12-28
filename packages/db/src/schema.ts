@@ -22,6 +22,9 @@ import {
 import type {
   AiAutoReplyConfig,
   BotUiConfig,
+  CaptionGoal,
+  CaptionLanguage,
+  CaptionTone,
   DeliveryFeeCollectionMode,
   DeliveryFeeSource,
   DeliveryZoneCoverageDto,
@@ -1261,6 +1264,9 @@ export const channelPosts = pgTable(
     token: text("token").notNull(),
     chatId: text("chat_id").notNull(),
     messageId: bigint("message_id", { mode: "number" }).notNull(),
+    /** The seller's caption. Null when the post uses the product's own text. */
+    caption: text("caption"),
+    captionGoal: text("caption_goal"),
     postedAt: timestamp("posted_at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
@@ -1278,6 +1284,26 @@ export const channelPosts = pgTable(
     ),
     index("channel_posts_product_idx").on(table.productId),
   ]
+)
+
+/** The caption a shop is working on, one for each product. */
+export const productCaptionDrafts = pgTable(
+  "product_caption_drafts",
+  {
+    productId: uuid("product_id")
+      .primaryKey()
+      .references(() => products.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    caption: text("caption").notNull(),
+    goal: text("goal").$type<CaptionGoal>().notNull(),
+    language: text("language").$type<CaptionLanguage>().notNull(),
+    tone: text("tone").$type<CaptionTone>().notNull(),
+    note: text("note").notNull().default(""),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("product_caption_drafts_store_idx").on(table.storeId)]
 )
 
 export const productVariants = pgTable(

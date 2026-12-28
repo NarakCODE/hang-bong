@@ -23,13 +23,13 @@ export async function recordChannelPost(
   await tx.insert(channelPosts).values(input).onConflictDoNothing()
 }
 
-export async function findChannelPostToken(
+export async function findChannelPost(
   storeId: string,
   chatId: string,
   messageId: number
-): Promise<string | null> {
+): Promise<{ token: string; caption: string | null } | null> {
   const [post] = await getDb()
-    .select({ token: channelPosts.token })
+    .select({ token: channelPosts.token, caption: channelPosts.caption })
     .from(channelPosts)
     .where(
       and(
@@ -39,7 +39,7 @@ export async function findChannelPostToken(
       )
     )
     .limit(1)
-  return post?.token ?? null
+  return post ?? null
 }
 
 /** Remembers that the customer opened the bot from this post. */

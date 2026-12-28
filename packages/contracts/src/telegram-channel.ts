@@ -19,6 +19,8 @@ export type ChannelProductCardInput = {
   name: string
   nameKm?: string | null
   description?: string | null
+  /** The seller's own words, shown in place of the name and description. */
+  caption?: string | null
   active: boolean
   variants: ChannelProductVariantSnapshot[]
   /** Marks the button, so a tap can be traced back to this post. */
@@ -85,44 +87,71 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;")
 }
 
+const KHMER_RE = /[\u1780-\u17ff]/
+
+const FOOTER_LABELS = {
+  en: {
+    unavailable: "⏸ Currently unavailable",
+    soldOut: "❌ Out of stock",
+    low: (qty: number) => `🔥 Only ${qty} left`,
+    inStock: (qty: number) => `✅ ${qty} in stock`,
+    options: "Options",
+    order: "🛒 Order Now",
+    browseSoldOut: "❌ Out of Stock · Browse Shop",
+    browse: "🛍 Browse Shop",
+  },
+  km: {
+    unavailable: "⏸ មិនមានលក់នៅពេលនេះ",
+    soldOut: "❌ អស់ស្តុក",
+    low: (qty: number) => `🔥 នៅសល់តែ ${qty} ប៉ុណ្ណោះ`,
+    inStock: (qty: number) => `✅ មានស្តុក ${qty}`,
+    options: "ជម្រើស",
+    order: "🛒 បញ្ជាទិញឥឡូវនេះ",
+    browseSoldOut: "❌ អស់ស្តុក · មើលហាង",
+    browse: "🛍 មើលហាង",
+  },
+} as const
+
+export type ChannelCardFooter = {
+  options: string
+  price: string
+  stock: string
+  buttonText: string
+  soldOut: boolean
+}
+
 /**
- * Formats a Telegram channel product card that stays safely under Telegram's
- * 1,024-character photo caption limit.
+ * The lines under a channel post that always follow the live price and stock.
+ * A post with a Khmer caption gets them in Khmer.
  */
-export function buildChannelProductCard(
-  input: ChannelProductCardInput
-): ChannelProductCard {
+export function buildChannelCardFooter(
+  input: Pick<ChannelProductCardInput, "active" | "variants" | "caption">
+): ChannelCardFooter {
+  const labels = FOOTER_LABELS[KHMER_RE.test(input.caption ?? "") ? "km" : "en"]
   const inStock = input.variants.filter((v) => v.availableQty > 0)
   const totalAvailable = inStock.reduce((sum, v) => sum + v.availableQty, 0)
   const soldOut = !input.active || totalAvailable <= 0
 
   const pricePool = inStock.length > 0 ? inStock : input.variants
   const currency = pricePool[0]?.currency ?? "USD"
-  let priceLine = ""
+  let price = ""
   if (pricePool.length > 0) {
     const prices = pricePool.map((v) => v.priceMinor)
     const min = Math.min(...prices)
     const max = Math.max(...prices)
-    priceLine =
+    price =
       min === max
-        ? `<b>${escapeHtml(formatMinor(min, currency))}</b>`
-        : `<b>${escapeHtml(formatMinor(min, currency))} – ${escapeHtml(formatMinor(max, currency))}</b>`
+        ? formatMinor(min, currency)
+        : `${formatMinor(min, currency)} – ${formatMinor(max, currency)}`
   }
 
-  const stockBadge = !input.active
-    ? "⏸ Currently unavailable"
+  const stock = !input.active
+    ? labels.unavailable
     : totalAvailable <= 0
-      ? "❌ Out of stock"
+      ? labels.soldOut
       : totalAvailable <= 5
-        ? `🔥 Only ${totalAvailable} left`
-        : `✅ ${totalAvailable} in stock`
-
-  const name = input.name.trim()
-  const nameKm = input.nameKm?.trim() ?? ""
-  const titleLine =
-    nameKm && nameKm !== name
-      ? `<b>${escapeHtml(name)}</b> · ${escapeHtml(nameKm)}`
-      : `<b>${escapeHtml(name)}</b>`
+        ? labels.low(totalAvailable)
+        : labels.inStock(totalAvailable)
 
   const optionNames =
     inStock.length > 1
@@ -134,11 +163,73 @@ export function buildChannelProductCard(
       : ""
   const optionSuffix = inStock.length > 5 ? ` +${inStock.length - 5}` : ""
 
-  const footerLines: string[] = []
-  if (optionNames) {
-    footerLines.push(`<i>Options: ${escapeHtml(optionNames)}${optionSuffix}</i>`)
+  return {
+    options: optionNames ? `${labels.options}: ${optionNames}${optionSuffix}` : "",
+    price,
+    stock,
+    buttonText: !soldOut
+      ? labels.order
+      : input.active
+        ? labels.browseSoldOut
+        : labels.browse,
+    soldOut,
   }
-  const meta = [priceLine, stockBadge].filter(Boolean).join(" · ")
+}
+
+/** Telegram counts the text it shows, so tags and escapes are left out. */
+const TELEGRAM_CAPTION_LIMIT = 1024
+
+/** A post with the seller's own caption. The caption itself is never cut. */
+export function captionPostLines(
+  caption: string,
+  footer: ChannelCardFooter
+): { caption: string; options: string; price: string; stock: string } {
+  const text = caption.trim()
+  const meta = [footer.price, footer.stock].filter(Boolean).join(" · ")
+  const withOptions =
+    text.length + footer.options.length + meta.length + 3 <=
+    TELEGRAM_CAPTION_LIMIT
+  return {
+    caption: text,
+    options: withOptions ? footer.options : "",
+    price: footer.price,
+    stock: footer.stock,
+  }
+}
+
+function buildCaptionHtml(
+  input: ChannelProductCardInput,
+  footer: ChannelCardFooter
+): string {
+  const caption = input.caption?.trim()
+  const meta = [
+    footer.price ? `<b>${escapeHtml(footer.price)}</b>` : "",
+    footer.stock,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+
+  if (caption) {
+    const lines = captionPostLines(caption, footer)
+    return [
+      escapeHtml(lines.caption),
+      "",
+      ...(lines.options ? [`<i>${escapeHtml(lines.options)}</i>`] : []),
+      meta,
+    ].join("\n")
+  }
+
+  const name = input.name.trim()
+  const nameKm = input.nameKm?.trim() ?? ""
+  const titleLine =
+    nameKm && nameKm !== name
+      ? `<b>${escapeHtml(name)}</b> · ${escapeHtml(nameKm)}`
+      : `<b>${escapeHtml(name)}</b>`
+
+  const footerLines: string[] = []
+  if (footer.options) {
+    footerLines.push(`<i>${escapeHtml(footer.options)}</i>`)
+  }
   if (meta) footerLines.push(meta)
 
   const headerAndFooter = [titleLine, ...footerLines].join("\n")
@@ -159,28 +250,27 @@ export function buildChannelProductCard(
   if (footerLines.length > 0) {
     lines.push("", ...footerLines)
   }
+  return lines.join("\n").slice(0, 1020)
+}
 
-  const captionHtml = lines.join("\n").slice(0, 1020)
-
-  if (soldOut) {
-    return {
-      captionHtml,
-      buttonText: input.active
-        ? "❌ Out of Stock · Browse Shop"
-        : "🛍 Browse Shop",
-      buttonUrl: buildCatalogDeepLink(input.botUsername, input.postToken),
-      soldOut: true,
-    }
-  }
-
+/**
+ * Formats a Telegram channel product card that stays safely under Telegram's
+ * 1,024-character photo caption limit.
+ */
+export function buildChannelProductCard(
+  input: ChannelProductCardInput
+): ChannelProductCard {
+  const footer = buildChannelCardFooter(input)
   return {
-    captionHtml,
-    buttonText: "🛒 Order Now",
-    buttonUrl: buildProductDeepLink(
-      input.botUsername,
-      input.productId,
-      input.postToken
-    ),
-    soldOut: false,
+    captionHtml: buildCaptionHtml(input, footer),
+    buttonText: footer.buttonText,
+    buttonUrl: footer.soldOut
+      ? buildCatalogDeepLink(input.botUsername, input.postToken)
+      : buildProductDeepLink(
+          input.botUsername,
+          input.productId,
+          input.postToken
+        ),
+    soldOut: footer.soldOut,
   }
 }

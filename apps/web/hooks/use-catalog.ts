@@ -1,7 +1,15 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { uploadProductImage } from "@/lib/api/catalog"
+import type {
+  CaptionOptions,
+  SaveCaptionDraftBody,
+} from "@hangbong/contracts"
+import {
+  generateCaptions as generateCaptionsAction,
+  saveCaptionDraft as saveCaptionDraftAction,
+  uploadProductImage,
+} from "@/lib/api/catalog"
 import { clientReads } from "@/lib/api/client-reads"
 import type { ProductStatusFilter } from "@/lib/api/schemas"
 import {
@@ -146,4 +154,41 @@ export function useUploadStoreImage() {
       return uploadProductImage(storeId, payload, call)
     }
   )
+}
+
+export function useCaptionEditor(
+  storeId: string | undefined,
+  productId: string,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  return useApiQuery({
+    queryKey: queryKeys.productCaption(merchantScope, productId),
+    enabled,
+    // The page starts from this answer, so it must not be an old one.
+    staleTime: 0,
+    gcTime: 0,
+    query: () =>
+      storeId
+        ? clientReads.getCaptionEditor(
+            storeId,
+            productId,
+            impersonationCall(scope?.impersonationSessionId)
+          )
+        : Promise.resolve(missingId("Store id")),
+  })
+}
+
+export function useGenerateCaptions(storeId: string, productId: string) {
+  return useApiMutation((input: WithCall<CaptionOptions>) => {
+    const { body, call } = splitCall(input)
+    return generateCaptionsAction(storeId, productId, body, call)
+  })
+}
+
+export function useSaveCaptionDraft(storeId: string, productId: string) {
+  return useApiMutation((input: WithCall<SaveCaptionDraftBody>) => {
+    const { body, call } = splitCall(input)
+    return saveCaptionDraftAction(storeId, productId, body, call)
+  })
 }

@@ -78,6 +78,8 @@ export const queryKeys = {
     ] as const,
   productDetail: (scope: MerchantScope, productId: string) =>
     [...queryKeys.products(scope), "detail", productId] as const,
+  productCaption: (scope: MerchantScope, productId: string) =>
+    [...queryKeys.merchantStore(scope), "product-caption", productId] as const,
   stockHistory: (
     scope: MerchantScope,
     filters: { page: number; limit: number }
