@@ -239,7 +239,7 @@ To work on one package, use a filter, for example `pnpm --filter @hangbong/api d
 Rules for migrations:
 
 - Never edit a migration that has been applied. Add a new one that is safe to run twice.
-- Write new migrations by hand: add the next numbered SQL file in `packages/db/drizzle`, its entry in `meta/_journal.json`, and the same change in `packages/db/src/schema.ts`. Do not commit the output of `db:generate` as it is. The saved schema snapshots stop at `0002`, so it repeats changes that are already applied.
+- Write new migrations by hand: add the next numbered SQL file in `packages/db/drizzle`, its entry in `meta/_journal.json`, and the same change in `packages/db/src/schema.ts`. Do not commit the output of `db:generate` as it is. The saved schema snapshots stop at `0003`, so it repeats changes that are already applied.
 - Check your files with `node scripts/ci/check-migrations.mjs`.
 - Keep changes compatible with the API and worker versions already running: add first, remove in a later release.
 - Dropping data needs the `allow-destructive-migration` label on the pull request and a rollback plan.
