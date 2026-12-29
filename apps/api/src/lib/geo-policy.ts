@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto"
 import { and, gt, isNull, sql } from "drizzle-orm"
 import type { FastifyRequest } from "fastify"
 
@@ -44,7 +45,10 @@ export interface EffectiveCountryPolicyConfig {
 }
 
 export function getGeoForwardSecret(): string {
-  return env.GEO_FORWARD_SECRET ?? env.JWT_SECRET
+  if (env.GEO_FORWARD_SECRET) return env.GEO_FORWARD_SECRET
+  return createHmac("sha256", env.JWT_SECRET)
+    .update("hangbong:geo-forward:v1")
+    .digest("hex")
 }
 
 export async function getEffectiveCountryPolicyConfig(): Promise<EffectiveCountryPolicyConfig> {

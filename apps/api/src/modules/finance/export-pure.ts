@@ -56,9 +56,14 @@ export function buildFinanceExportFilename(
   return `hangbong-finance-${from}-${to}.${format}`
 }
 
+const CSV_FORMULA_PREFIX_RE = /^[\t\r ]*[=+\-@]/
+
 export function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return ""
-  const text = String(value)
+  let text = String(value)
+  if (typeof value === "string" && CSV_FORMULA_PREFIX_RE.test(text)) {
+    text = `'${text}`
+  }
   if (
     text.includes(",") ||
     text.includes('"') ||

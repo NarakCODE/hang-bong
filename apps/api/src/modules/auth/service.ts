@@ -97,7 +97,11 @@ import {
 } from "../../lib/geo-policy.js"
 import { emitPlatformNotifications } from "../notifications/service.js"
 import { notifyStaffLoginSecurityAlerts } from "../growth/service.js"
-import { generateTotpSecret, otpauthUrl, verifyTotp } from "../../lib/totp.js"
+import {
+  generateTotpSecret,
+  otpauthUrl,
+  verifyTotpWithStep,
+} from "../../lib/totp.js"
 import {
   resolveMediaUrl,
   resolveMediaUrlSync,
@@ -2041,6 +2045,28 @@ export async function completeFacebookOAuth(
   return result
 }
 
+const MFA_PENDING_PREFIX = "hb:mfa:pending:"
+const MFA_PENDING_TTL_SECONDS = 10 * 60
+const MFA_USED_STEP_PREFIX = "hb:mfa:used:"
+const MFA_USED_STEP_TTL_SECONDS = 120
+const MFA_CHALLENGE_ATTEMPTS_PREFIX = "hb:mfa:attempts:"
+const MFA_CHALLENGE_MAX_ATTEMPTS = 5
+const MFA_CHALLENGE_TTL_SECONDS = 5 * 60
+const MFA_USER_FAILS_PREFIX = "hb:mfa:user-fails:"
+const MFA_USER_MAX_FAILS = 10
+const MFA_USER_FAILS_TTL_SECONDS = 10 * 60
+
+async function claimTotpStep(userId: string, step: number): Promise<boolean> {
+  const claimed = await redis.set(
+    `${MFA_USED_STEP_PREFIX}${userId}:${step}`,
+    "1",
+    "EX",
+    MFA_USED_STEP_TTL_SECONDS,
+    "NX"
+  )
+  return claimed === "OK"
+}
+
 export async function verifyMfa(
   input: {
     challengeToken: string
@@ -2065,6 +2091,24 @@ export async function verifyMfa(
       "MFA challenge expired"
     )
   }
+
+  const challengeKey = `${MFA_CHALLENGE_ATTEMPTS_PREFIX}${sha256Hex(input.challengeToken)}`
+  const userFailsKey = `${MFA_USER_FAILS_PREFIX}${claims.sub}`
+  const [challengeAttemptsRaw, userFailsRaw] = await Promise.all([
+    redis.get(challengeKey),
+    redis.get(userFailsKey),
+  ])
+  if (
+    Number(challengeAttemptsRaw ?? 0) >= MFA_CHALLENGE_MAX_ATTEMPTS ||
+    Number(userFailsRaw ?? 0) >= MFA_USER_MAX_FAILS
+  ) {
+    throw new AppError(
+      ERROR_CODES.RATE_LIMITED,
+      429,
+      "Too many failed MFA attempts. Start sign-in again later."
+    )
+  }
+
   const [user] = await db
     .select()
     .from(users)
@@ -2085,13 +2129,29 @@ export async function verifyMfa(
     throw new AppError(ERROR_CODES.MFA_REQUIRED, 401, "MFA is not configured")
   }
   const secret = decryptSecret(user.mfaSecretEncrypted)
-  if (!verifyTotp(secret, input.code)) {
+  const matchedStep = verifyTotpWithStep(secret, input.code)
+  if (matchedStep === null) {
+    await redis
+      .multi()
+      .incr(challengeKey)
+      .expire(challengeKey, MFA_CHALLENGE_TTL_SECONDS, "NX")
+      .incr(userFailsKey)
+      .expire(userFailsKey, MFA_USER_FAILS_TTL_SECONDS, "NX")
+      .exec()
     throw new AppError(
       ERROR_CODES.UNAUTHENTICATED,
       401,
       "MFA code is incorrect"
     )
   }
+  if (!(await claimTotpStep(user.id, matchedStep))) {
+    throw new AppError(
+      ERROR_CODES.UNAUTHENTICATED,
+      401,
+      "MFA code has already been used. Wait for the next code."
+    )
+  }
+  await redis.del(challengeKey).catch(() => {})
   const initialMethod: AuthMethod = claims.amr.includes("oauth")
     ? "oauth"
     : "pwd"
@@ -2108,7 +2168,11 @@ export async function verifyMfa(
   return session
 }
 
-export async function beginMfaSetup(userId: string, password?: string) {
+export async function beginMfaSetup(
+  userId: string,
+  password?: string,
+  currentCode?: string
+) {
   const [user] = await db
     .select()
     .from(users)
@@ -2128,16 +2192,27 @@ export async function beginMfaSetup(userId: string, password?: string) {
       )
     }
   }
+  if (user.mfaEnabled && user.mfaSecretEncrypted) {
+    const existingSecret = decryptSecret(user.mfaSecretEncrypted)
+    const matchedStep = currentCode
+      ? verifyTotpWithStep(existingSecret, currentCode)
+      : null
+    if (matchedStep === null || !(await claimTotpStep(user.id, matchedStep))) {
+      throw new AppError(
+        ERROR_CODES.MFA_REQUIRED,
+        403,
+        "Current MFA code is required to reconfigure MFA"
+      )
+    }
+  }
+  // Keep existing mfaEnabled/mfaSecretEncrypted intact until confirmMfa succeeds.
   const secret = generateTotpSecret()
-  await db
-    .update(users)
-    .set({
-      mfaSecretEncrypted: encryptSecret(secret),
-      mfaEnabled: false,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, user.id))
-  invalidateUserAuthCache(user.id)
+  await redis.set(
+    `${MFA_PENDING_PREFIX}${user.id}`,
+    encryptSecret(secret),
+    "EX",
+    MFA_PENDING_TTL_SECONDS
+  )
   return { secret, otpauthUrl: otpauthUrl(secret, user.email ?? user.displayName) }
 }
 
@@ -2147,21 +2222,41 @@ export async function confirmMfa(userId: string, code: string) {
     .from(users)
     .where(eq(users.id, userId))
     .limit(1)
-  if (!user?.mfaSecretEncrypted) {
+  if (!user) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+  }
+  const pendingKey = `${MFA_PENDING_PREFIX}${user.id}`
+  const pendingEncrypted = await redis.get(pendingKey)
+  const targetEncrypted =
+    pendingEncrypted ?? (!user.mfaEnabled ? user.mfaSecretEncrypted : null)
+  if (!targetEncrypted) {
     throw new AppError(ERROR_CODES.MFA_REQUIRED, 400, "Start MFA setup first")
   }
-  const secret = decryptSecret(user.mfaSecretEncrypted)
-  if (!verifyTotp(secret, code)) {
+  const secret = decryptSecret(targetEncrypted)
+  const matchedStep = verifyTotpWithStep(secret, code)
+  if (matchedStep === null) {
     throw new AppError(
       ERROR_CODES.UNAUTHENTICATED,
       401,
       "MFA code is incorrect"
     )
   }
+  if (!(await claimTotpStep(user.id, matchedStep))) {
+    throw new AppError(
+      ERROR_CODES.UNAUTHENTICATED,
+      401,
+      "MFA code has already been used. Wait for the next code."
+    )
+  }
   await db
     .update(users)
-    .set({ mfaEnabled: true, updatedAt: new Date() })
+    .set({
+      mfaSecretEncrypted: targetEncrypted,
+      mfaEnabled: true,
+      updatedAt: new Date(),
+    })
     .where(eq(users.id, user.id))
+  await redis.del(pendingKey).catch(() => {})
   invalidateUserAuthCache(user.id)
   return issueAccessForUser({ ...user, mfaEnabled: true }, ["pwd", "otp"])
 }

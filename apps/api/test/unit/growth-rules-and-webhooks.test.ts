@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { KHMER_BUYING_INTENT_PRESETS } from "@hangbong/contracts"
+import {
+  KHMER_BUYING_INTENT_PRESETS,
+  keywordRuleSchema,
+} from "@hangbong/contracts"
 
 import { matchKeywordAutoReply } from "../../src/modules/growth/pure.js"
 import { splitMessengerWebhookBody } from "../../src/modules/channels/messenger-pure.js"
@@ -161,5 +164,26 @@ describe("keyword auto-reply matcher & Meta comment/IG webhook parser", () => {
     assert.equal(parsedIg.events.length, 1)
     assert.equal(parsedIg.events[0]?.provider, "instagram")
     assert.equal(parsedIg.events[0]?.eventType, "message")
+  })
+
+  it("rejects catastrophic-backtracking regex rules to prevent ReDoS", () => {
+    const unsafe = keywordRuleSchema.safeParse({
+      id: "redos-1",
+      enabled: true,
+      matchType: "regex",
+      keywords: ["(a+)+$"],
+      replyText: "hi",
+    })
+    assert.equal(unsafe.success, false)
+
+    const safe = keywordRuleSchema.safeParse({
+      id: "safe-1",
+      enabled: true,
+      matchType: "regex",
+      keywords: ["^A\\d{2}$"],
+      replyText: "matched",
+    })
+    assert.equal(safe.success, true)
+    assert.equal(matchKeywordAutoReply([safe.data], "A01")?.id, "safe-1")
   })
 })

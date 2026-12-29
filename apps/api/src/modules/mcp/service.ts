@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto"
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import type { FastifyRequest } from "fastify"
 import { z } from "zod"
 
@@ -13,7 +13,7 @@ import {
   stockAdjustmentBodySchema,
   type StorePermission,
 } from "@hangbong/contracts"
-import { getDb, sha256Hex, users } from "@hangbong/db"
+import { getDb, oauthAccounts, sha256Hex, users } from "@hangbong/db"
 
 import { env } from "../../env.js"
 import { AppError } from "../../lib/errors.js"
@@ -28,9 +28,11 @@ import { getOrder, getStoreAnalytics, listStoreOrders, fulfillOrder } from "../o
 import { listMyStores } from "../stores/service.js"
 import {
   escapeHtml,
+  hasMcpScopeForTool,
   isAllowedMcpRedirectUri,
   isGoogleManagedRedirectUri,
   isValidExternalMcpClientId,
+  parseMcpScopes,
   verifyPkceS256,
 } from "./pure.js"
 
@@ -233,9 +235,14 @@ export async function resolveAuthorizeClient(
     isValidExternalMcpClientId(clientId) &&
     isGoogleManagedRedirectUri(redirectUri)
   ) {
+    const parsedHost = new URL(redirectUri).hostname.toLowerCase()
+    const clientName =
+      parsedHost === "vertexaisearch.cloud.google.com"
+        ? "Google Vertex AI Search"
+        : `Google OAuth Client (${clientId.slice(0, 24)})`
     return {
       clientId,
-      clientName: "Gemini",
+      clientName,
       redirectUris: [redirectUri],
       tokenEndpointAuthMethod: "none",
       secretHash: null,
@@ -302,22 +309,26 @@ async function issueOAuthTokensForUser(input: {
   amr: AuthMethod[]
   isGooglePkceClient?: boolean
 }) {
+  const grantedScopes = parseMcpScopes(input.scope)
+  const normalizedScope = grantedScopes.join(" ")
+  // MCP OAuth tokens are strictly isolated from REST APIs via typ="mcp_access" and stripped of platform admin claims.
   const accessToken = signJwt(
     {
       sub: input.user.id,
       email: input.user.email,
-      platformRole: input.user.platformRole,
-      mfaEnabled: input.user.mfaEnabled,
-      amr: input.amr,
-      typ: "access",
+      platformRole: "user",
+      mfaEnabled: false,
+      amr: [],
+      typ: "mcp_access",
       sv: input.user.sessionVersion,
+      scope: grantedScopes,
     },
     ACCESS_TOKEN_TTL_SECONDS
   )
   const refreshToken = `hbmrt_${randomBytes(32).toString("base64url")}`
   const storedRefresh: StoredRefreshToken = {
     clientId: input.clientId,
-    scope: input.scope,
+    scope: normalizedScope,
     userId: input.user.id,
     sessionVersion: input.user.sessionVersion,
     amr: input.amr,
@@ -334,7 +345,7 @@ async function issueOAuthTokensForUser(input: {
     token_type: "Bearer",
     expires_in: ACCESS_TOKEN_TTL_SECONDS,
     refresh_token: refreshToken,
-    scope: input.scope,
+    scope: normalizedScope,
   }
 }
 
@@ -434,15 +445,22 @@ export async function exchangeRefreshToken(input: {
   })
 }
 
+export interface McpPrincipal {
+  user: CachedUserAuth
+  scopes: string[]
+}
+
 async function resolveUserFromGoogleAccessToken(
   token: string
-): Promise<CachedUserAuth | null> {
+): Promise<McpPrincipal | null> {
   if (!env.GOOGLE_CLIENT_ID) return null
   const cacheKey = googleTokenCacheKey(token)
   const cachedUserId = await redis.get(cacheKey).catch(() => null)
   if (cachedUserId) {
     const user = await loadUserAuth(cachedUserId)
-    return user && user.approvalStatus === "approved" ? user : null
+    return user && user.approvalStatus === "approved" && !user.mfaEnabled
+      ? { user, scopes: ["mcp:read", "mcp:write"] }
+      : null
   }
 
   let res: Response
@@ -475,11 +493,20 @@ async function resolveUserFromGoogleAccessToken(
   const [userRow] = await db
     .select({ id: users.id })
     .from(users)
+    .innerJoin(
+      oauthAccounts,
+      and(
+        eq(oauthAccounts.userId, users.id),
+        eq(oauthAccounts.provider, "google")
+      )
+    )
     .where(eq(users.email, info.email.toLowerCase()))
     .limit(1)
   if (!userRow) return null
   const user = await loadUserAuth(userRow.id)
-  if (!user || user.approvalStatus !== "approved") return null
+  if (!user || user.approvalStatus !== "approved" || user.mfaEnabled) {
+    return null
+  }
 
   const expiresIn = Number(info.expires_in)
   const ttl =
@@ -489,7 +516,7 @@ async function resolveUserFromGoogleAccessToken(
   if (ttl > 0) {
     await redis.set(cacheKey, user.id, "EX", ttl).catch(() => undefined)
   }
-  return user
+  return { user, scopes: ["mcp:read", "mcp:write"] }
 }
 
 export async function resolveUserFromCookie(
@@ -500,6 +527,9 @@ export async function resolveUserFromCookie(
   try {
     const claims = verifyJwt(token)
     if (claims.typ !== "access") return null
+    if (claims.jti && (await redis.exists(`jwt:revoked:${claims.jti}`))) {
+      return null
+    }
     const user = await loadUserAuth(claims.sub)
     if (
       !user ||
@@ -516,7 +546,7 @@ export async function resolveUserFromCookie(
 
 export async function resolveMcpPrincipal(
   request: FastifyRequest
-): Promise<CachedUserAuth | null> {
+): Promise<McpPrincipal | null> {
   const authHeader = request.headers.authorization
   if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
     return null
@@ -526,7 +556,10 @@ export async function resolveMcpPrincipal(
 
   try {
     const claims = verifyJwt(token)
-    if (claims.typ !== "access") return null
+    if (claims.typ !== "mcp_access" && claims.typ !== "access") return null
+    if (claims.jti && (await redis.exists(`jwt:revoked:${claims.jti}`))) {
+      return null
+    }
     const user = await loadUserAuth(claims.sub)
     if (
       !user ||
@@ -535,7 +568,11 @@ export async function resolveMcpPrincipal(
     ) {
       return null
     }
-    return user
+    const scopes =
+      claims.typ === "mcp_access"
+        ? (claims.scope ?? ["mcp:read"])
+        : ["mcp:read", "mcp:write"]
+    return { user, scopes }
   } catch {
     return resolveUserFromGoogleAccessToken(token)
   }
@@ -608,10 +645,18 @@ async function assertToolStorePermission(
 }
 
 export async function executeMcpTool(
-  user: CachedUserAuth,
+  principal: McpPrincipal,
   name: string,
   rawArgs: Record<string, unknown>
 ): Promise<unknown> {
+  if (!hasMcpScopeForTool(principal.scopes, name)) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Insufficient MCP OAuth scope for this tool"
+    )
+  }
+  const { user } = principal
   switch (name) {
     case "list_stores": {
       const stores = await listMyStores(user.id)

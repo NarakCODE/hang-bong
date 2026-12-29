@@ -111,6 +111,7 @@ export const mfaVerifyBodySchema = z.object({
 
 export const mfaSetupBodySchema = z.object({
   password: z.string().min(1).max(200).optional(),
+  currentCode: z.string().regex(/^\d{6}$/).optional(),
 })
 
 export const mfaConfirmBodySchema = z.object({

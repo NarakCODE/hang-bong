@@ -72,7 +72,11 @@ import {
 } from "../../lib/profile-pure.js"
 import { createRedisSubscriber, redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
-import { assertUserApproved } from "../../middleware/auth-merchant.js"
+import {
+  assertUserApproved,
+  evictLocalUserAuthCache,
+  USER_AUTH_INVALIDATE_CHANNEL,
+} from "../../middleware/auth-merchant.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { publishStoreDeliveryUpdatedEvent } from "../../lib/order-events.js"
 import { emitStoreSyncAction } from "../../lib/sync-stream.js"
@@ -141,20 +145,30 @@ export async function startStoreCacheSubscriber(): Promise<{
   const subscriber = createRedisSubscriber()
   subscriber.on("error", () => {})
   subscriber.on("message", (channel, message) => {
+    if (channel === USER_AUTH_INVALIDATE_CHANNEL) {
+      if (message) evictLocalUserAuthCache(message)
+      return
+    }
     if (channel !== STORE_CACHE_INVALIDATE_CHANNEL) return
     const parsed = parseStoreCacheInvalidationMessage(message)
     if (!parsed) return
     evictLocalStoreCache(parsed.storeId, parsed.slug)
   })
   try {
-    await subscriber.subscribe(STORE_CACHE_INVALIDATE_CHANNEL)
+    await subscriber.subscribe(
+      STORE_CACHE_INVALIDATE_CHANNEL,
+      USER_AUTH_INVALIDATE_CHANNEL
+    )
   } catch {
     // Non-fatal in test/startup if Redis pub/sub is temporarily unavailable.
   }
   return {
     close: async () => {
       try {
-        await subscriber.unsubscribe(STORE_CACHE_INVALIDATE_CHANNEL)
+        await subscriber.unsubscribe(
+          STORE_CACHE_INVALIDATE_CHANNEL,
+          USER_AUTH_INVALIDATE_CHANNEL
+        )
       } catch {
         // Ignore cleanup errors.
       }

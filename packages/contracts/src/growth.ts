@@ -8,17 +8,121 @@ export const KEYWORD_MATCH_TYPES = ["contains", "exact", "regex"] as const
 export const keywordMatchTypeSchema = z.enum(KEYWORD_MATCH_TYPES)
 export type KeywordMatchType = z.infer<typeof keywordMatchTypeSchema>
 
-export const keywordRuleSchema = z.object({
-  id: z.string().trim().min(1).max(64),
-  enabled: z.boolean().default(true),
-  matchType: keywordMatchTypeSchema.default("contains"),
-  keywords: z.array(z.string().trim().min(1).max(64)).min(1).max(20),
-  replyText: z.string().trim().min(1).max(1500),
-  productId: z.string().uuid().nullable().default(null),
-  attachStorefrontButton: z.boolean().default(false),
-  externalPostId: z.string().trim().max(128).nullable().optional(),
-  plannedPostId: z.uuid().nullable().optional(),
-})
+const UNSAFE_REGEX_FEATURES = /\\(?:[1-9]|k<)|\(\?[=!<]/
+
+/**
+ * Rejects regex patterns prone to catastrophic backtracking (ReDoS):
+ * backreferences, lookarounds, adjacent quantifiers, and quantified groups
+ * that contain inner quantifiers or alternations.
+ */
+export function isSafeKeywordRegex(pattern: string): boolean {
+  const candidate = pattern.trim()
+  if (!candidate || candidate.length > 64) return false
+  if (UNSAFE_REGEX_FEATURES.test(candidate)) return false
+
+  let inClass = false
+  let escaped = false
+  let prevWasQuantifier = false
+  const groupStack: Array<{ hasQuantifier: boolean; hasAlternation: boolean }> = []
+
+  for (let i = 0; i < candidate.length; i += 1) {
+    const ch = candidate[i]!
+    if (escaped) {
+      escaped = false
+      prevWasQuantifier = false
+      continue
+    }
+    if (ch === "\\") {
+      escaped = true
+      prevWasQuantifier = false
+      continue
+    }
+    if (inClass) {
+      if (ch === "]") inClass = false
+      continue
+    }
+    if (ch === "[") {
+      inClass = true
+      prevWasQuantifier = false
+      continue
+    }
+    if (ch === "(") {
+      groupStack.push({ hasQuantifier: false, hasAlternation: false })
+      prevWasQuantifier = false
+      continue
+    }
+    if (ch === "|") {
+      const top = groupStack[groupStack.length - 1]
+      if (top) top.hasAlternation = true
+      prevWasQuantifier = false
+      continue
+    }
+    if (ch === ")") {
+      const popped = groupStack.pop()
+      const next = candidate[i + 1]
+      const groupIsQuantified =
+        next === "+" || next === "*" || next === "{"
+      if (popped && groupIsQuantified && (popped.hasQuantifier || popped.hasAlternation)) {
+        return false
+      }
+      if (popped && groupStack.length > 0) {
+        const parent = groupStack[groupStack.length - 1]!
+        if (popped.hasQuantifier || groupIsQuantified) {
+          parent.hasQuantifier = true
+        }
+        if (popped.hasAlternation) {
+          parent.hasAlternation = true
+        }
+      }
+      prevWasQuantifier = false
+      continue
+    }
+    if (ch === "+" || ch === "*" || ch === "{") {
+      if (prevWasQuantifier) return false
+      prevWasQuantifier = true
+      const top = groupStack[groupStack.length - 1]
+      if (top) top.hasQuantifier = true
+      continue
+    }
+    if (ch === "?") {
+      prevWasQuantifier = false
+      continue
+    }
+    prevWasQuantifier = false
+  }
+
+  try {
+    new RegExp(candidate, "i")
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const keywordRuleSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64),
+    enabled: z.boolean().default(true),
+    matchType: keywordMatchTypeSchema.default("contains"),
+    keywords: z.array(z.string().trim().min(1).max(64)).min(1).max(20),
+    replyText: z.string().trim().min(1).max(1500),
+    productId: z.string().uuid().nullable().default(null),
+    attachStorefrontButton: z.boolean().default(false),
+    externalPostId: z.string().trim().max(128).nullable().optional(),
+    plannedPostId: z.uuid().nullable().optional(),
+  })
+  .superRefine((rule, ctx) => {
+    if (rule.matchType !== "regex") return
+    rule.keywords.forEach((kw, idx) => {
+      if (!isSafeKeywordRegex(kw)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["keywords", idx],
+          message: "Regex pattern is invalid or too complex",
+        })
+      }
+    })
+  })
 export const keywordAutoReplyRuleSchema = keywordRuleSchema
 export type KeywordRule = z.infer<typeof keywordRuleSchema>
 
@@ -147,10 +251,10 @@ function matchesKeywordRule(
     } else if (rule.matchType === "contains") {
       if (lower.includes(candidate.toLowerCase())) return true
     } else if (rule.matchType === "regex") {
-      if (candidate.length > 64) continue
+      if (!isSafeKeywordRegex(candidate)) continue
       try {
         const re = new RegExp(candidate, "i")
-        if (re.test(trimmed)) return true
+        if (re.test(trimmed.slice(0, 512))) return true
       } catch {
         // Ignore malformed user regex patterns safely.
       }

@@ -7,10 +7,12 @@ import {
   buildAuthorizationServerMetadata,
   buildProtectedResourceMetadata,
   handleMcpJsonRpcRequest,
+  hasMcpScopeForTool,
   isAllowedMcpCorsOrigin,
   isAllowedMcpRedirectUri,
   isGoogleManagedRedirectUri,
   isValidExternalMcpClientId,
+  parseMcpScopes,
   resolveMcpOrigin,
   verifyPkceS256,
 } from "../../src/modules/mcp/pure.js"
@@ -212,5 +214,16 @@ describe("mcp protocol and oauth pure helpers", () => {
     )
     const unknownBody = unknown.body as { error: { code: number } }
     assert.equal(unknownBody.error.code, -32601)
+  })
+
+  it("enforces MCP OAuth scope parsing and read/write tool boundaries", () => {
+    assert.deepEqual(parseMcpScopes(undefined), ["mcp:read"])
+    assert.deepEqual(parseMcpScopes("admin:all mcp:read"), ["mcp:read"])
+    assert.deepEqual(parseMcpScopes("mcp:read mcp:write"), ["mcp:read", "mcp:write"])
+    assert.equal(hasMcpScopeForTool(["mcp:read"], "list_orders"), true)
+    assert.equal(hasMcpScopeForTool(["mcp:read"], "fulfill_order"), false)
+    assert.equal(hasMcpScopeForTool(["mcp:read"], "adjust_stock"), false)
+    assert.equal(hasMcpScopeForTool(["mcp:write"], "fulfill_order"), true)
+    assert.equal(hasMcpScopeForTool(["mcp:write"], "adjust_stock"), true)
   })
 })

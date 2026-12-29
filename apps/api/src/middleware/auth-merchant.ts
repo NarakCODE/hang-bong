@@ -36,8 +36,15 @@ const userAuthCache = new TtlCache<CachedUserAuth>({
   ttlMs: 15_000,
 })
 
+export const USER_AUTH_INVALIDATE_CHANNEL = "auth:user:invalidate"
+
+export function evictLocalUserAuthCache(userId: string): void {
+  userAuthCache.delete(userId)
+}
+
 export function invalidateUserAuthCache(userId: string): void {
   userAuthCache.delete(userId)
+  void redis.publish(USER_AUTH_INVALIDATE_CHANNEL, userId).catch(() => {})
 }
 
 export async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
@@ -104,6 +111,9 @@ export async function requireUser(
       401,
       "Finish multi-factor sign-in"
     )
+  }
+  if (claims.jti && (await redis.exists(`jwt:revoked:${claims.jti}`))) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
   }
   const user = await loadUserAuth(claims.sub)
   if (

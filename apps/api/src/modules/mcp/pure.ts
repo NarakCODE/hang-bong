@@ -443,6 +443,28 @@ export function isAllowedMcpCorsOrigin(
   return false
 }
 
+const ALLOWED_MCP_SCOPES = new Set(["mcp:read", "mcp:write"])
+const MCP_WRITE_TOOLS = new Set(["fulfill_order", "adjust_stock"])
+
+export function parseMcpScopes(raw: string | undefined): string[] {
+  if (!raw) return ["mcp:read"]
+  const scopes = raw
+    .split(/\s+/)
+    .map((s) => s.trim())
+    .filter((s) => ALLOWED_MCP_SCOPES.has(s))
+  return scopes.length > 0 ? [...new Set(scopes)] : ["mcp:read"]
+}
+
+export function hasMcpScopeForTool(
+  scopes: readonly string[],
+  toolName: string
+): boolean {
+  if (MCP_WRITE_TOOLS.has(toolName)) {
+    return scopes.includes("mcp:write")
+  }
+  return scopes.includes("mcp:read") || scopes.includes("mcp:write")
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")

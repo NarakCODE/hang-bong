@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
 
 import type { PlatformRole } from "@hangbong/contracts"
 
@@ -12,8 +12,10 @@ export type JwtClaims = {
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: AuthMethod[]
-  typ: "access" | "mfa"
+  typ: "access" | "mfa" | "mcp_access"
   sv: number
+  jti?: string
+  scope?: string[]
   iat: number
   exp: number
 }
@@ -28,7 +30,12 @@ export function signJwt(
 ): string {
   const now = Math.floor(Date.now() / 1000)
   const header = encode({ alg: "HS256", typ: "JWT" })
-  const body = encode({ ...claims, iat: now, exp: now + ttlSeconds })
+  const body = encode({
+    ...claims,
+    jti: claims.jti ?? randomUUID(),
+    iat: now,
+    exp: now + ttlSeconds,
+  })
   const data = `${header}.${body}`
   const signature = createHmac("sha256", env.JWT_SECRET)
     .update(data)
@@ -62,8 +69,14 @@ export function verifyJwt(token: string): JwtClaims {
     typeof payload.sv !== "number" ||
     !Number.isInteger(payload.sv) ||
     payload.sv < 1 ||
-    (payload.typ !== "access" && payload.typ !== "mfa") ||
-    !Array.isArray(payload.amr)
+    (payload.typ !== "access" &&
+      payload.typ !== "mfa" &&
+      payload.typ !== "mcp_access") ||
+    !Array.isArray(payload.amr) ||
+    (payload.jti !== undefined && typeof payload.jti !== "string") ||
+    (payload.scope !== undefined &&
+      (!Array.isArray(payload.scope) ||
+        !payload.scope.every((s) => typeof s === "string")))
   ) {
     throw new Error("Invalid token")
   }
