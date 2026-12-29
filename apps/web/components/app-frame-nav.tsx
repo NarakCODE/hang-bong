@@ -33,7 +33,7 @@ function useActiveNav(matchedHref: string | null) {
 
   React.useEffect(() => {
     if (!pending) return
-    const timer = window.setTimeout(() => setPending(null), 1500)
+    const timer = window.setTimeout(() => setPending(null), 8000)
     return () => window.clearTimeout(timer)
   }, [pending])
 
@@ -255,6 +255,7 @@ function SidebarLink({
       title={folded ? item.label : undefined}
       onMouseEnter={prefetch}
       onFocus={prefetch}
+      onPointerDown={prefetch}
       onClick={onClick}
       className={cx(
         "relative flex h-9 shrink-0 items-center justify-between overflow-hidden rounded-2lg px-2 transition-colors duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset motion-reduce:transition-none",
@@ -337,9 +338,15 @@ export function BottomNav({
             key={item.href}
             href={item.href}
             aria-current={isActive ? "page" : undefined}
-            onMouseEnter={() => onPrefetch(item.href)}
-            onTouchStart={() => onPrefetch(item.href)}
-            onFocus={() => onPrefetch(item.href)}
+            onMouseEnter={() => {
+              if (!isActive) onPrefetch(item.href)
+            }}
+            onTouchStart={() => {
+              if (!isActive) onPrefetch(item.href)
+            }}
+            onFocus={() => {
+              if (!isActive) onPrefetch(item.href)
+            }}
             onClick={(event) => onLinkClick(event, item.href)}
             className={cx(
               "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2lg px-0.5 py-1 text-[11px] leading-4 font-medium transition-colors duration-100 ease-out outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset",

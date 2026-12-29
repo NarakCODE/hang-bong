@@ -355,6 +355,26 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
+  if (route === "/dashboard/posts" && can("catalog:view")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.captionDrafts(scope),
+      staleTime: QUERY_POLICIES.catalog.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listCaptionDrafts(scope.storeId, call)),
+    })
+    return
+  }
+
+  if (route === "/settings/printing" && can("settings:delivery")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.printSettings(scope),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.getPrintSettings(scope.storeId, call)),
+    })
+    return
+  }
+
   if (
     route === "/dashboard/quick-replies" &&
     (can("inbox:reply") || can("settings:bot"))

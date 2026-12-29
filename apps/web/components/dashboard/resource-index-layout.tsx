@@ -159,11 +159,13 @@ export function ResourceIndexKpiStrip({
             {item.label}
           </span>
           {item.loading ? (
-            <Skeleton
-              shape="text"
-              className="h-3.5"
-              style={{ width: "72px" }}
-            />
+            <span className="flex h-8.5 items-center">
+              <Skeleton
+                shape="text"
+                className="h-5"
+                style={{ width: "72px" }}
+              />
+            </span>
           ) : (
             <div className="flex min-w-0 items-end justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
