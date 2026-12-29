@@ -16,6 +16,7 @@ import {
   applyThemeToDocument,
   isTelegramAppRoute,
   parseStoredTheme,
+  resolveThemeColor,
   resolveThemeValue,
 } from "@/lib/appearance"
 
@@ -65,6 +66,11 @@ test("appearance helpers parse storage for light and dark only and toggle docume
   assert.equal(root.classes.has("dark"), true)
   assert.equal(root.classes.has("light"), false)
   assert.equal(root.style.colorScheme, "dark")
+  assert.equal(resolveThemeColor("dark", "/dashboard"), "#121212")
+  assert.equal(resolveThemeColor("dark", "/"), "#afd4ff")
+  assert.equal(resolveThemeColor("light", "/login"), "#0a0a0a")
+  applyThemeToDocument("dark", root, "/")
+  assert.equal(root.style.colorScheme, "light")
 
   assert.doesNotMatch(APPEARANCE_INIT_SCRIPT, /prefers-color-scheme/)
   const initRoot = createMockRoot()

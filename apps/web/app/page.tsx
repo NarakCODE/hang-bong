@@ -4,6 +4,7 @@ import { getLocale } from "next-intl/server"
 
 import { LANDING_COPY } from "@/components/marketing/landing-copy"
 import { SaasLandingPage } from "@/components/marketing/saas-landing-page"
+import "@/components/marketing/sky-landing.css"
 import { landingPath } from "@/lib/models/access"
 import { readAccessClaims } from "@/lib/models/session"
 import { resolveSupportedLocale } from "@/src/i18n/config"
