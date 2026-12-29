@@ -34,6 +34,7 @@ import {
   normalizeSlashShortcut,
 } from "@/lib/inbox-slash-commands"
 import { IconButton } from "@workspace/ui/components/base/buttons/icon-button"
+import { ButtonNextLink } from "@/components/ui/links"
 
 interface QuickRepliesDialogProps {
   open: boolean
@@ -386,13 +387,22 @@ export function QuickRepliesDialog({
           )}
         </ModalBody>
 
-        <ModalFooter>
+        <ModalFooter className="flex flex-wrap items-center justify-between gap-2">
+          <ButtonNextLink
+            variant="ghost"
+            href="/dashboard/automation?tab=quick-replies"
+            onClick={() => onOpenChange(false)}
+          >
+            {locale === "km"
+              ? "គ្រប់គ្រងក្នុងស្វ័យប្រវត្តិកម្ម"
+              : "Manage in Automation"}
+          </ButtonNextLink>
           <Button
             variant="secondary"
             type="button"
             onClick={() => onOpenChange(false)}
           >
-            Done
+            {locale === "km" ? "រួចរាល់" : "Done"}
           </Button>
         </ModalFooter>
       </Modal>

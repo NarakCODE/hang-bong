@@ -221,8 +221,8 @@ const MOVED_TABS: Readonly<Record<string, string>> = {
   team: "/dashboard/team",
   roles: "/dashboard/team",
   "customer-labels": "/dashboard/customers/labels",
-  "quick-replies": "/dashboard/quick-replies",
-  quick_replies: "/dashboard/quick-replies",
+  "quick-replies": "/dashboard/automation?tab=quick-replies",
+  quick_replies: "/dashboard/automation?tab=quick-replies",
 }
 
 export function buildSettingsRedirectHref(
@@ -247,7 +247,8 @@ export function buildSettingsRedirectHref(
     nextParams.append(key, value)
   }
   const query = nextParams.toString()
-  return query ? `${path}?${query}` : path
+  if (!query) return path
+  return `${path}${path.includes("?") ? "&" : "?"}${query}`
 }
 
 export const SETTINGS_RETURN_PATH_KEY = "hangbong:settings:return-path"

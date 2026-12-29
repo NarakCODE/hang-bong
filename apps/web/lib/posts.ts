@@ -7,16 +7,49 @@ import { resolveClientAppOrigin } from "@/lib/app-url"
 import { dayKey } from "@/lib/content-calendar"
 import { formatMoney, type Currency } from "@/lib/hangbong-types"
 
+export const MARKETING_HREF = "/dashboard/marketing"
+
 export const POST_TABS = ["calendar", "drafts", "posted"] as const
 export type PostTab = (typeof POST_TABS)[number]
+
+export const MARKETING_TABS = [
+  "calendar",
+  "drafts",
+  "posted",
+  "broadcasts",
+] as const
+export type MarketingTab = (typeof MARKETING_TABS)[number]
+
+export interface MarketingAccess {
+  canEditPosts: boolean
+  canViewBroadcasts: boolean
+}
+
+export function visibleMarketingTabs(access: MarketingAccess): MarketingTab[] {
+  const tabs: MarketingTab[] = []
+  if (access.canEditPosts) tabs.push("calendar", "drafts", "posted")
+  if (access.canViewBroadcasts) tabs.push("broadcasts")
+  return tabs
+}
+
+export function resolveMarketingTab(
+  requested: string | null,
+  visible: readonly MarketingTab[]
+): MarketingTab | null {
+  return visible.find((tab) => tab === requested) ?? visible[0] ?? null
+}
 
 export function readPostTab(value: string | null): PostTab {
   return POST_TABS.find((tab) => tab === value) ?? "calendar"
 }
 
+export function marketingHref(tab: MarketingTab, day?: Date): string {
+  if (tab !== "calendar") return `${MARKETING_HREF}?tab=${tab}`
+  return day ? `${MARKETING_HREF}?date=${dayKey(day)}` : MARKETING_HREF
+}
+
 export function postsHref(tab: PostTab, day?: Date): string {
-  if (tab !== "calendar") return `/dashboard/posts?tab=${tab}`
-  return day ? `/dashboard/posts?date=${dayKey(day)}` : "/dashboard/posts"
+  return marketingHref(tab, day)
 }
 
 /** The form for a new post, a draft, or a post on the calendar. */

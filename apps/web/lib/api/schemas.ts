@@ -414,6 +414,17 @@ export const orderSchema = z.object({
   trackingNumber: z.string().nullable().optional(),
   trackingUrl: z.string().nullable().optional(),
   trackingToken: z.string().optional(),
+  sourcePost: z
+    .object({
+      plannedPostId: z.string().nullable(),
+      channelPostId: z.string().nullable(),
+      network: z.enum(["telegram", "facebook", "instagram", "tiktok"]),
+      productName: z.string(),
+      productNameKm: z.string(),
+      externalPostId: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
   totalLabel: z.string(),
   khqrString: z.string().nullable(),
   khqrImageUrl: z.string().nullable(),

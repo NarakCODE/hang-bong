@@ -101,6 +101,14 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
     "Customers"
   )
   assert.equal(
+    resolveDashboardRouteTitle("/dashboard/marketing", NAV_LABELS.en),
+    "Marketing"
+  )
+  assert.equal(
+    resolveDashboardRouteTitle("/dashboard/automation", NAV_LABELS.en),
+    "Automation"
+  )
+  assert.equal(
     resolveDashboardRouteTitle("/dashboard/broadcasts", NAV_LABELS.en),
     "Broadcasts"
   )

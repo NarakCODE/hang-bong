@@ -67,9 +67,9 @@ import {
   sanitizeMenuItemForAction,
 } from "@/components/dashboard/bot-menu-editor-helpers"
 import {
-  DashboardCardsSkeleton,
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
+import { CanvasStudioSkeleton } from "@/components/ui/page-skeleton"
 import { WaiterCheckoutPanel } from "@/components/dashboard/waiter-checkout-panel"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
@@ -141,7 +141,9 @@ export function BotCanvasStudio({
   )
 
   if (storeStatus.loading) {
-    return <DashboardCardsSkeleton label="Loading Chat bot" />
+    return (
+      <CanvasStudioSkeleton variant="builder" label="Loading Chat bot" />
+    )
   }
   if (storeStatus.error && !activeStore.id) {
     return (

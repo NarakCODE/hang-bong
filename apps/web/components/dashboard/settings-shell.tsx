@@ -26,6 +26,7 @@ import {
   DashboardQueryError,
   DashboardSettingsSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
+import { CanvasStudioSkeleton } from "@/components/ui/page-skeleton"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { useSettingsWorkspace } from "@/components/dashboard/settings-workspace-provider"
 import { ModeToggle } from "@/components/mode-toggle"
@@ -117,7 +118,7 @@ export function SettingsShell({
   }
   React.useEffect(() => {
     if (!pendingSection) return
-    const timer = window.setTimeout(() => setPendingSection(null), 1500)
+    const timer = window.setTimeout(() => setPendingSection(null), 8000)
     return () => window.clearTimeout(timer)
   }, [pendingSection])
 
@@ -696,9 +697,10 @@ export function SettingsShell({
 
             <div className="min-h-0 min-w-0 flex-1">
               {storeStatus.loading ? (
-                <div className="mx-auto w-full max-w-6xl p-4 sm:p-8">
-                  <DashboardSettingsSkeleton label="Loading settings" />
-                </div>
+                <CanvasStudioSkeleton
+                  variant="printing"
+                  label="Loading printing studio"
+                />
               ) : (
                 children
               )}

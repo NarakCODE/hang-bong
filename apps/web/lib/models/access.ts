@@ -27,8 +27,16 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/builder", anyOf: ["builder:edit"] },
   {
+    prefix: "/dashboard/automation",
+    anyOf: ["builder:edit", "settings:bot", "inbox:view"],
+  },
+  {
     prefix: "/dashboard/auto-replies",
     anyOf: ["builder:edit", "settings:bot"],
+  },
+  {
+    prefix: "/dashboard/marketing",
+    anyOf: ["catalog:edit", "broadcasts:view"],
   },
   { prefix: "/dashboard/posts", anyOf: ["catalog:edit"] },
   { prefix: "/dashboard/broadcasts", anyOf: ["broadcasts:view"] },
@@ -95,6 +103,7 @@ const MERCHANT_FALLBACKS = [
   "/dashboard/products",
   "/dashboard/categories",
   "/dashboard",
+  "/dashboard/marketing",
   "/dashboard/builder",
   "/dashboard/broadcasts",
   "/dashboard/team",

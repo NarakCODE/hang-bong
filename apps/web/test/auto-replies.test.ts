@@ -9,6 +9,7 @@ import {
 
 import {
   applyReviewForm,
+  autoReplyPostRuleHref,
   buildCommentsPatch,
   buildReminderPatch,
   mergeKhmerBuyingIntentPresets,
@@ -26,6 +27,7 @@ const tabsFor = (role: StoreRole) =>
   visibleAutoReplyTabs({
     canEditReplies: hasStorePermission(role, "builder:edit"),
     canManageBot: hasStorePermission(role, "settings:bot"),
+    canViewQuickReplies: hasStorePermission(role, "inbox:view"),
   })
 
 test("auto-reply tabs and pages keep each role's access", () => {
@@ -34,25 +36,36 @@ test("auto-reply tabs and pages keep each role's access", () => {
     "comments",
     "ai",
     "follow-ups",
+    "quick-replies",
   ])
-  assert.deepEqual(tabsFor("manager"), ["keywords", "comments", "follow-ups"])
+  assert.deepEqual(tabsFor("manager"), [
+    "keywords",
+    "comments",
+    "follow-ups",
+    "quick-replies",
+  ])
   assert.deepEqual(tabsFor("catalog_editor"), [
     "keywords",
     "comments",
     "follow-ups",
   ])
-  assert.deepEqual(tabsFor("cashier"), [])
+  assert.deepEqual(tabsFor("cashier"), ["quick-replies"])
 
-  for (const [role, autoReplies, developer] of [
-    ["owner", true, true],
-    ["manager", true, true],
-    ["catalog_editor", true, false],
-    ["cashier", false, false],
-    ["fulfillment", false, false],
+  for (const [role, autoReplies, automation, developer] of [
+    ["owner", true, true, true],
+    ["manager", true, true, true],
+    ["catalog_editor", true, true, false],
+    ["cashier", false, true, false],
+    ["fulfillment", false, true, false],
   ] as const) {
     assert.equal(
       merchantRouteAllowed(role, "/dashboard/auto-replies"),
       autoReplies,
+      role
+    )
+    assert.equal(
+      merchantRouteAllowed(role, "/dashboard/automation"),
+      automation,
       role
     )
     assert.equal(
@@ -68,7 +81,7 @@ test("auto-reply tabs and pages keep each role's access", () => {
         group.items.map((item) => item.href)
       )
     )
-    assert.equal(hrefs.has("/dashboard/auto-replies"), autoReplies, role)
+    assert.equal(hrefs.has("/dashboard/automation"), automation, role)
     assert.equal(hrefs.has("/settings/developer"), developer, role)
     assert.equal(hrefs.has("/settings/webhooks"), false)
   }
@@ -76,12 +89,12 @@ test("auto-reply tabs and pages keep each role's access", () => {
 
 test("old auto-reply and webhook links open the right place", () => {
   assert.equal(resolveOldWebhooksHref(true), "/settings/developer")
-  assert.equal(resolveOldWebhooksHref(false), "/dashboard/auto-replies")
+  assert.equal(resolveOldWebhooksHref(false), "/dashboard/automation")
 
   const owner = { store: true, channels: true, delivery: true }
   assert.equal(
     buildSettingsRedirectHref(new URLSearchParams("tab=ai&x=1"), owner),
-    "/dashboard/auto-replies?tab=ai&x=1"
+    "/dashboard/automation?tab=ai&x=1"
   )
   assert.equal(
     buildSettingsRedirectHref(new URLSearchParams("tab=ai"), {
@@ -94,6 +107,10 @@ test("old auto-reply and webhook links open the right place", () => {
   assert.equal(resolveAutoReplyTab("ai", tabsFor("owner")), "ai")
   assert.equal(resolveAutoReplyTab("ai", tabsFor("manager")), "keywords")
   assert.equal(resolveAutoReplyTab(null, []), null)
+  assert.equal(
+    autoReplyPostRuleHref({ plannedPostId: "p-1", externalPostId: "ext_2" }),
+    "/dashboard/automation?tab=keywords&plannedPostId=p-1&externalPostId=ext_2"
+  )
 })
 
 test("each auto-reply form saves only its own settings", () => {

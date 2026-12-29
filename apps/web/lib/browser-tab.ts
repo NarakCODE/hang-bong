@@ -148,11 +148,13 @@ export function resolveDashboardRouteTitle(
   if (pathname.startsWith("/dashboard/finance")) return labels.finance
   if (pathname.startsWith("/dashboard/products")) return labels.products
   if (pathname.startsWith("/dashboard/categories")) return labels.categories
+  if (pathname.startsWith("/dashboard/marketing")) return labels.marketing
   if (pathname.startsWith("/dashboard/posts/write")) {
     return locale === "km" ? "សរសេរការផុស" : "Write a post"
   }
   if (pathname.startsWith("/dashboard/posts")) return labels.posts
   if (pathname.startsWith("/dashboard/builder")) return labels.builder
+  if (pathname.startsWith("/dashboard/automation")) return labels.automation
   if (pathname.startsWith("/dashboard/auto-replies")) return labels.autoReplies
   if (pathname.startsWith("/dashboard/broadcasts")) return labels.broadcasts
   if (pathname.startsWith("/dashboard/stores/")) {

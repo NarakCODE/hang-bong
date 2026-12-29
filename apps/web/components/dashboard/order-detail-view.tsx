@@ -64,6 +64,7 @@ import {
   isDeviceAutoPrintEnabled,
 } from "@/lib/order-documents"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
+import { NETWORK_LABELS } from "@/lib/content-calendar"
 import { ButtonNextLink } from "@/components/ui/links"
 import { PersonAvatar } from "@/components/ui/person-avatar"
 
@@ -1473,6 +1474,34 @@ export function OrderDetailView({
                         {order.trackingNumber}
                       </span>
                     )}
+                  </div>
+                ) : null}
+
+                {order.sourcePost ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-background-secondary-default px-3 py-2 text-body-2-regular">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-caption-1-regular text-text-tertiary">
+                        Source post
+                      </span>
+                      <span className="truncate text-body-2-medium text-text-primary">
+                        {NETWORK_LABELS[order.sourcePost.network]}
+                        {order.sourcePost.productName
+                          ? ` · ${order.sourcePost.productName}`
+                          : ""}
+                      </span>
+                    </div>
+                    <ButtonNextLink
+                      variant="link"
+                      size="small"
+                      href={
+                        order.sourcePost.plannedPostId
+                          ? `/dashboard/marketing?post=${encodeURIComponent(order.sourcePost.plannedPostId)}`
+                          : "/dashboard/marketing?tab=posted"
+                      }
+                      className="shrink-0"
+                    >
+                      View post
+                    </ButtonNextLink>
                   </div>
                 ) : null}
 

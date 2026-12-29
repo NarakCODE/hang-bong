@@ -12,6 +12,7 @@ import {
 import {
   RiFileCopyLine,
   RiLinkM,
+  RiReplyLine,
 } from "@remixicon/react"
 
 import { Chip } from "@workspace/ui/components/base/badges/chip"
@@ -56,6 +57,7 @@ import {
   postedItem,
 } from "@/lib/content-calendar"
 import type { Currency } from "@/lib/hangbong-types"
+import { autoReplyPostRuleHref } from "@/lib/auto-replies"
 import {
   formatConversionRate,
   formatPaidRevenue,
@@ -200,6 +202,21 @@ export function PostedTab({
         >
           {isKm ? "ចម្លងតំណតាមដាន" : "Copy tracked link"}
         </ActionMenuItem>
+        {post.plannedPostId || post.externalPostId ? (
+          <ActionMenuItem
+            icon={RiReplyLine}
+            onAction={() =>
+              router.push(
+                autoReplyPostRuleHref({
+                  plannedPostId: post.plannedPostId,
+                  externalPostId: post.externalPostId,
+                })
+              )
+            }
+          >
+            {isKm ? "កំណត់ការឆ្លើយតបការផុស" : "Set post auto-reply"}
+          </ActionMenuItem>
+        ) : null}
         <ActionMenuItem icon={RiFileCopyLine} onAction={() => reuse(post)}>
           {isKm ? "ប្រើជាការផុសថ្មី" : "Use as a new post"}
         </ActionMenuItem>

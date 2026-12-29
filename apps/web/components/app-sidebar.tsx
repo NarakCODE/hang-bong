@@ -5,8 +5,6 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   RiArchiveLine,
   RiBankLine,
-  RiArticleLine,
-  RiChat3Line,
   RiDashboardLine,
   RiFileList3Line,
   RiGroupLine,
@@ -55,6 +53,8 @@ interface NavItemConfig {
   href: string
   icon: RemixiconComponentType
   permission?: StorePermission
+  anyOfPermissions?: readonly StorePermission[]
+  matchPrefixes?: readonly string[]
   badgeCount?: number
   section?: SidebarSectionId
 }
@@ -69,7 +69,7 @@ const SECTION_ORDER: readonly SidebarSectionId[] = [
 const SECTION_TITLES: Record<SidebarSectionId, { en: string; km: string }> = {
   desk: { en: "Daily desk", km: "ការងារប្រចាំថ្ងៃ" },
   catalog: { en: "Catalog", km: "កាតាឡុក" },
-  telegram: { en: "Telegram", km: "តេឡេក្រាម" },
+  telegram: { en: "Growth", km: "កំណើន" },
   store: { en: "Store & team", km: "ហាង និងក្រុម" },
 }
 
@@ -80,9 +80,11 @@ function matchRouteHref(
   return (
     items.find((item) => {
       const itemPath = item.href.split("?")[0] ?? item.href
-      return itemPath === "/dashboard"
-        ? pathname === "/dashboard"
-        : pathname.startsWith(itemPath)
+      if (itemPath === "/dashboard") return pathname === "/dashboard"
+      if (pathname.startsWith(itemPath)) return true
+      return (item.matchPrefixes ?? []).some((prefix) =>
+        pathname.startsWith(prefix)
+      )
     })?.href ?? null
   )
 }
@@ -212,13 +214,6 @@ function SidebarContents({
       section: "desk",
     },
     {
-      key: "quickReplies",
-      href: "/dashboard/quick-replies",
-      icon: RiChat3Line,
-      permission: "inbox:view",
-      section: "desk",
-    },
-    {
       key: "products",
       href: "/dashboard/products",
       icon: RiArchiveLine,
@@ -233,11 +228,12 @@ function SidebarContents({
       section: "catalog",
     },
     {
-      key: "posts",
-      href: "/dashboard/posts",
-      icon: RiArticleLine,
-      permission: "catalog:edit",
-      section: "catalog",
+      key: "marketing",
+      href: "/dashboard/marketing",
+      icon: RiMegaphoneLine,
+      anyOfPermissions: ["catalog:edit", "broadcasts:view"],
+      matchPrefixes: ["/dashboard/posts", "/dashboard/broadcasts"],
+      section: "telegram",
     },
     {
       key: "builder",
@@ -247,17 +243,11 @@ function SidebarContents({
       section: "telegram",
     },
     {
-      key: "autoReplies",
-      href: "/dashboard/auto-replies",
+      key: "automation",
+      href: "/dashboard/automation",
       icon: RiReplyLine,
-      permission: "builder:edit",
-      section: "telegram",
-    },
-    {
-      key: "broadcasts",
-      href: "/dashboard/broadcasts",
-      icon: RiMegaphoneLine,
-      permission: "broadcasts:view",
+      anyOfPermissions: ["builder:edit", "settings:bot", "inbox:view"],
+      matchPrefixes: ["/dashboard/auto-replies", "/dashboard/quick-replies"],
       section: "telegram",
     },
     {
@@ -275,8 +265,14 @@ function SidebarContents({
     },
   ]
 
-  const isNavItemVisible = (item: NavItemConfig) =>
-    !item.permission || hasStorePermission(role, item.permission)
+  const isNavItemVisible = (item: NavItemConfig) => {
+    if (item.anyOfPermissions) {
+      return item.anyOfPermissions.some((perm) =>
+        hasStorePermission(role, perm)
+      )
+    }
+    return !item.permission || hasStorePermission(role, item.permission)
+  }
 
   const visibleItems = navItems.filter(isNavItemVisible)
   const canOpenSettings = (

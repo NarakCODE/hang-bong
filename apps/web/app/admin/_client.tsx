@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { formatMinor } from "@hangbong/contracts"
 import {
@@ -22,8 +23,16 @@ import { getAuditActionMeta } from "@/lib/admin-audit-meta"
 import { hasPlatformPermission } from "@/lib/admin-types"
 import { formatMoney } from "@/lib/hangbong-types"
 import { ButtonNextLink } from "@/components/ui/links"
-import { ValueBarChart } from "@/components/ui/value-bar-chart"
 import { chipColor, type ChipTone } from "@/lib/chip-color"
+
+const ValueBarChart = dynamic(
+  () =>
+    import("@/components/ui/value-bar-chart").then((mod) => mod.ValueBarChart),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-64 w-full rounded-xl" />,
+  }
+)
 
 type RevenueRange = "7d" | "30d" | "90d"
 type RevenueChartCurrency = "USD" | "KHR"

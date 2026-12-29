@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import {
   RiFileCopyLine,
   RiLinkM,
+  RiReplyLine,
 } from "@remixicon/react"
 
 import { Chip } from "@workspace/ui/components/base/badges/chip"
@@ -25,8 +26,9 @@ import {
   productPhoto,
 } from "@/components/dashboard/posts/post-parts"
 import { usePostActions } from "@/components/dashboard/posts/use-post-actions"
-import { TextNextLink } from "@/components/ui/links"
+import { ButtonNextLink, TextNextLink } from "@/components/ui/links"
 import { useDeletePlannedPost } from "@/hooks"
+import { autoReplyPostRuleHref } from "@/lib/auto-replies"
 import {
   formatPostDateTime,
   NETWORK_LABELS,
@@ -229,6 +231,19 @@ export function PostModal({
               >
                 {isKm ? "ចម្លងតំណតាមដាន" : "Copy tracked link"}
               </Button>
+            ) : null}
+            {planned?.id || item.externalPostId ? (
+              <ButtonNextLink
+                variant="secondary"
+                size="small"
+                leadingIcon={RiReplyLine}
+                href={autoReplyPostRuleHref({
+                  plannedPostId: planned?.id ?? null,
+                  externalPostId: item.externalPostId ?? null,
+                })}
+              >
+                {isKm ? "កំណត់ការឆ្លើយតបការផុស" : "Set post auto-reply"}
+              </ButtonNextLink>
             ) : null}
             {channelPost?.postUrl ? (
               <TextNextLink

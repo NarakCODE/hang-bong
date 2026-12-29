@@ -1,18 +1,19 @@
-import * as React from "react"
+import { redirect } from "next/navigation"
 
-import { AutoRepliesWorkspace } from "@/components/dashboard/auto-replies/auto-replies-workspace"
-import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
-
-export default function AutoRepliesPage() {
-  return (
-    <React.Suspense
-      fallback={
-        <div className="p-4 md:p-6">
-          <DashboardSettingsSkeleton label="Loading auto-replies" />
-        </div>
-      }
-    >
-      <AutoRepliesWorkspace />
-    </React.Suspense>
-  )
+export default async function LegacyAutoRepliesRedirect({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const resolved = await searchParams
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(resolved)) {
+    if (Array.isArray(value)) {
+      for (const item of value) query.append(key, item)
+    } else if (typeof value === "string") {
+      query.append(key, value)
+    }
+  }
+  const qs = query.toString()
+  redirect(qs ? `/dashboard/automation?${qs}` : "/dashboard/automation")
 }

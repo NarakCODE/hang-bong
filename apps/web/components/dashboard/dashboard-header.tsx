@@ -112,10 +112,18 @@ function resolveBreadcrumbItems(
   }
   if (pathname.startsWith("/dashboard/posts/")) {
     return [
-      { label: catalogLabel, href: "/dashboard/products" },
-      { label: labels.posts, href: "/dashboard/posts" },
+      { label: labels.marketing, href: "/dashboard/marketing" },
       { label: routeTitle },
     ]
+  }
+  if (pathname.startsWith("/dashboard/broadcasts/")) {
+    return [
+      { label: labels.marketing, href: "/dashboard/marketing?tab=broadcasts" },
+      { label: routeTitle },
+    ]
+  }
+  if (pathname.startsWith("/dashboard/marketing")) {
+    return [{ label: routeTitle }]
   }
   if (
     pathname.startsWith("/dashboard/products") ||
@@ -129,6 +137,7 @@ function resolveBreadcrumbItems(
   }
   if (
     pathname.startsWith("/dashboard/builder") ||
+    pathname.startsWith("/dashboard/automation") ||
     pathname.startsWith("/dashboard/auto-replies")
   ) {
     return [

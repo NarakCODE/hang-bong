@@ -23,7 +23,11 @@ const nextConfig: NextConfig = {
     return MOVED_ROUTES.map((route) => ({ ...route, permanent: false }))
   },
   experimental: {
-    optimizePackageImports: ["@remixicon/react", "@workspace/ui"],
+    optimizePackageImports: ["@remixicon/react", "@workspace/ui", "recharts"],
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
     serverActions: {
       bodySizeLimit: "8mb",
     },
