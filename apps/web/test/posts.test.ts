@@ -6,10 +6,13 @@ import type { StoreCaptionDraftDto } from "@hangbong/contracts"
 import {
   formatConversionRate,
   formatPaidRevenue,
+  marketingHref,
   postsHref,
   readPostTab,
+  resolveMarketingTab,
   searchDrafts,
   storeTrackedPostLink,
+  visibleMarketingTabs,
   writePostHref,
 } from "@/lib/posts"
 
@@ -17,12 +20,31 @@ test("an unknown tab opens the calendar", () => {
   assert.equal(readPostTab("drafts"), "drafts")
   assert.equal(readPostTab("other"), "calendar")
   assert.equal(readPostTab(null), "calendar")
+  assert.deepEqual(
+    visibleMarketingTabs({ canEditPosts: true, canViewBroadcasts: true }),
+    ["calendar", "drafts", "posted", "broadcasts"]
+  )
+  assert.deepEqual(
+    visibleMarketingTabs({ canEditPosts: true, canViewBroadcasts: false }),
+    ["calendar", "drafts", "posted"]
+  )
+  assert.equal(
+    resolveMarketingTab("broadcasts", ["calendar", "drafts", "posted"]),
+    "calendar"
+  )
 })
 
 test("links to posts keep the tab, the day and the post", () => {
   const day = new Date(2026, 11, 30, 18)
-  assert.equal(postsHref("posted"), "/dashboard/posts?tab=posted")
-  assert.equal(postsHref("calendar", day), "/dashboard/posts?date=2026-12-30")
+  assert.equal(postsHref("posted"), "/dashboard/marketing?tab=posted")
+  assert.equal(
+    marketingHref("broadcasts"),
+    "/dashboard/marketing?tab=broadcasts"
+  )
+  assert.equal(
+    postsHref("calendar", day),
+    "/dashboard/marketing?date=2026-12-30"
+  )
   assert.equal(writePostHref(), "/dashboard/posts/write")
   assert.equal(
     writePostHref({ productId: "p1", day }),

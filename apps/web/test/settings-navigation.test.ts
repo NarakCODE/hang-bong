@@ -118,13 +118,13 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
 test("pages moved out of Settings keep their old links working", () => {
   const access = { store: true, channels: true, delivery: true }
   for (const [tab, expected] of [
-    ["team", "/dashboard/team"],
-    ["customer-labels", "/dashboard/customers/labels"],
-    ["quick-replies", "/dashboard/quick-replies"],
+    ["team", "/dashboard/team?x=1"],
+    ["customer-labels", "/dashboard/customers/labels?x=1"],
+    ["quick-replies", "/dashboard/automation?tab=quick-replies&x=1"],
   ]) {
     assert.equal(
       buildSettingsRedirectHref(new URLSearchParams(`tab=${tab}&x=1`), access),
-      `${expected}?x=1`
+      expected
     )
   }
 
@@ -132,10 +132,13 @@ test("pages moved out of Settings keep their old links working", () => {
     MOVED_ROUTES.map((route) => [route.source, route.destination])
   )
   assert.equal(moved.get("/settings/labels"), "/dashboard/customers/labels")
-  assert.equal(moved.get("/settings/quick-replies"), "/dashboard/quick-replies")
+  assert.equal(
+    moved.get("/settings/quick-replies"),
+    "/dashboard/automation?tab=quick-replies"
+  )
   assert.equal(moved.get("/settings/team"), "/dashboard/team")
   assert.equal(moved.get("/dashboard/billing"), "/settings/billing")
-  assert.equal(moved.get("/dashboard/calendar"), "/dashboard/posts")
+  assert.equal(moved.get("/dashboard/calendar"), "/dashboard/marketing")
   for (const destination of moved.values()) {
     assert.equal(
       moved.has(destination),

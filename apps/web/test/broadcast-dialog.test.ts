@@ -112,7 +112,7 @@ test("BroadcastFormPage renders two-column layout with single primary submit, lo
   )
 
   assert.match(html, /New Telegram broadcast/)
-  assert.match(html, /href="\/dashboard\/broadcasts"/)
+  assert.match(html, /href="\/dashboard\/marketing\?tab=broadcasts"/)
   assert.match(html, /<form[^>]*novalidate=""/i)
   assert.match(html, /minmax\(0,1fr\)/)
   assert.match(html, /scroll-pt-6/)

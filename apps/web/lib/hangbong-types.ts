@@ -135,6 +135,14 @@ export interface OrderRecord {
   trackingNumber?: string | null
   trackingUrl?: string | null
   trackingToken?: string | null
+  sourcePost?: {
+    plannedPostId: string | null
+    channelPostId: string | null
+    network: "telegram" | "facebook" | "instagram" | "tiktok"
+    productName: string
+    productNameKm: string
+    externalPostId: string | null
+  } | null
   paymentMethod: "khqr_slip" | "khqr_dynamic" | "aba_payway" | "cod" | "wallet"
   paidAt?: string
   printCount?: number
@@ -368,8 +376,10 @@ export const NAV_LABELS: Record<
     finance: string
     products: string
     categories: string
+    marketing: string
     posts: string
     builder: string
+    automation: string
     autoReplies: string
     broadcasts: string
     stores: string
@@ -389,8 +399,10 @@ export const NAV_LABELS: Record<
     finance: "Finance",
     products: "Products",
     categories: "Categories",
+    marketing: "Marketing",
     posts: "Posts",
     builder: "Chat bot",
+    automation: "Automation",
     autoReplies: "Auto-replies",
     broadcasts: "Broadcasts",
     stores: "Stores",
@@ -409,8 +421,10 @@ export const NAV_LABELS: Record<
     finance: "ហិរញ្ញវត្ថុ",
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
+    marketing: "ទីផ្សារ",
     posts: "ការផុស",
     builder: "ឆាតបូត",
+    automation: "ស្វ័យប្រវត្តិកម្ម",
     autoReplies: "ឆ្លើយតបស្វ័យប្រវត្តិ",
     broadcasts: "ផ្ញើសារជាក្រុម",
     stores: "ហាងទាំងអស់",

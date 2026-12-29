@@ -16,6 +16,7 @@ import { Button } from "@workspace/ui/components/base/buttons/button"
 import { Skeleton } from "@workspace/ui/components/base/skeleton/skeleton"
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { cx } from "@workspace/ui/utils/cx"
+import { NETWORK_LABELS } from "@/lib/content-calendar"
 import { toast } from "@/lib/toast"
 import { CustomerLabelsField } from "@/components/dashboard/customer-labels"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -357,6 +358,15 @@ export function CustomerContextBody({
                           : badge.label
                         : order.status}
                     </Chip>
+                    {order.sourcePost ? (
+                      <Chip
+                        variant="caption"
+                        color="neutral"
+                        className="shrink-0 whitespace-nowrap"
+                      >
+                        {NETWORK_LABELS[order.sourcePost.network]}
+                      </Chip>
+                    ) : null}
                     <span className="ms-auto shrink-0 text-body-2-regular text-text-tertiary tabular-nums">
                       {formatOrderDate(order.createdAt, locale)}
                     </span>

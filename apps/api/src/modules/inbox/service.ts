@@ -65,6 +65,7 @@ import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { readMedia, uploadPrivateMedia } from "../../lib/media.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { enqueueTelegram } from "../../queues.js"
+import { loadOrderSourcePosts, type OrderSourcePostSummary } from "../orders/service.js"
 import { publicCatalog } from "../catalog/service.js"
 import {
   resolveAuthorizedOutboundConnection,
@@ -181,6 +182,7 @@ export async function getInboxConversationDetail(
     totalMinor: number
     currency: string
     createdAt: string
+    sourcePost: OrderSourcePostSummary | null
   }>
   customerStats: {
     totalOrders: number
@@ -208,6 +210,8 @@ export async function getInboxConversationDetail(
         totalMinor: orders.totalMinor,
         currency: orders.currency,
         createdAt: orders.createdAt,
+        plannedPostId: orders.plannedPostId,
+        channelPostId: orders.channelPostId,
       })
       .from(orders)
       .where(
@@ -233,6 +237,7 @@ export async function getInboxConversationDetail(
       ),
   ])
 
+  const sourcePostByOrderId = await loadOrderSourcePosts(storeId, orderRows)
   const presentedConversation = presentInboxConversationAvatar(conversation)
   triggerMissingTelegramAvatarSyncs(storeId, [presentedConversation])
 
@@ -249,6 +254,7 @@ export async function getInboxConversationDetail(
       totalMinor: row.totalMinor,
       currency: row.currency,
       createdAt: row.createdAt.toISOString(),
+      sourcePost: sourcePostByOrderId.get(row.id) ?? null,
     })),
     customerStats: {
       totalOrders: statsRow?.totalOrders ?? 0,

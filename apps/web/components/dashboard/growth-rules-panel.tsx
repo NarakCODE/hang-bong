@@ -62,12 +62,16 @@ export function GrowthRulesPanel({
   savedRules,
   canEdit,
   isKm = false,
+  initialPlannedPostId = null,
+  initialExternalPostId = null,
 }: {
   storeId: string
   /** Loaded rules. Every save sends the whole list, so never pass a default. */
   savedRules: KeywordRule[]
   canEdit: boolean
   isKm?: boolean
+  initialPlannedPostId?: string | null
+  initialExternalPostId?: string | null
 }) {
   const updateGrowth = useUpdateGrowthSettings(storeId)
   const applyTemplate = useApplyBotFlowTemplate(storeId)
@@ -86,8 +90,17 @@ export function GrowthRulesPanel({
   const [newMatchType, setNewMatchType] =
     React.useState<KeywordMatchType>("contains")
   const [newAttachButton, setNewAttachButton] = React.useState(true)
-  const [newPostScope, setNewPostScope] = React.useState<string>("all")
-  const [newExternalPostId, setNewExternalPostId] = React.useState("")
+  const initialScope = initialPlannedPostId || initialExternalPostId || "all"
+  const [newPostScope, setNewPostScope] = React.useState<string>(initialScope)
+  const [newExternalPostId, setNewExternalPostId] = React.useState(
+    initialExternalPostId ?? ""
+  )
+
+  React.useEffect(() => {
+    if (!initialPlannedPostId && !initialExternalPostId) return
+    setNewPostScope(initialPlannedPostId || initialExternalPostId || "all")
+    if (initialExternalPostId) setNewExternalPostId(initialExternalPostId)
+  }, [initialExternalPostId, initialPlannedPostId])
   const [templateConfirm, setTemplateConfirm] =
     React.useState<BotFlowTemplate | null>(null)
   const [applyingTemplateId, setApplyingTemplateId] = React.useState<

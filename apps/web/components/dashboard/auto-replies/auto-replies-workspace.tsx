@@ -16,6 +16,7 @@ import {
   ReviewRequestSection,
   UnpaidReminderSection,
 } from "@/components/dashboard/auto-replies/order-follow-ups-tab"
+import { QuickRepliesTab } from "@/components/dashboard/auto-replies/quick-replies-tab"
 import {
   DashboardQueryError,
   DashboardSettingsSkeleton,
@@ -43,6 +44,7 @@ const TAB_LABELS: Record<AutoReplyTab, { en: string; km: string }> = {
   comments: { en: "Comments", km: "មតិ" },
   ai: { en: "AI", km: "AI" },
   "follow-ups": { en: "Follow-ups", km: "ការតាមដាន" },
+  "quick-replies": { en: "Quick replies", km: "ចម្លើយរហ័ស" },
 }
 
 export function AutoRepliesWorkspace() {
@@ -68,8 +70,14 @@ function AutoRepliesInner() {
 
   const canEditReplies = hasStorePermission(role, "builder:edit")
   const canManageBot = hasStorePermission(role, "settings:bot")
+  const canViewQuickReplies =
+    Boolean(impersonation) || hasStorePermission(role, "inbox:view")
   const readOnly = Boolean(impersonation)
-  const tabs = visibleAutoReplyTabs({ canEditReplies, canManageBot })
+  const tabs = visibleAutoReplyTabs({
+    canEditReplies,
+    canManageBot,
+    canViewQuickReplies,
+  })
   const activeTab = resolveAutoReplyTab(searchParams.get("tab"), tabs)
 
   const growthQuery = useGrowthSettings(
@@ -149,6 +157,8 @@ function AutoRepliesInner() {
             savedRules={saved.keywordRules}
             canEdit={canEditReplies && !readOnly}
             isKm={isKm}
+            initialPlannedPostId={searchParams.get("plannedPostId")}
+            initialExternalPostId={searchParams.get("externalPostId")}
           />
         ))}
       </>
@@ -193,6 +203,7 @@ function AutoRepliesInner() {
         ))}
       </>
     ),
+    "quick-replies": () => <QuickRepliesTab isKm={isKm} />,
   }
 
   if (!activeTab) return null
@@ -206,7 +217,7 @@ function AutoRepliesInner() {
             isKm && "leading-relaxed"
           )}
         >
-          {isKm ? "ឆ្លើយតបស្វ័យប្រវត្តិ" : "Auto-replies"}
+          {isKm ? "ស្វ័យប្រវត្តិកម្ម" : "Automation"}
         </h1>
         <p
           className={cx(
@@ -215,8 +226,8 @@ function AutoRepliesInner() {
           )}
         >
           {isKm
-            ? "សារដែលហាងរបស់អ្នកផ្ញើដោយខ្លួនឯង។"
-            : "Messages your store sends on its own."}
+            ? "ការឆ្លើយតបស្វ័យប្រវត្តិ ការតាមដាន និងចម្លើយរហ័សក្នុងប្រអប់សារ។"
+            : "Automated replies, follow-ups, and saved inbox responses."}
         </p>
       </div>
 

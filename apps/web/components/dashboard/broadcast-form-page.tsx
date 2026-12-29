@@ -470,7 +470,7 @@ export function BroadcastFormPage({
         : `Scheduled for ${formatBroadcastDateTime(res.data.scheduledAt)} · ${formatCustomerCount(res.data.totalRecipients)}`,
     })
     leaveGuard.bypass()
-    router.push("/dashboard/broadcasts")
+    router.push("/dashboard/marketing?tab=broadcasts")
   }
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -531,7 +531,7 @@ export function BroadcastFormPage({
       }
     )
     leaveGuard.bypass()
-    router.push("/dashboard/broadcasts")
+    router.push("/dashboard/marketing?tab=broadcasts")
   }
 
   const handleConfirmDelete = async () => {
@@ -549,7 +549,7 @@ export function BroadcastFormPage({
     }
     toast.success(isKm ? "បានលុបសារជាក្រុម" : "Broadcast deleted")
     leaveGuard.bypass()
-    router.push("/dashboard/broadcasts")
+    router.push("/dashboard/marketing?tab=broadcasts")
   }
 
   const displayTitle = title.trim() || (isKm ? "សារជាក្រុមនេះ" : "this broadcast")
@@ -623,7 +623,7 @@ export function BroadcastFormPage({
             variant="ghost"
             size="small"
             leadingIcon={RiArrowLeftLine}
-            href="/dashboard/broadcasts"
+            href="/dashboard/marketing?tab=broadcasts"
             disabled={isPending}
             className="-ms-2 self-start"
           >
@@ -1226,7 +1226,7 @@ export function BroadcastFormPage({
               <ButtonNextLink
                 variant="secondary"
                 size="small"
-                href="/dashboard/broadcasts"
+                href="/dashboard/marketing?tab=broadcasts"
                 disabled={isPending}
               >
                 {isKm ? "បោះបង់" : "Cancel"}

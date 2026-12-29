@@ -16,7 +16,7 @@ import {
   type PaymentRequest,
   type PaymentRequestListMeta,
 } from "@hangbong/contracts"
-import { RiQrCodeLine } from "@remixicon/react"
+import { RiChat3Line, RiQrCodeLine } from "@remixicon/react"
 
 import {
   ResizableHandle,
@@ -1409,6 +1409,19 @@ function InboxWorkspace() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 py-1.5">
+            <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiChat3Line}
+              type="button"
+              aria-label={locale === "km" ? "ចម្លើយរហ័ស" : "Quick replies"}
+              onClick={() => setQuickRepliesOpen(true)}
+              className="max-sm:size-8 max-sm:ps-0 max-sm:pe-0"
+            >
+              <span className="hidden sm:inline">
+                {locale === "km" ? "ចម្លើយរហ័ស" : "Quick replies"}
+              </span>
+            </Button>
             <Button
               variant="secondary"
               size="small"

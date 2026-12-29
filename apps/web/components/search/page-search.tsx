@@ -110,6 +110,7 @@ const ENTRY_ICONS: Record<PageSearchIconId, RemixiconComponentType> = {
   customers: RiUserLine,
   products: RiArchiveLine,
   categories: RiPriceTag3Line,
+  marketing: RiMegaphoneLine,
   posts: RiArticleLine,
   builder: RiRobot2Line,
   broadcasts: RiMegaphoneLine,

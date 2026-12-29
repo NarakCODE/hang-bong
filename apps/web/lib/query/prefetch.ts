@@ -325,6 +325,31 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
+  if (route === "/dashboard/automation") {
+    if (can("builder:edit")) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.growthSettings(scope),
+        staleTime: QUERY_POLICIES.customers.staleTime,
+        queryFn: () =>
+          runQueryCall(() => clientReads.getGrowthSettings(scope.storeId, call)),
+      })
+    }
+    if (can("inbox:view") || can("inbox:reply") || can("settings:bot")) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.quickReplies(scope),
+        staleTime: QUERY_POLICIES.storeSettings.staleTime,
+        queryFn: () =>
+          runQueryCall(() =>
+            clientReads.listQuickReplies(
+              scope.storeId,
+              scope.impersonationScope ?? undefined
+            )
+          ),
+      })
+    }
+    return
+  }
+
   if (route === "/dashboard/auto-replies" && can("builder:edit")) {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.growthSettings(scope),
@@ -352,6 +377,36 @@ export function prefetchDashboardRoute(options: {
       queryFn: () =>
         runQueryCall(() => clientReads.listCustomerLabels(scope.storeId, call)),
     })
+    return
+  }
+
+  if (route === "/dashboard/marketing") {
+    if (can("catalog:view")) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.captionDrafts(scope),
+        staleTime: QUERY_POLICIES.catalog.staleTime,
+        queryFn: () =>
+          runQueryCall(() => clientReads.listCaptionDrafts(scope.storeId, call)),
+      })
+    }
+    if (can("broadcasts:view")) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.broadcastPage(scope, {
+          page: 1,
+          limit: 20,
+          q: "",
+        }),
+        staleTime: QUERY_POLICIES.customers.staleTime,
+        queryFn: () =>
+          runQueryCall(() =>
+            clientReads.listBroadcasts(
+              scope.storeId,
+              { page: 1, limit: 20 },
+              call
+            )
+          ),
+      })
+    }
     return
   }
 
