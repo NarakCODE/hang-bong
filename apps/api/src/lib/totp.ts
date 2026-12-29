@@ -22,20 +22,29 @@ export function totpCode(secret: string, at = Date.now()): string {
   return (binary % 1_000_000).toString().padStart(6, "0")
 }
 
-export function verifyTotp(
+export function verifyTotpWithStep(
   secret: string,
   code: string,
   at = Date.now()
-): boolean {
-  if (!/^\d{6}$/.test(code)) return false
+): number | null {
+  if (!/^\d{6}$/.test(code)) return null
+  const baseStep = Math.floor(at / 1000 / 30)
   for (const skew of [-1, 0, 1]) {
     const candidate = totpCode(secret, at + skew * 30_000)
     const left = Buffer.from(candidate)
     const right = Buffer.from(code)
     if (left.length === right.length && timingSafeEqual(left, right))
-      return true
+      return baseStep + skew
   }
-  return false
+  return null
+}
+
+export function verifyTotp(
+  secret: string,
+  code: string,
+  at = Date.now()
+): boolean {
+  return verifyTotpWithStep(secret, code, at) !== null
 }
 
 export function otpauthUrl(secret: string, email: string): string {

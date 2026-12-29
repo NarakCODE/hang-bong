@@ -295,12 +295,33 @@ async function resolveCheckoutLinesWithDraftTransfer(
     heldRowsByVariant.set(row.variantId, list)
   }
 
+  const isForeignLiveDraft =
+    input.requireOwnership && draft.customerId !== input.customerId
+
+  if (isForeignLiveDraft) {
+    const matchesAnyHeldVariant = [...heldRowsByVariant.keys()].some(
+      (variantId) => (mergedRequested.get(variantId) ?? 0) > 0
+    )
+    if (!matchesAnyHeldVariant) {
+      const lines =
+        input.items.length > 0
+          ? await reserveLines(tx, { storeId: input.storeId, lines: input.items })
+          : []
+      return {
+        lines,
+        extraLinesToReserve: lines,
+        transferDraftId: null,
+        draftPlannedPostId: null,
+      }
+    }
+  }
+
   const now = new Date()
   const lines: Awaited<ReturnType<typeof reserveLines>> = []
   const extraRequests: Array<{ variantId: string; qty: number; note?: string | null }> = []
 
-  // Release any held reservations for items removed or reduced by the buyer.
-  for (const [variantId, rows] of heldRowsByVariant.entries()) {
+  // Release any held reservations for items removed or reduced by the draft owner.
+  if (!isForeignLiveDraft) for (const [variantId, rows] of heldRowsByVariant.entries()) {
     const heldQty = rows.reduce((sum, r) => sum + r.qty, 0)
     const requestedQty = mergedRequested.get(variantId) ?? 0
     if (requestedQty >= heldQty) continue

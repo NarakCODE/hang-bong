@@ -132,3 +132,6 @@ export const env = {
 if (!Number.isInteger(env.PORT) || env.PORT <= 0) {
   throw new Error("PORT must be a positive integer")
 }
+if (env.NODE_ENV === "production" && env.JWT_SECRET.length < 32) {
+  throw new Error("JWT_SECRET must be at least 32 characters in production")
+}

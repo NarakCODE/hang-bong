@@ -136,8 +136,9 @@ async function loadImpersonation(
   storeId: string
 ): Promise<void> {
   const header = request.headers["x-impersonation-session"]
+  const isSseRoute = request.url.split("?", 1)[0]?.endsWith("/events") ?? false
   const querySession =
-    request.method === "GET"
+    request.method === "GET" && isSseRoute
       ? (request.query as { impersonationSessionId?: unknown } | undefined)
           ?.impersonationSessionId
       : undefined
@@ -151,6 +152,23 @@ async function loadImpersonation(
   const auth = request.auth
   if (!auth) {
     throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+  }
+  if (!auth.mfaEnabled || !auth.amr.includes("otp")) {
+    throw new AppError(
+      ERROR_CODES.MFA_REQUIRED,
+      403,
+      "Impersonation requires MFA"
+    )
+  }
+  if (
+    !hasPlatformPermission(auth.platformRole, "impersonate:create") &&
+    !hasPlatformPermission(auth.platformRole, "stores:read")
+  ) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Platform permission denied"
+    )
   }
   const [row] = await db
     .select({ session: adminImpersonationSessions })
@@ -256,6 +274,7 @@ async function hasValidImpersonationSession(
   const user = await loadUserAuth(userId)
   if (
     !user ||
+    !user.mfaEnabled ||
     (!hasPlatformPermission(user.platformRole, "impersonate:create") &&
       !hasPlatformPermission(user.platformRole, "stores:read"))
   ) {

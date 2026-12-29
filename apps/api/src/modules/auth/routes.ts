@@ -2,6 +2,7 @@ import type { FastifyRequest } from "fastify"
 
 import type { ZodApp } from "../../types.js"
 
+import { ERROR_CODES } from "@hangbong/contracts"
 import {
   bindEmailResendBodySchema,
   bindEmailStartBodySchema,
@@ -33,8 +34,11 @@ import {
 
 import { env } from "../../env.js"
 import type { EmailTransport } from "../../lib/email.js"
+import { AppError } from "../../lib/errors.js"
 import { resolveRequestGeoContext } from "../../lib/geo-policy.js"
 import { normalizeCountryCode } from "../../lib/geo-policy-pure.js"
+import { verifyJwt } from "../../lib/jwt.js"
+import { redis } from "../../lib/redis.js"
 import type { AuthActivityAlertInput } from "../../lib/security-alerts-pure.js"
 import {
   assertTurnstileVerified,
@@ -127,6 +131,13 @@ export async function registerAuthRoutes(
       schema: { body: registerBodySchema },
     },
     async (request, reply) => {
+      if (env.NODE_ENV === "production") {
+        throw new AppError(
+          ERROR_CODES.FORBIDDEN,
+          403,
+          "Email verification is required to register"
+        )
+      }
       await assertTurnstileVerified(
         { token: request.body.turnstileToken },
         { verifier: options?.turnstileVerifier }
@@ -384,7 +395,8 @@ export async function registerAuthRoutes(
     async (request) => {
       const data = await beginMfaSetup(
         request.auth!.userId,
-        request.body.password
+        request.body.password,
+        request.body.currentCode
       )
       return { data }
     }
@@ -470,7 +482,29 @@ export async function registerAuthRoutes(
     }
   )
 
-  app.post("/api/v1/auth/logout", async (_request, reply) => {
+  app.post("/api/v1/auth/logout", async (request, reply) => {
+    const authHeader = request.headers.authorization
+    const bearer =
+      typeof authHeader === "string" && authHeader.startsWith("Bearer ")
+        ? authHeader.slice("Bearer ".length).trim()
+        : null
+    const token = bearer || request.cookies.hb_session || null
+    if (token) {
+      try {
+        const claims = verifyJwt(token)
+        if (claims.jti) {
+          const remainingSeconds = Math.max(
+            1,
+            claims.exp - Math.floor(Date.now() / 1000)
+          )
+          await redis
+            .set(`jwt:revoked:${claims.jti}`, "1", "EX", remainingSeconds)
+            .catch(() => {})
+        }
+      } catch {
+        // Invalid or already-expired token; still clear cookie below.
+      }
+    }
     reply.clearCookie("hb_session", { path: "/" })
     return { data: { ok: true } }
   })

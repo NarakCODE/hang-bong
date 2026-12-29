@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto"
+import { lookup } from "node:dns/promises"
+import { isIP } from "node:net"
 import { and, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm"
 
 import {
@@ -38,6 +40,7 @@ import {
   stores,
 } from "@hangbong/db"
 
+import { env } from "../../env.js"
 import { AppError } from "../../lib/errors.js"
 import { resolveMediaUrl } from "../../lib/media.js"
 import { enqueueTelegramBulk, enqueueWebhookDeliveryBulk } from "../../queues.js"
@@ -359,10 +362,146 @@ export async function listStoreWebhooks(
   return rows.map(toStoreWebhookDto)
 }
 
+function isBlockedPrivateIp(ip: string): boolean {
+  const clean = (ip.trim().toLowerCase().split("%")[0] ?? "").replace(
+    /^\[|\]$/g,
+    ""
+  )
+  const kind = isIP(clean)
+  if (kind === 4) {
+    const octets = clean.split(".").map(Number)
+    const [a, b, c] = octets
+    if (a === undefined || b === undefined || c === undefined) return true
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+    if (a === 169 && b === 254) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 192 && b === 0 && c === 0) return true
+    if (a === 198 && (b === 18 || b === 19)) return true
+    return false
+  }
+  if (kind !== 6) return true
+  if (clean === "::" || clean === "::1") return true
+  if (clean.startsWith("::ffff:")) {
+    const rest = clean.slice("::ffff:".length)
+    if (isIP(rest) === 4) return isBlockedPrivateIp(rest)
+    const hexParts = rest.split(":")
+    if (hexParts.length === 2) {
+      const hi = Number.parseInt(hexParts[0]!, 16)
+      const lo = Number.parseInt(hexParts[1]!, 16)
+      if (Number.isFinite(hi) && Number.isFinite(lo)) {
+        return isBlockedPrivateIp(
+          `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`
+        )
+      }
+    }
+    return true
+  }
+  if (clean.startsWith("fc") || clean.startsWith("fd")) return true
+  if (/^fe[89ab][0-9a-f](:|$)/i.test(clean)) return true
+  if (clean.startsWith("ff")) return true
+  return false
+}
+
+async function assertSafeStoreWebhookUrl(urlStr: string): Promise<void> {
+  let parsed: URL
+  try {
+    parsed = new URL(urlStr)
+  } catch {
+    throw new AppError(ERROR_CODES.VALIDATION_ERROR, 400, "Malformed webhook URL")
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Webhook URL must use http:// or https://"
+    )
+  }
+  if (parsed.username || parsed.password) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Webhook URL must not include credentials"
+    )
+  }
+  const host = parsed.hostname
+    .toLowerCase()
+    .replace(/\.$/, "")
+    .replace(/^\[|\]$/g, "")
+  if (
+    !host ||
+    host === "169.254.169.254" ||
+    host.startsWith("169.254.") ||
+    host.startsWith("::ffff:169.254.") ||
+    host.startsWith("::ffff:a9fe:") ||
+    host === "metadata.google.internal" ||
+    host === "metadata.goog"
+  ) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Cloud metadata webhook targets are not allowed"
+    )
+  }
+  if (env.APP_ENV === "production") {
+    if (parsed.protocol !== "https:") {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "HTTPS is required for production webhooks"
+      )
+    }
+    if (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal")
+    ) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "Private network webhook hosts are not allowed"
+      )
+    }
+    if (isIP(host) !== 0) {
+      if (isBlockedPrivateIp(host)) {
+        throw new AppError(
+          ERROR_CODES.VALIDATION_ERROR,
+          400,
+          "Private network webhook hosts are not allowed"
+        )
+      }
+      return
+    }
+    let resolved: Array<{ address: string }>
+    try {
+      resolved = await lookup(host, { all: true })
+    } catch {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "Webhook host could not be resolved"
+      )
+    }
+    if (
+      resolved.length === 0 ||
+      resolved.some((r) => isBlockedPrivateIp(r.address))
+    ) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "Private network webhook hosts are not allowed"
+      )
+    }
+  }
+}
+
 export async function createStoreWebhook(
   storeId: string,
   body: CreateStoreWebhookBody
 ): Promise<StoreWebhookCreatedDto> {
+  await assertSafeStoreWebhookUrl(body.url)
   const signingSecret = `whsec_${randomBytes(24).toString("hex")}`
   const secretHint = `${signingSecret.slice(0, 10)}...${signingSecret.slice(-4)}`
   const { ciphertext } = encryptSecretWithVersion(signingSecret)
@@ -392,6 +531,9 @@ export async function updateStoreWebhook(
   webhookId: string,
   body: UpdateStoreWebhookBody
 ): Promise<StoreWebhookDto> {
+  if (body.url !== undefined) {
+    await assertSafeStoreWebhookUrl(body.url)
+  }
   const [updated] = await db
     .update(storeWebhooks)
     .set({

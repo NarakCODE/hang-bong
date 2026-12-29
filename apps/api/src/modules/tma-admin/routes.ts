@@ -45,7 +45,10 @@ const ordersQuery = z.object({
     .default("awaiting_verification"),
 })
 
-function requireTmaStaff(permission: StorePermission) {
+function requireTmaStaff(
+  permission: StorePermission,
+  options?: { isWrite?: boolean }
+) {
   return async function tmaStaffGuard(
     request: FastifyRequest,
     _reply: FastifyReply
@@ -89,6 +92,13 @@ function requireTmaStaff(permission: StorePermission) {
         ERROR_CODES.FORBIDDEN,
         403,
         "Your role does not permit this action"
+      )
+    }
+    if (options?.isWrite && store.status === "suspended") {
+      throw new AppError(
+        ERROR_CODES.STORE_SUSPENDED,
+        403,
+        "Suspended stores cannot be changed"
       )
     }
 
@@ -168,7 +178,7 @@ export async function registerTmaAdminRoutes(app: ZodApp): Promise<void> {
   app.post(
     "/api/v1/tma-admin/:storeSlug/orders/:orderId/verify-payment",
     {
-      preHandler: [requireTmaStaff("payment:verify")],
+      preHandler: [requireTmaStaff("payment:verify", { isWrite: true })],
       schema: { params: orderParams, body: tmaAdminVerifySlipBodySchema },
     },
     async (request) => ({
@@ -184,7 +194,7 @@ export async function registerTmaAdminRoutes(app: ZodApp): Promise<void> {
   app.post(
     "/api/v1/tma-admin/:storeSlug/orders/:orderId/fulfill",
     {
-      preHandler: [requireTmaStaff("orders:fulfill")],
+      preHandler: [requireTmaStaff("orders:fulfill", { isWrite: true })],
       schema: { params: orderParams, body: tmaAdminFulfillOrderBodySchema },
     },
     async (request) => ({

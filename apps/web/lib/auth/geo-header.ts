@@ -33,9 +33,13 @@ function resolveSigningSecret(): string | null {
   if (process.env.NODE_ENV !== "test") {
     loadRootEnv()
   }
-  const secret =
-    process.env.GEO_FORWARD_SECRET?.trim() || process.env.JWT_SECRET?.trim()
-  return secret && secret.length > 0 ? secret : null
+  const explicit = process.env.GEO_FORWARD_SECRET?.trim()
+  if (explicit && explicit.length > 0) return explicit
+  const jwtSecret = process.env.JWT_SECRET?.trim()
+  if (!jwtSecret) return null
+  return createHmac("sha256", jwtSecret)
+    .update("hangbong:geo-forward:v1")
+    .digest("hex")
 }
 
 function extractClientIp(requestHeaders: Headers): string | null {

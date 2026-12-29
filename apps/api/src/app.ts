@@ -228,6 +228,28 @@ export async function buildApp(options?: {
   }, 30_000)
   monitorTimer.unref()
 
+  app.addHook("onSend", async (_request, reply, payload) => {
+    if (!reply.hasHeader("x-content-type-options")) {
+      reply.header("x-content-type-options", "nosniff")
+    }
+    if (!reply.hasHeader("referrer-policy")) {
+      reply.header("referrer-policy", "no-referrer")
+    }
+    if (!reply.hasHeader("x-frame-options")) {
+      reply.header("x-frame-options", "DENY")
+    }
+    if (
+      env.NODE_ENV === "production" &&
+      !reply.hasHeader("strict-transport-security")
+    ) {
+      reply.header(
+        "strict-transport-security",
+        "max-age=63072000; includeSubDomains"
+      )
+    }
+    return payload
+  })
+
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions?.url ?? request.url
     const { auditLog, alerts } = securityMonitor.recordHttpSample({

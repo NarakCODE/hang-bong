@@ -46,7 +46,8 @@ export async function resolveStoreStaffByTelegramUser(
     .where(
       and(
         eq(storeMembers.storeId, storeId),
-        eq(storeMembers.telegramChatId, telegramUserId)
+        eq(storeMembers.telegramChatId, telegramUserId),
+        eq(users.approvalStatus, "approved")
       )
     )
     .limit(1)
@@ -70,7 +71,8 @@ export async function resolveStoreStaffByTelegramUser(
     .where(
       and(
         eq(oauthAccounts.provider, "telegram"),
-        eq(oauthAccounts.externalUserId, tgStr)
+        eq(oauthAccounts.externalUserId, tgStr),
+        eq(users.approvalStatus, "approved")
       )
     )
     .limit(1)
