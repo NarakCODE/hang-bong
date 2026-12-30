@@ -1,15 +1,29 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 
 import { EmptyState } from "@workspace/ui/components/base/empty-state/empty-state"
 import { toast } from "@/lib/toast"
-import { BotCanvasStudio } from "@/components/dashboard/bot-canvas-studio"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { CanvasStudioSkeleton } from "@/components/ui/page-skeleton"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { ButtonNextLink } from "@/components/ui/links"
+
+const BotCanvasStudio = dynamic(
+  () =>
+    import("@/components/dashboard/bot-canvas-studio").then(
+      (mod) => mod.BotCanvasStudio
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <CanvasStudioSkeleton variant="builder" label="Loading bot builder" />
+    ),
+  }
+)
 
 export default function TelegramChatShopBuilderPage() {
   const { activeStore } = useHangBong()

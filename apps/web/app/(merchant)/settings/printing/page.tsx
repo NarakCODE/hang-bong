@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import {
   defaultPrintConfig,
   type PrintPaperSize,
@@ -8,10 +9,25 @@ import {
 } from "@hangbong/contracts"
 
 import { toast } from "@/lib/toast"
-import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { PrintingCanvasStudio } from "@/components/dashboard/printing-canvas-studio"
 import { PAPER_SIZE_LABELS } from "@/components/dashboard/printing-paper-preview"
+import { CanvasStudioSkeleton } from "@/components/ui/page-skeleton"
+
+const PrintingCanvasStudio = dynamic(
+  () =>
+    import("@/components/dashboard/printing-canvas-studio").then(
+      (mod) => mod.PrintingCanvasStudio
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <CanvasStudioSkeleton
+        variant="printing"
+        label="Loading printing studio"
+      />
+    ),
+  }
+)
 import { useSettingsWorkspace } from "@/components/dashboard/settings-workspace-provider"
 import { usePrintSettings, useUpdatePrintSettings } from "@/hooks"
 import { hasStorePermission } from "@/lib/hangbong-types"
@@ -135,9 +151,10 @@ export default function PrintingSettingsPage() {
 
   if (printQuery.loading) {
     return (
-      <div className="mx-auto w-full max-w-6xl p-4 sm:p-8">
-        <DashboardSettingsSkeleton />
-      </div>
+      <CanvasStudioSkeleton
+        variant="printing"
+        label="Loading printing studio"
+      />
     )
   }
 

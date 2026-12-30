@@ -30,12 +30,22 @@
     border-color: var(--color-separator-border);
   }
   html {
-    @apply font-sans antialiased;
+    @apply font-sans antialiased bg-background-full;
     font-synthesis-weight: none;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: stable;
+  }
+  html:has([data-auth-shell]),
+  body:has([data-auth-shell]) {
+    overscroll-behavior-y: none;
+  }
+  html:has([data-auth-shell]) {
+    background-color: #0a0a0a;
+  }
+  body:has([data-auth-shell]) {
+    background-color: var(--color-background-full);
   }
   html[lang="km"] {
     line-height: 1.625;

@@ -49,7 +49,7 @@ export default function NewBroadcastPageClient() {
               <ButtonNextLink
                 variant="secondary"
                 size="small"
-                href="/dashboard/broadcasts"
+                href="/dashboard/marketing?tab=broadcasts"
               >
                 {isKm ? "ត្រឡប់ទៅសារជាក្រុម" : "Back to broadcasts"}
               </ButtonNextLink>
@@ -96,7 +96,7 @@ export default function NewBroadcastPageClient() {
                   <ButtonNextLink
                     variant="secondary"
                     size="small"
-                    href="/dashboard/broadcasts"
+                    href="/dashboard/marketing?tab=broadcasts"
                   >
                     {isKm ? "ត្រឡប់ទៅសារជាក្រុម" : "Back to broadcasts"}
                   </ButtonNextLink>

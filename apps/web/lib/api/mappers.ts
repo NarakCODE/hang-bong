@@ -271,6 +271,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     trackingNumber: order.trackingNumber ?? null,
     trackingUrl: order.trackingUrl ?? null,
     trackingToken: order.trackingToken ?? null,
+    sourcePost: order.sourcePost ?? null,
     paymentMethod:
       order.paymentMethod === "wallet"
         ? "wallet"

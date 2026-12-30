@@ -4,7 +4,7 @@ import type { PlannedPostDto } from "@hangbong/contracts"
 
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { useMarkPlannedPostPosted } from "@/hooks"
-import { storeProductLink } from "@/lib/posts"
+import { storeProductLink, storeTrackedPostLink } from "@/lib/posts"
 import { buildProductPostPreview } from "@/lib/product-post"
 import { toast } from "@/lib/toast"
 
@@ -23,7 +23,9 @@ export function usePostActions(isKm: boolean, impersonationSessionId?: string) {
       product,
       currency: activeStore.currency,
       caption: post.caption,
-      shopLink: storeProductLink(activeStore.slug, product.id),
+      shopLink: post.trackingToken
+        ? storeTrackedPostLink(activeStore.slug, post.trackingToken)
+        : storeProductLink(activeStore.slug, product.id),
     })
     try {
       await navigator.clipboard.writeText(copyText)

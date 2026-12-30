@@ -170,6 +170,12 @@ test("resolvePostAuthDestination locks incomplete users to onboarding and routes
     merchantRouteAllowed("fulfillment", "/dashboard/customers"),
     false
   )
+  assert.equal(
+    merchantRouteAllowed("catalog_editor", "/dashboard/marketing"),
+    true
+  )
+  assert.equal(merchantRouteAllowed("owner", "/dashboard/marketing"), true)
+  assert.equal(merchantRouteAllowed("cashier", "/dashboard/marketing"), false)
   assert.equal(merchantRouteAllowed("catalog_editor", "/dashboard/posts"), true)
   assert.equal(merchantRouteAllowed("cashier", "/dashboard/posts"), false)
   assert.equal(merchantRouteAllowed("owner", "/dashboard/broadcasts"), true)

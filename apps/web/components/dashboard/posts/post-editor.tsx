@@ -20,6 +20,7 @@ import {
   RiArrowLeftLine,
   RiCheckLine,
   RiLinkM,
+  RiReplyLine,
   RiSparkling2Line,
 } from "@remixicon/react"
 
@@ -66,6 +67,7 @@ import {
   NETWORK_LABELS,
   repeatRange,
 } from "@/lib/content-calendar"
+import { autoReplyPostRuleHref } from "@/lib/auto-replies"
 import {
   postsHref,
   storeProductLink,
@@ -360,7 +362,11 @@ export function PostEditor({
         })
       : null
 
-  const shopLink = product ? storeProductLink(activeStore.slug, product.id) : ""
+  const shopLink = product
+    ? planned?.trackingToken
+      ? storeTrackedPostLink(activeStore.slug, planned.trackingToken)
+      : storeProductLink(activeStore.slug, product.id)
+    : ""
   const preview = product
     ? buildProductPostPreview({
         product,
@@ -1015,6 +1021,21 @@ export function PostEditor({
             >
               {isKm ? "ចម្លងតំណតាមដាន" : "Copy tracked link"}
             </Button>
+          ) : null}
+          {planned ? (
+            <ButtonNextLink
+              variant="secondary"
+              size="small"
+              className="w-full"
+              leadingIcon={RiReplyLine}
+              href={autoReplyPostRuleHref({
+                plannedPostId: planned.id,
+                externalPostId:
+                  externalPostId.trim() || planned.externalPostId || null,
+              })}
+            >
+              {isKm ? "កំណត់ការឆ្លើយតបការផុស" : "Set post auto-reply"}
+            </ButtonNextLink>
           ) : null}
           {hasTried && firstProblem ? (
             <p

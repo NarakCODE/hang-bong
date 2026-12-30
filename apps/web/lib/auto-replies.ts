@@ -10,26 +10,42 @@ import {
   type UpdateStoreGrowthConfigBody,
 } from "@hangbong/contracts"
 
-/** Tabs of the Auto-replies page, in the order they are shown. */
+/** Tabs of the Automation page, in the order they are shown. */
 export const AUTO_REPLY_TABS = [
   "keywords",
   "comments",
   "ai",
   "follow-ups",
+  "quick-replies",
 ] as const
 export type AutoReplyTab = (typeof AUTO_REPLY_TABS)[number]
 
-export const AUTO_REPLIES_HREF = "/dashboard/auto-replies"
+export const AUTOMATION_HREF = "/dashboard/automation"
+export const AUTO_REPLIES_HREF = AUTOMATION_HREF
 
 export interface AutoReplyAccess {
   /** `builder:edit`: keyword, comment and reminder settings. */
   canEditReplies: boolean
   /** `settings:bot`: the AI assistant and review requests. */
   canManageBot: boolean
+  /** `inbox:view`: saved /slash quick replies used in Inbox. */
+  canViewQuickReplies?: boolean
 }
 
 export function autoReplyTabHref(tab: AutoReplyTab): string {
   return `${AUTO_REPLIES_HREF}?tab=${tab}`
+}
+
+export function autoReplyPostRuleHref(options: {
+  plannedPostId?: string | null
+  externalPostId?: string | null
+}): string {
+  const params = new URLSearchParams({ tab: "keywords" })
+  if (options.plannedPostId) params.set("plannedPostId", options.plannedPostId)
+  if (options.externalPostId) {
+    params.set("externalPostId", options.externalPostId)
+  }
+  return `${AUTO_REPLIES_HREF}?${params.toString()}`
 }
 
 export function visibleAutoReplyTabs(access: AutoReplyAccess): AutoReplyTab[] {
@@ -37,6 +53,7 @@ export function visibleAutoReplyTabs(access: AutoReplyAccess): AutoReplyTab[] {
     if (tab === "ai") return access.canManageBot
     if (tab === "follow-ups")
       return access.canEditReplies || access.canManageBot
+    if (tab === "quick-replies") return Boolean(access.canViewQuickReplies)
     return access.canEditReplies
   })
 }

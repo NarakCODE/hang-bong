@@ -112,10 +112,18 @@ function resolveBreadcrumbItems(
   }
   if (pathname.startsWith("/dashboard/posts/")) {
     return [
-      { label: catalogLabel, href: "/dashboard/products" },
-      { label: labels.posts, href: "/dashboard/posts" },
+      { label: labels.marketing, href: "/dashboard/marketing" },
       { label: routeTitle },
     ]
+  }
+  if (pathname.startsWith("/dashboard/broadcasts/")) {
+    return [
+      { label: labels.marketing, href: "/dashboard/marketing?tab=broadcasts" },
+      { label: routeTitle },
+    ]
+  }
+  if (pathname.startsWith("/dashboard/marketing")) {
+    return [{ label: routeTitle }]
   }
   if (
     pathname.startsWith("/dashboard/products") ||
@@ -129,6 +137,7 @@ function resolveBreadcrumbItems(
   }
   if (
     pathname.startsWith("/dashboard/builder") ||
+    pathname.startsWith("/dashboard/automation") ||
     pathname.startsWith("/dashboard/auto-replies")
   ) {
     return [
@@ -226,7 +235,7 @@ export function DashboardHeader() {
   const isKm = locale === "km"
 
   return (
-    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-separator-border bg-background-full px-3 sm:px-4">
+    <header className="sticky top-0 z-20 flex min-h-[calc(3.25rem+env(safe-area-inset-top,0px))] shrink-0 items-center justify-between gap-2 border-b border-separator-border bg-background-full px-3 pt-[env(safe-area-inset-top,0px)] sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
         <IconButton
           icon={RiMenuLine}

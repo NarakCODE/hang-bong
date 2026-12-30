@@ -373,7 +373,7 @@ function AdminHeader() {
   return (
     <header
       data-admin-header=""
-      className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-separator-border bg-background-full px-3 sm:px-4"
+      className="sticky top-0 z-20 flex min-h-[calc(3.25rem+env(safe-area-inset-top,0px))] shrink-0 items-center justify-between gap-2 border-b border-separator-border bg-background-full px-3 pt-[env(safe-area-inset-top,0px)] sm:px-4"
     >
       <div className="flex min-w-0 items-center gap-2">
         <IconButton

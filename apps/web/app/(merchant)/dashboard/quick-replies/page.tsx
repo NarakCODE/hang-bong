@@ -1,5 +1,5 @@
-import QuickRepliesPageClient from "./_client"
+import { redirect } from "next/navigation"
 
-export default function QuickRepliesPage() {
-  return <QuickRepliesPageClient />
+export default function LegacyQuickRepliesRedirect() {
+  redirect("/dashboard/automation?tab=quick-replies")
 }

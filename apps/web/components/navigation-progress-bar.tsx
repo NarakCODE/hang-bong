@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { cx } from "@workspace/ui/utils/cx"
 
 const NAV_START_EVENT = "hangbong:nav-start"
+const SHOW_DELAY_MS = 150
 const FAILSAFE_TIMEOUT_MS = 8000
 const COMPLETE_HOLD_MS = 150
 
@@ -47,11 +48,16 @@ function NavigationProgressBarInner() {
   )
   const [scale, setScale] = React.useState(0)
   const prevRouteRef = React.useRef(routeKey)
+  const showDelayTimerRef = React.useRef<number | null>(null)
   const trickleTimerRef = React.useRef<number | null>(null)
   const completeTimerRef = React.useRef<number | null>(null)
   const failsafeTimerRef = React.useRef<number | null>(null)
 
   const clearTimers = React.useCallback(() => {
+    if (showDelayTimerRef.current !== null) {
+      window.clearTimeout(showDelayTimerRef.current)
+      showDelayTimerRef.current = null
+    }
     if (trickleTimerRef.current !== null) {
       window.clearInterval(trickleTimerRef.current)
       trickleTimerRef.current = null
@@ -68,16 +74,20 @@ function NavigationProgressBarInner() {
 
   const startProgress = React.useCallback(() => {
     clearTimers()
-    setPhase("loading")
-    setScale(0.25)
+    // Defer showing the bar so cached or instant route swaps never flash it.
+    showDelayTimerRef.current = window.setTimeout(() => {
+      showDelayTimerRef.current = null
+      setPhase("loading")
+      setScale(0.25)
 
-    trickleTimerRef.current = window.setInterval(() => {
-      setScale((prev) => {
-        if (prev >= 0.85) return prev
-        const step = Math.max(0.02, (0.85 - prev) * 0.2)
-        return Math.min(0.85, prev + step)
-      })
-    }, 180)
+      trickleTimerRef.current = window.setInterval(() => {
+        setScale((prev) => {
+          if (prev >= 0.85) return prev
+          const step = Math.max(0.02, (0.85 - prev) * 0.2)
+          return Math.min(0.85, prev + step)
+        })
+      }, 180)
+    }, SHOW_DELAY_MS)
 
     failsafeTimerRef.current = window.setTimeout(() => {
       clearTimers()

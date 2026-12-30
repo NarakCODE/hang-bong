@@ -20,6 +20,7 @@ import {
   RESERVATION_TTL_MS,
   channelConnections,
   channelContacts,
+  channelPosts,
   checkTransactionByMd5,
   commitOrderPayment,
   commitOrderReservations,
@@ -48,6 +49,7 @@ import {
   orderItems,
   orders,
   paymentTransactions,
+  plannedPosts,
   productVariants,
   products,
   recordOrderStatusEvent,
@@ -293,12 +295,33 @@ async function resolveCheckoutLinesWithDraftTransfer(
     heldRowsByVariant.set(row.variantId, list)
   }
 
+  const isForeignLiveDraft =
+    input.requireOwnership && draft.customerId !== input.customerId
+
+  if (isForeignLiveDraft) {
+    const matchesAnyHeldVariant = [...heldRowsByVariant.keys()].some(
+      (variantId) => (mergedRequested.get(variantId) ?? 0) > 0
+    )
+    if (!matchesAnyHeldVariant) {
+      const lines =
+        input.items.length > 0
+          ? await reserveLines(tx, { storeId: input.storeId, lines: input.items })
+          : []
+      return {
+        lines,
+        extraLinesToReserve: lines,
+        transferDraftId: null,
+        draftPlannedPostId: null,
+      }
+    }
+  }
+
   const now = new Date()
   const lines: Awaited<ReturnType<typeof reserveLines>> = []
   const extraRequests: Array<{ variantId: string; qty: number; note?: string | null }> = []
 
-  // Release any held reservations for items removed or reduced by the buyer.
-  for (const [variantId, rows] of heldRowsByVariant.entries()) {
+  // Release any held reservations for items removed or reduced by the draft owner.
+  if (!isForeignLiveDraft) for (const [variantId, rows] of heldRowsByVariant.entries()) {
     const heldQty = rows.reduce((sum, r) => sum + r.qty, 0)
     const requestedQty = mergedRequested.get(variantId) ?? 0
     if (requestedQty >= heldQty) continue
@@ -2136,6 +2159,7 @@ async function hydrateOrderRows(storeId: string, page: readonly Order[]) {
   const skuByVariantId = new Map<string, string | null>(
     variantSkuRows.map((row) => [row.id, row.sku])
   )
+  const sourcePostByOrderId = await loadOrderSourcePosts(storeId, page)
   return Promise.all(
     page.map((order) =>
       presentOrder(
@@ -2144,7 +2168,8 @@ async function hydrateOrderRows(storeId: string, page: readonly Order[]) {
         customerById.get(order.customerId) ?? null,
         primaryTxByOrderId.get(order.id) ?? null,
         tgByCustomerId.get(order.customerId) ?? null,
-        skuByVariantId
+        skuByVariantId,
+        sourcePostByOrderId.get(order.id) ?? null
       )
     )
   )
@@ -2688,13 +2713,118 @@ async function itemsOf(orderId: string): Promise<OrderItem[]> {
   return db.select().from(orderItems).where(eq(orderItems.orderId, orderId))
 }
 
+export interface OrderSourcePostSummary {
+  plannedPostId: string | null
+  channelPostId: string | null
+  network: "telegram" | "facebook" | "instagram" | "tiktok"
+  productName: string
+  productNameKm: string
+  externalPostId: string | null
+}
+
+export async function loadOrderSourcePosts(
+  storeId: string,
+  rows: readonly Pick<Order, "id" | "plannedPostId" | "channelPostId">[]
+): Promise<Map<string, OrderSourcePostSummary>> {
+  const result = new Map<string, OrderSourcePostSummary>()
+  const plannedIds = [
+    ...new Set(
+      rows
+        .map((row) => row.plannedPostId)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
+  const channelIds = [
+    ...new Set(
+      rows
+        .filter((row) => !row.plannedPostId && Boolean(row.channelPostId))
+        .map((row) => row.channelPostId)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
+  if (plannedIds.length === 0 && channelIds.length === 0) return result
+
+  const [plannedRows, channelRows] = await Promise.all([
+    plannedIds.length > 0
+      ? db
+          .select({
+            id: plannedPosts.id,
+            channelPostId: plannedPosts.channelPostId,
+            network: plannedPosts.network,
+            externalPostId: plannedPosts.externalPostId,
+            productName: products.name,
+            productNameKm: products.nameKm,
+          })
+          .from(plannedPosts)
+          .leftJoin(products, eq(products.id, plannedPosts.productId))
+          .where(
+            and(
+              eq(plannedPosts.storeId, storeId),
+              inArray(plannedPosts.id, plannedIds)
+            )
+          )
+      : Promise.resolve([]),
+    channelIds.length > 0
+      ? db
+          .select({
+            id: channelPosts.id,
+            productName: products.name,
+            productNameKm: products.nameKm,
+          })
+          .from(channelPosts)
+          .leftJoin(products, eq(products.id, channelPosts.productId))
+          .where(
+            and(
+              eq(channelPosts.storeId, storeId),
+              inArray(channelPosts.id, channelIds)
+            )
+          )
+      : Promise.resolve([]),
+  ])
+
+  const plannedMap = new Map(plannedRows.map((row) => [row.id, row]))
+  const channelMap = new Map(channelRows.map((row) => [row.id, row]))
+
+  for (const order of rows) {
+    if (order.plannedPostId) {
+      const planned = plannedMap.get(order.plannedPostId)
+      if (planned) {
+        result.set(order.id, {
+          plannedPostId: planned.id,
+          channelPostId: planned.channelPostId ?? order.channelPostId ?? null,
+          network: planned.network,
+          productName: planned.productName ?? "",
+          productNameKm: planned.productNameKm ?? "",
+          externalPostId: planned.externalPostId ?? null,
+        })
+        continue
+      }
+    }
+    if (order.channelPostId) {
+      const channel = channelMap.get(order.channelPostId)
+      if (channel) {
+        result.set(order.id, {
+          plannedPostId: null,
+          channelPostId: channel.id,
+          network: "telegram",
+          productName: channel.productName ?? "",
+          productNameKm: channel.productNameKm ?? "",
+          externalPostId: null,
+        })
+      }
+    }
+  }
+  return result
+}
+
 async function presentOrder(
   order: Order,
   items: OrderItem[],
   preloadedCustomer?: Customer | null,
   preloadedTx?: PaymentTransaction | null,
   preloadedTg?: { externalUserId: string; username: string | null } | null,
-  preloadedSkuByVariantId?: Map<string, string | null>
+  preloadedSkuByVariantId?: Map<string, string | null>,
+  preloadedSourcePost?: OrderSourcePostSummary | null
 ) {
   let skuByVariantId = preloadedSkuByVariantId
   if (skuByVariantId === undefined) {
@@ -2743,7 +2873,7 @@ async function presentOrder(
         )
       : preloadedTg
   const parsedTgId = tgContact ? Number(tgContact.externalUserId) : Number.NaN
-  const [khqrImageUrl, slipImageUrl, customerAvatarUrl, proofRows] =
+  const [khqrImageUrl, slipImageUrl, customerAvatarUrl, proofRows, sourcePost] =
     await Promise.all([
       resolveMediaUrl(primaryTx?.khqrImageUrl ?? order.qrImageUrl ?? null),
       resolveMediaUrl(primaryTx?.slipImageUrl ?? null),
@@ -2751,6 +2881,13 @@ async function presentOrder(
       listOrderPaymentProofs(order.storeId, { orderId: order.id }).catch(
         () => []
       ),
+      preloadedSourcePost !== undefined
+        ? Promise.resolve(preloadedSourcePost)
+        : order.plannedPostId || order.channelPostId
+          ? loadOrderSourcePosts(order.storeId, [order]).then(
+              (map) => map.get(order.id) ?? null
+            )
+          : Promise.resolve(null),
     ])
   const latestProofRow = proofRows[0] ?? null
   const latestProof = latestProofRow
@@ -2801,6 +2938,7 @@ async function presentOrder(
     trackingNumber: order.trackingNumber ?? null,
     trackingUrl: order.trackingUrl ?? null,
     trackingToken: order.trackingToken,
+    sourcePost: sourcePost ?? null,
     exchangeRateKhr: order.exchangeRateKhr,
     paidMinor: order.paidMinor,
     refundedMinor: order.refundedMinor,

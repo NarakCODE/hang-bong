@@ -27,6 +27,7 @@ export type PageSearchIconId =
   | "customers"
   | "products"
   | "categories"
+  | "marketing"
   | "posts"
   | "builder"
   | "broadcasts"
@@ -198,14 +199,6 @@ export function buildMerchantPageSearchGroups(input: {
     icon: "labels",
     keywords: ["labels", "tags", "segments", "vip", "wholesale", "audience"],
   })
-  addPage(hasStorePermission(role, "inbox:view"), {
-    id: "page-quick-replies",
-    titleEn: labelsEn.quickReplies,
-    titleKm: labelsKm.quickReplies,
-    href: "/dashboard/quick-replies",
-    icon: "quick-replies",
-    keywords: ["quick replies", "slash", "templates", "canned", "shortcuts"],
-  })
   addPage(hasStorePermission(role, "catalog:view"), {
     id: "page-products",
     titleEn: labelsEn.products,
@@ -222,24 +215,35 @@ export function buildMerchantPageSearchGroups(input: {
     icon: "categories",
     keywords: ["categories", "collections", "menu", "groups"],
   })
-  addPage(hasStorePermission(role, "catalog:edit"), {
-    id: "page-posts",
-    titleEn: labelsEn.posts,
-    titleKm: labelsKm.posts,
-    href: "/dashboard/posts",
-    icon: "posts",
-    keywords: [
-      "drafts",
-      "write a post",
-      "calendar",
-      "schedule",
-      "posts",
-      "content",
-      "captions",
-      "facebook",
-      "telegram channel",
-    ],
-  })
+  addPage(
+    hasStorePermission(role, "catalog:edit") ||
+      hasStorePermission(role, "broadcasts:view"),
+    {
+      id: "page-marketing",
+      titleEn: labelsEn.marketing,
+      titleKm: labelsKm.marketing,
+      href: "/dashboard/marketing",
+      icon: "marketing",
+      keywords: [
+        "marketing",
+        "drafts",
+        "write a post",
+        "calendar",
+        "schedule",
+        "posts",
+        "content",
+        "captions",
+        "facebook",
+        "instagram",
+        "tiktok",
+        "telegram channel",
+        "broadcast",
+        "campaign",
+        "promo",
+        "mass message",
+      ],
+    }
+  )
   addPage(hasStorePermission(role, "builder:edit"), {
     id: "page-builder",
     titleEn: labelsEn.builder,
@@ -250,11 +254,12 @@ export function buildMerchantPageSearchGroups(input: {
   })
   addPage(
     hasStorePermission(role, "builder:edit") ||
-      hasStorePermission(role, "settings:bot"),
+      hasStorePermission(role, "settings:bot") ||
+      hasStorePermission(role, "inbox:view"),
     {
-      id: "page-auto-replies",
-      titleEn: labelsEn.autoReplies,
-      titleKm: labelsKm.autoReplies,
+      id: "page-automation",
+      titleEn: labelsEn.automation,
+      titleKm: labelsKm.automation,
       href: AUTO_REPLIES_HREF,
       icon: "auto-replies",
       keywords: [
@@ -267,17 +272,14 @@ export function buildMerchantPageSearchGroups(input: {
         "ai assistant",
         "unpaid reminder",
         "google review",
+        "quick replies",
+        "slash",
+        "templates",
+        "canned",
+        "shortcuts",
       ],
     }
   )
-  addPage(hasStorePermission(role, "broadcasts:view"), {
-    id: "page-broadcasts",
-    titleEn: labelsEn.broadcasts,
-    titleKm: labelsKm.broadcasts,
-    href: "/dashboard/broadcasts",
-    icon: "broadcasts",
-    keywords: ["broadcast", "campaign", "telegram", "promo", "mass message", "labels"],
-  })
   addPage(hasStorePermission(role, "finance:view"), {
     id: "page-finance",
     titleEn: labelsEn.finance,

@@ -45,6 +45,17 @@ const customerOrderSummarySchema = z.object({
   totalMinor: z.number().int(),
   currency: z.string(),
   createdAt: z.string(),
+  sourcePost: z
+    .object({
+      plannedPostId: z.string().nullable(),
+      channelPostId: z.string().nullable(),
+      network: z.enum(["telegram", "facebook", "instagram", "tiktok"]),
+      productName: z.string(),
+      productNameKm: z.string(),
+      externalPostId: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 })
 
 const customerStatsSchema = z.object({

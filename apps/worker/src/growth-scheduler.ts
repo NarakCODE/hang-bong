@@ -16,6 +16,7 @@ import {
 
 import { env } from "./env.js"
 import { runPlannedPostsTick } from "./planned-posts.js"
+import { validateWebhookTargetUrl } from "./webhook-ssrf-pure.js"
 import { buildScheduledBroadcastJobs } from "./scheduled-broadcast-pure.js"
 import {
   enqueueOutbound,
@@ -29,43 +30,6 @@ function escapeTelegramHtml(input: string): string {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-}
-
-function isDisallowedWebhookHost(urlStr: string): string | null {
-  try {
-    const parsed = new URL(urlStr)
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return "Webhook protocol must be http or https"
-    }
-    const host = parsed.hostname.toLowerCase()
-    if (
-      host === "169.254.169.254" ||
-      host.startsWith("169.254.") ||
-      host === "metadata.google.internal"
-    ) {
-      return "Cloud metadata targets are blocked"
-    }
-    if (env.APP_ENV === "production") {
-      if (
-        host === "localhost" ||
-        host === "127.0.0.1" ||
-        host === "::1" ||
-        host.endsWith(".local") ||
-        host.endsWith(".internal") ||
-        /^10\./.test(host) ||
-        /^192\.168\./.test(host) ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-      ) {
-        return "Private network webhook hosts are blocked in production"
-      }
-      if (parsed.protocol !== "https:") {
-        return "HTTPS is required for production webhooks"
-      }
-    }
-    return null
-  } catch {
-    return "Malformed webhook URL"
-  }
 }
 
 export async function runGrowthSchedulerTick(): Promise<{
@@ -161,7 +125,9 @@ export function createWebhookDeliveryWorker(): Worker<WebhookDeliveryJob> {
       if (!target || !target.webhook.enabled) {
         return { skipped: true }
       }
-      const blockedReason = isDisallowedWebhookHost(target.webhook.url)
+      const blockedReason = await validateWebhookTargetUrl(target.webhook.url, {
+        appEnv: env.APP_ENV,
+      })
       if (blockedReason) {
         await recordWebhookDeliveryResult({
           deliveryId: target.delivery.id,
@@ -220,7 +186,11 @@ export function createWebhookDeliveryWorker(): Worker<WebhookDeliveryJob> {
         return { delivered: true, status: response.status }
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Webhook delivery failed"
+          error instanceof Error && error.name === "TimeoutError"
+            ? "Webhook delivery timed out"
+            : error instanceof Error && error.message.startsWith("Webhook HTTP ")
+              ? error.message
+              : "Webhook delivery failed"
         await recordWebhookDeliveryResult({
           deliveryId: target.delivery.id,
           webhookId: target.webhook.id,

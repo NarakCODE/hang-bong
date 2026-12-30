@@ -46,6 +46,9 @@ function extractZipEntry(zip: Buffer, targetName: string): string {
 describe("finance export and PayWay helpers", () => {
   it("formats UTF-8 BOM RFC-4180 CSV rows including Khmer text and quotes", () => {
     assert.equal(escapeCsvCell('a,"b"\nc'), '"a,""b""\nc"')
+    assert.equal(escapeCsvCell("=CMD|' /C calc'!A0"), "'=CMD|' /C calc'!A0")
+    assert.equal(escapeCsvCell("+SUM(A1:A2)"), "'+SUM(A1:A2)")
+    assert.equal(escapeCsvCell(-250), "-250")
     const header = formatFinanceCsvHeader()
     assert.equal(header.startsWith(CSV_UTF8_BOM), true)
 

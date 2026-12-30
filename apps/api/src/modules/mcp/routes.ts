@@ -511,12 +511,12 @@ export async function registerMcpRoutes(app: ZodApp): Promise<void> {
       "/mcp",
       { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
       async (request, reply) => {
-        const user = await resolveMcpPrincipal(request)
-        if (!user) {
+        const principal = await resolveMcpPrincipal(request)
+        if (!principal) {
           return sendUnauthorized(request, reply)
         }
         const handled = await handleMcpJsonRpcRequest(request.body, {
-          executeTool: (name, args) => executeMcpTool(user, name, args),
+          executeTool: (name, args) => executeMcpTool(principal, name, args),
         })
         if (handled.negotiatedProtocolVersion) {
           reply.header("Mcp-Protocol-Version", handled.negotiatedProtocolVersion)

@@ -73,3 +73,27 @@ test("merchant dashboard and settings layouts stay synchronous under shared (mer
   assert.doesNotMatch(settingsLayout, /getCachedDashboardBootstrap/)
   assert.doesNotMatch(settingsLayout, /prefetchMerchantLayoutQueries/)
 })
+
+test("merchant dashboard, settings, and admin define nested loading boundaries and router staleTimes", () => {
+  for (const rel of [
+    "apps/web/app/(merchant)/dashboard/loading.tsx",
+    "apps/web/app/(merchant)/dashboard/inbox/loading.tsx",
+    "apps/web/app/(merchant)/dashboard/builder/loading.tsx",
+    "apps/web/app/(merchant)/dashboard/auto-replies/loading.tsx",
+    "apps/web/app/(merchant)/settings/loading.tsx",
+    "apps/web/app/(merchant)/settings/printing/loading.tsx",
+    "apps/web/app/admin/loading.tsx",
+  ]) {
+    assert.equal(
+      fs.existsSync(path.join(repoRoot, rel)),
+      true,
+      `Missing loading boundary: ${rel}`
+    )
+  }
+
+  const nextConfig = fs.readFileSync(
+    path.join(repoRoot, "apps/web/next.config.ts"),
+    "utf8"
+  )
+  assert.match(nextConfig, /staleTimes:\s*\{[\s\S]*dynamic:\s*30/)
+})
