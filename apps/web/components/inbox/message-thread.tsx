@@ -23,6 +23,7 @@ import {
   RiArrowUpSLine,
   RiAttachment2,
   RiBox3Line,
+  RiChat3Line,
   RiCheckDoubleLine,
   RiCheckLine,
   RiCloseLine,
@@ -31,8 +32,10 @@ import {
   RiExternalLinkLine,
   RiFileCopyLine,
   RiImageAddLine,
+  RiImageLine,
   RiInboxUnarchiveLine,
   RiLayoutRightLine,
+  RiMicLine,
   RiMore2Line,
   RiPauseLine,
   RiPlayLine,
@@ -46,6 +49,7 @@ import {
   RiSlashCommands2,
   RiSparklingLine,
   RiTimeLine,
+  RiVideoLine,
 } from "@remixicon/react"
 
 import {
@@ -117,6 +121,7 @@ import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import { LightboxImage } from "@/components/ui/image-lightbox"
+import { AudioMessagePlayer } from "@/components/inbox/audio-message-player"
 import {
   CONVERSATION_STATUS_META,
   containsKhmer,
@@ -154,6 +159,7 @@ import { ChannelBadge } from "@/components/inbox/channel-badge"
 import {
   canRetryDeliveryStatus,
   filterQuickReplies,
+  formatChannelProviderLabel,
   formatCustomerChannelIdentity,
   isConversationComposerBlocked,
   privateAttachmentUrl,
@@ -415,10 +421,174 @@ function resolveAttachmentLabel(
     : `Photo ${index > 0 ? `#${index + 1}` : ""}`.trim()
 }
 
+function readSafeExternalUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  try {
+    const url = new URL(trimmed)
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
+function renderNonTextFallbackContent(
+  msg: InboxMessage,
+  locale: Locale,
+  onSolid: boolean
+): React.ReactNode {
+  const meta = msg.metadata ?? {}
+  const attachmentKind =
+    typeof meta.attachmentKind === "string"
+      ? meta.attachmentKind.toLowerCase()
+      : null
+  const downloadFailed = meta.attachmentDownloadFailed === true
+  const isSticker = meta.isSticker === true || attachmentKind === "sticker"
+  const iconClass = cx(
+    "size-4 shrink-0",
+    onSolid ? "text-white opacity-85" : "text-text-tertiary"
+  )
+  const textClass = cx(
+    "min-w-0 text-body-2-regular",
+    locale === "km" && "leading-relaxed",
+    onSolid ? "text-white opacity-90" : "text-text-secondary"
+  )
+
+  if (msg.type === "audio" || attachmentKind === "audio") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiMicLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {downloadFailed
+            ? locale === "km"
+              ? "សារសំឡេងមិនអាចទាញយកបាន"
+              : "Voice message unavailable"
+            : locale === "km"
+              ? "សារសំឡេង"
+              : "Voice message"}
+        </span>
+      </span>
+    )
+  }
+
+  if (isSticker) {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiEmotionLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {locale === "km" ? "ស្ទីគ័រ" : "Sticker"}
+        </span>
+      </span>
+    )
+  }
+
+  if (msg.type === "image" || attachmentKind === "image") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiImageLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {downloadFailed
+            ? locale === "km"
+              ? "រូបភាពមិនអាចទាញយកបាន"
+              : "Photo unavailable"
+            : locale === "km"
+              ? "រូបភាព"
+              : "Photo"}
+        </span>
+      </span>
+    )
+  }
+
+  if (attachmentKind === "video") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiVideoLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {locale === "km" ? "សារវីដេអូ" : "Video message"}
+        </span>
+      </span>
+    )
+  }
+
+  if (attachmentKind === "file") {
+    const filename =
+      typeof meta.attachmentFilename === "string" &&
+      meta.attachmentFilename.trim()
+        ? meta.attachmentFilename.trim()
+        : null
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiAttachment2 className={iconClass} aria-hidden="true" />
+        <span className={cx(textClass, "truncate")}>
+          {filename ?? (locale === "km" ? "ឯកសារភ្ជាប់" : "File attachment")}
+        </span>
+      </span>
+    )
+  }
+
+  const shared =
+    meta.sharedAttachment &&
+    typeof meta.sharedAttachment === "object" &&
+    !Array.isArray(meta.sharedAttachment)
+      ? (meta.sharedAttachment as Record<string, unknown>)
+      : null
+  if (shared) {
+    const sharedTitle =
+      typeof shared.title === "string" && shared.title.trim()
+        ? shared.title.trim()
+        : shared.kind === "location"
+          ? locale === "km"
+            ? "ទីតាំងដែលបានចែករំលែក"
+            : "Shared location"
+          : shared.kind === "reel" || shared.kind === "ig_reel"
+            ? locale === "km"
+              ? "វីដេអូ Reel"
+              : "Shared reel"
+            : locale === "km"
+              ? "តំណដែលបានចែករំលែក"
+              : "Shared attachment"
+    const sharedUrl = readSafeExternalUrl(shared.url)
+    if (sharedUrl) {
+      return (
+        <a
+          href={sharedUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cx(
+            "inline-flex min-w-0 items-center gap-1.5 underline underline-offset-2",
+            textClass
+          )}
+        >
+          <RiExternalLinkLine className={iconClass} aria-hidden="true" />
+          <span className="truncate">{sharedTitle}</span>
+        </a>
+      )
+    }
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiAttachment2 className={iconClass} aria-hidden="true" />
+        <span className={cx(textClass, "truncate")}>{sharedTitle}</span>
+      </span>
+    )
+  }
+
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <RiAttachment2 className={iconClass} aria-hidden="true" />
+      <span className={textClass}>
+        {locale === "km" ? "សារមេឌៀ" : "Media message"}
+      </span>
+    </span>
+  )
+}
+
 export function MessageThread(props: MessageThreadProps) {
   if (!props.conversation) {
     return (
-      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-background-full p-6">
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-background-secondary-default p-6 md:rounded-3xl">
         <EmptyState
           figure="no-prompts"
           size="page"
@@ -530,6 +700,7 @@ function MessageThreadInner({
   >(null)
   const [cancelDraftTarget, setCancelDraftTarget] =
     React.useState<OrderDraft | null>(null)
+  const [scrolledUnder, setScrolledUnder] = React.useState(false)
 
   const latestMessageSeq =
     messages.length > 0 ? messages[messages.length - 1]!.seq : 0
@@ -1843,14 +2014,27 @@ function MessageThreadInner({
         ? "ring-2 ring-accent-200"
         : undefined
 
+    const isGhostTextMessage =
+      !isRichCard && attachments.length === 0 && !alignEnd && !isFailed
+
     const bubbleVariant = isFailed
       ? ("destructive" as const)
       : alignEnd
         ? ("default" as const)
-        : isAiMessage
-          ? ("secondary" as const)
+        : isGhostTextMessage
+          ? ("ghost" as const)
           : ("muted" as const)
-    const isSolidOutboundBubble = bubbleVariant === "default"
+    const isSolidOutboundBubble = false
+
+    const audioAttachments = attachments.filter((att) =>
+      att.mimeType.toLowerCase().startsWith("audio/")
+    )
+    const imageAttachments = attachments.filter(
+      (att) => !att.mimeType.toLowerCase().startsWith("audio/")
+    )
+    const isStickerMessage = msg.metadata?.isSticker === true
+    const hasOnlyAudioAttachments =
+      audioAttachments.length > 0 && imageAttachments.length === 0
 
     const bubbleContentNode = isRichCard ? (
       <Bubble
@@ -1869,15 +2053,24 @@ function MessageThreadInner({
         position={position}
         className="max-w-full sm:max-w-full"
       >
-        <BubbleContent className={cx("p-1.5", searchRingClass)}>
+        <BubbleContent
+          className={cx(
+            hasOnlyAudioAttachments ? "px-2.5 py-2" : "p-1.5",
+            searchRingClass
+          )}
+        >
           <div className="flex flex-col gap-1.5">
-            {attachments.map((att, attIdx) => {
+            {imageAttachments.map((att, attIdx) => {
               const src = privateAttachmentUrl(
                 storeId,
                 att.id,
                 impersonationSessionId
               )
-              const attLabel = resolveAttachmentLabel(msg, attIdx, locale)
+              const attLabel = isStickerMessage
+                ? locale === "km"
+                  ? "ស្ទីគ័រ"
+                  : "Sticker"
+                : resolveAttachmentLabel(msg, attIdx, locale)
               return (
                 <LightboxImage
                   key={att.id}
@@ -1885,8 +2078,8 @@ function MessageThreadInner({
                   alt={attLabel}
                   caption={msg.body?.trim() || attLabel}
                   gallery={
-                    attachments.length > 1
-                      ? attachments.map((item, idx) => ({
+                    imageAttachments.length > 1
+                      ? imageAttachments.map((item, idx) => ({
                           src: privateAttachmentUrl(
                             storeId,
                             item.id,
@@ -1900,13 +2093,39 @@ function MessageThreadInner({
                       : undefined
                   }
                   initialIndex={attIdx}
-                  buttonClassName="aspect-4/3 w-64 max-w-full rounded-xl bg-background-secondary-default ring-1 ring-inset ring-border-button-default sm:w-72"
-                  className="size-full object-cover"
+                  buttonClassName={
+                    isStickerMessage
+                      ? "size-32 max-w-full rounded-xl bg-transparent"
+                      : "aspect-4/3 w-64 max-w-full rounded-xl bg-background-secondary-default ring-1 ring-inset ring-border-button-default sm:w-72"
+                  }
+                  className={
+                    isStickerMessage
+                      ? "size-full object-contain"
+                      : "size-full object-cover"
+                  }
                 />
               )
             })}
+            {audioAttachments.map((att) => (
+              <AudioMessagePlayer
+                key={att.id}
+                id={att.id}
+                src={privateAttachmentUrl(
+                  storeId,
+                  att.id,
+                  impersonationSessionId
+                )}
+                locale={locale}
+                onSolid={isSolidOutboundBubble}
+              />
+            ))}
             {msg.body ? (
-              <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5 px-2 pt-0.5 pb-0.5">
+              <div
+                className={cx(
+                  "flex flex-wrap items-end gap-x-2 gap-y-0.5 pt-0.5 pb-0.5",
+                  hasOnlyAudioAttachments ? "px-1" : "px-2"
+                )}
+              >
                 <span
                   className={cx(
                     "min-w-0 flex-1 text-body-regular wrap-break-word whitespace-pre-wrap",
@@ -1918,7 +2137,12 @@ function MessageThreadInner({
                 {renderInlineTimestamp(msg, "ml-auto", isSolidOutboundBubble)}
               </div>
             ) : (
-              <div className="flex justify-end px-2 pb-0.5">
+              <div
+                className={cx(
+                  "flex justify-end",
+                  hasOnlyAudioAttachments ? "px-1" : "px-2 pb-0.5"
+                )}
+              >
                 {renderInlineTimestamp(msg, undefined, isSolidOutboundBubble)}
               </div>
             )}
@@ -1932,37 +2156,57 @@ function MessageThreadInner({
         position={position}
         className="max-w-full sm:max-w-full"
       >
-        <BubbleContent className={searchRingClass}>
-          <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
-            <span
+        <BubbleContent
+          className={cx(
+            isGhostTextMessage && "rounded-lg px-1 py-0.5",
+            searchRingClass
+          )}
+        >
+          {isGhostTextMessage ? (
+            <p
               className={cx(
-                "min-w-0 flex-1 wrap-break-word whitespace-pre-wrap",
+                "text-body-regular wrap-break-word whitespace-pre-wrap text-text-primary",
                 hasKhmer && "leading-relaxed"
               )}
             >
               {msg.body}
-            </span>
-            {renderInlineTimestamp(msg, "ml-auto", isSolidOutboundBubble)}
-          </div>
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
+              <span
+                className={cx(
+                  "min-w-0 flex-1 wrap-break-word whitespace-pre-wrap",
+                  hasKhmer && "leading-relaxed"
+                )}
+              >
+                {msg.body}
+              </span>
+              {renderInlineTimestamp(msg, "ml-auto", isSolidOutboundBubble)}
+            </div>
+          )}
         </BubbleContent>
       </Bubble>
     ) : (
       <Bubble
-        variant="secondary"
+        variant={bubbleVariant}
         align={alignEnd ? "end" : "start"}
         position={position}
         className="max-w-full sm:max-w-full"
       >
         <BubbleContent
           className={cx(
-            "text-body-2-regular text-text-secondary",
+            isGhostTextMessage && "rounded-lg px-1 py-0.5",
             searchRingClass
           )}
         >
-          <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
-            <span>{msg.type.replaceAll("_", " ")}</span>
-            {renderInlineTimestamp(msg, "ml-auto")}
-          </div>
+          {isGhostTextMessage ? (
+            renderNonTextFallbackContent(msg, locale, isSolidOutboundBubble)
+          ) : (
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
+              {renderNonTextFallbackContent(msg, locale, isSolidOutboundBubble)}
+              {renderInlineTimestamp(msg, "ml-auto", isSolidOutboundBubble)}
+            </div>
+          )}
         </BubbleContent>
       </Bubble>
     )
@@ -2014,9 +2258,14 @@ function MessageThreadInner({
       <div
         className={cx(
           "relative flex min-w-0 flex-col",
-          isRichCard ? "w-full max-w-sm" : "w-fit max-w-[85%] sm:max-w-[76%]",
+          isRichCard
+            ? "w-full max-w-md"
+            : isGhostTextMessage
+              ? "w-fit max-w-[92%] sm:max-w-[82%] lg:max-w-[74%]"
+              : "w-fit max-w-[88%] sm:max-w-[78%] lg:max-w-[68%]",
           alignEnd ? "self-end" : "self-start",
-          hasReactions && "mb-4"
+          !isGhostTextMessage && "md:self-auto",
+          hasReactions && isGhostTextMessage && "mb-4"
         )}
       >
         {bubbleContentNode}
@@ -2032,127 +2281,164 @@ function MessageThreadInner({
       (canRetryMsg && canReply)
     )
 
-    const rowNode = (
+    const actionIconClass =
+      "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-icon-tertiary transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-border-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-primary-default [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground-icon-primary motion-reduce:transition-none"
+
+    const quickActionButtons = hasQuickActions ? (
+      <div
+        className={cx(
+          "flex shrink-0 items-center gap-0.5 transition-opacity duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
+          reactPickerOpen
+            ? "opacity-100"
+            : "opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/row:opacity-100"
+        )}
+      >
+              {canReactMsg ? (
+                <PopoverTrigger
+                  isOpen={reactPickerOpen}
+                  onOpenChange={(open) =>
+                    setReactPopoverMsgId(open ? msg.id : null)
+                  }
+                >
+                  <button
+                    type="button"
+                    aria-label="React to message"
+                    title={locale === "km" ? "ប្រតិកម្ម" : "React"}
+                    className={actionIconClass}
+                  >
+                    <RiEmotionLine aria-hidden="true" className="size-4" />
+                  </button>
+                  <Popover
+                    placement={alignEnd ? "top end" : "top start"}
+                    aria-label={locale === "km" ? "ប្រតិកម្ម" : "Reactions"}
+                    className="w-auto rounded-full p-1"
+                    dialogClassName="p-0"
+                  >
+                    <div className="flex items-center gap-0.5">
+                      {QUICK_INBOX_REACTIONS.map((item) => {
+                        const selected =
+                          staffReactionNormalized ===
+                          normalizeReactionEmoji(item.emoji)
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            aria-label={
+                              locale === "km" ? item.labelKm : item.label
+                            }
+                            aria-pressed={selected}
+                            onClick={() => {
+                              setReactPopoverMsgId(null)
+                              onReactMessage?.(
+                                msg.id,
+                                resolveNextStaffReaction(
+                                  msg.metadata,
+                                  item.emoji
+                                )
+                              )
+                            }}
+                            className={cx(
+                              "flex size-8 cursor-pointer items-center justify-center rounded-full text-headline-regular transition-[transform,background-color] duration-125 ease-[var(--ease-out)] outline-none active:scale-90 focus-visible:ring-2 focus-visible:ring-border-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-hover motion-reduce:transition-none",
+                              selected && "bg-button-ghost-background"
+                            )}
+                          >
+                            <span aria-hidden="true">{item.emoji}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </Popover>
+                </PopoverTrigger>
+              ) : null}
+              {canReply && supportsBotHandover ? (
+                <Hint label={locale === "km" ? "ឆ្លើយតប" : "Quote"}>
+                  <button
+                    type="button"
+                    aria-label="Quote message"
+                    onClick={startQuote}
+                    className={actionIconClass}
+                  >
+                    <RiReplyLine aria-hidden="true" className="size-4" />
+                  </button>
+                </Hint>
+              ) : null}
+              {copyableText ? (
+                <Hint label={locale === "km" ? "ចម្លង" : "Copy"}>
+                  <button
+                    type="button"
+                    aria-label="Copy message"
+                    onClick={() =>
+                      copyTextToClipboard(
+                        copyableText,
+                        locale === "km"
+                          ? "បានចម្លងអត្ថបទ"
+                          : "Copied message text"
+                      )
+                    }
+                    className={actionIconClass}
+                  >
+                    <RiFileCopyLine aria-hidden="true" className="size-4" />
+                  </button>
+                </Hint>
+              ) : payToken ? (
+                <Hint label={locale === "km" ? "ចម្លងតំណ" : "Copy link"}>
+                  <button
+                    type="button"
+                    aria-label="Copy payment link"
+                    onClick={() => copyPayLink(payToken)}
+                    className={actionIconClass}
+                  >
+                    <RiFileCopyLine aria-hidden="true" className="size-4" />
+                  </button>
+                </Hint>
+              ) : null}
+              {canRetryMsg && canReply ? (
+                <Hint label={locale === "km" ? "ផ្ញើឡើងវិញ" : "Retry"}>
+                  <button
+                    type="button"
+                    aria-label="Retry send"
+                    onClick={() => handleRetryAction(msg)}
+                    className={actionIconClass}
+                  >
+                    <RiRefreshLine aria-hidden="true" className="size-4" />
+                  </button>
+                </Hint>
+              ) : null}
+      </div>
+    ) : null
+
+    const rowNode = isGhostTextMessage ? (
       <div
         id={`inbox-msg-${msg.id}`}
         className={cx(
-          "group/row flex w-full min-w-0 items-end gap-1.5",
-          alignEnd ? "flex-row-reverse" : "flex-row"
+          "group/row flex w-full min-w-0 flex-col gap-1",
+          alignEnd ? "items-end" : "items-start"
         )}
       >
         {bubbleWithReactionsNode}
-
-        {hasQuickActions ? (
-          <div
-            className={cx(
-              "inline-flex shrink-0 items-center gap-0.5 rounded-full border border-border-button-default bg-background-full p-0.5 opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-              reactPickerOpen && "opacity-100",
-              "group-focus-within/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100"
-            )}
-          >
-            {canReactMsg ? (
-              <PopoverTrigger
-                isOpen={reactPickerOpen}
-                onOpenChange={(open) =>
-                  setReactPopoverMsgId(open ? msg.id : null)
-                }
-              >
-                <IconButton
-                  size="xs"
-                  icon={RiEmotionLine}
-                  type="button"
-                  aria-label="React to message"
-                  title={locale === "km" ? "ប្រតិកម្ម" : "React"}
-                />
-                <Popover
-                  placement={alignEnd ? "top end" : "top start"}
-                  aria-label={locale === "km" ? "ប្រតិកម្ម" : "Reactions"}
-                  className="w-auto rounded-full p-1"
-                  dialogClassName="p-0"
-                >
-                  <div className="flex items-center gap-0.5">
-                    {QUICK_INBOX_REACTIONS.map((item) => {
-                      const selected =
-                        staffReactionNormalized ===
-                        normalizeReactionEmoji(item.emoji)
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          aria-label={
-                            locale === "km" ? item.labelKm : item.label
-                          }
-                          aria-pressed={selected}
-                          onClick={() => {
-                            setReactPopoverMsgId(null)
-                            onReactMessage?.(
-                              msg.id,
-                              resolveNextStaffReaction(msg.metadata, item.emoji)
-                            )
-                          }}
-                          className={cx(
-                            "flex size-8 cursor-pointer items-center justify-center rounded-full text-headline-regular outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-                            selected && "bg-button-ghost-background"
-                          )}
-                        >
-                          <span aria-hidden="true">{item.emoji}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </Popover>
-              </PopoverTrigger>
-            ) : null}
-            {canReply && supportsBotHandover ? (
-              <Hint label={locale === "km" ? "ឆ្លើយតប" : "Quote"}>
-                <IconButton
-                  size="xs"
-                  icon={RiReplyLine}
-                  type="button"
-                  aria-label="Quote message"
-                  onClick={startQuote}
-                />
-              </Hint>
-            ) : null}
-            {copyableText ? (
-              <Hint label={locale === "km" ? "ចម្លង" : "Copy"}>
-                <IconButton
-                  size="xs"
-                  icon={RiFileCopyLine}
-                  type="button"
-                  aria-label="Copy message"
-                  onClick={() =>
-                    copyTextToClipboard(
-                      copyableText,
-                      locale === "km" ? "បានចម្លងអត្ថបទ" : "Copied message text"
-                    )
-                  }
-                />
-              </Hint>
-            ) : payToken ? (
-              <Hint label={locale === "km" ? "ចម្លងតំណ" : "Copy link"}>
-                <IconButton
-                  size="xs"
-                  icon={RiFileCopyLine}
-                  type="button"
-                  aria-label="Copy payment link"
-                  onClick={() => copyPayLink(payToken)}
-                />
-              </Hint>
-            ) : null}
-            {canRetryMsg && canReply ? (
-              <Hint label={locale === "km" ? "ផ្ញើឡើងវិញ" : "Retry"}>
-                <IconButton
-                  size="xs"
-                  icon={RiRefreshLine}
-                  type="button"
-                  aria-label="Retry send"
-                  onClick={() => handleRetryAction(msg)}
-                />
-              </Hint>
-            ) : null}
-          </div>
-        ) : null}
+        <div
+          className={cx(
+            "flex flex-wrap items-center gap-1 px-0.5",
+            alignEnd ? "justify-end" : "justify-start"
+          )}
+        >
+          {quickActionButtons}
+          {renderInlineTimestamp(msg, "ms-0.5", false)}
+        </div>
+      </div>
+    ) : (
+      <div
+        id={`inbox-msg-${msg.id}`}
+        className={cx(
+          "group/row flex w-full min-w-0 flex-col gap-1 md:flex-row md:items-center md:gap-1.5",
+          alignEnd
+            ? "items-end md:flex-row-reverse md:justify-start"
+            : "items-start md:justify-start",
+          hasReactions && "mb-4"
+        )}
+      >
+        {bubbleWithReactionsNode}
+        {quickActionButtons}
       </div>
     )
 
@@ -2251,17 +2537,31 @@ function MessageThreadInner({
     }
   }
 
+  const overlayHeader = !searchOpen && activeDrafts.length === 0
+
   return (
     <>
       <div
-        className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background-full"
+        className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background-secondary-default md:rounded-3xl"
         onKeyDown={handleThreadKeyDown}
         onDragEnter={handleThreadDragEnter}
         onDragOver={handleThreadDragOver}
         onDragLeave={handleThreadDragLeave}
         onDrop={handleThreadDrop}
       >
-        <header className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-button-default bg-background-full px-3 md:px-4">
+        <header
+          className={cx(
+            "z-10 flex h-13 shrink-0 items-center justify-between gap-2 border-b px-3 transition-[background-color,border-color,backdrop-filter] duration-150 ease-[var(--ease-out)] sm:px-5 motion-reduce:transition-none",
+            overlayHeader
+              ? cx(
+                  "absolute inset-x-0 top-0",
+                  scrolledUnder
+                    ? "border-separator-border bg-background-secondary-default/85 backdrop-blur-md"
+                    : "border-transparent bg-transparent"
+                )
+              : "border-separator-border bg-background-secondary-default"
+          )}
+        >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <IconButton
               icon={RiArrowLeftLine}
@@ -2514,7 +2814,7 @@ function MessageThreadInner({
         </header>
 
         {searchOpen ? (
-          <div className="flex shrink-0 items-center gap-2 border-b border-border-button-default bg-background-full px-3 py-2">
+          <div className="flex shrink-0 items-center gap-2 border-b border-separator-border bg-background-secondary-default px-3 py-2">
             <div ref={searchFieldRef} className="min-w-0 flex-1">
               <SearchField
                 size="small"
@@ -2591,7 +2891,7 @@ function MessageThreadInner({
         ) : null}
 
         {activeDrafts.length > 0 ? (
-          <div className="flex shrink-0 flex-col divide-y divide-separator-border border-b border-border-button-default bg-background-secondary-default px-4">
+          <div className="flex shrink-0 flex-col divide-y divide-separator-border border-b border-separator-border bg-background-tertiary-default px-4">
             {activeDrafts.map((draft) => (
               <div
                 key={draft.id}
@@ -2648,10 +2948,21 @@ function MessageThreadInner({
           </div>
         ) : null}
 
-        <div className="relative flex min-h-0 flex-1 flex-col bg-background-full">
+        <div className="relative flex min-h-0 flex-1 flex-col bg-background-secondary-default">
           <MessageScroller className="min-h-0 flex-1">
-            <MessageScrollerViewport preserveScrollOnPrepend>
-              <MessageScrollerContent className="justify-end gap-3 px-3 py-4 md:px-4">
+            <MessageScrollerViewport
+              preserveScrollOnPrepend
+              onScroll={(event) =>
+                setScrolledUnder(event.currentTarget.scrollTop > 0)
+              }
+            >
+              <MessageScrollerContent
+                className={cx(
+                  "w-full justify-end gap-4 px-4 pb-6 sm:px-6",
+                  overlayHeader ? "pt-16" : "pt-4",
+                  messages.length === 0 && "min-h-full justify-center"
+                )}
+              >
                 {hasMoreOlder ? (
                   <div className="flex justify-center pb-1">
                     <LoadingButton
@@ -2674,13 +2985,53 @@ function MessageThreadInner({
                     <Skeleton className="h-16 w-60 rounded-2xl" />
                   </div>
                 ) : messages.length === 0 ? (
-                  <div className="my-auto flex items-center justify-center py-8">
-                    <EmptyState
-                      figure="no-prompts"
-                      size="inline"
-                      title="No messages yet"
-                      description="Messages with this customer appear here."
-                    />
+                  <div className="my-auto flex flex-col items-center gap-4 px-2 py-8 text-center">
+                    <div className="flex flex-col gap-1">
+                      <h2
+                        className={cx(
+                          "text-title-2-medium text-text-primary",
+                          locale === "km" && "leading-relaxed"
+                        )}
+                      >
+                        {locale === "km" ? "មិនទាន់មានសារទេ" : "No messages yet"}
+                      </h2>
+                      <p
+                        className={cx(
+                          "text-body-regular text-text-secondary",
+                          locale === "km" && "leading-relaxed"
+                        )}
+                      >
+                        {locale === "km"
+                          ? "សារជាមួយអតិថិជននេះនឹងបង្ហាញនៅទីនេះ។"
+                          : "Messages with this customer appear here."}
+                      </p>
+                    </div>
+                    {canReply &&
+                    !composerBlock.blocked &&
+                    quickReplies.length > 0 ? (
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {quickReplies
+                          .slice(0, 3)
+                          .map((reply) => ({
+                            id: reply.id,
+                            label: quickReplyBodyForLocale(reply, locale),
+                          }))
+                          .filter((option) => option.label.length > 0)
+                          .map((option) => (
+                            <button
+                              key={option.id}
+                              type="button"
+                              onClick={() => {
+                                onDraftTextChange(option.label)
+                                focusComposer()
+                              }}
+                              className="cursor-pointer rounded-full bg-background-primary-default px-3.5 py-2 text-body-regular leading-relaxed text-text-secondary shadow-xs ring-1 ring-inset ring-border-button-default/50 transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] outline-none active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-border-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-primary-hover [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-primary motion-reduce:transition-none"
+                            >
+                              {option.label}
+                            </button>
+                          ))}
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <>
@@ -2917,7 +3268,7 @@ function MessageThreadInner({
           </MessageScroller>
 
           {isDragOver && canReply ? (
-            <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-transparent bg-background-full p-6 text-center">
+            <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border-button-default bg-background-primary-default/90 p-6 text-center backdrop-blur-sm">
               <RiImageAddLine
                 aria-hidden="true"
                 className="size-6 text-accent-600"
@@ -2933,7 +3284,7 @@ function MessageThreadInner({
         </div>
 
         {canReply ? (
-          <div className="sticky bottom-0 z-10 shrink-0 border-t border-border-button-default bg-background-full px-3 py-2 md:px-5 md:py-2.5">
+          <div className="sticky bottom-0 z-10 shrink-0 bg-linear-to-t from-background-secondary-default via-background-secondary-default/95 to-transparent px-3 pt-3 pb-2.5 sm:px-6 md:pb-3.5">
             <input
               ref={fileInputRef}
               type="file"
@@ -2942,13 +3293,57 @@ function MessageThreadInner({
               onChange={(event) => void handleFileChange(event)}
             />
 
-            <div ref={composerAnchorRef} className="relative w-full">
+            <div
+              ref={composerAnchorRef}
+              className="relative w-full"
+            >
               <Composer
                 isDisabled={composerBlock.blocked}
+                isLoading={draftingAi}
                 sendDisabled={!canSubmit}
                 isSending={sending}
                 sendLabel={locale === "km" ? "ផ្ញើសារ" : "Send message"}
                 onSend={() => void triggerSend()}
+                statusStart={
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <RiChat3Line
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-foreground-icon-secondary"
+                    />
+                    <span
+                      className={cx(
+                        "truncate",
+                        locale === "km" && "leading-relaxed"
+                      )}
+                    >
+                      {formatChannelProviderLabel(conversation.channel, locale)}
+                      {supportsBotHandover
+                        ? ` · ${automationSubtitle.label}`
+                        : composerBlock.blocked
+                          ? locale === "km"
+                            ? " · បង្អួច 24 ម៉ោងបានផុតកំណត់"
+                            : " · Reply window closed"
+                          : ""}
+                    </span>
+                  </span>
+                }
+                statusEnd={
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <RiSparklingLine
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-foreground-icon-secondary"
+                    />
+                    <span className={cx(locale === "km" && "leading-relaxed")}>
+                      {messages.length === 0
+                        ? locale === "km"
+                          ? "សន្ទនាថ្មី"
+                          : "New thread"
+                        : locale === "km"
+                          ? `${messages.length} សារ`
+                          : `${messages.length} ${messages.length === 1 ? "message" : "messages"}`}
+                    </span>
+                  </span>
+                }
                 notice={
                   isPaused || composerBlock.blocked ? (
                     <>
@@ -3145,6 +3540,7 @@ function MessageThreadInner({
                           icon={RiAttachment2}
                           type="button"
                           aria-label="Attach or insert commerce action"
+                          className="size-9 rounded-full border-0 bg-ai-chat-composer-add-background text-foreground-icon-primary hover:bg-ai-chat-composer-add-hover-background"
                         />
                       }
                     >

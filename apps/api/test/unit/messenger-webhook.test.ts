@@ -16,6 +16,10 @@ import {
   type ChannelInboundJob,
 } from "@hangbong/contracts"
 
+import {
+  inferContentType,
+  parseByteRangeHeader,
+} from "../../src/lib/media-pure.js"
 import { redis } from "../../src/lib/redis.js"
 import { resolveProductCardDeepLink } from "../../src/modules/inbox/chat-commerce-service.js"
 import { closeQueues } from "../../src/queues.js"
@@ -612,6 +616,136 @@ describe("encapsulated Fastify messenger webhook routes", () => {
     } finally {
       await app.close()
     }
+  })
+
+  it("normalizes Messenger audio, sticker, template/fallback webhooks and supports audio MIME + byte Range parsing", () => {
+    const now = new Date("2026-12-29T12:00:00.000Z")
+
+    const audioEvents = normalizeMessengerEvent(
+      CTX,
+      {
+        pageId: "page-100",
+        event: {
+          sender: { id: "psid-1" },
+          recipient: { id: "page-100" },
+          timestamp: 1_700_000_010_000,
+          message: {
+            mid: "mid.audio.1",
+            attachments: [
+              {
+                type: "audio",
+                payload: { url: "https://cdn.fbsbx.com/v/voice.mp4" },
+              },
+            ],
+          },
+        },
+      },
+      now
+    )
+    assert.equal(audioEvents[0]?.kind, "message")
+    if (audioEvents[0]?.kind === "message") {
+      assert.equal(audioEvents[0].messageKind, "audio")
+      assert.equal(audioEvents[0].attachments[0]?.kind, "audio")
+    }
+
+    const stickerEcho = normalizeMessengerEvent(
+      CTX,
+      {
+        pageId: "page-100",
+        event: {
+          sender: { id: "page-100" },
+          recipient: { id: "psid-1" },
+          timestamp: 1_700_000_011_000,
+          message: {
+            mid: "mid.echo.sticker",
+            is_echo: true,
+            attachments: [
+              {
+                type: "sticker",
+                payload: {
+                  sticker_id: 369239263222822,
+                  url: "https://scontent.xx.fbcdn.net/v/like.png",
+                },
+              },
+            ],
+          },
+        },
+      },
+      now
+    )
+    assert.equal(stickerEcho[0]?.kind, "echo")
+    if (stickerEcho[0]?.kind === "echo") {
+      assert.equal(stickerEcho[0].messageKind, "image")
+      assert.equal(stickerEcho[0].providerMetadata.isSticker, true)
+      assert.equal(stickerEcho[0].attachments.length, 1)
+    }
+
+    const fallbackEvent = normalizeMessengerEvent(
+      CTX,
+      {
+        pageId: "page-100",
+        event: {
+          sender: { id: "psid-1" },
+          recipient: { id: "page-100" },
+          timestamp: 1_700_000_012_000,
+          message: {
+            mid: "mid.fallback",
+            attachments: [
+              {
+                type: "fallback",
+                title: "Shared Product Post",
+                url: "https://www.facebook.com/post/123",
+              },
+            ],
+          },
+        },
+      },
+      now
+    )
+    assert.equal(fallbackEvent[0]?.kind, "message")
+    if (fallbackEvent[0]?.kind === "message") {
+      assert.deepEqual(fallbackEvent[0].providerMetadata.sharedAttachment, {
+        kind: "fallback",
+        title: "Shared Product Post",
+        url: "https://www.facebook.com/post/123",
+      })
+    }
+
+    assert.equal(inferContentType("private/inbox/s/voice.m4a"), "audio/mp4")
+    assert.equal(inferContentType("private/inbox/s/voice.ogg"), "audio/ogg")
+    assert.equal(inferContentType("private/inbox/s/voice.mp3"), "audio/mpeg")
+    assert.equal(inferContentType("private/inbox/s/voice.webm"), "audio/webm")
+
+    assert.equal(parseByteRangeHeader(undefined, 1000), null)
+    assert.deepEqual(parseByteRangeHeader("bytes=0-99", 1000), {
+      status: "ok",
+      start: 0,
+      end: 99,
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=500-", 1000), {
+      status: "ok",
+      start: 500,
+      end: 999,
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=-120", 1000), {
+      status: "ok",
+      start: 880,
+      end: 999,
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=0-9999", 1000), {
+      status: "ok",
+      start: 0,
+      end: 999,
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=1000-1100", 1000), {
+      status: "invalid",
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=200-100", 1000), {
+      status: "invalid",
+    })
+    assert.deepEqual(parseByteRangeHeader("items=0-10", 1000), {
+      status: "invalid",
+    })
   })
 
   after(async () => {

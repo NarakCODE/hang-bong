@@ -6,6 +6,7 @@ import {
   extractMediaKeyFromUrl,
   getR2ConfigStatus,
   inferContentType,
+  parseByteRangeHeader,
   resolveMediaUrlWithConfig,
   safeMediaKey,
 } from "../../src/lib/media-pure.js"
@@ -105,13 +106,43 @@ describe("media helpers", () => {
     )
   })
 
-  it("infers image content types from key extensions", () => {
+  it("infers image and audio content types from key extensions", () => {
     assert.equal(inferContentType("stores/1/a.png"), "image/png")
     assert.equal(inferContentType("stores/1/a.webp"), "image/webp")
     assert.equal(inferContentType("stores/1/a.gif"), "image/gif")
     assert.equal(inferContentType("stores/1/a.avif"), "image/avif")
     assert.equal(inferContentType("stores/1/a.jpg"), "image/jpeg")
+    assert.equal(inferContentType("private/inbox/1/voice.m4a"), "audio/mp4")
+    assert.equal(inferContentType("private/inbox/1/voice.mp3"), "audio/mpeg")
+    assert.equal(inferContentType("private/inbox/1/voice.ogg"), "audio/ogg")
+    assert.equal(inferContentType("private/inbox/1/voice.wav"), "audio/wav")
+    assert.equal(inferContentType("private/inbox/1/voice.webm"), "audio/webm")
     assert.equal(inferContentType("stores/1/unknown"), "image/jpeg")
+  })
+
+  it("parses single HTTP byte ranges for audio seeking cleanly", () => {
+    assert.equal(parseByteRangeHeader(undefined, 1024), null)
+    assert.deepEqual(parseByteRangeHeader("bytes=0-255", 1024), {
+      status: "ok",
+      start: 0,
+      end: 255,
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=512-", 1024), {
+      status: "ok",
+      start: 512,
+      end: 1023,
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=-100", 1024), {
+      status: "ok",
+      start: 924,
+      end: 1023,
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=1024-2048", 1024), {
+      status: "invalid",
+    })
+    assert.deepEqual(parseByteRangeHeader("bytes=400-100", 1024), {
+      status: "invalid",
+    })
   })
 
   it("validates and normalizes PNG/JPEG images via sharp", async () => {

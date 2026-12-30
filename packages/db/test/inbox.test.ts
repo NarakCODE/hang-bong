@@ -51,6 +51,7 @@ import {
   getInboxRetentionDaysForPlan,
   toInboxAttachment,
   toInboxConversation,
+  toInboxConversationCustomer,
   toInboxConversationItem,
   toInboxMessage,
   toInboxQuickReply,
@@ -113,6 +114,7 @@ describe("inbox contracts", () => {
     assert.deepEqual(MESSAGE_TYPES, [
       "text",
       "image",
+      "audio",
       "product_card",
       "payment_request",
       "receipt",
@@ -705,5 +707,51 @@ describe("inbox db serializers & migration", () => {
     } as unknown as Parameters<typeof countStoreAiRepliesSince>[2]
 
     assert.equal(await countStoreAiRepliesSince(TEST_UUID_1, since, fakeDb), 7)
+  })
+
+  it("supports audio preview labels, contact displayName fallback, and migration 0023", () => {
+    assert.equal(buildMessagePreview("audio", null), "[Voice message]")
+    assert.equal(buildMessagePreview("audio", "  "), "[Voice message]")
+
+    const now = new Date("2026-12-29T12:00:00.000Z")
+    const customerWithoutName = {
+      id: TEST_UUID_3,
+      storeId: TEST_UUID_1,
+      firstName: null,
+      lastName: null,
+      phone: null,
+      avatarUrl: null,
+      languageCode: null,
+      profileCustomized: false,
+      notes: null,
+      archivedAt: null,
+      defaultAddress: null,
+      defaultLocationJson: null,
+      lastReviewPromptedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const projected = toInboxConversationCustomer(customerWithoutName, {
+      externalUserId: "29196254366744239",
+      username: null,
+      displayName: "Sokha Meas",
+    })
+    assert.equal(projected.firstName, "Sokha Meas")
+    assert.equal(projected.externalUserId, "29196254366744239")
+
+    const testDir = dirname(fileURLToPath(import.meta.url))
+    const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
+    const sqlPath = resolve(testDir, "../drizzle/0023_audio_message_type.sql")
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
+      entries: Array<{ idx: number; tag: string }>
+    }
+    assert.ok(
+      journal.entries.some((e) => e.idx === 23 && e.tag === "0023_audio_message_type")
+    )
+    const migrationSql = readFileSync(sqlPath, "utf8")
+    assert.match(
+      migrationSql,
+      /ALTER TYPE "public"\."message_type" ADD VALUE IF NOT EXISTS 'audio'/
+    )
   })
 })

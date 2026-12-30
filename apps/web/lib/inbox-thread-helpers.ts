@@ -56,10 +56,18 @@ export function findMatchingThreadMessageIds(
 
 function resolveMessageSnippet(msg: InboxMessage, locale: Locale): string {
   const meta = msg.metadata ?? {}
+  const shared =
+    meta.sharedAttachment &&
+    typeof meta.sharedAttachment === "object" &&
+    !Array.isArray(meta.sharedAttachment)
+      ? (meta.sharedAttachment as Record<string, unknown>)
+      : null
+  const sharedTitle = shared ? readMetaText(shared, "title") : null
   const raw =
     msg.body?.trim() ||
     readMetaText(meta, "name") ||
     readMetaText(meta, "title") ||
+    sharedTitle ||
     ""
 
   if (raw) {
@@ -68,6 +76,7 @@ function resolveMessageSnippet(msg: InboxMessage, locale: Locale): string {
   }
 
   if (msg.type === "image") return locale === "km" ? "រូបភាព" : "Photo"
+  if (msg.type === "audio") return locale === "km" ? "សារសំឡេង" : "Voice message"
   if (msg.type === "product_card") {
     return locale === "km" ? "កាតផលិតផល" : "Product card"
   }

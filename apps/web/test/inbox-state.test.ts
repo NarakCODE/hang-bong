@@ -592,3 +592,54 @@ test("applyInboxMessageCreated clears archivedAt on inbound messages only", () =
   assert.equal(inboundRes.conversations[0]?.archivedAt, null)
   assert.equal(inboundRes.conversations[0]?.status, "open")
 })
+
+test("applyInboxMessageCreated formats audio previews and applyInboxMessageUpdated merges hydrated attachments", () => {
+  const conv = makeConversation(CONV_A, { channel: "messenger" })
+  const audioMsg = makeMessage(2, {
+    type: "audio",
+    body: null,
+    attachments: [
+      {
+        id: "att-voice-1",
+        storeId: STORE_ID,
+        messageId: "00000000-0000-4000-8000-000000000002",
+        objectKey: `private/inbox/${STORE_ID}/voice.m4a`,
+        mimeType: "audio/mp4",
+        byteSize: 4096,
+        telegramFileId: null,
+        providerMediaId: "mid-att-1",
+        processingState: "ready",
+        createdAt: "2026-12-02T10:02:00.000Z",
+      },
+    ],
+  })
+
+  const created = applyInboxMessageCreated([conv], {}, CONV_A, {
+    type: "inbox.message.created",
+    storeId: STORE_ID,
+    conversationId: CONV_A,
+    message: audioMsg,
+  })
+  assert.equal(created.conversations[0]?.lastMessagePreview, "Voice message")
+
+  const blankEcho = makeMessage(3, {
+    direction: "outbound",
+    type: "text",
+    body: null,
+    attachments: [],
+  })
+  const hydrated = applyInboxMessageUpdated([blankEcho], {
+    type: "inbox.message.updated",
+    storeId: STORE_ID,
+    conversationId: CONV_A,
+    message: {
+      ...blankEcho,
+      type: "audio",
+      metadata: { hydrationAttempted: true, hydratedFromGraph: true },
+      attachments: audioMsg.attachments,
+    },
+  })
+  assert.equal(hydrated[0]?.type, "audio")
+  assert.equal(hydrated[0]?.attachments.length, 1)
+  assert.equal(hydrated[0]?.attachments[0]?.mimeType, "audio/mp4")
+})

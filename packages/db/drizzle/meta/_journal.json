@@ -162,6 +162,13 @@
       "when": 1796880000000,
       "tag": "0022_p0_growth_live_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796890000000,
+      "tag": "0023_audio_message_type",
+      "breakpoints": true
     }
   ]
 }

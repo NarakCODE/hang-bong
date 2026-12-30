@@ -82,6 +82,7 @@ const PREVIEW_MAX_LENGTH = 160
 const TYPE_PREVIEW_LABELS: Record<MessageType, string> = {
   text: "",
   image: "[Image]",
+  audio: "[Voice message]",
   product_card: "[Product]",
   payment_request: "[Payment request]",
   receipt: "[Receipt]",
@@ -198,9 +199,16 @@ export function toInboxMessage(
   }
 }
 
+export type InboxContactLike = Pick<
+  ChannelContact,
+  "externalUserId" | "username"
+> & {
+  displayName?: string | null
+}
+
 export function toInboxConversationCustomer(
   row: Customer,
-  contact?: Pick<ChannelContact, "externalUserId" | "username"> | null
+  contact?: InboxContactLike | null
 ): InboxConversationCustomer {
   const externalUserId = contact?.externalUserId ?? null
   const parsedTg =
@@ -209,13 +217,17 @@ export function toInboxConversationCustomer(
       : null
   const telegramUserId =
     parsedTg !== null && Number.isSafeInteger(parsedTg) ? parsedTg : null
+  const hasCustomerName = Boolean(row.firstName?.trim() || row.lastName?.trim())
+  const fallbackFirstName = !hasCustomerName
+    ? contact?.displayName?.trim() || null
+    : null
   return {
     id: row.id,
     telegramUserId,
     telegramUsername: contact?.username ?? null,
     externalUserId,
     handle: contact?.username ?? null,
-    firstName: row.firstName,
+    firstName: row.firstName ?? fallbackFirstName,
     lastName: row.lastName,
     phone: row.phone,
     avatarUrl: row.avatarUrl,
@@ -290,7 +302,7 @@ export function toInboxConversation(
   row: InboxConversationRowLike,
   customer: Customer,
   options?: {
-    contact?: Pick<ChannelContact, "externalUserId" | "username"> | null
+    contact?: InboxContactLike | null
     connectionStatus?: ConnectionStatus | null
   }
 ): InboxConversation {
@@ -343,7 +355,7 @@ export function toInboxConversationItem(
   customer: Customer,
   unreadCount: number,
   lastReadSeq?: number,
-  contact?: Pick<ChannelContact, "externalUserId" | "username"> | null
+  contact?: InboxContactLike | null
 ): InboxConversationItem {
   return {
     ...toInboxConversation(row, customer, { contact }),
@@ -1264,6 +1276,7 @@ export async function listStoreInboxRecoveryEvents(input: {
       .select({
         conversation: conversations,
         customer: customers,
+        contact: channelContacts,
         unreadCount: unreadCountExpr,
         lastReadSeq: sql<number>`COALESCE(${conversationReads.lastReadSeq}, 0)`,
       })
@@ -1273,6 +1286,13 @@ export async function listStoreInboxRecoveryEvents(input: {
         and(
           eq(customers.id, conversations.customerId),
           eq(customers.storeId, input.storeId)
+        )
+      )
+      .leftJoin(
+        channelContacts,
+        and(
+          eq(channelContacts.id, conversations.contactId),
+          eq(channelContacts.storeId, input.storeId)
         )
       )
       .leftJoin(
@@ -1293,7 +1313,8 @@ export async function listStoreInboxRecoveryEvents(input: {
         row.conversation,
         row.customer,
         Number(row.unreadCount ?? 0),
-        Number(row.lastReadSeq ?? 0)
+        Number(row.lastReadSeq ?? 0),
+        row.contact
       )
     )
   }
@@ -1338,6 +1359,7 @@ export async function listStoreConversations(input: {
       or(
         sql`${customers.firstName} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${customers.lastName} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${channelContacts.displayName} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${channelContacts.username} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${customers.phone} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${conversations.lastMessagePreview} ILIKE ${pattern} ESCAPE '\\'`

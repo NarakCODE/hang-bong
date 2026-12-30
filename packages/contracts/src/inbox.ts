@@ -109,6 +109,7 @@ export function mergeMessageReactionsMetadata(
 export const MESSAGE_TYPES = [
   "text",
   "image",
+  "audio",
   "product_card",
   "payment_request",
   "receipt",

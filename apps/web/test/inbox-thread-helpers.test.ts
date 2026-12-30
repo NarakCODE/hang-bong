@@ -83,3 +83,25 @@ test("buildQuotePreview and composeQuotedMessageBody format Telegram-style quote
   )
   assert.equal(composeQuotedMessageBody(null, "  Plain reply  "), "Plain reply")
 })
+
+test("buildQuotePreview formats audio messages in EN/KM and sharedAttachment titles", () => {
+  const voice = makeMsg(2, { type: "audio", body: null })
+  assert.equal(buildQuotePreview(voice, "Sokha", "en").snippet, "Voice message")
+  assert.equal(buildQuotePreview(voice, "Sokha", "km").snippet, "សារសំឡេង")
+
+  const shared = makeMsg(3, {
+    type: "text",
+    body: null,
+    metadata: {
+      sharedAttachment: {
+        kind: "fallback",
+        title: "Autumn Jacket Promo",
+        url: "https://example.com/promo",
+      },
+    },
+  })
+  assert.equal(
+    buildQuotePreview(shared, "Sokha", "en").snippet,
+    "Autumn Jacket Promo"
+  )
+})

@@ -75,6 +75,10 @@ import {
   presentInboxConversationAvatar,
   triggerMissingTelegramAvatarSyncs,
 } from "../customers/avatar-sync.js"
+import {
+  triggerMissingMetaMessageHydrations,
+  triggerMissingMetaProfileSyncs,
+} from "../customers/meta-profile-sync.js"
 import { loadStore } from "../stores/service.js"
 
 import {
@@ -162,6 +166,7 @@ export async function listInboxConversations(
     const result = await listStoreConversations({ storeId, userId, query })
     const presented = result.data.map(presentInboxConversationAvatar)
     triggerMissingTelegramAvatarSyncs(storeId, presented)
+    triggerMissingMetaProfileSyncs(storeId, presented)
     return { ...result, data: presented }
   } catch (error) {
     mapInboxError(error)
@@ -240,6 +245,7 @@ export async function getInboxConversationDetail(
   const sourcePostByOrderId = await loadOrderSourcePosts(storeId, orderRows)
   const presentedConversation = presentInboxConversationAvatar(conversation)
   triggerMissingTelegramAvatarSyncs(storeId, [presentedConversation])
+  triggerMissingMetaProfileSyncs(storeId, [presentedConversation])
 
   return {
     conversation: presentedConversation,
@@ -276,6 +282,22 @@ export async function listInboxMessages(
   })
   if (!result) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+  const hasBlankMetaCandidate = result.data.some(
+    (msg) =>
+      !msg.body?.trim() &&
+      msg.attachments.length === 0 &&
+      Boolean(msg.providerMessageId?.trim()) &&
+      msg.metadata?.hydrationAttempted !== true
+  )
+  if (hasBlankMetaCandidate) {
+    void getStoreConversation({ storeId, conversationId })
+      .then((conv) => {
+        if (conv) {
+          triggerMissingMetaMessageHydrations(storeId, conv, result.data)
+        }
+      })
+      .catch(() => undefined)
   }
   return result
 }

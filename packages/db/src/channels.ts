@@ -1511,22 +1511,31 @@ async function upsertChannelContactTx(
     }
   }
 
+  const incomingFirst = input.firstName?.trim() || null
+  const incomingDisplay = input.displayName?.trim() || null
+  const incomingLast = input.lastName?.trim() || null
+  const incomingUsername = input.username?.trim() || null
+  const incomingAvatar = input.avatarUrl?.trim() || null
+  const incomingLocale = input.locale?.trim() || null
+  const hasIncomingName = Boolean(incomingFirst || incomingDisplay || incomingLast)
+
   if (customer) {
+    const resolvedFirst = incomingFirst ?? incomingDisplay
     const [updatedCustomer] = await tx
       .update(customers)
       .set({
-        ...(!customer.profileCustomized && input.firstName !== undefined
-          ? { firstName: input.firstName ?? input.displayName ?? null }
+        ...(!customer.profileCustomized &&
+        hasIncomingName &&
+        (input.firstName !== undefined || input.displayName !== undefined)
+          ? { firstName: resolvedFirst }
           : {}),
-        ...(!customer.profileCustomized && input.lastName !== undefined
-          ? { lastName: input.lastName }
+        ...(!customer.profileCustomized &&
+        hasIncomingName &&
+        input.lastName !== undefined
+          ? { lastName: incomingLast }
           : {}),
-        ...(input.avatarUrl !== undefined && input.avatarUrl !== null
-          ? { avatarUrl: input.avatarUrl }
-          : {}),
-        ...(input.locale !== undefined && input.locale !== null
-          ? { languageCode: input.locale }
-          : {}),
+        ...(incomingAvatar !== null ? { avatarUrl: incomingAvatar } : {}),
+        ...(incomingLocale !== null ? { languageCode: incomingLocale } : {}),
         updatedAt: now,
       })
       .where(eq(customers.id, customer.id))
@@ -1537,10 +1546,10 @@ async function upsertChannelContactTx(
       .insert(customers)
       .values({
         storeId: input.storeId,
-        firstName: input.firstName ?? input.displayName ?? null,
-        lastName: input.lastName ?? null,
-        avatarUrl: input.avatarUrl ?? null,
-        languageCode: input.locale ?? null,
+        firstName: incomingFirst ?? incomingDisplay ?? null,
+        lastName: incomingLast,
+        avatarUrl: incomingAvatar,
+        languageCode: incomingLocale,
       })
       .returning()
     customer = insertedCustomer
@@ -1557,20 +1566,20 @@ async function upsertChannelContactTx(
       connectionId: input.connectionId,
       customerId: customer.id,
       externalUserId: input.externalUserId,
-      displayName: input.displayName ?? null,
-      username: input.username ?? null,
-      avatarUrl: input.avatarUrl ?? null,
-      locale: input.locale ?? null,
+      displayName: incomingDisplay,
+      username: incomingUsername,
+      avatarUrl: incomingAvatar,
+      locale: incomingLocale,
       metadataJson: safeMeta,
       lastInteractionAt: now,
     })
     .onConflictDoUpdate({
       target: [channelContacts.connectionId, channelContacts.externalUserId],
       set: {
-        displayName: input.displayName ?? existingContact?.displayName ?? null,
-        username: input.username ?? existingContact?.username ?? null,
-        avatarUrl: input.avatarUrl ?? existingContact?.avatarUrl ?? null,
-        locale: input.locale ?? existingContact?.locale ?? null,
+        displayName: incomingDisplay ?? existingContact?.displayName ?? null,
+        username: incomingUsername ?? existingContact?.username ?? null,
+        avatarUrl: incomingAvatar ?? existingContact?.avatarUrl ?? null,
+        locale: incomingLocale ?? existingContact?.locale ?? null,
         metadataJson:
           input.metadata !== undefined
             ? safeMeta
@@ -1645,12 +1654,12 @@ export async function recordChannelInboundMessage(input: {
       connectionId: input.connectionId,
       provider: input.provider,
       externalUserId: input.externalUserId,
-      username: input.actor?.username ?? null,
-      displayName: input.actor?.displayName ?? null,
-      firstName: input.actor?.firstName ?? null,
-      lastName: input.actor?.lastName ?? null,
-      avatarUrl: input.actor?.avatarUrl ?? null,
-      locale: input.actor?.locale ?? null,
+      username: input.actor?.username,
+      displayName: input.actor?.displayName,
+      firstName: input.actor?.firstName,
+      lastName: input.actor?.lastName,
+      avatarUrl: input.actor?.avatarUrl,
+      locale: input.actor?.locale,
       metadata: input.actor?.metadata,
     })
 
@@ -1849,6 +1858,15 @@ export async function recordChannelEchoMessage(input: {
   body?: string | null
   metadata?: Record<string, unknown>
   providerEventAt?: Date | null
+  actor?: {
+    username?: string | null
+    displayName?: string | null
+    firstName?: string | null
+    lastName?: string | null
+    avatarUrl?: string | null
+    locale?: string | null
+    metadata?: Record<string, unknown>
+  }
   attachments?: ChannelAttachmentInput[]
 }): Promise<{
   conversation: InboxConversation
@@ -1885,6 +1903,13 @@ export async function recordChannelEchoMessage(input: {
         connectionId: input.connectionId,
         provider: input.provider,
         externalUserId: input.externalUserId,
+        username: input.actor?.username,
+        displayName: input.actor?.displayName,
+        firstName: input.actor?.firstName,
+        lastName: input.actor?.lastName,
+        avatarUrl: input.actor?.avatarUrl,
+        locale: input.actor?.locale,
+        metadata: input.actor?.metadata,
       })
       customer = resolved.customer
       contact = resolved.contact
@@ -1917,17 +1942,55 @@ export async function recordChannelEchoMessage(input: {
       }
       if (!conv) return null
     } else {
-      const [foundCust] = await tx
-        .select()
-        .from(customers)
-        .where(
-          and(
-            eq(customers.id, conv.customerId),
-            eq(customers.storeId, input.storeId)
+      const hasActorProfile = Boolean(
+        input.actor?.firstName?.trim() ||
+          input.actor?.lastName?.trim() ||
+          input.actor?.displayName?.trim() ||
+          input.actor?.username?.trim() ||
+          input.actor?.avatarUrl?.trim()
+      )
+      if (hasActorProfile && input.externalUserId) {
+        const resolved = await upsertChannelContactTx(tx, {
+          storeId: input.storeId,
+          connectionId: input.connectionId,
+          provider: input.provider,
+          externalUserId: input.externalUserId,
+          username: input.actor?.username,
+          displayName: input.actor?.displayName,
+          firstName: input.actor?.firstName,
+          lastName: input.actor?.lastName,
+          avatarUrl: input.actor?.avatarUrl,
+          locale: input.actor?.locale,
+          metadata: input.actor?.metadata,
+        })
+        customer = resolved.customer
+        contact = resolved.contact
+      } else {
+        const [foundCust] = await tx
+          .select()
+          .from(customers)
+          .where(
+            and(
+              eq(customers.id, conv.customerId),
+              eq(customers.storeId, input.storeId)
+            )
           )
-        )
-        .limit(1)
-      customer = foundCust
+          .limit(1)
+        customer = foundCust
+        if (conv.contactId) {
+          const [foundContact] = await tx
+            .select()
+            .from(channelContacts)
+            .where(
+              and(
+                eq(channelContacts.id, conv.contactId),
+                eq(channelContacts.storeId, input.storeId)
+              )
+            )
+            .limit(1)
+          contact = foundContact ?? null
+        }
+      }
     }
 
     if (!customer) return null
@@ -2139,6 +2202,320 @@ export async function recordChannelEchoMessage(input: {
       }),
       message: toInboxMessage(insertedMsg, attachments),
       inserted: true,
+    }
+  })
+}
+
+export async function syncChannelContactProfile(input: {
+  storeId: string
+  connectionId: string
+  provider: ChannelProvider
+  externalUserId: string
+  displayName?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  username?: string | null
+  avatarUrl?: string | null
+  locale?: string | null
+}): Promise<{
+  customer: Customer
+  contact: ChannelContact
+  conversation: InboxConversation | null
+  changed: boolean
+} | null> {
+  const incomingFirst = input.firstName?.trim() || null
+  const incomingLast = input.lastName?.trim() || null
+  const incomingDisplay =
+    input.displayName?.trim() ||
+    [incomingFirst, incomingLast].filter(Boolean).join(" ").trim() ||
+    null
+  const incomingUsername = input.username?.trim() || null
+  const incomingAvatar = input.avatarUrl?.trim() || null
+  const incomingLocale = input.locale?.trim() || null
+
+  if (
+    !incomingFirst &&
+    !incomingLast &&
+    !incomingDisplay &&
+    !incomingUsername &&
+    !incomingAvatar &&
+    !incomingLocale
+  ) {
+    return null
+  }
+
+  return getDb().transaction(async (tx) => {
+    const [existingContact] = await tx
+      .select()
+      .from(channelContacts)
+      .where(
+        and(
+          eq(channelContacts.storeId, input.storeId),
+          eq(channelContacts.connectionId, input.connectionId),
+          eq(channelContacts.externalUserId, input.externalUserId)
+        )
+      )
+      .limit(1)
+      .for("update")
+
+    if (!existingContact) return null
+
+    const [existingCustomer] = await tx
+      .select()
+      .from(customers)
+      .where(
+        and(
+          eq(customers.id, existingContact.customerId),
+          eq(customers.storeId, input.storeId)
+        )
+      )
+      .limit(1)
+      .for("update")
+
+    if (!existingCustomer) return null
+
+    const now = new Date()
+    const nextFirst =
+      !existingCustomer.profileCustomized && (incomingFirst || incomingDisplay)
+        ? (incomingFirst ?? incomingDisplay)
+        : existingCustomer.firstName
+    const nextLast =
+      !existingCustomer.profileCustomized && (incomingFirst || incomingLast)
+        ? incomingLast
+        : existingCustomer.lastName
+    const nextAvatar = incomingAvatar ?? existingCustomer.avatarUrl
+    const nextLocale = incomingLocale ?? existingCustomer.languageCode
+
+    const customerChanged =
+      nextFirst !== existingCustomer.firstName ||
+      nextLast !== existingCustomer.lastName ||
+      nextAvatar !== existingCustomer.avatarUrl ||
+      nextLocale !== existingCustomer.languageCode
+
+    let customer = existingCustomer
+    if (customerChanged) {
+      const [updatedCustomer] = await tx
+        .update(customers)
+        .set({
+          firstName: nextFirst,
+          lastName: nextLast,
+          avatarUrl: nextAvatar,
+          languageCode: nextLocale,
+          updatedAt: now,
+        })
+        .where(eq(customers.id, existingCustomer.id))
+        .returning()
+      if (updatedCustomer) customer = updatedCustomer
+    }
+
+    const nextContactDisplay = incomingDisplay ?? existingContact.displayName
+    const nextContactUsername = incomingUsername ?? existingContact.username
+    const nextContactAvatar = incomingAvatar ?? existingContact.avatarUrl
+    const nextContactLocale = incomingLocale ?? existingContact.locale
+
+    const contactChanged =
+      nextContactDisplay !== existingContact.displayName ||
+      nextContactUsername !== existingContact.username ||
+      nextContactAvatar !== existingContact.avatarUrl ||
+      nextContactLocale !== existingContact.locale
+
+    let contact = existingContact
+    if (contactChanged) {
+      const [updatedContact] = await tx
+        .update(channelContacts)
+        .set({
+          displayName: nextContactDisplay,
+          username: nextContactUsername,
+          avatarUrl: nextContactAvatar,
+          locale: nextContactLocale,
+          updatedAt: now,
+        })
+        .where(eq(channelContacts.id, existingContact.id))
+        .returning()
+      if (updatedContact) contact = updatedContact
+    }
+
+    const [conv] = await tx
+      .select()
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.storeId, input.storeId),
+          eq(conversations.connectionId, input.connectionId),
+          eq(conversations.contactId, contact.id)
+        )
+      )
+      .limit(1)
+
+    return {
+      customer,
+      contact,
+      conversation: conv ? toInboxConversation(conv, customer, { contact }) : null,
+      changed: customerChanged || contactChanged,
+    }
+  })
+}
+
+export async function hydrateInboxMessageContent(input: {
+  storeId: string
+  conversationId: string
+  messageId: string
+  type?: MessageType
+  body?: string | null
+  metadataPatch?: Record<string, unknown>
+  attachments?: ChannelAttachmentInput[]
+}): Promise<{
+  message: InboxMessage
+  conversation: InboxConversation | null
+  updated: boolean
+} | null> {
+  return getDb().transaction(async (tx) => {
+    const [existingMsg] = await tx
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.id, input.messageId),
+          eq(messages.conversationId, input.conversationId),
+          eq(messages.storeId, input.storeId)
+        )
+      )
+      .limit(1)
+      .for("update")
+
+    if (!existingMsg) return null
+
+    const existingAttRows = await tx
+      .select()
+      .from(messageAttachments)
+      .where(
+        and(
+          eq(messageAttachments.storeId, input.storeId),
+          eq(messageAttachments.messageId, existingMsg.id)
+        )
+      )
+      .orderBy(asc(messageAttachments.createdAt), asc(messageAttachments.id))
+
+    const attachments: InboxAttachment[] = existingAttRows.map(toInboxAttachment)
+    let insertedAnyAttachments = false
+    if (attachments.length === 0 && (input.attachments?.length ?? 0) > 0) {
+      for (const att of input.attachments ?? []) {
+        const [attRow] = await tx
+          .insert(messageAttachments)
+          .values({
+            storeId: input.storeId,
+            messageId: existingMsg.id,
+            objectKey: att.objectKey,
+            mimeType: att.mimeType,
+            byteSize: att.byteSize,
+            telegramFileId: att.telegramFileId ?? null,
+            providerMediaId: att.providerMediaId ?? null,
+            processingState: att.processingState ?? "ready",
+          })
+          .returning()
+        if (attRow) {
+          attachments.push(toInboxAttachment(attRow))
+          insertedAnyAttachments = true
+        }
+      }
+    }
+
+    const nextBody =
+      existingMsg.body?.trim()
+        ? existingMsg.body
+        : input.body?.trim() || existingMsg.body
+    const nextType: MessageType =
+      input.type && (existingMsg.type === "text" || existingAttRows.length === 0)
+        ? input.type
+        : (existingMsg.type as MessageType)
+    const mergedMetadata: Record<string, unknown> = {
+      ...(existingMsg.metadata ?? {}),
+      ...(input.metadataPatch ?? {}),
+    }
+
+    const metaChanged =
+      input.metadataPatch !== undefined &&
+      Object.keys(input.metadataPatch).length > 0
+    const rowChanged =
+      nextBody !== existingMsg.body ||
+      nextType !== existingMsg.type ||
+      metaChanged
+
+    let savedMsg = existingMsg
+    if (rowChanged) {
+      const [updatedMsg] = await tx
+        .update(messages)
+        .set({
+          type: nextType,
+          body: nextBody,
+          metadata: mergedMetadata,
+        })
+        .where(eq(messages.id, existingMsg.id))
+        .returning()
+      if (updatedMsg) savedMsg = updatedMsg
+    }
+
+    let updatedConversation: InboxConversation | null = null
+    if (rowChanged || insertedAnyAttachments) {
+      const [conv] = await tx
+        .select()
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.id, input.conversationId),
+            eq(conversations.storeId, input.storeId)
+          )
+        )
+        .limit(1)
+        .for("update")
+
+      if (conv && conv.lastMessageSeq === savedMsg.seq) {
+        const nextPreview = buildMessagePreview(nextType, nextBody)
+        const [updatedConv] = await tx
+          .update(conversations)
+          .set({
+            lastMessagePreview: nextPreview,
+            updatedAt: new Date(),
+          })
+          .where(eq(conversations.id, conv.id))
+          .returning()
+
+        const [customer] = await tx
+          .select()
+          .from(customers)
+          .where(
+            and(
+              eq(customers.id, conv.customerId),
+              eq(customers.storeId, input.storeId)
+            )
+          )
+          .limit(1)
+        const [contact] = conv.contactId
+          ? await tx
+              .select()
+              .from(channelContacts)
+              .where(
+                and(
+                  eq(channelContacts.id, conv.contactId),
+                  eq(channelContacts.storeId, input.storeId)
+                )
+              )
+              .limit(1)
+          : [undefined]
+        if (customer) {
+          updatedConversation = toInboxConversation(
+            updatedConv ?? conv,
+            customer,
+            { contact: contact ?? null }
+          )
+        }
+      }
+    }
+
+    return {
+      message: toInboxMessage(savedMsg, attachments),
+      conversation: updatedConversation,
+      updated: rowChanged || insertedAnyAttachments,
     }
   })
 }

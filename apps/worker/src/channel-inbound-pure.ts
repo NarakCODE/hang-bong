@@ -159,8 +159,8 @@ export type TelegramPhotoDownloadDeps = {
     arrayBuffer: () => Promise<ArrayBuffer>
   }>
   sniffImage: (bytes: Buffer) => {
-    mimeType: "image/jpeg" | "image/png" | "image/webp"
-    ext: "jpg" | "png" | "webp"
+    mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif"
+    ext: "jpg" | "png" | "webp" | "gif"
   } | null
   uploadPrivate: (
     key: string,

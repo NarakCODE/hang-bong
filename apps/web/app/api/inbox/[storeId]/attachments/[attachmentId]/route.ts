@@ -51,9 +51,14 @@ export async function GET(
 
   const baseUrl = apiBaseUrl()
   const headers = new Headers({
-    accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
+    accept:
+      "image/webp,image/png,image/jpeg,audio/mp4,audio/mpeg,audio/ogg,audio/*;q=0.9,image/*;q=0.8",
     authorization: `Bearer ${token}`,
   })
+  const rangeHeader = request.headers.get("range")
+  if (rangeHeader) {
+    headers.set("range", rangeHeader)
+  }
   applyNgrokBypassHeader(baseUrl, headers)
   if (impersonationSessionId) {
     headers.set("x-impersonation-session", impersonationSessionId)
@@ -77,6 +82,14 @@ export async function GET(
     )
   }
 
+  if (upstream.status === 416) {
+    void upstream.body?.cancel()
+    const rangeHeaders: Record<string, string> = { ...PRIVATE_NO_STORE_HEADERS }
+    const contentRange = upstream.headers.get("content-range")
+    if (contentRange) rangeHeaders["content-range"] = contentRange
+    return new NextResponse(null, { status: 416, headers: rangeHeaders })
+  }
+
   if (!upstream.ok) {
     void upstream.body?.cancel()
     return NextResponse.json(
@@ -91,7 +104,10 @@ export async function GET(
   }
 
   const contentType = (upstream.headers.get("content-type") ?? "").toLowerCase()
-  if (!contentType.startsWith("image/") || contentType.includes("svg")) {
+  const isAllowedImage =
+    contentType.startsWith("image/") && !contentType.includes("svg")
+  const isAllowedAudio = contentType.startsWith("audio/")
+  if (!isAllowedImage && !isAllowedAudio) {
     void upstream.body?.cancel()
     return NextResponse.json(
       { error: "Unsupported attachment media type" },
@@ -103,13 +119,21 @@ export async function GET(
     "content-type": contentType,
     ...PRIVATE_NO_STORE_HEADERS,
   }
+  const acceptRanges = upstream.headers.get("accept-ranges")
+  if (acceptRanges) {
+    responseHeaders["accept-ranges"] = acceptRanges
+  }
+  const contentRange = upstream.headers.get("content-range")
+  if (contentRange) {
+    responseHeaders["content-range"] = contentRange
+  }
   const contentLength = upstream.headers.get("content-length")
   if (contentLength && !upstream.headers.has("content-encoding")) {
     responseHeaders["content-length"] = contentLength
   }
 
   return new NextResponse(upstream.body, {
-    status: 200,
+    status: upstream.status === 206 ? 206 : 200,
     headers: responseHeaders,
   })
 }

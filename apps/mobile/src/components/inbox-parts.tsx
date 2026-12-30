@@ -912,15 +912,54 @@ export function MessageBubble({
 
         {message.attachments.length > 0 ? (
           <View style={{ gap: 6 }}>
-            {message.attachments.map((att) => (
-              <AttachmentImage
-                key={att.id}
-                storeId={storeId}
-                attachment={att}
-                token={token}
-                outbound={outbound}
-              />
-            ))}
+            {message.attachments.map((att) =>
+              att.mimeType.toLowerCase().startsWith('audio/') ? (
+                <View
+                  key={att.id}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingVertical: 4,
+                    paddingHorizontal: 2,
+                  }}>
+                  <View
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 14,
+                      backgroundColor: outbound
+                        ? 'rgba(255,255,255,0.2)'
+                        : theme.chip,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                    <AppIcon
+                      name="mic.fill"
+                      fallbackText="🎤"
+                      color={outbound ? theme.onAccent : theme.accent}
+                      size={14}
+                    />
+                  </View>
+                  <Text
+                    style={{
+                      color: textColor,
+                      fontSize: 15,
+                      fontWeight: '500',
+                    }}>
+                    Voice message
+                  </Text>
+                </View>
+              ) : (
+                <AttachmentImage
+                  key={att.id}
+                  storeId={storeId}
+                  attachment={att}
+                  token={token}
+                  outbound={outbound}
+                />
+              )
+            )}
           </View>
         ) : null}
 
@@ -936,6 +975,42 @@ export function MessageBubble({
             }}>
             {body}
           </Text>
+        ) : !body &&
+          message.attachments.length === 0 &&
+          message.type !== 'product_card' &&
+          message.type !== 'payment_request' &&
+          message.type !== 'receipt' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <AppIcon
+              name={
+                message.type === 'audio' || meta.attachmentKind === 'audio'
+                  ? 'mic.fill'
+                  : message.type === 'image' || meta.attachmentKind === 'image'
+                    ? 'photo'
+                    : 'paperclip'
+              }
+              fallbackText=""
+              color={secondaryTextColor}
+              size={14}
+            />
+            <Text style={{ color: secondaryTextColor, fontSize: 14 }}>
+              {message.type === 'audio' || meta.attachmentKind === 'audio'
+                ? meta.attachmentDownloadFailed
+                  ? 'Voice message unavailable'
+                  : 'Voice message'
+                : message.type === 'image' || meta.attachmentKind === 'image'
+                  ? meta.isSticker
+                    ? 'Sticker'
+                    : meta.attachmentDownloadFailed
+                      ? 'Photo unavailable'
+                      : 'Photo'
+                  : meta.attachmentKind === 'video'
+                    ? 'Video message'
+                    : meta.attachmentKind === 'file'
+                      ? readMetaString(meta, 'attachmentFilename') ?? 'File attachment'
+                      : 'Media message'}
+            </Text>
+          </View>
         ) : null}
 
         <View

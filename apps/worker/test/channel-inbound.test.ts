@@ -18,7 +18,12 @@ import {
   isPrivateTelegramMessageEvent,
   normalizeTelegramInboundUpdate,
 } from "../src/channel-inbound-pure.js"
-import { sniffImageMimeType } from "../src/media.js"
+import { sniffAudioMimeType, sniffImageMimeType } from "../src/media.js"
+import { fetchSafeMetaAudio } from "../src/media-fetch.js"
+import {
+  fetchMetaCustomerProfile,
+  fetchMetaMessageById,
+} from "../src/meta-graph-inbound.js"
 
 const CTX: ChannelContext = {
   storeId: "11111111-1111-4111-8111-111111111111",
@@ -983,5 +988,519 @@ describe("worker channel-inbound pure helpers", () => {
       publishedFrames.every((f) => f.type === "live.comment.captured")
     )
     assert.equal(notifications.length, 4)
+  })
+
+  it("sniffs audio containers (MP4/M4A, OGG, MP3, WAV, WebM, AAC) and GIFs safely", async () => {
+    const mp4Voice = Buffer.from([
+      0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20,
+      0x00, 0x00, 0x00, 0x00,
+    ])
+    const oggAudio = Buffer.concat([Buffer.from("OggS"), Buffer.alloc(16)])
+    const mp3Id3 = Buffer.concat([Buffer.from("ID3"), Buffer.alloc(16)])
+    const wavAudio = Buffer.concat([
+      Buffer.from("RIFF"),
+      Buffer.alloc(4),
+      Buffer.from("WAVE"),
+      Buffer.alloc(8),
+    ])
+    const webmAudio = Buffer.concat([
+      Buffer.from([0x1a, 0x45, 0xdf, 0xa3]),
+      Buffer.alloc(16),
+    ])
+    const aacAdts = Buffer.concat([
+      Buffer.from([0xff, 0xf1, 0x50, 0x80]),
+      Buffer.alloc(16),
+    ])
+    const gifBytes = Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(16)])
+
+    assert.deepEqual(sniffAudioMimeType(mp4Voice), {
+      mimeType: "audio/mp4",
+      ext: "m4a",
+    })
+    assert.deepEqual(sniffAudioMimeType(oggAudio), {
+      mimeType: "audio/ogg",
+      ext: "ogg",
+    })
+    assert.deepEqual(sniffAudioMimeType(mp3Id3), {
+      mimeType: "audio/mpeg",
+      ext: "mp3",
+    })
+    assert.deepEqual(sniffAudioMimeType(wavAudio), {
+      mimeType: "audio/wav",
+      ext: "wav",
+    })
+    assert.deepEqual(sniffAudioMimeType(webmAudio), {
+      mimeType: "audio/webm",
+      ext: "webm",
+    })
+    assert.deepEqual(sniffAudioMimeType(aacAdts), {
+      mimeType: "audio/aac",
+      ext: "aac",
+    })
+    assert.equal(sniffAudioMimeType(Buffer.from("not audio at all")), null)
+    assert.deepEqual(sniffImageMimeType(gifBytes), {
+      mimeType: "image/gif",
+      ext: "gif",
+    })
+
+    const downloaded = await fetchSafeMetaAudio(
+      "https://cdn.fbsbx.com/v/t59.3654-21/audioclip-123.mp4",
+      {
+        lookupAll: async () => [{ address: "157.240.1.1" }],
+        fetchImpl: async () =>
+          new Response(mp4Voice, {
+            status: 200,
+            headers: { "content-type": "audio/mp4" },
+          }),
+      }
+    )
+    assert.equal(downloaded.mimeType, "audio/mp4")
+    assert.equal(downloaded.ext, "m4a")
+    assert.equal(downloaded.bytes.length, mp4Voice.length)
+
+    await assert.rejects(
+      () =>
+        fetchSafeMetaAudio("https://cdn.fbsbx.com/v/bad.bin", {
+          lookupAll: async () => [{ address: "157.240.1.1" }],
+          fetchImpl: async () =>
+            new Response(Buffer.from("plain text not audio"), { status: 200 }),
+        }),
+      UnrecoverableError
+    )
+  })
+
+  it("downloads Messenger inbound voice messages, echo images/audio, resolves profiles, and hydrates blank echoes", async () => {
+    const messengerCtx: ChannelContext = {
+      storeId: CTX.storeId,
+      connectionId: CTX.connectionId,
+      provider: "messenger",
+      externalAccountId: "page-100",
+    }
+
+    const inboundCalls: Array<Parameters<MessengerInboundDeps["recordInbound"]>[0]> = []
+    const echoCalls: Array<Parameters<MessengerInboundDeps["recordEcho"]>[0]> = []
+    const audioDownloads: string[] = []
+    const imageDownloads: string[] = []
+
+    const makeFakeResult = (
+      type: "text" | "image" | "audio",
+      body: string | null,
+      attachments: Array<{ objectKey: string; mimeType: string; byteSize: number }> = []
+    ) => ({
+      inserted: true,
+      conversation: {
+        id: "conv-1",
+        storeId: CTX.storeId,
+        customerId: "cust-1",
+        channel: "messenger" as const,
+        externalChatId: null,
+        connectionId: CTX.connectionId,
+        contactId: "contact-1",
+        externalThreadId: "29196254366744239",
+        lastInboundAt: null,
+        policyWindowExpiresAt: null,
+        connectionStatus: "active" as const,
+        capabilities: {
+          canSendText: true,
+          canSendImage: true,
+          canSendProductCard: true,
+          canSendPaymentRequest: true,
+          canSendReceipt: true,
+          canReact: false,
+          canReplyQuote: false,
+          has24hWindow: true,
+        },
+        messagingWindow: {
+          state: "open" as const,
+          expiresAt: null,
+          remainingSeconds: null,
+        },
+        status: "open" as const,
+        archivedAt: null,
+        automationPausedAt: null,
+        automationPauseExpiresAt: null,
+        automationPausedBy: null,
+        lastMessageSeq: 1,
+        lastMessagePreview: body ?? "[Voice message]",
+        lastMessageAt: new Date().toISOString(),
+        customer: {
+          id: "cust-1",
+          telegramUserId: null,
+          telegramUsername: null,
+          externalUserId: "29196254366744239",
+          handle: null,
+          firstName: "Sokha",
+          lastName: "Chan",
+          phone: null,
+          avatarUrl: "/media/stores/1/customers/avatar.jpg",
+          languageCode: null,
+        },
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      message: {
+        id: "msg-1",
+        seq: 1,
+        storeId: CTX.storeId,
+        conversationId: "conv-1",
+        connectionId: CTX.connectionId,
+        direction: "inbound" as const,
+        type,
+        body,
+        metadata: {},
+        senderUserId: null,
+        providerMessageId: "mid.1",
+        deliveryStatus: "sent" as const,
+        deliveryError: null,
+        normalizedErrorCode: null,
+        providerSentAt: null,
+        providerDeliveredAt: null,
+        providerReadAt: null,
+        attachments: attachments.map((a, idx) => ({
+          id: `att-${idx}`,
+          storeId: CTX.storeId,
+          messageId: "msg-1",
+          objectKey: a.objectKey,
+          mimeType: a.mimeType,
+          byteSize: a.byteSize,
+          telegramFileId: null,
+          providerMediaId: null,
+          processingState: "ready" as const,
+          createdAt: new Date().toISOString(),
+        })),
+        createdAt: new Date().toISOString(),
+      },
+    })
+
+    const deps: MessengerInboundDeps = {
+      downloadImage: async ({ url }) => {
+        imageDownloads.push(url)
+        return {
+          objectKey: `private/inbox/${CTX.storeId}/img.jpg`,
+          mimeType: "image/jpeg",
+          byteSize: 2048,
+        }
+      },
+      downloadAudio: async ({ url }) => {
+        audioDownloads.push(url)
+        if (url.includes("expired")) {
+          throw new UnrecoverableError("Meta media unavailable (410)")
+        }
+        return {
+          objectKey: `private/inbox/${CTX.storeId}/voice.m4a`,
+          mimeType: "audio/mp4",
+          byteSize: 8192,
+        }
+      },
+      resolveProfile: async () => ({
+        displayName: "Sokha Chan",
+        firstName: "Sokha",
+        lastName: "Chan",
+        avatarUrl: "/media/stores/1/customers/avatar.jpg",
+      }),
+      hydrateMessage: async ({ messageId }) => {
+        if (messageId === "mid.echo.blank") {
+          return {
+            text: "Hydrated reply from Meta Business Suite",
+            attachments: [],
+            stickerUrl: null,
+            sharedAttachment: null,
+            customerName: "Sokha Chan",
+            customerExternalUserId: "29196254366744239",
+          }
+        }
+        return null
+      },
+      recordInbound: async (input) => {
+        inboundCalls.push(input)
+        return makeFakeResult(
+          (input.type ?? "text") as "text" | "image" | "audio",
+          input.body ?? null,
+          input.attachments ?? []
+        )
+      },
+      recordEcho: async (input) => {
+        echoCalls.push(input)
+        return makeFakeResult(
+          (input.type ?? "text") as "text" | "image" | "audio",
+          input.body ?? null,
+          input.attachments ?? []
+        )
+      },
+      applyReceipt: async () => 0,
+      markProcessed: async () => true,
+      publishFrame: async () => {},
+    }
+
+    // 1. Customer sends inbound Messenger voice message
+    await processNormalizedMessengerEvents(
+      "evt-voice-1",
+      normalizeMessengerInboundPayload(
+        messengerCtx,
+        {
+          pageId: "page-100",
+          event: {
+            sender: { id: "29196254366744239" },
+            recipient: { id: "page-100" },
+            timestamp: 1_700_000_100_000,
+            message: {
+              mid: "mid.voice.1",
+              attachments: [
+                {
+                  type: "audio",
+                  payload: {
+                    url: "https://cdn.fbsbx.com/v/t59.3654-21/audioclip-1.mp4",
+                  },
+                },
+              ],
+            },
+          },
+        },
+        "voice:1"
+      ),
+      deps
+    )
+    assert.equal(inboundCalls.length, 1)
+    assert.equal(inboundCalls[0]?.type, "audio")
+    assert.equal(inboundCalls[0]?.attachments?.length, 1)
+    assert.equal(inboundCalls[0]?.attachments?.[0]?.mimeType, "audio/mp4")
+    assert.equal(inboundCalls[0]?.actor?.displayName, "Sokha Chan")
+    assert.equal(inboundCalls[0]?.actor?.firstName, "Sokha")
+    assert.equal(inboundCalls[0]?.actor?.avatarUrl, "/media/stores/1/customers/avatar.jpg")
+
+    // 2. Expired inbound voice attachment persists gracefully instead of throwing UnrecoverableError
+    await processNormalizedMessengerEvents(
+      "evt-voice-expired",
+      normalizeMessengerInboundPayload(
+        messengerCtx,
+        {
+          pageId: "page-100",
+          event: {
+            sender: { id: "29196254366744239" },
+            recipient: { id: "page-100" },
+            timestamp: 1_700_000_101_000,
+            message: {
+              mid: "mid.voice.expired",
+              attachments: [
+                {
+                  type: "audio",
+                  payload: {
+                    url: "https://cdn.fbsbx.com/v/expired.mp4",
+                  },
+                },
+              ],
+            },
+          },
+        },
+        "voice:expired"
+      ),
+      deps
+    )
+    assert.equal(inboundCalls.length, 2)
+    assert.equal(inboundCalls[1]?.type, "audio")
+    assert.equal(inboundCalls[1]?.attachments?.length, 0)
+    assert.equal(inboundCalls[1]?.metadata?.attachmentDownloadFailed, true)
+
+    // 3. Outbound Messenger echo with image downloads and attaches the photo + resolves recipient profile
+    await processNormalizedMessengerEvents(
+      "evt-echo-img",
+      normalizeMessengerInboundPayload(
+        messengerCtx,
+        {
+          pageId: "page-100",
+          event: {
+            sender: { id: "page-100" },
+            recipient: { id: "29196254366744239" },
+            timestamp: 1_700_000_102_000,
+            message: {
+              mid: "mid.echo.img",
+              is_echo: true,
+              attachments: [
+                {
+                  type: "image",
+                  payload: {
+                    url: "https://scontent.xx.fbcdn.net/v/photo.jpg",
+                  },
+                },
+              ],
+            },
+          },
+        },
+        "echo:img"
+      ),
+      deps
+    )
+    assert.equal(echoCalls.length, 1)
+    assert.equal(echoCalls[0]?.type, "image")
+    assert.equal(echoCalls[0]?.attachments?.length, 1)
+    assert.equal(echoCalls[0]?.actor?.displayName, "Sokha Chan")
+    assert.equal(imageDownloads.length, 1)
+
+    // 4. Outbound Messenger echo with voice note downloads audio
+    await processNormalizedMessengerEvents(
+      "evt-echo-audio",
+      normalizeMessengerInboundPayload(
+        messengerCtx,
+        {
+          pageId: "page-100",
+          event: {
+            sender: { id: "page-100" },
+            recipient: { id: "29196254366744239" },
+            timestamp: 1_700_000_103_000,
+            message: {
+              mid: "mid.echo.audio",
+              is_echo: true,
+              attachments: [
+                {
+                  type: "audio",
+                  payload: {
+                    url: "https://cdn.fbsbx.com/v/echo-voice.mp4",
+                  },
+                },
+              ],
+            },
+          },
+        },
+        "echo:audio"
+      ),
+      deps
+    )
+    assert.equal(echoCalls.length, 2)
+    assert.equal(echoCalls[1]?.type, "audio")
+    assert.equal(echoCalls[1]?.attachments?.length, 1)
+    assert.equal(audioDownloads.length, 3)
+
+    // 5. Blank outbound echo (missing text & attachments in webhook) hydrates via Graph API
+    await processNormalizedMessengerEvents(
+      "evt-echo-blank",
+      normalizeMessengerInboundPayload(
+        messengerCtx,
+        {
+          pageId: "page-100",
+          event: {
+            sender: { id: "page-100" },
+            recipient: { id: "29196254366744239" },
+            timestamp: 1_700_000_104_000,
+            message: {
+              mid: "mid.echo.blank",
+              is_echo: true,
+            },
+          },
+        },
+        "echo:blank"
+      ),
+      deps
+    )
+    assert.equal(echoCalls.length, 3)
+    assert.equal(echoCalls[2]?.body, "Hydrated reply from Meta Business Suite")
+    assert.equal(echoCalls[2]?.metadata?.hydratedFromGraph, true)
+
+    // 6. Post-Aug-2026 Messenger sticker attachment downloads as image with isSticker metadata
+    const stickerEvents = normalizeMessengerInboundPayload(
+      messengerCtx,
+      {
+        pageId: "page-100",
+        event: {
+          sender: { id: "29196254366744239" },
+          recipient: { id: "page-100" },
+          timestamp: 1_700_000_105_000,
+          message: {
+            mid: "mid.sticker.1",
+            attachments: [
+              {
+                type: "sticker",
+                payload: {
+                  sticker_id: 369239263222822,
+                  url: "https://scontent.xx.fbcdn.net/v/sticker.png",
+                },
+              },
+            ],
+          },
+        },
+      },
+      "sticker:1"
+    )
+    assert.equal(stickerEvents[0]?.kind, "message")
+    if (stickerEvents[0]?.kind === "message") {
+      assert.equal(stickerEvents[0].messageKind, "image")
+      assert.equal(stickerEvents[0].providerMetadata.isSticker, true)
+      assert.equal(stickerEvents[0].attachments[0]?.sourceUrl, "https://scontent.xx.fbcdn.net/v/sticker.png")
+    }
+  })
+
+  it("fetches Messenger profiles with conversations fallback and hydrates messages via Graph API", async () => {
+    const requestedUrls: string[] = []
+    const profileFromConversations = await fetchMetaCustomerProfile({
+      provider: "messenger",
+      externalUserId: "29196254366744239",
+      pageId: "page-100",
+      accessToken: "page-token-secret",
+      graphVersion: "v22.0",
+      fetchImpl: async (url) => {
+        const u = String(url)
+        requestedUrls.push(u)
+        if (u.includes("/page-100/conversations")) {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "t_123",
+                  participants: {
+                    data: [
+                      { id: "page-100", name: "My Shop" },
+                      { id: "29196254366744239", name: "Dara Sok" },
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200 }
+          )
+        }
+        return new Response(
+          JSON.stringify({ error: { message: "No user profile permission" } }),
+          { status: 403 }
+        )
+      },
+    })
+    assert.equal(profileFromConversations?.displayName, "Dara Sok")
+    assert.equal(profileFromConversations?.firstName, "Dara")
+    assert.equal(profileFromConversations?.lastName, "Sok")
+    assert.ok(requestedUrls.some((u) => u.includes("/page-100/conversations")))
+
+    const hydrated = await fetchMetaMessageById({
+      provider: "messenger",
+      messageId: "m_abc123",
+      pageId: "page-100",
+      accessToken: "page-token-secret",
+      graphVersion: "v22.0",
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            id: "m_abc123",
+            from: { id: "29196254366744239", name: "Dara Sok" },
+            to: { data: [{ id: "page-100", name: "My Shop" }] },
+            attachments: {
+              data: [
+                {
+                  id: "att_voice_1",
+                  mime_type: "video/mp4",
+                  name: "audioclip-1700000000.mp4",
+                  size: 12345,
+                  file_url: "https://cdn.fbsbx.com/v/audioclip-1700000000.mp4",
+                },
+              ],
+            },
+          }),
+          { status: 200 }
+        ),
+    })
+    assert.equal(hydrated?.customerName, "Dara Sok")
+    assert.equal(hydrated?.attachments.length, 1)
+    assert.equal(hydrated?.attachments[0]?.kind, "audio")
+    assert.equal(
+      hydrated?.attachments[0]?.sourceUrl,
+      "https://cdn.fbsbx.com/v/audioclip-1700000000.mp4"
+    )
   })
 })

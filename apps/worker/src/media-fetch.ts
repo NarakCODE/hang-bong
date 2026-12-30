@@ -3,9 +3,16 @@ import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 import { UnrecoverableError } from "bullmq"
 
-import { sniffImageMimeType, uploadPrivateMedia } from "./media.js"
+import {
+  sniffAudioMimeType,
+  sniffImageMimeType,
+  uploadPrivateMedia,
+  type SniffedAudio,
+  type SniffedImage,
+} from "./media.js"
 
 export const META_MEDIA_MAX_BYTES = 10_000_000
+export const META_AUDIO_MAX_BYTES = 25_000_000
 export const META_MEDIA_TIMEOUT_MS = 15_000
 export const META_MEDIA_MAX_REDIRECTS = 3
 
@@ -14,7 +21,11 @@ const ALLOWED_META_EXACT_HOSTS = new Set([
   "graph.facebook.com",
 ])
 
-const ALLOWED_META_SUFFIXES = [".fbcdn.net", ".fbsbx.com"]
+const ALLOWED_META_SUFFIXES = [
+  ".fbcdn.net",
+  ".fbsbx.com",
+  ".cdninstagram.com",
+]
 
 export function isAllowedMetaMediaUrl(rawUrl: string): URL | null {
   let url: URL
@@ -141,18 +152,15 @@ async function readResponseWithLimit(
   return Buffer.concat(chunks, total)
 }
 
-export async function fetchSafeMetaImage(
+async function fetchSafeMetaBinary(
   rawUrl: string,
+  defaultMaxBytes: number,
   deps?: SafeMetaFetchDeps
-): Promise<{
-  bytes: Buffer
-  mimeType: "image/jpeg" | "image/png" | "image/webp"
-  ext: "jpg" | "png" | "webp"
-}> {
+): Promise<{ bytes: Buffer; contentType: string | null }> {
   const lookupAll =
     deps?.lookupAll ?? ((host) => lookup(host, { all: true }))
   const fetchImpl = deps?.fetchImpl ?? fetch
-  const maxBytes = deps?.maxBytes ?? META_MEDIA_MAX_BYTES
+  const maxBytes = deps?.maxBytes ?? defaultMaxBytes
   const timeoutMs = deps?.timeoutMs ?? META_MEDIA_TIMEOUT_MS
   const maxRedirects = deps?.maxRedirects ?? META_MEDIA_MAX_REDIRECTS
 
@@ -200,9 +208,30 @@ export async function fetchSafeMetaImage(
   }
 
   const bytes = await readResponseWithLimit(response, maxBytes)
+  return { bytes, contentType: response.headers.get("content-type") }
+}
+
+export async function fetchSafeMetaImage(
+  rawUrl: string,
+  deps?: SafeMetaFetchDeps
+): Promise<{ bytes: Buffer } & SniffedImage> {
+  const { bytes } = await fetchSafeMetaBinary(rawUrl, META_MEDIA_MAX_BYTES, deps)
   const sniffed = sniffImageMimeType(bytes)
   if (!sniffed) {
     throw new UnrecoverableError("Meta attachment is not a supported image")
+  }
+
+  return { bytes, mimeType: sniffed.mimeType, ext: sniffed.ext }
+}
+
+export async function fetchSafeMetaAudio(
+  rawUrl: string,
+  deps?: SafeMetaFetchDeps
+): Promise<{ bytes: Buffer } & SniffedAudio> {
+  const { bytes } = await fetchSafeMetaBinary(rawUrl, META_AUDIO_MAX_BYTES, deps)
+  const sniffed = sniffAudioMimeType(bytes)
+  if (!sniffed) {
+    throw new UnrecoverableError("Meta attachment is not a supported audio format")
   }
 
   return { bytes, mimeType: sniffed.mimeType, ext: sniffed.ext }
@@ -213,6 +242,19 @@ export async function downloadAndStoreMetaImage(
   deps?: SafeMetaFetchDeps
 ): Promise<{ objectKey: string; mimeType: string; byteSize: number }> {
   const { bytes, mimeType, ext } = await fetchSafeMetaImage(input.url, deps)
+  const objectKey = await uploadPrivateMedia(
+    `private/inbox/${input.storeId}/${randomUUID()}.${ext}`,
+    bytes,
+    mimeType
+  )
+  return { objectKey, mimeType, byteSize: bytes.length }
+}
+
+export async function downloadAndStoreMetaAudio(
+  input: { storeId: string; url: string },
+  deps?: SafeMetaFetchDeps
+): Promise<{ objectKey: string; mimeType: string; byteSize: number }> {
+  const { bytes, mimeType, ext } = await fetchSafeMetaAudio(input.url, deps)
   const objectKey = await uploadPrivateMedia(
     `private/inbox/${input.storeId}/${randomUUID()}.${ext}`,
     bytes,

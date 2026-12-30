@@ -448,7 +448,7 @@ test("MessageThread renders AI reply and Needs human badges plus Draft AI reply 
   assert.match(html, /role="img" aria-label="AI assistant"/)
   assert.match(
     html,
-    /data-slot="bubble"[^>]*data-variant="secondary"[^>]*data-align="start"[^>]*[\s\S]*?I have flagged this for our staff to check\./
+    /data-slot="bubble"[^>]*data-variant="ghost"[^>]*data-align="start"[^>]*[\s\S]*?I have flagged this for our staff to check\./
   )
   assert.match(
     html,

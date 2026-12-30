@@ -294,38 +294,147 @@ function buildActor(psid: string): NormalizedActor {
   }
 }
 
-function normalizeAttachments(raw: unknown): {
+function normalizeAttachments(
+  raw: unknown,
+  topLevelStickerId: string | null
+): {
   attachments: NormalizedAttachment[]
   hasUnsupported: boolean
   storyMention: { id: string | null; url: string | null } | null
+  isSticker: boolean
+  stickerId: string | null
+  sharedAttachment: { kind: string; title: string | null; url: string | null } | null
+  attachmentKind: string | null
 } {
   const attachments: NormalizedAttachment[] = []
   let hasUnsupported = false
   let storyMention: { id: string | null; url: string | null } | null = null
-  if (!Array.isArray(raw)) return { attachments, hasUnsupported, storyMention }
+  let isSticker = Boolean(topLevelStickerId)
+  let stickerId: string | null = topLevelStickerId
+  let sharedAttachment: {
+    kind: string
+    title: string | null
+    url: string | null
+  } | null = null
+  let attachmentKind: string | null = null
+  if (!Array.isArray(raw)) {
+    return {
+      attachments,
+      hasUnsupported,
+      storyMention,
+      isSticker,
+      stickerId,
+      sharedAttachment,
+      attachmentKind,
+    }
+  }
   for (const entry of raw) {
     const att = asRecord(entry)
-    const type = att ? asString(att.type) : null
+    const type = att ? asString(att.type)?.toLowerCase() ?? null : null
     const payload = att ? asRecord(att.payload) : null
-    if (type === "image" || type === "audio" || type === "video" || type === "file") {
+    if (
+      type === "image" ||
+      type === "audio" ||
+      type === "video" ||
+      type === "file"
+    ) {
+      const payloadStickerId = payload ? asString(payload.sticker_id) : null
+      if (payloadStickerId) {
+        isSticker = true
+        stickerId ??= payloadStickerId
+      }
       attachments.push({
         kind: type,
-        externalMediaId: payload ? asString(payload.attachment_id) : null,
+        externalMediaId:
+          (payload ? asString(payload.attachment_id) : null) ?? payloadStickerId,
         sourceUrl: payload ? asString(payload.url) : null,
         mimeType: null,
         byteSize: null,
-        filename: null,
+        filename: payloadStickerId ? "sticker" : null,
       })
+    } else if (type === "sticker") {
+      isSticker = true
+      const payloadStickerId =
+        (payload ? asString(payload.sticker_id) : null) ??
+        (payload ? asString(payload.attachment_id) : null)
+      if (payloadStickerId) stickerId ??= payloadStickerId
+      const stickerUrl = payload ? asString(payload.url) : null
+      if (stickerUrl) {
+        attachments.push({
+          kind: "image",
+          externalMediaId: payloadStickerId,
+          sourceUrl: stickerUrl,
+          mimeType: null,
+          byteSize: null,
+          filename: "sticker",
+        })
+      } else {
+        attachmentKind ??= "sticker"
+      }
     } else if (type === "story_mention") {
       storyMention = {
         id: payload ? asString(payload.id) : null,
         url: payload ? asString(payload.url) : null,
       }
+    } else if (
+      type === "fallback" ||
+      type === "template" ||
+      type === "reel" ||
+      type === "ig_reel" ||
+      type === "share" ||
+      type === "post" ||
+      type === "ig_post" ||
+      type === "location"
+    ) {
+      attachmentKind ??= type
+      if (!sharedAttachment) {
+        const elements = Array.isArray(payload?.elements)
+          ? payload.elements
+          : Array.isArray(asRecord(payload?.generic)?.elements)
+            ? (asRecord(payload?.generic)?.elements as unknown[])
+            : []
+        const firstEl = asRecord(elements[0])
+        const firstElAction = asRecord(firstEl?.default_action)
+        const coords = asRecord(payload?.coordinates)
+        const lat =
+          typeof coords?.lat === "number" && Number.isFinite(coords.lat)
+            ? coords.lat
+            : null
+        const lng =
+          typeof coords?.long === "number" && Number.isFinite(coords.long)
+            ? coords.long
+            : null
+        const title =
+          asString(att?.title) ??
+          asString(payload?.title) ??
+          asString(payload?.text) ??
+          asString(firstEl?.title) ??
+          null
+        const url =
+          asString(att?.url) ??
+          asString(payload?.url) ??
+          asString(firstElAction?.url) ??
+          (lat !== null && lng !== null
+            ? `https://maps.google.com/?q=${lat},${lng}`
+            : null)
+        if (title || url || type === "location") {
+          sharedAttachment = { kind: type, title, url }
+        }
+      }
     } else {
       hasUnsupported = true
+      if (type) attachmentKind ??= type
     }
   }
-  return { attachments, hasUnsupported, storyMention }
+  return {
+    attachments,
+    hasUnsupported,
+    storyMention,
+    isSticker,
+    stickerId,
+    sharedAttachment,
+    attachmentKind,
+  }
 }
 
 function parseEchoProviderMetadata(raw: unknown): Record<string, unknown> {
@@ -373,9 +482,15 @@ export function normalizeMessengerEvent(
   const message = asRecord(item.message)
   if (message) {
     const mid = asString(message.mid)
-    const { attachments, hasUnsupported, storyMention } = normalizeAttachments(
-      message.attachments
-    )
+    const {
+      attachments,
+      hasUnsupported,
+      storyMention,
+      isSticker,
+      stickerId,
+      sharedAttachment,
+      attachmentKind,
+    } = normalizeAttachments(message.attachments, asString(message.sticker_id))
     const replyTo = asRecord(message.reply_to)
     const replyStory = replyTo ? asRecord(replyTo.story) : null
     const storyReply = replyStory
@@ -384,7 +499,10 @@ export function normalizeMessengerEvent(
           url: asString(replyStory.url),
         }
       : null
-    const rawText = typeof message.text === "string" ? message.text : null
+    const rawText =
+      typeof message.text === "string" && message.text.trim().length > 0
+        ? message.text
+        : null
     const text =
       rawText !== null
         ? rawText
@@ -395,17 +513,32 @@ export function normalizeMessengerEvent(
             : null
     const messageKind = attachments.some((a) => a.kind === "image")
       ? "image"
-      : attachments.length > 0
-        ? (attachments[0]!.kind as "audio" | "video" | "file")
-        : text !== null
-          ? "text"
-          : "unsupported"
+      : attachments.some((a) => a.kind === "audio")
+        ? "audio"
+        : attachments.length > 0
+          ? (attachments[0]!.kind as "video" | "file")
+          : text !== null
+            ? "text"
+            : "unsupported"
+    const contentMetadata: Record<string, unknown> = {}
+    if (hasUnsupported) contentMetadata.hasUnsupportedAttachment = true
+    if (storyMention) contentMetadata.storyMention = storyMention
+    if (storyReply) contentMetadata.storyReply = storyReply
+    if (isSticker) contentMetadata.isSticker = true
+    if (stickerId) contentMetadata.stickerId = stickerId
+    if (sharedAttachment) contentMetadata.sharedAttachment = sharedAttachment
+    if (attachmentKind) contentMetadata.attachmentKind = attachmentKind
+    if (message.is_unsupported === true) contentMetadata.isUnsupported = true
+
     if (message.is_echo === true) {
       if (!mid || !recipientId) return []
       return [
         {
           ...base,
-          providerMetadata: parseEchoProviderMetadata(message.metadata),
+          providerMetadata: {
+            ...contentMetadata,
+            ...parseEchoProviderMetadata(message.metadata),
+          },
           kind: "echo",
           externalThreadId: recipientId,
           externalMessageId: mid,
@@ -417,14 +550,10 @@ export function normalizeMessengerEvent(
       ]
     }
     if (!mid || !senderId) return []
-    const providerMetadata: Record<string, unknown> = {}
-    if (hasUnsupported) providerMetadata.hasUnsupportedAttachment = true
-    if (storyMention) providerMetadata.storyMention = storyMention
-    if (storyReply) providerMetadata.storyReply = storyReply
     return [
       {
         ...base,
-        providerMetadata,
+        providerMetadata: contentMetadata,
         kind: "message",
         externalThreadId: senderId,
         externalMessageId: mid,

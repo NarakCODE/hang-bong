@@ -395,6 +395,7 @@ export function buildAiReplySystemInstruction(): string {
 
 export type PromptHistoryMessage = {
   direction: string
+  type?: string
   body: string | null
   metadata?: Record<string, unknown>
 }
@@ -442,7 +443,13 @@ export function buildAiReplyPromptInput(input: {
             : msg.direction === "system"
               ? "System"
               : "Staff"
-      const body = (msg.body ?? "[Non-text message]").replace(/\s+/g, " ").trim().slice(0, 500)
+      const fallback =
+        msg.type === "audio"
+          ? "[Voice message]"
+          : msg.type === "image"
+            ? "[Image]"
+            : "[Non-text message]"
+      const body = (msg.body ?? fallback).replace(/\s+/g, " ").trim().slice(0, 500)
       return { role, body, direction: msg.direction }
     })
 

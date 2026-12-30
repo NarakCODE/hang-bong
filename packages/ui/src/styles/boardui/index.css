@@ -280,3 +280,21 @@ html:has([data-shop-accent="purple"]) {
     animation: none;
   }
 }
+
+/* Composer Loader (BoardUI Chat Starter): light band orbiting the composer rim. */
+@keyframes bui-composer-loader-dash {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-composer-loader-rect {
+    animation: none !important;
+  }
+}
+
