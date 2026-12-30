@@ -30,6 +30,7 @@ function createMockRoot() {
     classes,
     attrs,
     classList: {
+      contains: (token: string) => classes.has(token),
       add: (...tokens: string[]) => tokens.forEach((t) => classes.add(t)),
       remove: (...tokens: string[]) => tokens.forEach((t) => classes.delete(t)),
       toggle: (token: string, force?: boolean) => {

@@ -101,8 +101,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const resolvedTheme = resolveThemeValue(theme)
   const followsTelegram = isTelegramAppRoute(pathname)
+  const lastAppliedThemeRef = React.useRef<ResolvedTheme | null>(null)
   React.useEffect(() => {
-    if (!followsTelegram) syncThemeToDocument(resolvedTheme, pathname)
+    if (followsTelegram) return
+    const themeChanged =
+      lastAppliedThemeRef.current !== null &&
+      lastAppliedThemeRef.current !== resolvedTheme
+    lastAppliedThemeRef.current = resolvedTheme
+    if (themeChanged) {
+      // Only disable CSS transitions on an actual theme flip; doing so on
+      // route changes aborts React Aria exit transitions and strands overlays.
+      syncThemeToDocument(resolvedTheme, pathname)
+    } else {
+      applyThemeToDocument(resolvedTheme, undefined, pathname)
+    }
   }, [followsTelegram, pathname, resolvedTheme])
 
   React.useEffect(() => {
