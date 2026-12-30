@@ -35,7 +35,7 @@ function MessageAvatar({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="message-avatar"
       className={cx(
-        "flex w-fit min-w-7 shrink-0 items-center justify-center self-end overflow-hidden rounded-full bg-background-secondary-default text-text-secondary group-has-data-[slot=message-footer]/message:-translate-y-5",
+        "flex w-fit min-w-7 shrink-0 items-center justify-center self-end overflow-hidden rounded-full bg-background-tertiary-default text-text-secondary group-has-data-[slot=message-footer]/message:-translate-y-5 group-has-data-[variant=ghost]/message:mt-0.5 group-has-data-[variant=ghost]/message:translate-y-0 group-has-data-[variant=ghost]/message:self-start",
         className
       )}
       {...props}
