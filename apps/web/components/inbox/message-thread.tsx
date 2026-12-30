@@ -2259,12 +2259,13 @@ function MessageThreadInner({
         className={cx(
           "relative flex min-w-0 flex-col",
           isRichCard
-            ? "w-full max-w-sm"
+            ? "w-full max-w-md"
             : isGhostTextMessage
-              ? "w-fit max-w-[92%] sm:max-w-[88%]"
-              : "w-fit max-w-[85%] sm:max-w-[76%]",
+              ? "w-fit max-w-[92%] sm:max-w-[82%] lg:max-w-[74%]"
+              : "w-fit max-w-[88%] sm:max-w-[78%] lg:max-w-[68%]",
           alignEnd ? "self-end" : "self-start",
-          hasReactions && "mb-4"
+          !isGhostTextMessage && "md:self-auto",
+          hasReactions && isGhostTextMessage && "mb-4"
         )}
       >
         {bubbleContentNode}
@@ -2281,34 +2282,17 @@ function MessageThreadInner({
     )
 
     const actionIconClass =
-      "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-icon-tertiary transition-colors duration-150 outline-none hover:bg-background-primary-default hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+      "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-icon-tertiary transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-border-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-primary-default [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground-icon-primary motion-reduce:transition-none"
 
-    const rowNode = (
+    const quickActionButtons = hasQuickActions ? (
       <div
-        id={`inbox-msg-${msg.id}`}
         className={cx(
-          "group/row flex w-full min-w-0 flex-col gap-1",
-          alignEnd ? "items-end" : "items-start"
+          "flex shrink-0 items-center gap-0.5 transition-opacity duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
+          reactPickerOpen
+            ? "opacity-100"
+            : "opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/row:opacity-100"
         )}
       >
-        {bubbleWithReactionsNode}
-
-        {hasQuickActions || isGhostTextMessage ? (
-          <div
-            className={cx(
-              "flex flex-wrap items-center gap-0.5",
-              alignEnd ? "justify-end" : "justify-start",
-              isGhostTextMessage && "px-0.5"
-            )}
-          >
-            <div
-              className={cx(
-                "flex items-center gap-0.5 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                reactPickerOpen
-                  ? "opacity-100"
-                  : "opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/row:opacity-100"
-              )}
-            >
               {canReactMsg ? (
                 <PopoverTrigger
                   isOpen={reactPickerOpen}
@@ -2354,7 +2338,7 @@ function MessageThreadInner({
                               )
                             }}
                             className={cx(
-                              "flex size-8 cursor-pointer items-center justify-center rounded-full text-headline-regular outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+                              "flex size-8 cursor-pointer items-center justify-center rounded-full text-headline-regular transition-[transform,background-color] duration-125 ease-[var(--ease-out)] outline-none active:scale-90 focus-visible:ring-2 focus-visible:ring-border-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-hover motion-reduce:transition-none",
                               selected && "bg-button-ghost-background"
                             )}
                           >
@@ -2420,12 +2404,41 @@ function MessageThreadInner({
                   </button>
                 </Hint>
               ) : null}
-            </div>
-            {isGhostTextMessage
-              ? renderInlineTimestamp(msg, "ms-1", false)
-              : null}
-          </div>
-        ) : null}
+      </div>
+    ) : null
+
+    const rowNode = isGhostTextMessage ? (
+      <div
+        id={`inbox-msg-${msg.id}`}
+        className={cx(
+          "group/row flex w-full min-w-0 flex-col gap-1",
+          alignEnd ? "items-end" : "items-start"
+        )}
+      >
+        {bubbleWithReactionsNode}
+        <div
+          className={cx(
+            "flex flex-wrap items-center gap-1 px-0.5",
+            alignEnd ? "justify-end" : "justify-start"
+          )}
+        >
+          {quickActionButtons}
+          {renderInlineTimestamp(msg, "ms-0.5", false)}
+        </div>
+      </div>
+    ) : (
+      <div
+        id={`inbox-msg-${msg.id}`}
+        className={cx(
+          "group/row flex w-full min-w-0 flex-col gap-1 md:flex-row md:items-center md:gap-1.5",
+          alignEnd
+            ? "items-end md:flex-row-reverse md:justify-start"
+            : "items-start md:justify-start",
+          hasReactions && "mb-4"
+        )}
+      >
+        {bubbleWithReactionsNode}
+        {quickActionButtons}
       </div>
     )
 
@@ -2538,12 +2551,12 @@ function MessageThreadInner({
       >
         <header
           className={cx(
-            "z-10 flex h-13 shrink-0 items-center justify-between gap-2 border-b px-3 transition-colors duration-150 md:px-4",
+            "z-10 flex h-13 shrink-0 items-center justify-between gap-2 border-b px-3 transition-[background-color,border-color,backdrop-filter] duration-150 ease-[var(--ease-out)] sm:px-5 motion-reduce:transition-none",
             overlayHeader
               ? cx(
                   "absolute inset-x-0 top-0",
                   scrolledUnder
-                    ? "border-separator-border bg-background-secondary-default/80 backdrop-blur-md"
+                    ? "border-separator-border bg-background-secondary-default/85 backdrop-blur-md"
                     : "border-transparent bg-transparent"
                 )
               : "border-separator-border bg-background-secondary-default"
@@ -2945,7 +2958,7 @@ function MessageThreadInner({
             >
               <MessageScrollerContent
                 className={cx(
-                  "mx-auto w-full max-w-3xl justify-end gap-5 px-4 pb-6",
+                  "w-full justify-end gap-4 px-4 pb-6 sm:px-6",
                   overlayHeader ? "pt-16" : "pt-4",
                   messages.length === 0 && "min-h-full justify-center"
                 )}
@@ -3012,7 +3025,7 @@ function MessageThreadInner({
                                 onDraftTextChange(option.label)
                                 focusComposer()
                               }}
-                              className="cursor-pointer rounded-full bg-background-primary-default px-3.5 py-2 text-body-regular leading-relaxed text-text-secondary shadow-xs transition-colors duration-150 outline-none hover:bg-background-primary-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                              className="cursor-pointer rounded-full bg-background-primary-default px-3.5 py-2 text-body-regular leading-relaxed text-text-secondary shadow-xs ring-1 ring-inset ring-border-button-default/50 transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] outline-none active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-border-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-primary-hover [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-primary motion-reduce:transition-none"
                             >
                               {option.label}
                             </button>
@@ -3271,7 +3284,7 @@ function MessageThreadInner({
         </div>
 
         {canReply ? (
-          <div className="sticky bottom-0 z-10 shrink-0 px-3 pt-1 pb-2.5 md:px-4 md:pb-3">
+          <div className="sticky bottom-0 z-10 shrink-0 bg-linear-to-t from-background-secondary-default via-background-secondary-default/95 to-transparent px-3 pt-3 pb-2.5 sm:px-6 md:pb-3.5">
             <input
               ref={fileInputRef}
               type="file"
@@ -3282,7 +3295,7 @@ function MessageThreadInner({
 
             <div
               ref={composerAnchorRef}
-              className="relative mx-auto w-full max-w-3xl"
+              className="relative w-full"
             >
               <Composer
                 isDisabled={composerBlock.blocked}

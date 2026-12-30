@@ -163,7 +163,7 @@ function ReactionButton({
       aria-pressed={pressed}
       aria-label={label}
       onClick={onClick}
-      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-1.5 text-body-2-regular text-text-secondary tabular-nums transition-colors duration-150 outline-none hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring aria-pressed:bg-button-ghost-background aria-pressed:text-button-ghost-foreground"
+      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-1.5 text-body-2-regular text-text-secondary tabular-nums transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-border-focus-ring aria-pressed:bg-button-ghost-background aria-pressed:text-button-ghost-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-primary-hover motion-reduce:transition-none"
     >
       {children}
       <span>{count}</span>
@@ -198,7 +198,7 @@ function QuickReplyBubbleGroup({
           key={option.id}
           type="button"
           onClick={() => onSelect(option)}
-          className="cursor-pointer rounded-full bg-background-primary-default px-3.5 py-2 text-start text-body-regular text-text-secondary shadow-xs transition-colors duration-150 outline-none hover:bg-background-primary-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring leading-relaxed"
+          className="cursor-pointer rounded-full bg-background-primary-default px-3.5 py-2 text-start text-body-regular leading-relaxed text-text-secondary shadow-xs ring-1 ring-inset ring-border-button-default/50 transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] outline-none active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-border-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-primary-hover [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-primary motion-reduce:transition-none"
         >
           {option.label}
         </button>
