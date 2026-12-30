@@ -99,9 +99,6 @@ jobs:
           node-version: ${{ vars.NODE_VERSION || '24' }}
           pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
 
-      - name: Build workspace dependencies for lint
-        run: pnpm --filter @hangbong/contracts... build
-
       - name: Run ESLint
         run: pnpm lint
 
