@@ -17,12 +17,12 @@ const render = (signedIn: boolean, initialLocale: "en" | "km") =>
     })
   )
 
-test("SaasLandingPage shows the story, the sample shop, plans and answers", () => {
+test("SaasLandingPage shows the sky-blue hero, interactive demo, plans and answers", () => {
   const html = render(false, "en")
-  assert.match(html, /Closed at six\. Still selling at nine\./)
-  assert.match(html, /You wake up to a packing list/)
-  assert.match(html, /id="demo"/)
-  assert.match(html, /Welcome to Sala Goods/)
+  assert.match(html, /Your online shop,/)
+  assert.match(html, /Open your shop,/)
+  assert.match(html, /id="how"/)
+  assert.match(html, /Sala Goods/)
   assert.match(html, /id="pricing"/)
   assert.match(html, /plan=growth&amp;billing=yearly/)
   assert.match(html, /id="faq"/)
@@ -40,15 +40,15 @@ test("SaasLandingPage sends signed-in people to their dashboard", () => {
   const html = render(true, "en")
   assert.match(html, /Open dashboard/)
   assert.doesNotMatch(html, /href="\/login"/)
-  assert.doesNotMatch(html, />Open your shop</)
+  assert.doesNotMatch(html, />Open a shop</)
 })
 
 test("SaasLandingPage renders in Khmer", () => {
   const html = render(false, "km")
-  assert.match(html, /បើកហាងរបស់អ្នក/)
-  assert.match(html, /សំណួរដែលម្ចាស់ហាងតែងសួរ/)
-  assert.match(html, /សូមស្វាគមន៍មកកាន់ Sala Goods/)
-  assert.doesNotMatch(html, /Still selling|Questions shop owners/)
+  assert.match(html, /ហាងអនឡាញរបស់អ្នក/)
+  assert.match(html, /សំណួរដែលម្ចាស់ហាង/)
+  assert.match(html, /សាកល្បងទិញ និងលក់/)
+  assert.doesNotMatch(html, /Your online shop|Everything you need/)
 })
 
 test("The sample chat has the same working steps in both languages", () => {

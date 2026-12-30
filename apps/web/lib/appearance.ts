@@ -17,23 +17,57 @@ export function resolveThemeValue(theme: string): ResolvedTheme {
   return theme === "dark" ? "dark" : "light"
 }
 
+export function isLightOnlyRoute(pathname?: string | null): boolean {
+  return pathname === "/"
+}
+
+export function isAuthShellRoute(pathname?: string | null): boolean {
+  const path = pathname ?? ""
+  return (
+    path === "/login" ||
+    path === "/signup" ||
+    path === "/forgot-password" ||
+    path === "/reset-password" ||
+    /^\/invite(\/|$)/.test(path)
+  )
+}
+
 export const THEME_COLOR_BY_SCHEME: Record<ResolvedTheme, string> = {
   light: "#ffffff",
   dark: "#121212",
+}
+
+export function resolveThemeColor(
+  resolved: ResolvedTheme,
+  pathname?: string | null
+): string {
+  if (isLightOnlyRoute(pathname)) return "#afd4ff"
+  if (isAuthShellRoute(pathname)) return "#0a0a0a"
+  return THEME_COLOR_BY_SCHEME[resolved]
 }
 
 export function applyThemeToDocument(
   resolved: ResolvedTheme,
   root: HTMLElement | null = typeof document !== "undefined"
     ? document.documentElement
-    : null
+    : null,
+  pathname?: string | null
 ) {
   if (!root) return
+  const activePath =
+    pathname ??
+    (typeof window !== "undefined" ? window.location?.pathname : undefined)
+  const effectiveScheme: ResolvedTheme = isLightOnlyRoute(activePath)
+    ? "light"
+    : resolved
   root.classList.remove("light", "dark")
   root.classList.add(resolved)
-  root.style.colorScheme = resolved
-  if (typeof document !== "undefined") {
-    const color = THEME_COLOR_BY_SCHEME[resolved]
+  root.style.colorScheme = effectiveScheme
+  if (
+    typeof document !== "undefined" &&
+    typeof document.querySelectorAll === "function"
+  ) {
+    const color = resolveThemeColor(resolved, activePath)
     const metas = document.querySelectorAll('meta[name="theme-color"]')
     if (metas.length > 0) {
       metas.forEach((meta) => {
@@ -43,4 +77,4 @@ export function applyThemeToDocument(
   }
 }
 
-export const APPEARANCE_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");var r=t==="dark"?"dark":"light";var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;var c=r==="dark"?"#121212":"#ffffff";var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++){ms[i].setAttribute("content",c);}}catch(e){}})()`
+export const APPEARANCE_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");var r=t==="dark"?"dark":"light";var p=typeof location!=="undefined"?location.pathname:"";var lightOnly=p==="/";var auth=p==="/login"||p==="/signup"||p==="/forgot-password"||p==="/reset-password"||/^\\/invite(\\/|$)/.test(p);var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=lightOnly?"light":r;var c=lightOnly?"#afd4ff":auth?"#0a0a0a":r==="dark"?"#121212":"#ffffff";if(document.querySelectorAll){var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++){ms[i].setAttribute("content",c);}}}catch(e){}})()`

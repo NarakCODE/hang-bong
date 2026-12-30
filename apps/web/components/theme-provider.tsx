@@ -7,6 +7,7 @@ import {
   THEME_CHANGE_EVENT,
   THEME_STORAGE_KEY,
   applyThemeToDocument,
+  isLightOnlyRoute,
   isTelegramAppRoute,
   parseStoredTheme,
   resolveThemeValue,
@@ -57,9 +58,12 @@ function subscribeStoredTheme(callback: () => void) {
   }
 }
 
-function syncThemeToDocument(resolved: ResolvedTheme) {
+function syncThemeToDocument(
+  resolved: ResolvedTheme,
+  pathname?: string | null
+) {
   withDisabledTransitions(() => {
-    applyThemeToDocument(resolved)
+    applyThemeToDocument(resolved, undefined, pathname)
   })
 }
 
@@ -98,20 +102,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const resolvedTheme = resolveThemeValue(theme)
   const followsTelegram = isTelegramAppRoute(pathname)
   React.useEffect(() => {
-    if (!followsTelegram) syncThemeToDocument(resolvedTheme)
-  }, [followsTelegram, resolvedTheme])
+    if (!followsTelegram) syncThemeToDocument(resolvedTheme, pathname)
+  }, [followsTelegram, pathname, resolvedTheme])
 
   React.useEffect(() => {
     if (followsTelegram || typeof MutationObserver === "undefined") return
     const root = document.documentElement
+    const expectedScheme = isLightOnlyRoute(pathname) ? "light" : resolvedTheme
     const reconcile = () => {
       const wrongTheme = resolvedTheme === "dark" ? "light" : "dark"
       if (
         !root.classList.contains(resolvedTheme) ||
         root.classList.contains(wrongTheme) ||
-        root.style.colorScheme !== resolvedTheme
+        root.style.colorScheme !== expectedScheme
       ) {
-        applyThemeToDocument(resolvedTheme, root)
+        applyThemeToDocument(resolvedTheme, root, pathname)
       }
     }
     const observer = new MutationObserver(reconcile)
@@ -120,7 +125,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       attributeFilter: ["class", "style"],
     })
     return () => observer.disconnect()
-  }, [followsTelegram, resolvedTheme])
+  }, [followsTelegram, pathname, resolvedTheme])
 
   const setTheme = React.useCallback((nextTheme: string) => {
     const normalized = parseStoredTheme(nextTheme)

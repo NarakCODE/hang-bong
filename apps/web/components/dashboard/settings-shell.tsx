@@ -536,7 +536,7 @@ export function SettingsShell({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {banner}
 
-        <div className="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-border-button-default bg-background-full px-4 py-3 md:hidden">
+        <div className="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-border-button-default bg-background-full px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 md:hidden">
           <div className="flex items-center justify-between gap-2">
             <Link
               href={backHref}
