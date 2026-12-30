@@ -75,12 +75,12 @@ export function Composer({
           <div
             data-slot="composer-card"
             className={cx(
-              "flex w-full min-w-0 flex-col rounded-3xl transition-colors duration-150 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-border-focus-ring",
+              "flex w-full min-w-0 flex-col rounded-3xl transition-[box-shadow,background-color] duration-150 ease-[var(--ease-out)] has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-border-focus-ring motion-reduce:transition-none",
               isLoading
                 ? "bg-transparent shadow-none"
                 : isDisabled
-                  ? "bg-background-tertiary-default shadow-xs"
-                  : "bg-background-primary-default shadow-xs"
+                  ? "bg-background-tertiary-default shadow-xs ring-1 ring-inset ring-border-button-default/40"
+                  : "bg-background-primary-default shadow-card ring-1 ring-inset ring-border-button-default/50"
             )}
           >
             {attachments ? (
@@ -105,7 +105,7 @@ export function Composer({
                   aria-busy={isSending || undefined}
                   disabled={sendDisabled || isDisabled || isSending}
                   onClick={onSend}
-                  className="bg-button-primary flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-opacity duration-150 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="bg-button-primary flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-[transform,opacity,background-color] duration-150 ease-[var(--ease-out)] outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-button-primary-hover motion-reduce:transition-none"
                 >
                   {isSending ? (
                     <SpinnerGlyph size="sm" />

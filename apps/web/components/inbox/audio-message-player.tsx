@@ -227,10 +227,10 @@ export function AudioMessagePlayer({
         onClick={() => void handleTogglePlay()}
         aria-label={playLabel}
         className={cx(
-          "inline-flex size-9 shrink-0 select-none items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+          "inline-flex size-9 shrink-0 select-none items-center justify-center rounded-full transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none",
           onSolid
-            ? "bg-white/20 text-white hover:bg-white/30 focus-visible:outline-white/80"
-            : "bg-button-primary text-white hover:bg-button-primary-hover focus-visible:outline-accent-500"
+            ? "bg-white/20 text-white focus-visible:outline-white/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/30"
+            : "bg-button-primary text-white focus-visible:outline-accent-500 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-button-primary-hover"
         )}
       >
         {isPlaying ? (
@@ -300,10 +300,10 @@ export function AudioMessagePlayer({
                 : `Playback speed ${playbackRate}x`
             }
             className={cx(
-              "select-none rounded-full px-1.5 py-0.5 text-caption-2-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1",
+              "select-none rounded-full px-1.5 py-0.5 text-caption-2-medium tabular-nums transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-1 motion-reduce:transition-none",
               onSolid
-                ? "bg-white/15 text-white hover:bg-white/25 focus-visible:outline-white/80"
-                : "bg-background-secondary-default text-text-secondary hover:bg-background-secondary-hover focus-visible:outline-accent-500"
+                ? "bg-white/15 text-white focus-visible:outline-white/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/25"
+                : "bg-background-secondary-default text-text-secondary focus-visible:outline-accent-500 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-hover"
             )}
           >
             {playbackRate}x

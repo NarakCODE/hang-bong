@@ -95,8 +95,8 @@ function MessageScrollerButton({
       data-position={position}
       direction={direction}
       className={cx(
-        "absolute z-20 flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-full border border-border-button-default bg-background-primary-default text-text-primary shadow-dropdown transition-[transform,opacity] duration-200 ease-out outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-150 data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[direction=end]:bottom-3 data-[direction=end]:data-[active=false]:translate-y-3 data-[direction=start]:top-3 data-[direction=start]:data-[active=false]:-translate-y-3 motion-reduce:transition-none data-[direction=start]:[&_svg]:rotate-180",
-        position === "end" ? "right-4" : "left-1/2 -translate-x-1/2",
+        "absolute z-20 flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-full border border-border-button-default bg-background-primary-default text-text-primary shadow-dropdown transition-[transform,opacity,background-color] duration-200 ease-[var(--ease-out)] outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-border-focus-ring data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-150 data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[direction=end]:bottom-3 data-[direction=end]:data-[active=false]:translate-y-3 data-[direction=start]:top-3 data-[direction=start]:data-[active=false]:-translate-y-3 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-secondary-hover motion-reduce:transition-none data-[direction=start]:[&_svg]:rotate-180",
+        position === "end" ? "right-4 sm:right-6" : "left-1/2 -translate-x-1/2",
         className
       )}
       {...props}
