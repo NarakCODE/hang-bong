@@ -60,9 +60,12 @@ export function applyThemeToDocument(
   const effectiveScheme: ResolvedTheme = isLightOnlyRoute(activePath)
     ? "light"
     : resolved
-  root.classList.remove("light", "dark")
-  root.classList.add(resolved)
-  root.style.colorScheme = effectiveScheme
+  const wrongTheme = resolved === "dark" ? "light" : "dark"
+  if (root.classList.contains(wrongTheme)) root.classList.remove(wrongTheme)
+  if (!root.classList.contains(resolved)) root.classList.add(resolved)
+  if (root.style.colorScheme !== effectiveScheme) {
+    root.style.colorScheme = effectiveScheme
+  }
   if (
     typeof document !== "undefined" &&
     typeof document.querySelectorAll === "function"

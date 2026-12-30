@@ -250,7 +250,7 @@ export function CommandPalette({
       onOpenChange={setOpen}
       isDismissable
       dir={direction}
-      className="group/palette fixed inset-x-0 top-0 z-100 flex h-(--visual-viewport-height) items-start justify-center px-4 pt-[12vh]"
+      className="group/palette fixed inset-x-0 top-0 z-100 flex h-(--visual-viewport-height) items-start justify-center px-4 pt-[12vh] data-[exiting]:pointer-events-none"
     >
       <div
         aria-hidden
