@@ -1545,7 +1545,7 @@ function InboxWorkspace() {
             <ResizablePanel
               id="inbox-thread"
               minSize={isDesktopMd ? 260 : 0}
-              className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+              className="flex min-h-0 min-w-0 flex-col overflow-hidden md:p-2"
             >
               <MessageThread
                 key={selectedConversation?.id ?? "none"}
