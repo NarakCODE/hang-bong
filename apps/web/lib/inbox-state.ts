@@ -123,6 +123,7 @@ function buildMessagePreview(message: InboxMessage): string {
   const trimmed = message.body?.trim()
   if (trimmed) return trimmed.slice(0, 120)
   if (message.type === "image") return "Photo"
+  if (message.type === "audio") return "Voice message"
   if (message.type === "product_card") return "Product card"
   if (message.type === "payment_request") return "Payment request"
   if (message.type === "receipt") return "Receipt"

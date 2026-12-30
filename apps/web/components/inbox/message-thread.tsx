@@ -31,8 +31,10 @@ import {
   RiExternalLinkLine,
   RiFileCopyLine,
   RiImageAddLine,
+  RiImageLine,
   RiInboxUnarchiveLine,
   RiLayoutRightLine,
+  RiMicLine,
   RiMore2Line,
   RiPauseLine,
   RiPlayLine,
@@ -46,6 +48,7 @@ import {
   RiSlashCommands2,
   RiSparklingLine,
   RiTimeLine,
+  RiVideoLine,
 } from "@remixicon/react"
 
 import {
@@ -117,6 +120,7 @@ import { cx } from "@workspace/ui/utils/cx"
 import { toast } from "@/lib/toast"
 import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import { LightboxImage } from "@/components/ui/image-lightbox"
+import { AudioMessagePlayer } from "@/components/inbox/audio-message-player"
 import {
   CONVERSATION_STATUS_META,
   containsKhmer,
@@ -413,6 +417,170 @@ function resolveAttachmentLabel(
   return locale === "km"
     ? `រូបភាព ${index + 1}`
     : `Photo ${index > 0 ? `#${index + 1}` : ""}`.trim()
+}
+
+function readSafeExternalUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  try {
+    const url = new URL(trimmed)
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
+function renderNonTextFallbackContent(
+  msg: InboxMessage,
+  locale: Locale,
+  onSolid: boolean
+): React.ReactNode {
+  const meta = msg.metadata ?? {}
+  const attachmentKind =
+    typeof meta.attachmentKind === "string"
+      ? meta.attachmentKind.toLowerCase()
+      : null
+  const downloadFailed = meta.attachmentDownloadFailed === true
+  const isSticker = meta.isSticker === true || attachmentKind === "sticker"
+  const iconClass = cx(
+    "size-4 shrink-0",
+    onSolid ? "text-white opacity-85" : "text-text-tertiary"
+  )
+  const textClass = cx(
+    "min-w-0 text-body-2-regular",
+    locale === "km" && "leading-relaxed",
+    onSolid ? "text-white opacity-90" : "text-text-secondary"
+  )
+
+  if (msg.type === "audio" || attachmentKind === "audio") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiMicLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {downloadFailed
+            ? locale === "km"
+              ? "សារសំឡេងមិនអាចទាញយកបាន"
+              : "Voice message unavailable"
+            : locale === "km"
+              ? "សារសំឡេង"
+              : "Voice message"}
+        </span>
+      </span>
+    )
+  }
+
+  if (isSticker) {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiEmotionLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {locale === "km" ? "ស្ទីគ័រ" : "Sticker"}
+        </span>
+      </span>
+    )
+  }
+
+  if (msg.type === "image" || attachmentKind === "image") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiImageLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {downloadFailed
+            ? locale === "km"
+              ? "រូបភាពមិនអាចទាញយកបាន"
+              : "Photo unavailable"
+            : locale === "km"
+              ? "រូបភាព"
+              : "Photo"}
+        </span>
+      </span>
+    )
+  }
+
+  if (attachmentKind === "video") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiVideoLine className={iconClass} aria-hidden="true" />
+        <span className={textClass}>
+          {locale === "km" ? "សារវីដេអូ" : "Video message"}
+        </span>
+      </span>
+    )
+  }
+
+  if (attachmentKind === "file") {
+    const filename =
+      typeof meta.attachmentFilename === "string" &&
+      meta.attachmentFilename.trim()
+        ? meta.attachmentFilename.trim()
+        : null
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiAttachment2 className={iconClass} aria-hidden="true" />
+        <span className={cx(textClass, "truncate")}>
+          {filename ?? (locale === "km" ? "ឯកសារភ្ជាប់" : "File attachment")}
+        </span>
+      </span>
+    )
+  }
+
+  const shared =
+    meta.sharedAttachment &&
+    typeof meta.sharedAttachment === "object" &&
+    !Array.isArray(meta.sharedAttachment)
+      ? (meta.sharedAttachment as Record<string, unknown>)
+      : null
+  if (shared) {
+    const sharedTitle =
+      typeof shared.title === "string" && shared.title.trim()
+        ? shared.title.trim()
+        : shared.kind === "location"
+          ? locale === "km"
+            ? "ទីតាំងដែលបានចែករំលែក"
+            : "Shared location"
+          : shared.kind === "reel" || shared.kind === "ig_reel"
+            ? locale === "km"
+              ? "វីដេអូ Reel"
+              : "Shared reel"
+            : locale === "km"
+              ? "តំណដែលបានចែករំលែក"
+              : "Shared attachment"
+    const sharedUrl = readSafeExternalUrl(shared.url)
+    if (sharedUrl) {
+      return (
+        <a
+          href={sharedUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cx(
+            "inline-flex min-w-0 items-center gap-1.5 underline underline-offset-2",
+            textClass
+          )}
+        >
+          <RiExternalLinkLine className={iconClass} aria-hidden="true" />
+          <span className="truncate">{sharedTitle}</span>
+        </a>
+      )
+    }
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RiAttachment2 className={iconClass} aria-hidden="true" />
+        <span className={cx(textClass, "truncate")}>{sharedTitle}</span>
+      </span>
+    )
+  }
+
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <RiAttachment2 className={iconClass} aria-hidden="true" />
+      <span className={textClass}>
+        {locale === "km" ? "សារមេឌៀ" : "Media message"}
+      </span>
+    </span>
+  )
 }
 
 export function MessageThread(props: MessageThreadProps) {
@@ -1852,6 +2020,16 @@ function MessageThreadInner({
           : ("muted" as const)
     const isSolidOutboundBubble = bubbleVariant === "default"
 
+    const audioAttachments = attachments.filter((att) =>
+      att.mimeType.toLowerCase().startsWith("audio/")
+    )
+    const imageAttachments = attachments.filter(
+      (att) => !att.mimeType.toLowerCase().startsWith("audio/")
+    )
+    const isStickerMessage = msg.metadata?.isSticker === true
+    const hasOnlyAudioAttachments =
+      audioAttachments.length > 0 && imageAttachments.length === 0
+
     const bubbleContentNode = isRichCard ? (
       <Bubble
         variant="outline"
@@ -1869,15 +2047,24 @@ function MessageThreadInner({
         position={position}
         className="max-w-full sm:max-w-full"
       >
-        <BubbleContent className={cx("p-1.5", searchRingClass)}>
+        <BubbleContent
+          className={cx(
+            hasOnlyAudioAttachments ? "px-2.5 py-2" : "p-1.5",
+            searchRingClass
+          )}
+        >
           <div className="flex flex-col gap-1.5">
-            {attachments.map((att, attIdx) => {
+            {imageAttachments.map((att, attIdx) => {
               const src = privateAttachmentUrl(
                 storeId,
                 att.id,
                 impersonationSessionId
               )
-              const attLabel = resolveAttachmentLabel(msg, attIdx, locale)
+              const attLabel = isStickerMessage
+                ? locale === "km"
+                  ? "ស្ទីគ័រ"
+                  : "Sticker"
+                : resolveAttachmentLabel(msg, attIdx, locale)
               return (
                 <LightboxImage
                   key={att.id}
@@ -1885,8 +2072,8 @@ function MessageThreadInner({
                   alt={attLabel}
                   caption={msg.body?.trim() || attLabel}
                   gallery={
-                    attachments.length > 1
-                      ? attachments.map((item, idx) => ({
+                    imageAttachments.length > 1
+                      ? imageAttachments.map((item, idx) => ({
                           src: privateAttachmentUrl(
                             storeId,
                             item.id,
@@ -1900,13 +2087,39 @@ function MessageThreadInner({
                       : undefined
                   }
                   initialIndex={attIdx}
-                  buttonClassName="aspect-4/3 w-64 max-w-full rounded-xl bg-background-secondary-default ring-1 ring-inset ring-border-button-default sm:w-72"
-                  className="size-full object-cover"
+                  buttonClassName={
+                    isStickerMessage
+                      ? "size-32 max-w-full rounded-xl bg-transparent"
+                      : "aspect-4/3 w-64 max-w-full rounded-xl bg-background-secondary-default ring-1 ring-inset ring-border-button-default sm:w-72"
+                  }
+                  className={
+                    isStickerMessage
+                      ? "size-full object-contain"
+                      : "size-full object-cover"
+                  }
                 />
               )
             })}
+            {audioAttachments.map((att) => (
+              <AudioMessagePlayer
+                key={att.id}
+                id={att.id}
+                src={privateAttachmentUrl(
+                  storeId,
+                  att.id,
+                  impersonationSessionId
+                )}
+                locale={locale}
+                onSolid={isSolidOutboundBubble}
+              />
+            ))}
             {msg.body ? (
-              <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5 px-2 pt-0.5 pb-0.5">
+              <div
+                className={cx(
+                  "flex flex-wrap items-end gap-x-2 gap-y-0.5 pt-0.5 pb-0.5",
+                  hasOnlyAudioAttachments ? "px-1" : "px-2"
+                )}
+              >
                 <span
                   className={cx(
                     "min-w-0 flex-1 text-body-regular wrap-break-word whitespace-pre-wrap",
@@ -1918,7 +2131,12 @@ function MessageThreadInner({
                 {renderInlineTimestamp(msg, "ml-auto", isSolidOutboundBubble)}
               </div>
             ) : (
-              <div className="flex justify-end px-2 pb-0.5">
+              <div
+                className={cx(
+                  "flex justify-end",
+                  hasOnlyAudioAttachments ? "px-1" : "px-2 pb-0.5"
+                )}
+              >
                 {renderInlineTimestamp(msg, undefined, isSolidOutboundBubble)}
               </div>
             )}
@@ -1948,20 +2166,15 @@ function MessageThreadInner({
       </Bubble>
     ) : (
       <Bubble
-        variant="secondary"
+        variant={bubbleVariant}
         align={alignEnd ? "end" : "start"}
         position={position}
         className="max-w-full sm:max-w-full"
       >
-        <BubbleContent
-          className={cx(
-            "text-body-2-regular text-text-secondary",
-            searchRingClass
-          )}
-        >
+        <BubbleContent className={searchRingClass}>
           <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
-            <span>{msg.type.replaceAll("_", " ")}</span>
-            {renderInlineTimestamp(msg, "ml-auto")}
+            {renderNonTextFallbackContent(msg, locale, isSolidOutboundBubble)}
+            {renderInlineTimestamp(msg, "ml-auto", isSolidOutboundBubble)}
           </div>
         </BubbleContent>
       </Bubble>

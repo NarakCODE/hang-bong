@@ -13,6 +13,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@workspace/ui/components/base/resizable/resizable"
+import { AudioMessagePlayer } from "@/components/inbox/audio-message-player"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
 import { ConversationList } from "@/components/inbox/conversation-list"
 import { formatCustomerName } from "@/components/inbox/inbox-utils"
@@ -299,4 +300,31 @@ test("ConversationList places the channel icon badge on the avatar bottom-right"
     html,
     /-end-0\.5 -bottom-0\.5[\s\S]*?data-channel="/
   )
+})
+
+test("AudioMessagePlayer renders accessible audio element, play button, scrubber, and speed control", () => {
+  const enHtml = renderToStaticMarkup(
+    React.createElement(AudioMessagePlayer, {
+      id: "att-1",
+      src: "/api/inbox/store-1/attachments/att-1",
+      locale: "en",
+      onSolid: false,
+    })
+  )
+  assert.match(enHtml, /<audio[^>]*src="\/api\/inbox\/store-1\/attachments\/att-1"/)
+  assert.match(enHtml, /aria-label="Play voice message"/)
+  assert.match(enHtml, /aria-label="Seek voice message"/)
+  assert.match(enHtml, /aria-label="Playback speed 1x"/)
+  assert.match(enHtml, /tabular-nums/)
+
+  const kmHtml = renderToStaticMarkup(
+    React.createElement(AudioMessagePlayer, {
+      id: "att-2",
+      src: "/api/inbox/store-1/attachments/att-2",
+      locale: "km",
+      onSolid: true,
+    })
+  )
+  assert.match(kmHtml, /aria-label="ចាក់សារសំឡេង"/)
+  assert.match(kmHtml, /bg-white\/20/)
 })

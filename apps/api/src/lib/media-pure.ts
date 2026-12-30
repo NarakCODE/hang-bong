@@ -7,11 +7,75 @@ const EXT_CONTENT_TYPES: Record<string, string> = {
   avif: "image/avif",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
+  m4a: "audio/mp4",
+  mp4: "audio/mp4",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  wav: "audio/wav",
+  webm: "audio/webm",
+  aac: "audio/aac",
+  amr: "audio/amr",
+  flac: "audio/flac",
 }
 
 export function inferContentType(key: string): string {
   const ext = key.split(".").pop()?.toLowerCase() ?? ""
   return EXT_CONTENT_TYPES[ext] ?? "image/jpeg"
+}
+
+export type ParsedByteRange =
+  | { status: "ok"; start: number; end: number }
+  | { status: "invalid" }
+
+/**
+ * Parses a single HTTP `Range: bytes=...` header against a known payload size.
+ * Returns `null` when no Range header is supplied.
+ */
+export function parseByteRangeHeader(
+  rangeHeader: string | undefined,
+  totalBytes: number
+): ParsedByteRange | null {
+  if (!rangeHeader) return null
+  const trimmed = rangeHeader.trim()
+  if (!trimmed) return null
+  if (!Number.isInteger(totalBytes) || totalBytes <= 0) {
+    return { status: "invalid" }
+  }
+
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(trimmed)
+  if (!match) return { status: "invalid" }
+
+  const rawStart = match[1] ?? ""
+  const rawEnd = match[2] ?? ""
+  if (!rawStart && !rawEnd) return { status: "invalid" }
+
+  if (!rawStart) {
+    // Suffix byte range: bytes=-N (last N bytes)
+    const suffixLength = Number.parseInt(rawEnd, 10)
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) {
+      return { status: "invalid" }
+    }
+    const start = Math.max(0, totalBytes - suffixLength)
+    return { status: "ok", start, end: totalBytes - 1 }
+  }
+
+  const start = Number.parseInt(rawStart, 10)
+  if (!Number.isFinite(start) || start < 0 || start >= totalBytes) {
+    return { status: "invalid" }
+  }
+
+  if (!rawEnd) {
+    return { status: "ok", start, end: totalBytes - 1 }
+  }
+
+  const parsedEnd = Number.parseInt(rawEnd, 10)
+  if (!Number.isFinite(parsedEnd) || parsedEnd < start) {
+    return { status: "invalid" }
+  }
+
+  return { status: "ok", start, end: Math.min(parsedEnd, totalBytes - 1) }
 }
 
 export function safeMediaKey(key: string): string | null {

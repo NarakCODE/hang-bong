@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { UnrecoverableError, Worker, type Job } from "bullmq"
 import { Api } from "grammy"
 
@@ -50,7 +50,15 @@ import {
   uploadPrivateMedia,
   uploadPublicMedia,
 } from "./media.js"
-import { downloadAndStoreMetaImage } from "./media-fetch.js"
+import {
+  downloadAndStoreMetaAudio,
+  downloadAndStoreMetaImage,
+  fetchSafeMetaImage,
+} from "./media-fetch.js"
+import {
+  fetchMetaCustomerProfile,
+  fetchMetaMessageById,
+} from "./meta-graph-inbound.js"
 import { normalizeMessengerInboundPayload } from "./messenger-inbound-pure.js"
 import { channelInboundQueue, channelOutboundQueue } from "./queues.js"
 import { publishWorkerInboxFrame } from "./realtime-publish.js"
@@ -60,6 +68,7 @@ import { redactOutboundSecrets } from "./telegram-outbound-pure.js"
 const INBOUND_RECOVERY_JOB_NAME = "inbound-recovery"
 const AVATAR_SYNC_HIT_TTL_SECONDS = 86_400
 const AVATAR_SYNC_MISS_TTL_SECONDS = 300
+const META_PROFILE_CACHE_MISS_SENTINEL = "__miss__"
 
 async function syncTelegramCustomerAvatarInWorker(input: {
   storeId: string
@@ -170,10 +179,104 @@ async function downloadAndStoreTelegramPhoto(input: {
 import {
   processNormalizedMessengerEvents,
   type MessengerInboundDeps,
+  type ResolvedWorkerMetaActor,
 } from "./messenger-inbound-processor.js"
+
+async function resolveMetaCustomerProfileInWorker(input: {
+  storeId: string
+  provider: "messenger" | "instagram"
+  externalUserId: string
+  pageId: string
+  accessToken: string
+}): Promise<ResolvedWorkerMetaActor | null> {
+  const safeUserId = input.externalUserId.trim()
+  if (!safeUserId) return null
+
+  const cacheKey = `metaprofile:${input.storeId}:${input.provider}:${safeUserId}`
+  try {
+    const cached = await redis.get(cacheKey).catch(() => null)
+    if (cached === META_PROFILE_CACHE_MISS_SENTINEL) return null
+    if (cached) {
+      return JSON.parse(cached) as ResolvedWorkerMetaActor
+    }
+  } catch {
+    // Cache read error: fall through to Graph API lookup.
+  }
+
+  const profile = await fetchMetaCustomerProfile({
+    provider: input.provider,
+    externalUserId: safeUserId,
+    pageId: input.pageId,
+    accessToken: input.accessToken,
+    graphVersion: env.META_GRAPH_API_VERSION,
+  }).catch(() => null)
+
+  if (!profile) {
+    await redis
+      .set(
+        cacheKey,
+        META_PROFILE_CACHE_MISS_SENTINEL,
+        "EX",
+        AVATAR_SYNC_MISS_TTL_SECONDS
+      )
+      .catch(() => undefined)
+    return null
+  }
+
+  let storedAvatarUrl: string | null = null
+  if (profile.profilePicUrl) {
+    try {
+      const fetched = await fetchSafeMetaImage(profile.profilePicUrl)
+      const safeTag =
+        safeUserId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "user"
+      const hash = createHash("sha256")
+        .update(fetched.bytes)
+        .digest("hex")
+        .slice(0, 16)
+      const objectKey = `stores/${input.storeId}/customers/${input.provider}-${safeTag}-${hash}.${fetched.ext}`
+      storedAvatarUrl = await uploadPublicMedia(
+        objectKey,
+        fetched.bytes,
+        fetched.mimeType
+      )
+    } catch {
+      storedAvatarUrl = null
+    }
+  }
+
+  const resolved: ResolvedWorkerMetaActor = {
+    displayName: profile.displayName,
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    username: profile.username,
+    avatarUrl: storedAvatarUrl,
+    locale: profile.locale,
+  }
+
+  const hasNameOrAvatar = Boolean(
+    resolved.displayName ||
+      resolved.firstName ||
+      resolved.lastName ||
+      resolved.username ||
+      resolved.avatarUrl
+  )
+  await redis
+    .set(
+      cacheKey,
+      hasNameOrAvatar
+        ? JSON.stringify(resolved)
+        : META_PROFILE_CACHE_MISS_SENTINEL,
+      "EX",
+      hasNameOrAvatar ? AVATAR_SYNC_HIT_TTL_SECONDS : AVATAR_SYNC_MISS_TTL_SECONDS
+    )
+    .catch(() => undefined)
+
+  return hasNameOrAvatar ? resolved : null
+}
 
 const DEFAULT_MESSENGER_INBOUND_DEPS: MessengerInboundDeps = {
   downloadImage: downloadAndStoreMetaImage,
+  downloadAudio: downloadAndStoreMetaAudio,
   recordInbound: recordChannelInboundMessage,
   recordEcho: recordChannelEchoMessage,
   applyReceipt: applyChannelReceiptWatermark,
@@ -266,6 +369,22 @@ async function processClaimedInboundEvent(
         : connWithCred.connection.externalAccountId
     return processClaimedMessengerInboundEvent(inboundEvent, ctx, {
       ...DEFAULT_MESSENGER_INBOUND_DEPS,
+      resolveProfile: ({ storeId, provider, externalUserId }) =>
+        resolveMetaCustomerProfileInWorker({
+          storeId,
+          provider,
+          externalUserId,
+          pageId: linkedPageId,
+          accessToken,
+        }),
+      hydrateMessage: ({ provider, messageId }) =>
+        fetchMetaMessageById({
+          provider,
+          messageId,
+          pageId: linkedPageId,
+          accessToken,
+          graphVersion: env.META_GRAPH_API_VERSION,
+        }),
       commentDeps: {
         accessToken,
         pageId: connWithCred.connection.externalAccountId,

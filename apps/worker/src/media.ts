@@ -35,9 +35,12 @@ export function isStoreScopedPrivateInboxKey(
   return safeKey.startsWith(`private/inbox/${storeId}/`)
 }
 
-export function sniffImageMimeType(
-  bytes: Buffer
-): { mimeType: "image/jpeg" | "image/png" | "image/webp"; ext: "jpg" | "png" | "webp" } | null {
+export type SniffedImage = {
+  mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif"
+  ext: "jpg" | "png" | "webp" | "gif"
+}
+
+export function sniffImageMimeType(bytes: Buffer): SniffedImage | null {
   if (bytes.length < 12) return null
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return { mimeType: "image/jpeg", ext: "jpg" }
@@ -55,6 +58,71 @@ export function sniffImageMimeType(
     bytes.subarray(8, 12).toString("ascii") === "WEBP"
   ) {
     return { mimeType: "image/webp", ext: "webp" }
+  }
+  const gifHeader = bytes.subarray(0, 6).toString("ascii")
+  if (gifHeader === "GIF87a" || gifHeader === "GIF89a") {
+    return { mimeType: "image/gif", ext: "gif" }
+  }
+  return null
+}
+
+export type SniffedAudio = {
+  mimeType:
+    | "audio/mp4"
+    | "audio/mpeg"
+    | "audio/ogg"
+    | "audio/wav"
+    | "audio/webm"
+    | "audio/aac"
+    | "audio/amr"
+    | "audio/flac"
+  ext: "m4a" | "mp3" | "ogg" | "wav" | "webm" | "aac" | "amr" | "flac"
+}
+
+export function sniffAudioMimeType(bytes: Buffer): SniffedAudio | null {
+  if (bytes.length < 4) return null
+  if (bytes.subarray(0, 4).toString("ascii") === "OggS") {
+    return { mimeType: "audio/ogg", ext: "ogg" }
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+    bytes.subarray(8, 12).toString("ascii") === "WAVE"
+  ) {
+    return { mimeType: "audio/wav", ext: "wav" }
+  }
+  if (bytes.subarray(0, 4).toString("ascii") === "fLaC") {
+    return { mimeType: "audio/flac", ext: "flac" }
+  }
+  if (bytes.length >= 5 && bytes.subarray(0, 5).toString("ascii") === "#!AMR") {
+    return { mimeType: "audio/amr", ext: "amr" }
+  }
+  if (
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  ) {
+    return { mimeType: "audio/webm", ext: "webm" }
+  }
+  // ISO Base Media container (MP4 / M4A / 3GP — Facebook Messenger voice note format).
+  if (bytes.length >= 12 && bytes.subarray(4, 8).toString("ascii") === "ftyp") {
+    return { mimeType: "audio/mp4", ext: "m4a" }
+  }
+  if (bytes.subarray(0, 3).toString("ascii") === "ID3") {
+    return { mimeType: "audio/mpeg", ext: "mp3" }
+  }
+  // ADTS AAC frame sync (12 sync bits 0xFFF, layer bits 00).
+  if (bytes[0] === 0xff && (bytes[1]! & 0xf6) === 0xf0) {
+    return { mimeType: "audio/aac", ext: "aac" }
+  }
+  // MPEG Layer I/II/III frame sync (11 sync bits, non-zero layer bits).
+  if (
+    bytes[0] === 0xff &&
+    (bytes[1]! & 0xe0) === 0xe0 &&
+    (bytes[1]! & 0x06) !== 0x00
+  ) {
+    return { mimeType: "audio/mpeg", ext: "mp3" }
   }
   return null
 }

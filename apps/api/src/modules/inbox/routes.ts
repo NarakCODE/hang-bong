@@ -22,6 +22,7 @@ import {
   updateOrderDraftBodySchema,
 } from "@hangbong/contracts"
 
+import { parseByteRangeHeader } from "../../lib/media-pure.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireIdempotency } from "../../middleware/idempotency.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
@@ -315,9 +316,42 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
         request.params.storeId,
         request.params.attachmentId
       )
-      return reply
+      const totalBytes = result.body.length
+      const rawRange = Array.isArray(request.headers.range)
+        ? request.headers.range[0]
+        : request.headers.range
+      const parsedRange = parseByteRangeHeader(rawRange, totalBytes)
+
+      reply
+        .header("accept-ranges", "bytes")
         .header("cache-control", "private, no-store")
         .header("x-content-type-options", "nosniff")
+
+      if (parsedRange?.status === "invalid") {
+        return reply
+          .code(416)
+          .header("content-range", `bytes */${totalBytes}`)
+          .send()
+      }
+
+      if (parsedRange?.status === "ok") {
+        const slice = result.body.subarray(
+          parsedRange.start,
+          parsedRange.end + 1
+        )
+        return reply
+          .code(206)
+          .header(
+            "content-range",
+            `bytes ${parsedRange.start}-${parsedRange.end}/${totalBytes}`
+          )
+          .header("content-length", String(slice.length))
+          .type(result.contentType)
+          .send(slice)
+      }
+
+      return reply
+        .header("content-length", String(totalBytes))
         .type(result.contentType)
         .send(result.body)
     }

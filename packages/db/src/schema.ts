@@ -250,6 +250,7 @@ export const messageDirectionEnum = pgEnum("message_direction", [
 export const messageTypeEnum = pgEnum("message_type", [
   "text",
   "image",
+  "audio",
   "product_card",
   "payment_request",
   "receipt",

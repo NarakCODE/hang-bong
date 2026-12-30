@@ -1,8 +1,12 @@
+import { UnrecoverableError } from "bullmq"
+
 import {
   formatMinor,
   matchKeywordAutoReply,
   parseLiveCommentOrder,
   type LiveCommentProvider,
+  type MessageType,
+  type NormalizedAttachment,
   type NormalizedChannelEvent,
 } from "@hangbong/contracts"
 import {
@@ -21,15 +25,43 @@ import {
 
 import { env } from "./env.js"
 
-import type { downloadAndStoreMetaImage } from "./media-fetch.js"
+import type {
+  downloadAndStoreMetaAudio,
+  downloadAndStoreMetaImage,
+} from "./media-fetch.js"
+import {
+  splitDisplayName,
+  type HydratedMetaMessage,
+} from "./meta-graph-inbound.js"
 import {
   maybeHandleMessengerCommerceTrigger,
   type MessengerCommerceDeps,
 } from "./messenger-commerce.js"
 import type { publishWorkerInboxFrame } from "./realtime-publish.js"
 
+const MAX_INBOUND_MEDIA_PER_MESSAGE = 5
+
+export type ResolvedWorkerMetaActor = {
+  displayName?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  username?: string | null
+  avatarUrl?: string | null
+  locale?: string | null
+}
+
 export type MessengerInboundDeps = {
   downloadImage: typeof downloadAndStoreMetaImage
+  downloadAudio?: typeof downloadAndStoreMetaAudio
+  resolveProfile?: (input: {
+    storeId: string
+    provider: "messenger" | "instagram"
+    externalUserId: string
+  }) => Promise<ResolvedWorkerMetaActor | null>
+  hydrateMessage?: (input: {
+    provider: "messenger" | "instagram"
+    messageId: string
+  }) => Promise<HydratedMetaMessage | null>
   recordInbound: typeof recordChannelInboundMessage
   recordEcho: typeof recordChannelEchoMessage
   applyReceipt: typeof applyChannelReceiptWatermark
@@ -49,6 +81,272 @@ export type MessengerInboundDeps = {
     recordUnmatchedComment?: typeof recordUnmatchedCommentCapture
     markCaptureReplied?: typeof markLiveCaptureReplied
     createNotification?: typeof createNotificationsForStore
+  }
+}
+
+type StoredAttachmentEntry = {
+  objectKey: string
+  mimeType: string
+  byteSize: number
+  providerMediaId?: string | null
+}
+
+function extractSafeContentMetadata(
+  providerMetadata: Record<string, unknown>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const keys = [
+    "storyMention",
+    "storyReply",
+    "isSticker",
+    "stickerId",
+    "sharedAttachment",
+    "attachmentKind",
+    "hasUnsupportedAttachment",
+    "isUnsupported",
+  ] as const
+  for (const key of keys) {
+    if (providerMetadata[key] !== undefined) {
+      out[key] = providerMetadata[key]
+    }
+  }
+  return out
+}
+
+async function downloadMetaMediaAttachments(input: {
+  storeId: string
+  rawAttachments: NormalizedAttachment[]
+  deps: MessengerInboundDeps
+  metadata: Record<string, unknown>
+}): Promise<{
+  attachments: StoredAttachmentEntry[]
+  hasImage: boolean
+  hasAudio: boolean
+}> {
+  const attachments: StoredAttachmentEntry[] = []
+  let hasImage = false
+  let hasAudio = false
+  let imageCount = 0
+  let audioCount = 0
+
+  for (const att of input.rawAttachments) {
+    if (att.kind === "image") {
+      if (!att.sourceUrl || imageCount >= MAX_INBOUND_MEDIA_PER_MESSAGE) {
+        if (!att.sourceUrl) {
+          input.metadata.attachmentKind ??= "image"
+        }
+        continue
+      }
+      imageCount += 1
+      try {
+        const stored = await input.deps.downloadImage({
+          storeId: input.storeId,
+          url: att.sourceUrl,
+        })
+        attachments.push({
+          objectKey: stored.objectKey,
+          mimeType: stored.mimeType,
+          byteSize: stored.byteSize,
+          providerMediaId: att.externalMediaId,
+        })
+        hasImage = true
+      } catch (error) {
+        if (error instanceof UnrecoverableError) {
+          input.metadata.attachmentDownloadFailed = true
+          input.metadata.attachmentKind ??= "image"
+          continue
+        }
+        throw error
+      }
+      continue
+    }
+
+    if (att.kind === "audio") {
+      if (
+        !att.sourceUrl ||
+        !input.deps.downloadAudio ||
+        audioCount >= MAX_INBOUND_MEDIA_PER_MESSAGE
+      ) {
+        input.metadata.attachmentKind ??= "audio"
+        continue
+      }
+      audioCount += 1
+      try {
+        const stored = await input.deps.downloadAudio({
+          storeId: input.storeId,
+          url: att.sourceUrl,
+        })
+        attachments.push({
+          objectKey: stored.objectKey,
+          mimeType: stored.mimeType,
+          byteSize: stored.byteSize,
+          providerMediaId: att.externalMediaId,
+        })
+        hasAudio = true
+      } catch (error) {
+        if (error instanceof UnrecoverableError) {
+          input.metadata.attachmentDownloadFailed = true
+          input.metadata.attachmentKind ??= "audio"
+          continue
+        }
+        throw error
+      }
+      continue
+    }
+
+    if (att.kind === "video" || att.kind === "file") {
+      input.metadata.attachmentKind ??= att.kind
+      if (att.filename && !input.metadata.attachmentFilename) {
+        input.metadata.attachmentFilename = att.filename
+      }
+    }
+  }
+
+  return { attachments, hasImage, hasAudio }
+}
+
+function resolveStoredMessageType(input: {
+  hasImage: boolean
+  hasAudio: boolean
+  rawAttachments: NormalizedAttachment[]
+  metadata: Record<string, unknown>
+}): MessageType {
+  if (input.hasAudio && !input.hasImage) return "audio"
+  if (input.hasImage) return "image"
+  if (
+    input.rawAttachments.some((att) => att.kind === "audio") ||
+    input.metadata.attachmentKind === "audio"
+  ) {
+    return "audio"
+  }
+  if (
+    input.rawAttachments.some((att) => att.kind === "image") ||
+    input.metadata.attachmentKind === "image"
+  ) {
+    return "image"
+  }
+  return "text"
+}
+
+function mergeHydratedMetaMessage(input: {
+  hydrated: HydratedMetaMessage | null
+  effectiveText: string | null
+  rawAttachments: NormalizedAttachment[]
+  metadata: Record<string, unknown>
+}): {
+  effectiveText: string | null
+  rawAttachments: NormalizedAttachment[]
+} {
+  const { hydrated, metadata } = input
+  if (!hydrated) {
+    return {
+      effectiveText: input.effectiveText,
+      rawAttachments: input.rawAttachments,
+    }
+  }
+  let effectiveText = input.effectiveText
+  const rawAttachments = [...input.rawAttachments]
+
+  if (!effectiveText && hydrated.text) {
+    effectiveText = hydrated.text
+  }
+  if (rawAttachments.length === 0 && hydrated.attachments.length > 0) {
+    rawAttachments.push(...hydrated.attachments)
+  }
+  if (hydrated.stickerUrl) {
+    metadata.isSticker = true
+  }
+  if (hydrated.sharedAttachment && !metadata.sharedAttachment) {
+    metadata.sharedAttachment = {
+      kind: "share",
+      title: hydrated.sharedAttachment.title,
+      url: hydrated.sharedAttachment.url,
+    }
+    metadata.attachmentKind ??= "share"
+  }
+  metadata.hydratedFromGraph = true
+  return { effectiveText, rawAttachments }
+}
+
+async function resolveInboundActorPatch(input: {
+  storeId: string
+  provider: NormalizedChannelEvent["provider"]
+  externalUserId: string | null
+  baseActor?: {
+    displayName?: string | null
+    firstName?: string | null
+    lastName?: string | null
+    username?: string | null
+    avatarUrl?: string | null
+    locale?: string | null
+  }
+  hydratedCustomerName?: string | null
+  deps: MessengerInboundDeps
+}): Promise<ResolvedWorkerMetaActor | undefined> {
+  const base = input.baseActor
+  let resolved: ResolvedWorkerMetaActor | null = null
+
+  if (
+    input.deps.resolveProfile &&
+    (input.provider === "messenger" || input.provider === "instagram") &&
+    input.externalUserId
+  ) {
+    resolved = await input.deps
+      .resolveProfile({
+        storeId: input.storeId,
+        provider: input.provider,
+        externalUserId: input.externalUserId,
+      })
+      .catch(() => null)
+  }
+
+  const fallbackFromHydrated =
+    !resolved?.displayName &&
+    !resolved?.firstName &&
+    !base?.displayName &&
+    !base?.firstName &&
+    input.hydratedCustomerName
+      ? splitDisplayName(input.hydratedCustomerName)
+      : null
+
+  const displayName =
+    resolved?.displayName ??
+    base?.displayName ??
+    fallbackFromHydrated?.displayName ??
+    null
+  const firstName =
+    resolved?.firstName ??
+    base?.firstName ??
+    fallbackFromHydrated?.firstName ??
+    null
+  const lastName =
+    resolved?.lastName ??
+    base?.lastName ??
+    fallbackFromHydrated?.lastName ??
+    null
+  const username = resolved?.username ?? base?.username ?? null
+  const avatarUrl = resolved?.avatarUrl ?? base?.avatarUrl ?? null
+  const locale = resolved?.locale ?? base?.locale ?? null
+
+  if (
+    !base &&
+    !displayName &&
+    !firstName &&
+    !lastName &&
+    !username &&
+    !avatarUrl &&
+    !locale
+  ) {
+    return undefined
+  }
+
+  return {
+    displayName,
+    firstName,
+    lastName,
+    ...(username ? { username } : {}),
+    ...(avatarUrl ? { avatarUrl } : {}),
+    ...(locale ? { locale } : {}),
   }
 }
 
@@ -109,36 +407,58 @@ export async function processNormalizedMessengerEvents(
   let insertedMessages = 0
   for (const event of normalized) {
     if (event.kind === "message") {
-      const attachments: Array<{
-        objectKey: string
-        mimeType: string
-        byteSize: number
-        providerMediaId?: string | null
-      }> = []
+      const messageMetadata = extractSafeContentMetadata(event.providerMetadata)
+      let effectiveText = event.text
+      let rawAttachments = [...event.attachments]
+      let hydratedCustomerName: string | null = null
 
-      const firstImg = event.attachments.find(
-        (att) => att.kind === "image" && Boolean(att.sourceUrl)
-      )
-      if (firstImg?.sourceUrl) {
-        const stored = await deps.downloadImage({
+      if (
+        effectiveText === null &&
+        rawAttachments.length === 0 &&
+        event.externalMessageId &&
+        deps.hydrateMessage &&
+        (event.provider === "messenger" || event.provider === "instagram")
+      ) {
+        const hydrated = await deps
+          .hydrateMessage({
+            provider: event.provider,
+            messageId: event.externalMessageId,
+          })
+          .catch(() => null)
+        hydratedCustomerName = hydrated?.customerName ?? null
+        const merged = mergeHydratedMetaMessage({
+          hydrated,
+          effectiveText,
+          rawAttachments,
+          metadata: messageMetadata,
+        })
+        effectiveText = merged.effectiveText
+        rawAttachments = merged.rawAttachments
+      }
+
+      const { attachments, hasImage, hasAudio } =
+        await downloadMetaMediaAttachments({
           storeId: event.storeId,
-          url: firstImg.sourceUrl,
+          rawAttachments,
+          deps,
+          metadata: messageMetadata,
         })
-        attachments.push({
-          objectKey: stored.objectKey,
-          mimeType: stored.mimeType,
-          byteSize: stored.byteSize,
-          providerMediaId: firstImg.externalMediaId,
-        })
-      }
 
-      const messageMetadata: Record<string, unknown> = {}
-      if (event.providerMetadata.storyMention) {
-        messageMetadata.storyMention = event.providerMetadata.storyMention
-      }
-      if (event.providerMetadata.storyReply) {
-        messageMetadata.storyReply = event.providerMetadata.storyReply
-      }
+      const storedType = resolveStoredMessageType({
+        hasImage,
+        hasAudio,
+        rawAttachments,
+        metadata: messageMetadata,
+      })
+
+      const actor = await resolveInboundActorPatch({
+        storeId: event.storeId,
+        provider: event.provider,
+        externalUserId: event.actor.externalUserId,
+        baseActor: event.actor,
+        hydratedCustomerName,
+        deps,
+      })
 
       const recorded = await deps.recordInbound({
         storeId: event.storeId,
@@ -147,15 +467,15 @@ export async function processNormalizedMessengerEvents(
         externalThreadId: event.externalThreadId,
         externalUserId: event.actor.externalUserId,
         providerMessageId: event.externalMessageId,
-        type: attachments.length > 0 ? "image" : "text",
-        body: event.text,
+        type: storedType,
+        body: effectiveText,
         ...(Object.keys(messageMetadata).length > 0
           ? { metadata: messageMetadata }
           : {}),
         providerEventAt: event.providerEventAt
           ? new Date(event.providerEventAt)
           : null,
-        actor: {
+        actor: actor ?? {
           displayName: event.actor.displayName,
           firstName: event.actor.firstName,
           lastName: event.actor.lastName,
@@ -179,7 +499,7 @@ export async function processNormalizedMessengerEvents(
         if (deps.handleCommerce || deps.commerceDeps) {
           await (deps.handleCommerce ?? maybeHandleMessengerCommerceTrigger)({
             storeId: event.storeId,
-            text: event.text,
+            text: effectiveText,
             conversation: recorded.conversation,
             message: recorded.message,
             deps: deps.commerceDeps!,
@@ -191,6 +511,13 @@ export async function processNormalizedMessengerEvents(
 
     if (event.kind === "postback") {
       const body = event.title?.trim() || event.payload || "[Button tap]"
+      const actor = await resolveInboundActorPatch({
+        storeId: event.storeId,
+        provider: event.provider,
+        externalUserId: event.actor.externalUserId,
+        baseActor: event.actor,
+        deps,
+      })
       const recorded = await deps.recordInbound({
         storeId: event.storeId,
         connectionId: event.connectionId,
@@ -207,7 +534,7 @@ export async function processNormalizedMessengerEvents(
         providerEventAt: event.providerEventAt
           ? new Date(event.providerEventAt)
           : null,
-        actor: {
+        actor: actor ?? {
           displayName: event.actor.displayName,
           firstName: event.actor.firstName,
           lastName: event.actor.lastName,
@@ -249,6 +576,69 @@ export async function processNormalizedMessengerEvents(
         typeof event.providerMetadata.hbMsgId === "string"
           ? event.providerMetadata.hbMsgId
           : null
+
+      let effectiveText = event.text
+      let storedType: MessageType =
+        event.messageKind === "image"
+          ? "image"
+          : event.messageKind === "audio"
+            ? "audio"
+            : "text"
+      const messageMetadata = extractSafeContentMetadata(event.providerMetadata)
+      let attachments: StoredAttachmentEntry[] = []
+      let actor: ResolvedWorkerMetaActor | undefined
+
+      if (!reconcileMessageId) {
+        let rawAttachments = [...event.attachments]
+        let hydratedCustomerName: string | null = null
+
+        if (
+          effectiveText === null &&
+          rawAttachments.length === 0 &&
+          event.externalMessageId &&
+          deps.hydrateMessage &&
+          (event.provider === "messenger" || event.provider === "instagram")
+        ) {
+          const hydrated = await deps
+            .hydrateMessage({
+              provider: event.provider,
+              messageId: event.externalMessageId,
+            })
+            .catch(() => null)
+          hydratedCustomerName = hydrated?.customerName ?? null
+          const merged = mergeHydratedMetaMessage({
+            hydrated,
+            effectiveText,
+            rawAttachments,
+            metadata: messageMetadata,
+          })
+          effectiveText = merged.effectiveText
+          rawAttachments = merged.rawAttachments
+        }
+
+        const downloaded = await downloadMetaMediaAttachments({
+          storeId: event.storeId,
+          rawAttachments,
+          deps,
+          metadata: messageMetadata,
+        })
+        attachments = downloaded.attachments
+        storedType = resolveStoredMessageType({
+          hasImage: downloaded.hasImage,
+          hasAudio: downloaded.hasAudio,
+          rawAttachments,
+          metadata: messageMetadata,
+        })
+
+        actor = await resolveInboundActorPatch({
+          storeId: event.storeId,
+          provider: event.provider,
+          externalUserId: event.externalRecipientId,
+          hydratedCustomerName,
+          deps,
+        })
+      }
+
       const recorded = await deps.recordEcho({
         storeId: event.storeId,
         connectionId: event.connectionId,
@@ -256,12 +646,17 @@ export async function processNormalizedMessengerEvents(
         externalThreadId: event.externalThreadId,
         externalUserId: event.externalRecipientId,
         providerMessageId: event.externalMessageId,
-        type: event.messageKind === "image" ? "image" : "text",
-        body: event.text,
+        type: storedType,
+        body: effectiveText,
+        ...(Object.keys(messageMetadata).length > 0
+          ? { metadata: messageMetadata }
+          : {}),
         providerEventAt: event.providerEventAt
           ? new Date(event.providerEventAt)
           : null,
         reconcileMessageId,
+        ...(actor ? { actor } : {}),
+        ...(attachments.length > 0 ? { attachments } : {}),
       })
       if (recorded?.reconciled) {
         await deps.publishFrame(event.storeId, {
