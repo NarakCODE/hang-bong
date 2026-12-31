@@ -1,5 +1,33 @@
 {$API_DOMAIN:localhost} {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>X-Telegram-Bot-Api-Secret-Token delete
+				request>uri query {
+					replace token REDACTED
+					replace ticket REDACTED
+					replace code REDACTED
+					replace secret REDACTED
+					replace access_token REDACTED
+					replace password REDACTED
+				}
+			}
+		}
+	}
+
+	# Reject known sensitive-file, dotfile, and CMS/PHP scanner probes at the proxy edge
+	# while preserving /.well-known/* (used by ACME and MCP OAuth discovery).
+	@blocked_probes {
+		path_regexp blocked_probes `(?i)(?:^|.*/)(?:\.env(?:[._-].*)?$|\.(?:git|svn|hg|bzr|htaccess|htpasswd|ds_store|aws|ssh|npmrc|yarnrc|dockerignore|gitignore)(?:/|$)|(?:wp-login\.php|wp-admin|wp-content|wp-includes|wp-config\.php|xmlrpc\.php|phpmyadmin|pma|adminer|phpinfo\.php|cgi-bin)(?:/|$))|\.(?:php|phtml|phar|asp|aspx|jsp|cgi|sql|bak|swp|swo|pem|key)$`
+	}
+	respond @blocked_probes 403
+
 	reverse_proxy api:4000 {
 		flush_interval -1
 	}
 }
+
