@@ -15,13 +15,13 @@
   "devDependencies": {
     "@workspace/eslint-config": "workspace:*",
     "@workspace/typescript-config": "workspace:*",
-    "oxlint": "^1.98.0",
-    "prettier": "^3.10.1",
+    "oxlint": "^1.100.0",
+    "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "stylelint": "^18.2.0",
+    "stylelint": "^18.3.0",
     "systomic": "^0.6.0",
-    "turbo": "^2.11.11",
-    "typescript": "^5"
+    "turbo": "^2.11.17",
+    "typescript": "^7"
   },
   "packageManager": "pnpm@11.25.0",
   "engines": {
