@@ -182,6 +182,14 @@ services:
       - "traefik.http.routers.hangbong-api.service=hangbong-api"
       - "traefik.http.services.hangbong-api.loadbalancer.server.port=4000"
       - "traefik.http.services.hangbong-api.loadbalancer.responseforwarding.flushinterval=-1ms"
+      - "traefik.http.middlewares.hangbong-deny-probes.ipallowlist.sourcerange=127.0.0.1/32"
+      - "traefik.http.routers.hangbong-api-block-probes.rule=Host(`${API_DOMAIN:-api.example.com}`) && PathRegexp(`(?i)(?:^|.*/)(?:\\.env(?:[._-].*)?$|\\.(?:git|svn|hg|bzr|htaccess|htpasswd|ds_store|aws|ssh|npmrc|yarnrc|dockerignore|gitignore)(?:/|$)|(?:wp-login\\.php|wp-admin|wp-content|wp-includes|wp-config\\.php|xmlrpc\\.php|phpmyadmin|pma|adminer|phpinfo\\.php|cgi-bin)(?:/|$))|\\.(?:php|phtml|phar|asp|aspx|jsp|cgi|sql|bak|swp|swo|pem|key)$`)"
+      - "traefik.http.routers.hangbong-api-block-probes.priority=100"
+      - "traefik.http.routers.hangbong-api-block-probes.entrypoints=websecure"
+      - "traefik.http.routers.hangbong-api-block-probes.tls=true"
+      - "traefik.http.routers.hangbong-api-block-probes.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.hangbong-api-block-probes.middlewares=hangbong-deny-probes"
+      - "traefik.http.routers.hangbong-api-block-probes.service=hangbong-api"
     deploy:
       resources:
         limits:
