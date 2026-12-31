@@ -4,6 +4,7 @@ import { describe, it } from "node:test"
 import {
   SecurityMonitor,
   formatSecurityAlertHtml,
+  isSensitiveProbePath,
   sanitizeRoutePath,
   scrubSecurityText,
 } from "../../src/lib/security-alerts-pure.js"
@@ -294,4 +295,121 @@ describe("security-alerts", () => {
     assert.ok(registerHtml.includes("telegram=@bob_shop"))
     assert.ok(registerHtml.includes("status=pending"))
   })
+
+  it("matches sensitive probe paths while preserving .well-known and legitimate API routes", () => {
+    const blocked = [
+      "/.env",
+      "/laravel5/.env",
+      "/v1/.env.production",
+      "/%2eenv",
+      "/.git/config",
+      "/app/.git/HEAD",
+      "/.htaccess",
+      "/wp-login.php",
+      "/wp-admin/install.php",
+      "/backup.sql",
+      "/certs/server.key",
+      "/phpinfo.php?x=1",
+    ]
+    for (const path of blocked) {
+      assert.equal(isSensitiveProbePath(path), true, `expected blocked: ${path}`)
+    }
+
+    const allowed = [
+      "/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-protected-resource/mcp",
+      "/.well-known/acme-challenge/token123",
+      "/health",
+      "/ready",
+      "/api/v1/auth/login",
+      "/api/v1/stores/123/products",
+      "/media/store-1/photo.webp",
+      "/v1/environment",
+    ]
+    for (const path of allowed) {
+      assert.equal(isSensitiveProbePath(path), false, `expected allowed: ${path}`)
+    }
+  })
+
+  it("alerts critically on unexpected 2xx responses to sensitive paths and detects distributed scans", () => {
+    const monitor = new SecurityMonitor({
+      serviceEnv: "production",
+      notFoundSpikeThreshold: 10,
+      distributedScanIpThreshold: 3,
+      distributedScanRequestThreshold: 6,
+    })
+    const now = 1_700_000_300_000
+
+    const normalOk = monitor.recordHttpSample({
+      method: "GET",
+      route: "/api/v1/health",
+      statusCode: 200,
+      ip: "203.0.113.1",
+      nowMs: now,
+    })
+    assert.equal(normalOk.alerts.length, 0)
+
+    const suspiciousOk = monitor.recordHttpSample({
+      method: "GET",
+      route: "/laravel5/.env",
+      statusCode: 200,
+      ip: "34.154.191.168",
+      requestId: "req-env-200",
+      nowMs: now + 10,
+    })
+    assert.equal(suspiciousOk.auditLog?.event, "suspicious_sensitive_access")
+    assert.equal(suspiciousOk.alerts.length, 1)
+    assert.equal(suspiciousOk.alerts[0]?.kind, "suspicious_sensitive_access")
+    assert.equal(suspiciousOk.alerts[0]?.severity, "critical")
+
+    // Distributed scan across 3 distinct IPs with 6 mixed 404 and blocked-probe 403 hits
+    let distributedAlert = null
+    const ips = ["198.51.100.10", "198.51.100.11", "198.51.100.12"]
+    for (let i = 0; i < 6; i += 1) {
+      const res = monitor.recordHttpSample({
+        method: "GET",
+        route: i % 2 === 0 ? `/v${i}/.env` : `/scan-${i}`,
+        statusCode: i % 2 === 0 ? 403 : 404,
+        ip: ips[i % ips.length]!,
+        nowMs: now + 100 + i * 10,
+      })
+      if (res.alerts.length > 0) {
+        distributedAlert = res.alerts[0]
+      }
+    }
+    assert.ok(distributedAlert)
+    assert.equal(distributedAlert.kind, "distributed_scan_spike")
+    assert.ok(distributedAlert.details.includes("unique_ips=3"))
+  })
+
+  it("rate-limits repeated unmatched routes per IP and rejects sensitive probes with 403", async () => {
+    const { default: Fastify } = await import("fastify")
+    const { default: rateLimit } = await import("@fastify/rate-limit")
+    const { ERROR_CODES } = await import("@hangbong/contracts")
+    const { registerNotFoundSecurityHandler } = await import(
+      "../../src/middleware/not-found.js"
+    )
+
+    const app = Fastify()
+    await app.register(rateLimit, { max: 300, timeWindow: "1 minute" })
+    registerNotFoundSecurityHandler(app, { max: 3, timeWindow: "1 minute" })
+
+    const r1 = await app.inject({ method: "GET", url: "/laravel5/.env" })
+    assert.equal(r1.statusCode, 403)
+    assert.equal(r1.json().error.code, ERROR_CODES.FORBIDDEN)
+
+    const r2 = await app.inject({ method: "GET", url: "/v1/.env" })
+    assert.equal(r2.statusCode, 403)
+
+    const r3 = await app.inject({ method: "GET", url: "/does-not-exist" })
+    assert.equal(r3.statusCode, 404)
+    assert.equal(r3.json().error.code, ERROR_CODES.NOT_FOUND)
+
+    // 4th unmatched request from the same IP across distinct paths must be throttled with 429
+    const r4 = await app.inject({ method: "GET", url: "/v2/.env" })
+    assert.equal(r4.statusCode, 429)
+
+    await app.close()
+  })
 })
+

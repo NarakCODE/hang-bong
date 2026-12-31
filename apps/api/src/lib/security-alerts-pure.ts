@@ -6,6 +6,8 @@ export type SecurityAlertKind =
   | "ddos_flood_surge"
   | "rate_limit_burst"
   | "not_found_scan_spike"
+  | "distributed_scan_spike"
+  | "suspicious_sensitive_access"
   | "auth_bruteforce_spike"
   | "webhook_unauthorized_spike"
   | "server_error_spike"
@@ -75,6 +77,8 @@ export interface SecurityMonitorOptions {
   globalRateLimitSurgeThreshold?: number
   ipRateLimitBurstThreshold?: number
   notFoundSpikeThreshold?: number
+  distributedScanIpThreshold?: number
+  distributedScanRequestThreshold?: number
   authFailureIpThreshold?: number
   authFailureGlobalThreshold?: number
   webhookUnauthorizedThreshold?: number
@@ -86,6 +90,7 @@ interface WindowCounter {
   count: number
   routes: Map<string, number>
   ips: Map<string, number>
+  uniqueIps: Set<string>
 }
 
 const DEFAULT_WINDOW_MS = 60_000
@@ -194,6 +199,21 @@ function formatTopEntries(map: Map<string, number>, limit = 3): string {
   return sorted.map(([k, count]) => `${k} (${count})`).join(", ")
 }
 
+const SENSITIVE_PROBE_PATH_RE =
+  /(?:^|\/)(?:\.env(?:[._-][^/]*)?$|\.(?:git|svn|hg|bzr|htaccess|htpasswd|ds_store|aws|ssh|npmrc|yarnrc|dockerignore|gitignore)(?:\/|$)|(?:wp-login\.php|wp-admin|wp-content|wp-includes|wp-config\.php|xmlrpc\.php|phpmyadmin|pma|adminer|phpinfo\.php|cgi-bin)(?:\/|$))|\.(?:php|phtml|phar|asp|aspx|jsp|cgi|sql|bak|swp|swo|pem|key)$/i
+
+export function isSensitiveProbePath(rawPath: string): boolean {
+  const pathOnly = (rawPath.split("?")[0]?.split("#")[0] ?? "").trim()
+  if (!pathOnly) return false
+  let normalized = pathOnly
+  try {
+    normalized = decodeURIComponent(pathOnly)
+  } catch {
+    // Keep raw path if percent-encoding is malformed
+  }
+  return SENSITIVE_PROBE_PATH_RE.test(normalized)
+}
+
 function isAuthOrAdminRoute(route: string): boolean {
   return (
     route.startsWith("/api/v1/auth/") ||
@@ -219,6 +239,8 @@ export class SecurityMonitor {
   private readonly globalRateLimitSurgeThreshold: number
   private readonly ipRateLimitBurstThreshold: number
   private readonly notFoundSpikeThreshold: number
+  private readonly distributedScanIpThreshold: number
+  private readonly distributedScanRequestThreshold: number
   private readonly authFailureIpThreshold: number
   private readonly authFailureGlobalThreshold: number
   private readonly webhookUnauthorizedThreshold: number
@@ -239,6 +261,9 @@ export class SecurityMonitor {
       options.globalRateLimitSurgeThreshold ?? 50
     this.ipRateLimitBurstThreshold = options.ipRateLimitBurstThreshold ?? 5
     this.notFoundSpikeThreshold = options.notFoundSpikeThreshold ?? 100
+    this.distributedScanIpThreshold = options.distributedScanIpThreshold ?? 5
+    this.distributedScanRequestThreshold =
+      options.distributedScanRequestThreshold ?? 25
     this.authFailureIpThreshold = options.authFailureIpThreshold ?? 10
     this.authFailureGlobalThreshold =
       options.authFailureGlobalThreshold ?? 25
@@ -264,12 +289,16 @@ export class SecurityMonitor {
         count: 0,
         routes: new Map(),
         ips: new Map(),
+        uniqueIps: new Set(),
       }
       this.windows.set(bucketKey, entry)
     }
     entry.count += 1
     incrementMapCapped(entry.routes, route, 12)
     incrementMapCapped(entry.ips, ip, 12)
+    if (entry.uniqueIps.size < 256) {
+      entry.uniqueIps.add(ip)
+    }
     return entry
   }
 
@@ -397,9 +426,83 @@ export class SecurityMonitor {
       }
     }
 
-    if (status === 404) {
+    if (status >= 200 && status < 300 && isSensitiveProbePath(route)) {
+      auditLog = {
+        scope: "security-audit",
+        event: "suspicious_sensitive_access",
+        method,
+        route,
+        statusCode: status,
+        ip,
+        requestId: sample.requestId,
+      }
+      if (this.canEmit(`sensitive_2xx:${route}`, nowMs)) {
+        alerts.push(
+          this.buildAlert({
+            kind: "suspicious_sensitive_access",
+            severity: "critical",
+            title: "Suspicious 2xx Response on Sensitive Path",
+            message: `${method} ${route} returned HTTP ${status} to ${ip}`,
+            details: [
+              `ip=${ip}`,
+              `route=${route}`,
+              `status=${status}`,
+              ...(sample.requestId ? [`req=${sample.requestId}`] : []),
+            ],
+            dedupeKey: `sensitive_2xx:${route}`,
+            nowMs,
+          })
+        )
+      }
+    }
+
+    const isSensitiveBlockedProbe =
+      status === 403 && isSensitiveProbePath(route)
+
+    if (status === 404 || isSensitiveBlockedProbe) {
+      if (isSensitiveBlockedProbe) {
+        auditLog = {
+          scope: "security-audit",
+          event: "sensitive_probe_blocked",
+          method,
+          route,
+          statusCode: status,
+          ip,
+          requestId: sample.requestId,
+        }
+      }
       const global404 = this.bumpWindow("global:404", nowMs, route, ip)
       if (
+        global404.uniqueIps.size >= this.distributedScanIpThreshold &&
+        global404.count >= this.distributedScanRequestThreshold &&
+        this.canEmit("global:distributed_scan", nowMs)
+      ) {
+        auditLog = {
+          scope: "security-audit",
+          event: "distributed_scan_spike",
+          count: global404.count,
+          uniqueIps: global404.uniqueIps.size,
+          method,
+          route,
+          ip,
+          requestId: sample.requestId,
+        }
+        alerts.push(
+          this.buildAlert({
+            kind: "distributed_scan_spike",
+            severity: "warning",
+            title: "Distributed Route Scan Detected",
+            message: `${global404.count} unmatched/probe requests from ${global404.uniqueIps.size} IPs in ${Math.round(this.windowMs / 1000)}s`,
+            details: [
+              `unique_ips=${global404.uniqueIps.size}`,
+              `top_routes=${formatTopEntries(global404.routes)}`,
+              `top_ips=${formatTopEntries(global404.ips)}`,
+            ],
+            dedupeKey: "global:distributed_scan",
+            nowMs,
+          })
+        )
+      } else if (
         global404.count >= this.notFoundSpikeThreshold &&
         this.canEmit("global:404_spike", nowMs)
       ) {
@@ -407,6 +510,7 @@ export class SecurityMonitor {
           scope: "security-audit",
           event: "not_found_scan_spike",
           count: global404.count,
+          uniqueIps: global404.uniqueIps.size,
           method,
           route,
           ip,
@@ -419,6 +523,7 @@ export class SecurityMonitor {
             title: "404 Route Scan / Flood Spike",
             message: `${global404.count} unmatched 404 requests in ${Math.round(this.windowMs / 1000)}s`,
             details: [
+              `unique_ips=${global404.uniqueIps.size}`,
               `top_routes=${formatTopEntries(global404.routes)}`,
               `top_ips=${formatTopEntries(global404.ips)}`,
             ],
@@ -460,7 +565,11 @@ export class SecurityMonitor {
           })
         )
       }
-    } else if ((status === 401 || status === 403) && isAuthOrAdminRoute(route)) {
+    } else if (
+      (status === 401 || status === 403) &&
+      !isSensitiveBlockedProbe &&
+      isAuthOrAdminRoute(route)
+    ) {
       auditLog = {
         scope: "security-audit",
         event: "auth_access_denied",
@@ -485,6 +594,7 @@ export class SecurityMonitor {
             title: "Auth / Admin Brute-Force Surge",
             message: `${globalAuth.count} auth/admin failures (401/403) in ${Math.round(this.windowMs / 1000)}s`,
             details: [
+              `unique_ips=${globalAuth.uniqueIps.size}`,
               `top_routes=${formatTopEntries(globalAuth.routes)}`,
               `top_ips=${formatTopEntries(globalAuth.ips)}`,
             ],

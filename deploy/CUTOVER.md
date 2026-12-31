@@ -208,3 +208,37 @@ Add the bucket under **Settings -> S3 Destinations** (region `auto`), then in th
 1. **GHCR VPS Compose + Vercel**: Run **Actions -> Rollback Environment** in GitHub (`.github/workflows/rollback.yml`) with the previous healthy `target_sha` / `@sha256:...` digest to redeploy `api` & `worker` on the VPS and roll back Vercel.
 2. **Dokploy Compose**: Redeploy the prior commit/image in Dokploy and run `vercel rollback` (or promote the previous Vercel deployment).
 3. **Database**: Drizzle never runs destructive down-migrations automatically; prefer a forward-fix migration or restore from your R2 `pg_dump` backup while `worker` and `api` are stopped.
+
+---
+
+## 8. Security Hardening & Incident Response
+
+### 8.1 Protect the origin server (VPS firewall)
+- Allow only ports `22` (SSH), `80` (HTTP/ACME), and `443` (HTTPS) publicly. Never publish Postgres (`5432`), Redis (`6379`), API (`4000`), or Dokploy (`3000`) to `0.0.0.0`.
+- Verify listening ports on the VPS:
+  ```bash
+  sudo ss -tulpn
+  sudo ufw status verbose
+  ```
+- If you ever switch `api.<mydomain>` from DNS-only to Cloudflare orange-cloud proxy, restrict VPS `80`/`443` ingress to Cloudflare IP ranges (or use Cloudflare Tunnel) and update Fastify `trustProxy` hop handling accordingly.
+
+### 8.2 Review production access logs
+`deploy/Caddyfile` emits JSON access logs to stdout (with `Authorization`, `Cookie`, `X-Telegram-Bot-Api-Secret-Token`, and sensitive query parameters redacted). Inspect requests from a suspicious IP (especially any unexpected `200` responses):
+```bash
+CADDY_CID=$(docker ps --filter "label=com.docker.compose.service=caddy" -q | head -n1)
+docker logs --since 1h "$CADDY_CID" 2>&1 | grep "<SUSPICIOUS_IP>"
+
+API_CID=$(docker ps --filter "label=com.docker.compose.service=api" -q | head -n1)
+docker logs --since 1h "$API_CID" 2>&1 | grep -E "security-audit|<SUSPICIOUS_IP>"
+```
+
+### 8.3 Temporarily block a suspicious IP
+Docker-published ports (`80`/`443`) bypass normal `ufw` `INPUT` rules, so block abusive IPs in the `DOCKER-USER` chain:
+```bash
+# Block
+sudo iptables -I DOCKER-USER 1 -s <SUSPICIOUS_IP> -j DROP
+
+# Unblock later
+sudo iptables -D DOCKER-USER -s <SUSPICIOUS_IP> -j DROP
+```
+
