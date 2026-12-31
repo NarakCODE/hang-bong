@@ -19,6 +19,7 @@ overrides:
   "brace-expansion@>=5.0.0 <5.0.11": ">=5.0.11"
   "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
   "react-native-svg>css-select": "7.0.0"
+  "ws@>=8.0.0 <8.23.4": ">=8.23.4"
 
 patchedDependencies:
   wobli@0.2.0: patches/wobli@0.2.0.patch
