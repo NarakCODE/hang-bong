@@ -411,5 +411,80 @@ describe("security-alerts", () => {
 
     await app.close()
   })
+
+  it("temporarily bans non-loopback IPs after repeated 404/probe hits while exempting loopback and /health", async () => {
+    const { default: Fastify } = await import("fastify")
+    const { default: rateLimit } = await import("@fastify/rate-limit")
+    const { ERROR_CODES } = await import("@hangbong/contracts")
+    const { registerNotFoundSecurityHandler } = await import(
+      "../../src/middleware/not-found.js"
+    )
+
+    const counts = new Map<string, number>()
+    const bans = new Map<string, number>()
+    const banStore = {
+      async getBanTtlSeconds(ip: string) {
+        return bans.get(ip) ?? 0
+      },
+      async recordNotFound(
+        ip: string,
+        opts: { windowSeconds: number; threshold: number; banTtlSeconds: number }
+      ) {
+        const next = (counts.get(ip) ?? 0) + 1
+        counts.set(ip, next)
+        if (next >= opts.threshold && !bans.has(ip)) {
+          bans.set(ip, opts.banTtlSeconds)
+          return { banned: true, count: next }
+        }
+        return { banned: false, count: next }
+      },
+    }
+
+    const app = Fastify()
+    await app.register(rateLimit, { max: 300, timeWindow: "1 minute" })
+    app.get("/health", async () => ({ ok: true }))
+    registerNotFoundSecurityHandler(app, {
+      max: 20,
+      timeWindow: "1 minute",
+      banStore,
+      banThreshold: 2,
+      banWindowSeconds: 60,
+      banTtlSeconds: 900,
+    })
+
+    const scannerIp = "54.92.195.208"
+    assert.equal(
+      (await app.inject({ method: "GET", url: "/crm/.env", remoteAddress: scannerIp })).statusCode,
+      403
+    )
+    assert.equal(
+      (await app.inject({ method: "GET", url: "/erp/.env", remoteAddress: scannerIp })).statusCode,
+      403
+    )
+    const blocked = await app.inject({
+      method: "GET",
+      url: "/anything",
+      remoteAddress: scannerIp,
+    })
+    assert.equal(blocked.statusCode, 429)
+    assert.equal(blocked.headers["retry-after"], "900")
+    assert.equal(blocked.json().error.code, ERROR_CODES.RATE_LIMITED)
+
+    // Health checks remain reachable even for a banned IP.
+    assert.equal(
+      (await app.inject({ method: "GET", url: "/health", remoteAddress: scannerIp })).statusCode,
+      200
+    )
+
+    // Loopback is never banned.
+    for (let i = 0; i < 4; i += 1) {
+      assert.equal(
+        (await app.inject({ method: "GET", url: `/miss-${i}`, remoteAddress: "127.0.0.1" })).statusCode,
+        404
+      )
+    }
+
+    await app.close()
+  })
 })
 

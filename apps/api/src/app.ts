@@ -42,7 +42,10 @@ import { parseAllowedOrigins } from "./lib/ws-hub-pure.js"
 import { wsHub } from "./lib/ws-hub.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
-import { registerNotFoundSecurityHandler } from "./middleware/not-found.js"
+import {
+  createRedisIpBanStore,
+  registerNotFoundSecurityHandler,
+} from "./middleware/not-found.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
 import { registerAuthRoutes } from "./modules/auth/routes.js"
 import { registerBillingRoutes } from "./modules/billing/routes.js"
@@ -292,7 +295,9 @@ export async function buildApp(options?: {
   })
   registerErrorHandler(app)
   registerIdempotencyPersistence(app)
-  registerNotFoundSecurityHandler(app)
+  registerNotFoundSecurityHandler(app, {
+    banStore: createRedisIpBanStore(redis),
+  })
 
   const mediaStorage = r2ConfigStatus()
   if (mediaStorage.status === "partial") {
