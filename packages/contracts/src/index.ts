@@ -203,6 +203,7 @@ export {
   patchStoreBodySchema,
   patchUiBodySchema,
   productBodySchema,
+  productImageUrlSchema,
   productListMetaSchema,
   productListQuerySchema,
   productPatchSchema,

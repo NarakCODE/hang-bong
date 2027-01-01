@@ -5,7 +5,10 @@ import {
   BYTES_PER_MB,
   PLAN_MEDIA_LIMITS,
   hasStorePermission,
+  isAllowedProductImageUrl,
   listStoreMediaQuerySchema,
+  productBodySchema,
+  productPatchSchema,
   resolveStoreMediaLimits,
 } from "@hangbong/contracts"
 
@@ -176,5 +179,61 @@ describe("store-media library pure helpers and contracts", () => {
       "my photo.png"
     )
     assert.equal(sanitizeMediaFilename("   ", "jpg"), "image.jpg")
+  })
+
+  it("validates external product image URLs as https-only while allowing local dev /media/ URLs", () => {
+    assert.equal(isAllowedProductImageUrl("https://cdn.example.com/a.jpg"), true)
+    assert.equal(
+      isAllowedProductImageUrl("http://127.0.0.1:4000/media/stores/s/a.jpg"),
+      true
+    )
+    assert.equal(
+      isAllowedProductImageUrl("http://localhost:4000/media/stores/s/a.jpg"),
+      true
+    )
+    assert.equal(isAllowedProductImageUrl("http://example.com/a.jpg"), false)
+    assert.equal(isAllowedProductImageUrl("javascript:alert(1)"), false)
+    assert.equal(
+      isAllowedProductImageUrl("data:image/png;base64,AAAA"),
+      false
+    )
+    assert.equal(
+      isAllowedProductImageUrl("https://user:pass@cdn.example.com/a.jpg"),
+      false
+    )
+    assert.equal(
+      isAllowedProductImageUrl(
+        "https://api.telegram.org/file/bot123456:ABCDefghijklmNOPqrstu/photos/1.jpg"
+      ),
+      false
+    )
+    assert.equal(
+      isAllowedProductImageUrl(`https://cdn.example.com/${"a".repeat(2000)}`),
+      false
+    )
+
+    const validBody = productBodySchema.safeParse({
+      name: "Matcha",
+      fulfillmentType: "physical",
+      imageUrl: " https://cdn.example.com/matcha.jpg ",
+      galleryUrls: ["https://cdn.example.com/matcha.jpg"],
+      variants: [{ title: "Default", sku: "M-1", priceMinor: 350 }],
+    })
+    assert.equal(validBody.success, true)
+    if (validBody.success) {
+      assert.equal(validBody.data.imageUrl, "https://cdn.example.com/matcha.jpg")
+    }
+
+    assert.equal(
+      productPatchSchema.safeParse({ imageUrl: "http://example.com/a.jpg" })
+        .success,
+      false
+    )
+    assert.equal(
+      productPatchSchema.safeParse({
+        galleryUrls: ["javascript:alert(1)"],
+      }).success,
+      false
+    )
   })
 })

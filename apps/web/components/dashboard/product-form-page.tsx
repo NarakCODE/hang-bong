@@ -16,6 +16,7 @@ import {
   RiFileCopy2Line,
   RiFileCopyLine,
   RiImageLine,
+  RiLink,
   RiSearchLine,
   RiSendPlane2Line,
   RiUpload2Line,
@@ -33,6 +34,7 @@ import { Select, SelectItem } from "@workspace/ui/components/base/select/select"
 import { NumberInput } from "@workspace/ui/components/base/input/number-input"
 import { Switch } from "@workspace/ui/components/base/switch/switch"
 import { ConfirmModal } from "@workspace/ui/components/base/modal/confirm-modal"
+import { Modal, ModalTrigger } from "@workspace/ui/components/base/modal/modal"
 import { cx } from "@workspace/ui/utils/cx"
 import { LabeledField } from "@workspace/ui/components/base/input/labeled-field"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
@@ -41,6 +43,7 @@ import { BarcodeScannerDialog } from "@/components/pos/barcode-scanner-dialog"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { toast } from "@/lib/toast"
 import { AdjustStockPopover } from "@/components/dashboard/adjust-stock-dialog"
+import { AddImageUrlModalContent } from "@/components/dashboard/add-image-url-dialog"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog"
@@ -250,6 +253,7 @@ export function ProductFormPage({
   const isCreate = mode === "create"
   const isReadOnly = !canEditCatalog
   const [mediaPickerOpen, setMediaPickerOpen] = React.useState(false)
+  const [addUrlOpen, setAddUrlOpen] = React.useState(false)
 
   const sortedCategories = React.useMemo(
     () => [...categories].sort((a, b) => a.order - b.order),
@@ -851,6 +855,31 @@ export function ProductFormPage({
       )
     },
     [persistDraftNow]
+  )
+
+  const handleAddImageUrls = React.useCallback(
+    (urls: string[]) => {
+      if (urls.length === 0) return
+      const nextImages = mergeSelectedMediaUrls(
+        latestRef.current.images,
+        urls,
+        10
+      )
+      const addedCount = nextImages.length - latestRef.current.images.length
+      if (addedCount <= 0) return
+      latestRef.current = { ...latestRef.current, images: nextImages }
+      skipNextPersistRef.current = true
+      setImages(nextImages)
+      persistDraftNow({ images: nextImages })
+      toast.success(
+        locale === "km"
+          ? `បានបន្ថែមរូបភាព ${addedCount} សន្លឹកពី URL`
+          : addedCount === 1
+            ? "Added 1 photo from URL"
+            : `Added ${addedCount} photos from URL`
+      )
+    },
+    [locale, persistDraftNow]
   )
 
   const processSelectedImageFiles = async (files: File[]) => {
@@ -1520,6 +1549,34 @@ export function ProductFormPage({
                     >
                       {locale === "km" ? "ជ្រើសពីបណ្ណាល័យ" : "Add media"}
                     </Button>
+                  ) : null}
+                  {canEditCatalog ? (
+                    <ModalTrigger
+                      isOpen={addUrlOpen}
+                      onOpenChange={setAddUrlOpen}
+                    >
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        leadingIcon={RiLink}
+                        type="button"
+                        disabled={uploadingImage || images.length >= 10}
+                      >
+                        {locale === "km" ? "បន្ថែម URL" : "Add URL"}
+                      </Button>
+                      <Modal size="md">
+                        {({ close }) => (
+                          <AddImageUrlModalContent
+                            locale={locale}
+                            storeId={activeStore.id}
+                            existingUrls={images}
+                            maxAdd={Math.max(0, 10 - images.length)}
+                            onClose={close}
+                            onAdd={handleAddImageUrls}
+                          />
+                        )}
+                      </Modal>
+                    </ModalTrigger>
                   ) : null}
                   <span className="shrink-0 text-body-2-medium text-text-tertiary tabular-nums">
                     {images.length} / 10

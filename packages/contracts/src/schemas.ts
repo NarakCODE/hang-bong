@@ -17,6 +17,11 @@ import {
   subscriptionBillingCycleSchema,
 } from "./billing.js"
 import { CURRENCIES } from "./money.js"
+import {
+  MAX_PRODUCT_IMAGES,
+  PRODUCT_IMAGE_URL_MAX_LENGTH,
+  isAllowedProductImageUrl,
+} from "./media.js"
 import { cursorQuerySchema, pageMetaSchema } from "./pagination.js"
 import { paymentConfigSchema } from "./payment-config.js"
 import { STORE_ROLES } from "./rbac.js"
@@ -301,6 +306,14 @@ export const variantInputSchema = z.object({
     .optional(),
 })
 
+export const productImageUrlSchema = z
+  .string()
+  .trim()
+  .max(PRODUCT_IMAGE_URL_MAX_LENGTH)
+  .refine(isAllowedProductImageUrl, {
+    message: "Image URL must be a valid https:// URL",
+  })
+
 export const productBodySchema = z.object({
   name: z.string().trim().min(1).max(120),
   nameKm: z.string().trim().max(120).default(""),
@@ -309,8 +322,8 @@ export const productBodySchema = z.object({
   fulfillmentType: fulfillmentTypeSchema,
   active: z.boolean().default(true),
   imageLabel: z.string().trim().max(80).default(""),
-  imageUrl: z.string().url().max(2000).nullable().optional(),
-  galleryUrls: z.array(z.string().url().max(2000)).max(10).optional(),
+  imageUrl: productImageUrlSchema.nullable().optional(),
+  galleryUrls: z.array(productImageUrlSchema).max(MAX_PRODUCT_IMAGES).optional(),
   postToChannel: z.boolean().optional(),
   variants: z.array(variantInputSchema).min(1).max(30),
 })
@@ -323,8 +336,8 @@ export const productPatchSchema = z.object({
   fulfillmentType: fulfillmentTypeSchema.optional(),
   active: z.boolean().optional(),
   imageLabel: z.string().trim().max(80).optional(),
-  imageUrl: z.string().url().max(2000).nullable().optional(),
-  galleryUrls: z.array(z.string().url().max(2000)).max(10).optional(),
+  imageUrl: productImageUrlSchema.nullable().optional(),
+  galleryUrls: z.array(productImageUrlSchema).max(MAX_PRODUCT_IMAGES).optional(),
   postToChannel: z.boolean().optional(),
   variants: z.array(variantInputSchema).min(1).max(30).optional(),
 })
