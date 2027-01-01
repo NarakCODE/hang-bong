@@ -2,7 +2,12 @@
 
 import * as React from "react"
 import NextImage from "next/image"
-import { RiAddLine } from "@remixicon/react"
+import {
+  RiAddLine,
+  RiArrowLeftSLine,
+  RiArrowRightSLine,
+  RiImageLine,
+} from "@remixicon/react"
 
 import { Chip } from "@workspace/ui/components/base/badges/chip"
 import { Button } from "@workspace/ui/components/base/buttons/button"
@@ -115,53 +120,165 @@ export function ProductDetailModal({
       : 0
 
   const carouselRef = React.useRef<HTMLDivElement | null>(null)
+  const thumbRefs = React.useRef<Array<HTMLButtonElement | null>>([])
   const safeImageIdxRef = React.useRef(safeImageIdx)
+  const programmaticTargetRef = React.useRef<number | null>(null)
+  const settleTimerRef = React.useRef<number | null>(null)
+  const [failedThumbs, setFailedThumbs] = React.useState<
+    Partial<Record<string, boolean>>
+  >({})
+
   React.useEffect(() => {
     safeImageIdxRef.current = safeImageIdx
   }, [safeImageIdx])
 
+  const clearProgrammaticTarget = React.useCallback(() => {
+    programmaticTargetRef.current = null
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current)
+      settleTimerRef.current = null
+    }
+  }, [])
+
+  React.useEffect(() => {
+    return () => {
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+      }
+    }
+  }, [])
+
   const scrollCarouselTo = React.useCallback(
-    (nextIdx: number) => {
-      onSelectImage(nextIdx)
+    (nextIdx: number, options?: { instant?: boolean }) => {
+      const maxIdx = Math.max(0, detailPhotos.length - 1)
+      const target = Math.max(0, Math.min(maxIdx, nextIdx))
+      safeImageIdxRef.current = target
+      onSelectImage(target)
+
       const el = carouselRef.current
       if (!el || el.clientWidth <= 0) return
+
       const prefersReduced =
         typeof window !== "undefined" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      const shouldInstant = Boolean(options?.instant || prefersReduced)
+      const isRtl =
+        typeof window !== "undefined" &&
+        window.getComputedStyle(el).direction === "rtl"
+      const left = (isRtl ? -target : target) * el.clientWidth
+
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = null
+      }
+      // Suppress intermediate onScroll updates/haptics during programmatic smooth scroll.
+      programmaticTargetRef.current = target
       el.scrollTo({
-        left: nextIdx * el.clientWidth,
-        behavior: prefersReduced ? "auto" : "smooth",
+        left,
+        behavior: shouldInstant ? "auto" : "smooth",
       })
+
+      settleTimerRef.current = window.setTimeout(
+        () => {
+          programmaticTargetRef.current = null
+          settleTimerRef.current = null
+        },
+        shouldInstant ? 50 : 450
+      )
     },
-    [onSelectImage]
+    [detailPhotos.length, onSelectImage]
   )
 
   const productId = product?.id
+  const photoCount = detailPhotos.length
   React.useEffect(() => {
-    const el = carouselRef.current
-    if (!el || !productId) return
-    if (el.clientWidth > 0) {
+    if (!productId) {
+      clearProgrammaticTarget()
+      return
+    }
+    // Drawer mounts asynchronously in a portal; wait one frame so clientWidth is measured.
+    const rafId = window.requestAnimationFrame(() => {
+      const el = carouselRef.current
+      if (!el || el.clientWidth <= 0) return
+      const isRtl = window.getComputedStyle(el).direction === "rtl"
+      const target = Math.max(
+        0,
+        Math.min(Math.max(0, photoCount - 1), safeImageIdxRef.current)
+      )
+      clearProgrammaticTarget()
       el.scrollTo({
-        left: safeImageIdxRef.current * el.clientWidth,
+        left: (isRtl ? -target : target) * el.clientWidth,
         behavior: "auto",
       })
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [productId, photoCount, clearProgrammaticTarget])
+
+  React.useEffect(() => {
+    const el = carouselRef.current
+    if (!el || !productId || photoCount <= 1) return
+    const handleScrollEnd = () => {
+      if (programmaticTargetRef.current !== null) {
+        clearProgrammaticTarget()
+      }
     }
-  }, [productId])
+    el.addEventListener("scrollend", handleScrollEnd)
+    return () => el.removeEventListener("scrollend", handleScrollEnd)
+  }, [productId, photoCount, clearProgrammaticTarget])
+
+  React.useEffect(() => {
+    if (!productId || photoCount <= 1) return
+    const thumb = thumbRefs.current[safeImageIdx]
+    if (!thumb) return
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    thumb.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: prefersReduced ? "auto" : "smooth",
+    })
+  }, [productId, photoCount, safeImageIdx])
 
   const handleCarouselScroll = () => {
     const el = carouselRef.current
-    if (!el || el.clientWidth <= 0 || detailPhotos.length <= 1) return
+    if (!product || !el || el.clientWidth <= 0 || detailPhotos.length <= 1) {
+      return
+    }
+    if (programmaticTargetRef.current !== null) return
     const nextIdx = Math.max(
       0,
       Math.min(
         detailPhotos.length - 1,
-        Math.round(el.scrollLeft / el.clientWidth)
+        Math.round(Math.abs(el.scrollLeft) / el.clientWidth)
       )
     )
     if (nextIdx !== safeImageIdxRef.current) {
       safeImageIdxRef.current = nextIdx
       triggerHaptic("selection")
       onSelectImage(nextIdx)
+    }
+  }
+
+  const handleCarouselKeyDown = (
+    event: React.KeyboardEvent<HTMLDivElement>
+  ) => {
+    if (detailPhotos.length <= 1) return
+    const isRtl =
+      carouselRef.current !== null &&
+      window.getComputedStyle(carouselRef.current).direction === "rtl"
+    if (event.key === "ArrowRight") {
+      event.preventDefault()
+      scrollCarouselTo(safeImageIdx + (isRtl ? -1 : 1), { instant: true })
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault()
+      scrollCarouselTo(safeImageIdx + (isRtl ? 1 : -1), { instant: true })
+    } else if (event.key === "Home") {
+      event.preventDefault()
+      scrollCarouselTo(0, { instant: true })
+    } else if (event.key === "End") {
+      event.preventDefault()
+      scrollCarouselTo(detailPhotos.length - 1, { instant: true })
     }
   }
 
@@ -202,62 +319,160 @@ export function ProductDetailModal({
           />
           <DrawerBody className="flex flex-col gap-5">
             {detailPhotos.length > 0 ? (
-              <div className="flex flex-col gap-2">
+              <div className="flex shrink-0 flex-col gap-2">
                 <div
-                  ref={carouselRef}
-                  onScroll={handleCarouselScroll}
-                  className="tma-rail snap-x snap-mandatory rounded-2xl bg-background-secondary-default"
+                  role="region"
+                  aria-roledescription="carousel"
+                  aria-label={`${renderedProduct.name} photos`}
+                  tabIndex={detailPhotos.length > 1 ? 0 : undefined}
+                  onKeyDown={handleCarouselKeyDown}
+                  className="group/carousel relative shrink-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                 >
-                  {detailPhotos.map((photoUrl, idx) => (
-                    <div
-                      key={`${photoUrl}-slide-${idx}`}
-                      className="aspect-square w-full shrink-0 snap-start snap-always"
-                    >
-                      <LightboxImage
-                        src={photoUrl}
-                        alt={`${renderedProduct.name} ${idx + 1}`}
-                        width={480}
-                        height={480}
-                        gallery={detailPhotos.map((url, galleryIdx) => ({
-                          src: url,
-                          alt: `${renderedProduct.name} ${galleryIdx + 1}`,
-                        }))}
-                        initialIndex={idx}
-                        buttonClassName="size-full"
-                        className="size-full object-cover"
-                      />
-                    </div>
-                  ))}
-                </div>
-                {detailPhotos.length > 1 ? (
-                  <div className="tma-rail gap-2 p-0.5">
-                    {detailPhotos.map((url, idx) => (
-                      <button
-                        key={`${url}-thumb-${idx}`}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic("selection")
-                          scrollCarouselTo(idx)
-                        }}
-                        aria-label={`View photo ${idx + 1} of ${detailPhotos.length}`}
-                        aria-pressed={idx === safeImageIdx}
-                        className={cx(
-                          "ease size-12 shrink-0 cursor-pointer overflow-hidden rounded-lg transition-opacity duration-150 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-                          idx === safeImageIdx
-                            ? "ring-2 ring-accent-500"
-                            : "opacity-70"
-                        )}
+                  <div
+                    ref={carouselRef}
+                    onScroll={handleCarouselScroll}
+                    onPointerDown={clearProgrammaticTarget}
+                    onTouchStart={clearProgrammaticTarget}
+                    onWheel={clearProgrammaticTarget}
+                    className="tma-rail snap-x snap-mandatory overflow-y-hidden rounded-2xl bg-background-secondary-default"
+                  >
+                    {detailPhotos.map((photoUrl, idx) => (
+                      <div
+                        key={`${photoUrl}-slide-${idx}`}
+                        role="group"
+                        aria-roledescription="slide"
+                        aria-label={`${idx + 1} of ${detailPhotos.length}`}
+                        className="aspect-square w-full shrink-0 snap-start snap-always"
                       >
-                        <NextImage
-                          src={url}
-                          alt=""
-                          width={48}
-                          height={48}
-                          unoptimized
+                        <LightboxImage
+                          src={photoUrl}
+                          alt={`${renderedProduct.name} ${idx + 1}`}
+                          width={480}
+                          height={480}
+                          gallery={detailPhotos.map((url, galleryIdx) => ({
+                            src: url,
+                            alt: `${renderedProduct.name} ${galleryIdx + 1}`,
+                          }))}
+                          initialIndex={idx}
+                          buttonClassName="size-full"
                           className="size-full object-cover"
                         />
-                      </button>
+                      </div>
                     ))}
+                  </div>
+
+                  {detailPhotos.length > 1 ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Previous photo"
+                        disabled={safeImageIdx <= 0}
+                        tabIndex={safeImageIdx <= 0 ? -1 : 0}
+                        onClick={() => {
+                          triggerHaptic("selection")
+                          scrollCarouselTo(safeImageIdx - 1)
+                        }}
+                        className={cx(
+                          "absolute start-2 top-1/2 z-10 hidden size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border-button-default/70 bg-background-full/90 text-text-primary shadow-xs backdrop-blur-sm transition-[opacity,transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-border-focus-ring active:scale-[0.95] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:flex [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-full",
+                          safeImageIdx <= 0
+                            ? "pointer-events-none opacity-0"
+                            : "[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/carousel:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/carousel:opacity-100"
+                        )}
+                      >
+                        <RiArrowLeftSLine
+                          aria-hidden="true"
+                          className="size-4.5 rtl:rotate-180"
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="Next photo"
+                        disabled={safeImageIdx >= detailPhotos.length - 1}
+                        tabIndex={
+                          safeImageIdx >= detailPhotos.length - 1 ? -1 : 0
+                        }
+                        onClick={() => {
+                          triggerHaptic("selection")
+                          scrollCarouselTo(safeImageIdx + 1)
+                        }}
+                        className={cx(
+                          "absolute end-2 top-1/2 z-10 hidden size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border-button-default/70 bg-background-full/90 text-text-primary shadow-xs backdrop-blur-sm transition-[opacity,transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-border-focus-ring active:scale-[0.95] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:flex [@media(hover:hover)_and_(pointer:fine)]:hover:bg-background-full",
+                          safeImageIdx >= detailPhotos.length - 1
+                            ? "pointer-events-none opacity-0"
+                            : "[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/carousel:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/carousel:opacity-100"
+                        )}
+                      >
+                        <RiArrowRightSLine
+                          aria-hidden="true"
+                          className="size-4.5 rtl:rotate-180"
+                        />
+                      </button>
+
+                      <span
+                        aria-live="polite"
+                        className="pointer-events-none absolute end-2.5 bottom-2.5 z-10 rounded-full bg-background-full/90 px-2.5 py-0.5 text-caption-1-medium text-text-primary tabular-nums ring-1 ring-border-button-default/60 backdrop-blur-sm"
+                      >
+                        {`${safeImageIdx + 1} / ${detailPhotos.length}`}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+
+                {detailPhotos.length > 1 ? (
+                  <div className="tma-rail gap-2 p-0.5">
+                    {detailPhotos.map((url, idx) => {
+                      const isActive = idx === safeImageIdx
+                      const thumbFailed = Boolean(failedThumbs[url])
+                      return (
+                        <button
+                          key={`${url}-thumb-${idx}`}
+                          ref={(node) => {
+                            thumbRefs.current[idx] = node
+                          }}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic("selection")
+                            scrollCarouselTo(idx)
+                          }}
+                          aria-label={`View photo ${idx + 1} of ${detailPhotos.length}`}
+                          aria-pressed={isActive}
+                          className={cx(
+                            "flex size-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-background-secondary-default transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring active:scale-[0.95] motion-reduce:transition-none",
+                            isActive
+                              ? "opacity-100 ring-2 ring-accent-500"
+                              : "opacity-65 [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100"
+                          )}
+                        >
+                          {thumbFailed ? (
+                            <RiImageLine
+                              aria-hidden="true"
+                              className="size-4 text-foreground-icon-tertiary"
+                            />
+                          ) : (
+                            <NextImage
+                              src={url}
+                              alt=""
+                              width={48}
+                              height={48}
+                              unoptimized
+                              draggable={false}
+                              referrerPolicy={
+                                /^https:\/\//i.test(url)
+                                  ? "no-referrer"
+                                  : undefined
+                              }
+                              onError={() =>
+                                setFailedThumbs((prev) =>
+                                  prev[url] ? prev : { ...prev, [url]: true }
+                                )
+                              }
+                              className="size-full object-cover"
+                            />
+                          )}
+                        </button>
+                      )
+                    })}
                   </div>
                 ) : null}
               </div>
