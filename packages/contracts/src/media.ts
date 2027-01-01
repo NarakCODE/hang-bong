@@ -19,6 +19,47 @@ export type StoreMediaFilter = (typeof STORE_MEDIA_FILTERS)[number]
 export const storeMediaFilterSchema = z.enum(STORE_MEDIA_FILTERS)
 
 export const BYTES_PER_MB = 1_048_576
+export const MAX_PRODUCT_IMAGES = 10
+export const PRODUCT_IMAGE_URL_MAX_LENGTH = 2_000
+
+const TELEGRAM_BOT_TOKEN_URL_RE =
+  /(?:api\.telegram\.org\/file\/bot|\/file\/bot\d{5,}:|bot\d{5,}:[A-Za-z0-9_-]{15,})/i
+
+export function isTelegramBotTokenUrl(url: string): boolean {
+  try {
+    if (TELEGRAM_BOT_TOKEN_URL_RE.test(decodeURIComponent(url))) {
+      return true
+    }
+  } catch {
+    // Malformed percent-encoding — still test the raw value below.
+  }
+  return TELEGRAM_BOT_TOKEN_URL_RE.test(url)
+}
+
+export function isAllowedProductImageUrl(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (
+    !trimmed ||
+    trimmed.length > PRODUCT_IMAGE_URL_MAX_LENGTH ||
+    /[\s\u0000-\u001F\u007F]/.test(trimmed) ||
+    isTelegramBotTokenUrl(trimmed)
+  ) {
+    return false
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.username || parsed.password) return false
+    if (parsed.protocol === "https:") return Boolean(parsed.hostname)
+    // Allow HangBong's local dev media proxy URLs while rejecting external http:// links.
+    return (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+      parsed.pathname.startsWith("/media/")
+    )
+  } catch {
+    return false
+  }
+}
 
 export const PLAN_MEDIA_LIMITS: Record<
   SubscriptionPlanCode,

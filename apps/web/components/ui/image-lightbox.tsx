@@ -148,6 +148,7 @@ export function LightboxImage({
             alt={alt}
             width={width}
             height={height}
+            referrerPolicy={/^https:\/\//i.test(src) ? "no-referrer" : undefined}
             onLoad={(event) =>
               recordNaturalDims(
                 src,
@@ -194,6 +195,11 @@ export function LightboxImage({
                         src={item.src}
                         alt={item.alt ?? alt}
                         draggable={false}
+                        referrerPolicy={
+                          /^https:\/\//i.test(item.src)
+                            ? "no-referrer"
+                            : undefined
+                        }
                         onLoad={(event) =>
                           recordNaturalDims(
                             item.src,
@@ -252,6 +258,11 @@ export function LightboxImage({
                         alt={item.alt ?? alt}
                         width={56}
                         height={56}
+                        referrerPolicy={
+                          /^https:\/\//i.test(item.src)
+                            ? "no-referrer"
+                            : undefined
+                        }
                         className="size-full object-cover"
                       />
                     </LightboxThumbnail>

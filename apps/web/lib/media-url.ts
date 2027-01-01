@@ -1,19 +1,11 @@
-const TELEGRAM_BOT_TOKEN_URL_PATTERN =
-  /(?:api\.telegram\.org\/file\/bot|\/file\/bot\d{5,}:|bot\d{5,}:[A-Za-z0-9_-]{15,})/i
+import { isTelegramBotTokenUrl } from "@hangbong/contracts"
 
-/**
- * Detects any Telegram file URL or string embedding a Telegram bot token so
- * clients never render or request URLs that could leak a bot secret.
- */
-function isTelegramBotTokenUrl(url: string): boolean {
-  try {
-    if (TELEGRAM_BOT_TOKEN_URL_PATTERN.test(decodeURIComponent(url))) {
-      return true
-    }
-  } catch {
-    // Malformed percent-encoding — still test the raw value below
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
   }
-  return TELEGRAM_BOT_TOKEN_URL_PATTERN.test(url)
+  return false
 }
 
 /**
@@ -25,6 +17,7 @@ export function toSafeMediaUrl(url?: string | null): string | null {
   const trimmed = url?.trim()
   if (!trimmed) return null
   if (trimmed.startsWith("r2:")) return null
+  if (hasControlChar(trimmed)) return null
   if (isTelegramBotTokenUrl(trimmed)) return null
 
   if (trimmed.startsWith("/api/media/")) {
@@ -32,6 +25,14 @@ export function toSafeMediaUrl(url?: string | null): string | null {
   }
   if (trimmed.startsWith("/media/")) {
     return `/api${trimmed}`
+  }
+  // Same-origin relative asset path (e.g. /logos/...); reject protocol-relative // and backslashes.
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    !trimmed.includes("\\")
+  ) {
+    return trimmed
   }
 
   try {
@@ -42,9 +43,10 @@ export function toSafeMediaUrl(url?: string | null): string | null {
     ) {
       return `/api${parsed.pathname}`
     }
+    if (parsed.username || parsed.password) return null
+    if (parsed.protocol === "https:") return trimmed
+    return null
   } catch {
-    // Relative asset path (e.g. /logos/...)
+    return null
   }
-
-  return trimmed
 }
