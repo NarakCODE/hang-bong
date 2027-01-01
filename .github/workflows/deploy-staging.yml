@@ -122,6 +122,8 @@ jobs:
           done
           docker compose rm -f provision-roles migrate || true
           docker compose up -d --remove-orphans
+          docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile
+          docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
           docker image prune -a -f --filter "until=1h"
           EOF
 

@@ -200,7 +200,7 @@ function formatTopEntries(map: Map<string, number>, limit = 3): string {
 }
 
 const SENSITIVE_PROBE_PATH_RE =
-  /(?:^|\/)(?:\.env(?:[._-][^/]*)?$|\.(?:git|svn|hg|bzr|htaccess|htpasswd|ds_store|aws|ssh|npmrc|yarnrc|dockerignore|gitignore)(?:\/|$)|(?:wp-login\.php|wp-admin|wp-content|wp-includes|wp-config\.php|xmlrpc\.php|phpmyadmin|pma|adminer|phpinfo\.php|cgi-bin)(?:\/|$))|\.(?:php|phtml|phar|asp|aspx|jsp|cgi|sql|bak|swp|swo|pem|key)$/i
+  /(?:^|\/)(?:\.env(?:[._-][^/]*)?$|\.(?:git|svn|hg|bzr|htaccess|htpasswd|ds_store|aws|ssh|vscode|idea|npmrc|yarnrc|dockerignore|gitignore)(?:\/|$)|(?:wp-login\.php|wp-admin|wp-content|wp-includes|wp-config\.php|xmlrpc\.php|phpmyadmin|pma|adminer|phpinfo\.php|cgi-bin)(?:\/|$))|\.(?:php|phtml|phar|asp|aspx|jsp|cgi|sql|bak|swp|swo|pem|key)$/i
 
 export function isSensitiveProbePath(rawPath: string): boolean {
   const pathOnly = (rawPath.split("?")[0]?.split("#")[0] ?? "").trim()

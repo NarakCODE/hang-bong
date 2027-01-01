@@ -305,6 +305,8 @@ describe("security-alerts", () => {
       "/.git/config",
       "/app/.git/HEAD",
       "/.htaccess",
+      "/.vscode/sftp.json",
+      "/.idea/workspace.xml",
       "/wp-login.php",
       "/wp-admin/install.php",
       "/backup.sql",
