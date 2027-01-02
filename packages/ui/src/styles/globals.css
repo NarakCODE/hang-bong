@@ -40,11 +40,6 @@
   html:has([data-auth-shell]),
   body:has([data-auth-shell]) {
     overscroll-behavior-y: none;
-  }
-  html:has([data-auth-shell]) {
-    background-color: #0a0a0a;
-  }
-  body:has([data-auth-shell]) {
     background-color: var(--color-background-full);
   }
   html[lang="km"] {
@@ -113,6 +108,14 @@
   }
 }
 
+@keyframes auth-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    filter: blur(2px);
+  }
+}
+
 @keyframes step-enter-forward {
   from {
     opacity: 0;
@@ -163,6 +166,11 @@
   animation: page-enter 200ms var(--ease-out) var(--delay, 0ms) both;
 }
 
+.auth-enter {
+  animation: auth-enter 240ms var(--ease-out) var(--delay, 0ms) both;
+  will-change: opacity, transform, filter;
+}
+
 .step-enter-forward {
   animation: step-enter-forward 220ms var(--ease-out) var(--delay, 0ms) both;
 }
@@ -191,10 +199,12 @@
   .page-fade-in {
     animation-delay: 0ms;
   }
-  .page-enter {
+  .page-enter,
+  .auth-enter {
     animation-name: page-fade-in;
     animation-duration: 150ms;
     animation-delay: 0ms;
+    will-change: auto;
   }
   .step-enter-forward,
   .step-enter-backward,

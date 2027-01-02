@@ -128,24 +128,73 @@ export function normalizePhoneInput(raw: string): string | null {
   return cleaned.slice(0, 32)
 }
 
+function truncatePlain(value: string, maxChars: number): string {
+  const trimmed = value.trim()
+  if (trimmed.length <= maxChars) return trimmed
+  return `${trimmed.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
+}
+
+export function renderedTelegramHtmlLength(html: string): number {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(?:amp|lt|gt|quot|#39|#x27);/g, "x").length
+}
+
+function formatCartLineRows(input: {
+  lines: readonly ResolvedWaiterLine[]
+  currency: Currency
+  locale: BotLanguage
+  boldPrice: boolean
+  compact?: { maxItems?: number; maxTitleChars?: number }
+}): string[] {
+  const km = input.locale === "km"
+  const maxItems = input.compact?.maxItems ?? input.lines.length
+  const maxTitleChars = input.compact?.maxTitleChars
+  const visible = input.lines.slice(0, maxItems)
+  const hiddenCount = Math.max(0, input.lines.length - visible.length)
+
+  const rows = visible.map((line) => {
+    const rawLabel = km && line.nameKm ? line.nameKm : line.name
+    const rawFull = line.variantTitle ? `${rawLabel} (${line.variantTitle})` : rawLabel
+    const displayTitle = maxTitleChars
+      ? truncatePlain(rawFull, maxTitleChars)
+      : rawFull
+    const priceText = escapeHtml(formatMinor(line.lineTotalMinor, input.currency))
+    const formattedPrice = input.boldPrice ? `<b>${priceText}</b>` : priceText
+    const row = `• ${escapeHtml(displayTitle)} × ${line.qty} — ${formattedPrice}`
+    return !input.compact && line.note
+      ? `${row}\n  <i>📝 ${escapeHtml(line.note)}</i>`
+      : row
+  })
+
+  if (hiddenCount > 0) {
+    rows.push(
+      km
+        ? `<i>• … និង ${hiddenCount} មុខទៀត</i>`
+        : `<i>• … and ${hiddenCount} more item${hiddenCount > 1 ? "s" : ""}</i>`
+    )
+  }
+  return rows
+}
+
 export function formatWaiterCartSummaryHtml(input: {
   storeName: string
   lines: readonly ResolvedWaiterLine[]
   subtotalMinor: number
   currency: Currency
   locale: BotLanguage
+  compact?: { maxItems?: number; maxTitleChars?: number }
 }): string {
   const km = input.locale === "km"
   const heading = km
     ? `<b>🛒 កន្ត្រករបស់អ្នក — ${escapeHtml(input.storeName)}</b>`
     : `<b>🛒 Your Cart — ${escapeHtml(input.storeName)}</b>`
-  const itemLines = input.lines.map((line) => {
-    const label = km && line.nameKm ? line.nameKm : line.name
-    const variantPart = line.variantTitle ? ` (${escapeHtml(line.variantTitle)})` : ""
-    const row = `• ${escapeHtml(label)}${variantPart} × ${line.qty} — <b>${escapeHtml(formatMinor(line.lineTotalMinor, input.currency))}</b>`
-    return line.note
-      ? `${row}\n  <i>📝 ${escapeHtml(line.note)}</i>`
-      : row
+  const itemLines = formatCartLineRows({
+    lines: input.lines,
+    currency: input.currency,
+    locale: input.locale,
+    boldPrice: true,
+    compact: input.compact,
   })
   const subLabel = km ? "សរុបបឋម" : "Subtotal"
   return [
@@ -169,18 +218,18 @@ export function formatWaiterLockedSummaryHtml(input: {
   phone?: string | null
   address?: string | null
   locale: BotLanguage
+  compact?: { maxItems?: number; maxTitleChars?: number }
 }): string {
   const km = input.locale === "km"
   const heading = km
     ? `<b>🔒 សង្ខេបការកម្មង់ — ${escapeHtml(input.storeName)}</b>`
     : `<b>🔒 Order Summary — ${escapeHtml(input.storeName)}</b>`
-  const itemLines = input.lines.map((line) => {
-    const label = km && line.nameKm ? line.nameKm : line.name
-    const variantPart = line.variantTitle ? ` (${escapeHtml(line.variantTitle)})` : ""
-    const row = `• ${escapeHtml(label)}${variantPart} × ${line.qty} — ${escapeHtml(formatMinor(line.lineTotalMinor, input.currency))}`
-    return line.note
-      ? `${row}\n  <i>📝 ${escapeHtml(line.note)}</i>`
-      : row
+  const itemLines = formatCartLineRows({
+    lines: input.lines,
+    currency: input.currency,
+    locale: input.locale,
+    boldPrice: false,
+    compact: input.compact,
   })
   const meta: string[] = []
   if (input.fulfillmentMode === "pickup") {
@@ -216,4 +265,44 @@ export function formatWaiterLockedSummaryHtml(input: {
   )
 
   return [heading, "", ...itemLines, "", ...meta, "", ...totals].join("\n")
+}
+
+export const TELEGRAM_PHOTO_CAPTION_LIMIT = 1024
+
+export function composeWaiterHandoffMessage(input: {
+  stage: "upsell" | "fulfillment_mode" | "delivery_rate" | "saved_contact" | "contact_phone" | "contact_address" | "payment_lock"
+  cartSummaryHtml: string
+  compactCartSummaryHtml?: string
+  stepTextHtml: string
+  compactStepTextHtml?: string
+  hasPhoto: boolean
+}): { kind: "photo" | "text"; text: string } {
+  const fullText =
+    input.stage === "payment_lock"
+      ? input.stepTextHtml
+      : `${input.cartSummaryHtml}\n\n${input.stepTextHtml}`
+
+  if (!input.hasPhoto) {
+    return { kind: "text", text: fullText }
+  }
+
+  if (renderedTelegramHtmlLength(fullText) <= TELEGRAM_PHOTO_CAPTION_LIMIT) {
+    return { kind: "photo", text: fullText }
+  }
+
+  const compactText =
+    input.stage === "payment_lock"
+      ? input.compactStepTextHtml
+      : input.compactCartSummaryHtml
+        ? `${input.compactCartSummaryHtml}\n\n${input.stepTextHtml}`
+        : undefined
+
+  if (
+    compactText &&
+    renderedTelegramHtmlLength(compactText) <= TELEGRAM_PHOTO_CAPTION_LIMIT
+  ) {
+    return { kind: "photo", text: compactText }
+  }
+
+  return { kind: "text", text: fullText }
 }

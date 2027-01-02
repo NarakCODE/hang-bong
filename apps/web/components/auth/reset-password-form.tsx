@@ -140,7 +140,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
               <ButtonNextLink href="/forgot-password" className="w-full">
                 Request a new reset code
               </ButtonNextLink>
-              <p className="text-body-regular text-text-secondary">
+              <p className="text-center text-body-regular text-text-secondary">
                 <TextNextLink href="/login">Back to sign in</TextNextLink>
               </p>
             </div>
@@ -244,7 +244,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
               ) : null}
             </ActionForm>
 
-            <p className="mt-6 text-body-regular text-text-secondary">
+            <p className="mt-6 text-center text-body-regular text-text-secondary">
               <TextNextLink href="/login">Back to sign in</TextNextLink>
             </p>
           </>

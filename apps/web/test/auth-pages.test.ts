@@ -206,7 +206,7 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     assert.match(signupHtml, /Continue with email/)
     assert.match(signupHtml, /Already have a shop\?/)
     assert.match(signupHtml, /href="\/login\?next=%2Fonboarding"/)
-    assert.match(signupHtml, /Your shop could be open tonight\./)
+    assert.doesNotMatch(signupHtml, /\/editorial\/auth-shophouse-dusk\.jpg/)
 
     const loginHtml = renderToStaticMarkup(
       await LoginPage({
@@ -216,8 +216,9 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     assert.match(loginHtml, /New to HangBong\?/)
     assert.match(loginHtml, /href="\/signup"/)
     assert.match(loginHtml, /Create an account/)
-    assert.match(loginHtml, /See what sold while you were closed\./)
-    assert.match(loginHtml, /\/editorial\/auth-shophouse-dusk\.jpg/)
+    assert.doesNotMatch(loginHtml, /\/editorial\/auth-shophouse-dusk\.jpg/)
+    assert.match(loginHtml, /href="\/terms"/)
+    assert.match(loginHtml, /href="\/privacy"/)
     assert.match(loginHtml, /Switch to dark mode/)
     assert.match(loginHtml, /M27,30 H32 A4,4/)
     assert.match(loginHtml, /font-brand[^>]*>HangBong</)

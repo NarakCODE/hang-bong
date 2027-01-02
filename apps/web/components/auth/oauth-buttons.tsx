@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { Divider } from "@workspace/ui/components/base/divider/divider"
 import { SocialButton } from "@workspace/ui/components/base/social-button/social-button"
 import { cx } from "@workspace/ui/utils/cx"
 
@@ -82,20 +83,28 @@ export function OAuthButtons({
   if (providers.length === 0) return null
 
   return (
-    <div
-      className={cx(
-        "mt-5 grid gap-2.5",
-        providers.length > 1 && "grid-cols-2 [&>:nth-child(3)]:col-span-2"
-      )}
-    >
-      {providers.map((provider) => (
-        <OAuthButton
-          key={provider}
-          provider={provider}
-          nextPath={nextPath}
-          short={providers.length > 1}
-        />
-      ))}
+    <div className="mt-5 flex flex-col gap-3">
+      <Divider
+        className="my-1"
+        contentClassName="text-caption-1-regular text-text-tertiary"
+      >
+        or continue with
+      </Divider>
+      <div
+        className={cx(
+          "grid gap-2.5",
+          providers.length > 1 && "grid-cols-2 [&>:nth-child(3)]:col-span-2"
+        )}
+      >
+        {providers.map((provider) => (
+          <OAuthButton
+            key={provider}
+            provider={provider}
+            nextPath={nextPath}
+            short={providers.length > 1}
+          />
+        ))}
+      </div>
     </div>
   )
 }

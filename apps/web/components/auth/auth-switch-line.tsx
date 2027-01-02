@@ -10,7 +10,7 @@ export function AuthSwitchLine({
 }) {
   const query = nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""
   return (
-    <p className="mt-6 text-body-regular text-text-secondary">
+    <p className="mt-6 text-center text-body-regular text-text-secondary">
       {mode === "signin" ? "New to HangBong?" : "Already have a shop?"}{" "}
       <TextNextLink
         href={mode === "signin" ? `/signup${query}` : `/login${query}`}
