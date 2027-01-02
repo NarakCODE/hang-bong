@@ -392,7 +392,7 @@ export function ForgotPasswordForm({
                   <input type="hidden" name="step" value="verify" />
 
                   <AuthCodeField
-                    align="start"
+                    align="center"
                     value={code}
                     onChange={(next) => {
                       setCode(next)
@@ -589,7 +589,7 @@ export function ForgotPasswordForm({
               </ActionForm>
             )}
 
-            <p className="mt-6 text-body-regular text-text-secondary">
+            <p className="mt-6 text-center text-body-regular text-text-secondary">
               Remembered your password?{" "}
               <TextNextLink href="/login">Back to sign in</TextNextLink>
             </p>

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import sharp from "sharp"
 
 import {
   botUiConfigSchema,
@@ -8,10 +9,17 @@ import {
 } from "@hangbong/contracts"
 
 import {
+  buildCartCollageCacheKey,
+  renderCartCollage,
+} from "../../src/bot/cart-collage.js"
+import {
   classifyCartFulfillment,
+  composeWaiterHandoffMessage,
+  formatWaiterCartSummaryHtml,
   isGreetingTriggerText,
   matchFirstUpsellRule,
   normalizePhoneInput,
+  renderedTelegramHtmlLength,
 } from "../../src/bot/waiter-pure.js"
 import { buildOrderStatusAlertMessage } from "../../src/modules/orders/status-alerts-pure.js"
 
@@ -163,5 +171,114 @@ describe("Chat Waiter pure flow & alerts", () => {
       }).success,
       true
     )
+  })
+
+  it("composes single unified handoff message and renders multi-item cart collages", async () => {
+    const fulfillmentMsg = composeWaiterHandoffMessage({
+      stage: "fulfillment_mode",
+      cartSummaryHtml: "<b>🛒 Your Cart</b>",
+      stepTextHtml: "<b>🛵 Delivery or Pickup?</b>",
+      hasPhoto: true,
+    })
+    assert.equal(fulfillmentMsg.kind, "photo")
+    assert.match(fulfillmentMsg.text, /Your Cart/)
+    assert.match(fulfillmentMsg.text, /Delivery or Pickup/)
+
+    const paymentLockMsg = composeWaiterHandoffMessage({
+      stage: "payment_lock",
+      cartSummaryHtml: "<b>🛒 Your Cart</b>",
+      stepTextHtml: "<b>🔒 Order Summary</b>",
+      hasPhoto: true,
+    })
+    assert.equal(paymentLockMsg.kind, "photo")
+    assert.doesNotMatch(paymentLockMsg.text, /Your Cart/)
+    assert.match(paymentLockMsg.text, /Order Summary/)
+
+    const longLines = Array.from({ length: 12 }, (_, idx) => ({
+      variantId: `00000000-0000-4000-8000-0000000001${String(idx).padStart(2, "0")}`,
+      productId: `00000000-0000-4000-8000-0000000002${String(idx).padStart(2, "0")}`,
+      categoryId: null,
+      name: `Beauty Gift Sets & Combo Bundles Limited Edition Collection #${idx + 1}`,
+      nameKm: "",
+      variantTitle: `Deluxe Skincare Travel Kit Variant ${idx + 1}`,
+      fulfillmentType: "physical" as const,
+      qty: 2,
+      unitPriceMinor: 2500,
+      lineTotalMinor: 5000,
+    }))
+    const fullCartHtml = formatWaiterCartSummaryHtml({
+      storeName: "Stylish Shop",
+      lines: longLines,
+      subtotalMinor: 60000,
+      currency: "USD",
+      locale: "en",
+    })
+    const compactCartHtml = formatWaiterCartSummaryHtml({
+      storeName: "Stylish Shop",
+      lines: longLines,
+      subtotalMinor: 60000,
+      currency: "USD",
+      locale: "en",
+      compact: { maxItems: 5, maxTitleChars: 64 },
+    })
+    assert.ok(renderedTelegramHtmlLength(fullCartHtml) > 1024)
+    assert.ok(renderedTelegramHtmlLength(compactCartHtml) < 1024)
+    const compactPhotoMsg = composeWaiterHandoffMessage({
+      stage: "fulfillment_mode",
+      cartSummaryHtml: fullCartHtml,
+      compactCartSummaryHtml: compactCartHtml,
+      stepTextHtml: "<b>🛵 Delivery or Pickup?</b>",
+      hasPhoto: true,
+    })
+    assert.equal(compactPhotoMsg.kind, "photo")
+    assert.match(compactPhotoMsg.text, /7 more items/)
+
+    const longFallback = composeWaiterHandoffMessage({
+      stage: "fulfillment_mode",
+      cartSummaryHtml: "x".repeat(1025),
+      stepTextHtml: "<b>🛵 Delivery or Pickup?</b>",
+      hasPhoto: true,
+    })
+    assert.equal(longFallback.kind, "text")
+
+    assert.equal(
+      renderedTelegramHtmlLength("<b>Hello &amp; Hi</b>"),
+      "Hello & Hi".length
+    )
+    assert.equal(
+      buildCartCollageCacheKey(["https://a.test/1.jpg", "https://a.test/2.jpg"], 1),
+      buildCartCollageCacheKey(["https://a.test/1.jpg", "https://a.test/2.jpg"], 1)
+    )
+    assert.notEqual(
+      buildCartCollageCacheKey(["https://a.test/1.jpg", "https://a.test/2.jpg"], 1),
+      buildCartCollageCacheKey(["https://a.test/1.jpg", "https://a.test/2.jpg"], 2)
+    )
+
+    const makeTile = (r: number, g: number, b: number) =>
+      sharp({
+        create: { width: 120, height: 120, channels: 3, background: { r, g, b } },
+      })
+        .png()
+        .toBuffer()
+
+    const tiles = await Promise.all([
+      makeTile(220, 80, 80),
+      makeTile(80, 180, 90),
+      makeTile(70, 120, 220),
+      makeTile(220, 180, 60),
+    ])
+
+    for (const [count, extra] of [
+      [2, 0],
+      [3, 0],
+      [4, 0],
+      [4, 2],
+    ] as const) {
+      const collage = await renderCartCollage(tiles.slice(0, count), extra)
+      const meta = await sharp(collage).metadata()
+      assert.equal(meta.format, "jpeg")
+      assert.equal(meta.width, 960)
+      assert.equal(meta.height, 640)
+    }
   })
 })

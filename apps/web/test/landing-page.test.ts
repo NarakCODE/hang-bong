@@ -83,7 +83,7 @@ test("Plan prices and limits match between languages", () => {
   assert.deepEqual(prices("en"), prices("km"))
 })
 
-test("AuthShell renders its photo, brand link and panel", () => {
+test("AuthShell renders its full-layout brand link, footer, and centered panel without a cover photo", () => {
   const html = renderToStaticMarkup(
     createElement(AuthShell, {
       mainLabel: "Sign in",
@@ -96,6 +96,8 @@ test("AuthShell renders its photo, brand link and panel", () => {
   assert.match(html, /href="\/login"/)
   assert.match(html, /M27,30 H32 A4,4/)
   assert.match(html, /rx="32"/)
-  assert.match(html, /\/editorial\/auth-shophouse-dusk\.jpg/)
+  assert.doesNotMatch(html, /\/editorial\/auth-shophouse-dusk\.jpg/)
+  assert.match(html, /href="\/terms"/)
+  assert.match(html, /href="\/privacy"/)
   assert.match(html, /Form content/)
 })

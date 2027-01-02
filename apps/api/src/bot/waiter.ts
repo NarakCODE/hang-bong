@@ -38,6 +38,7 @@ import { createCheckout } from "../modules/orders/service.js"
 import { walletSummary } from "../modules/wallet/service.js"
 
 import { findVariantInCatalog, type CatalogSnapshot } from "./catalog.js"
+import { resolveCartHandoffPhoto } from "./cart-collage.js"
 import { getBotCopy, resolveBotLocale } from "./i18n.js"
 import { inlineRows, welcomeText, type BotButtonSpec } from "./renderer.js"
 import {
@@ -52,6 +53,7 @@ import {
 import {
   BACK_TO_MENU,
   formatSupportTag,
+  getCachedTelegramPhotoId,
   renderText,
   sendActionHint,
   sendQr,
@@ -59,6 +61,7 @@ import {
 } from "./telegram-ui.js"
 import {
   classifyCartFulfillment,
+  composeWaiterHandoffMessage,
   formatWaiterCartSummaryHtml,
   formatWaiterLockedSummaryHtml,
   matchFirstUpsellRule,
@@ -831,112 +834,139 @@ export async function saveMiniAppDraftAndHandoff(input: {
       currency: input.store.currency as Currency,
       locale,
     })
+    const compactCartCardHtml = formatWaiterCartSummaryHtml({
+      storeName: input.store.name,
+      lines,
+      subtotalMinor,
+      currency: input.store.currency as Currency,
+      locale,
+      compact: { maxItems: 5, maxTitleChars: 64 },
+    })
 
-    // Step 3: Post 1 clean cart summary card (hero photo if HTTPS URL available, else text)
-    const heroPhoto = lines.find((l) => l.imageUrl?.startsWith("https://"))?.imageUrl
-    const cartJob: TelegramOutboundJob =
-      heroPhoto && cartCardHtml.length <= 1024
+    const [handoffPhoto, stepPayload] = await Promise.all([
+      resolveCartHandoffPhoto(
+        lines.map((l) => l.imageUrl),
+        {
+          getCachedPhotoId: (cacheKey) =>
+            getCachedTelegramPhotoId(input.store.id, cacheKey),
+        }
+      ),
+      nextWaiter.stage === "payment_lock"
+        ? (async () => {
+            const delivInfo =
+              nextWaiter.fulfillmentMode === "delivery"
+                ? resolveDeliveryChoiceForWaiter(
+                    delivery,
+                    subtotalMinor,
+                    nextWaiter.deliveryRateId,
+                    nextWaiter.deliveryZoneId
+                  )
+                : { deliveryFeeMinor: 0, courierPayableFeeMinor: 0 }
+            const totalMinor = subtotalMinor + delivInfo.deliveryFeeMinor
+            const payment = await buildPaymentLock({
+              store: input.store,
+              entitlement: input.entitlement,
+              customer: input.customer,
+              lines,
+              waiter: nextWaiter,
+              delivery,
+              subtotalMinor,
+              totalMinor,
+              locale,
+            })
+            const summaryInput = {
+              storeName: input.store.name,
+              lines,
+              subtotalMinor,
+              deliveryFeeMinor: delivInfo.deliveryFeeMinor,
+              courierPayableFeeMinor: delivInfo.courierPayableFeeMinor,
+              totalMinor,
+              currency: input.store.currency as Currency,
+              fulfillmentMode: nextWaiter.fulfillmentMode,
+              phone: nextWaiter.phone,
+              address: nextWaiter.address,
+              locale,
+            }
+            const summaryText = formatWaiterLockedSummaryHtml(summaryInput)
+            const compactSummaryText = formatWaiterLockedSummaryHtml({
+              ...summaryInput,
+              compact: { maxItems: 5, maxTitleChars: 64 },
+            })
+            return {
+              text: `${summaryText}${payment.note}`,
+              compactText: `${compactSummaryText}${payment.note}`,
+              rows: payment.rows,
+            }
+          })()
+        : Promise.resolve({
+            ...buildStepPromptSpec({
+              store: input.store,
+              customer: input.customer,
+              lines,
+              catalog,
+              delivery,
+              waiter: nextWaiter,
+              locale,
+            }),
+            compactText: undefined,
+          }),
+    ])
+
+    const composed = composeWaiterHandoffMessage({
+      stage: nextWaiter.stage,
+      cartSummaryHtml: cartCardHtml,
+      compactCartSummaryHtml: compactCartCardHtml,
+      stepTextHtml: stepPayload.text,
+      compactStepTextHtml: stepPayload.compactText,
+      hasPhoto: Boolean(handoffPhoto),
+    })
+
+    const replyRows =
+      stepPayload.rows.length > 0
+        ? stepPayload.rows.map((row) =>
+            row.map((b) =>
+              b.webAppUrl
+                ? { text: b.text, webAppUrl: b.webAppUrl, style: b.style }
+                : { text: b.text, callbackData: b.data ?? "q:noop", style: b.style }
+            )
+          )
+        : undefined
+
+    const handoffJob: TelegramOutboundJob =
+      composed.kind === "photo" && handoffPhoto
         ? {
             groupKey: input.store.id,
             storeId: input.store.id,
             chatId,
             kind: "photo",
-            photoUrl: heroPhoto,
-            photoCacheUrl: heroPhoto,
-            text: cartCardHtml,
+            ...(handoffPhoto.kind === "file_id"
+              ? { photoFileId: handoffPhoto.photoFileId }
+              : handoffPhoto.kind === "url"
+                ? {
+                    photoUrl: handoffPhoto.photoUrl,
+                    photoCacheUrl: handoffPhoto.photoCacheUrl,
+                  }
+                : {
+                    photoBase64: handoffPhoto.photoBase64,
+                    ...(handoffPhoto.photoCacheUrl
+                      ? { photoCacheUrl: handoffPhoto.photoCacheUrl }
+                      : {}),
+                  }),
+            text: composed.text,
             parseMode: "HTML",
+            ...(replyRows ? { replyRows } : {}),
           }
         : {
             groupKey: input.store.id,
             storeId: input.store.id,
             chatId,
             kind: "text",
-            text: cartCardHtml,
+            text: composed.text,
             parseMode: "HTML",
+            ...(replyRows ? { replyRows } : {}),
           }
-    await enqueueTelegram(cartJob).catch(() => undefined)
 
-    // Follow immediately with Step 3 Upsell OR Step 4 Fulfillment OR Step 5 Locked Summary
-    if (nextWaiter.stage === "payment_lock") {
-      const delivInfo =
-        nextWaiter.fulfillmentMode === "delivery"
-          ? resolveDeliveryChoiceForWaiter(
-              delivery,
-              subtotalMinor,
-              nextWaiter.deliveryRateId,
-              nextWaiter.deliveryZoneId
-            )
-          : { deliveryFeeMinor: 0, courierPayableFeeMinor: 0 }
-      const totalMinor = subtotalMinor + delivInfo.deliveryFeeMinor
-      const payment = await buildPaymentLock({
-        store: input.store,
-        entitlement: input.entitlement,
-        customer: input.customer,
-        lines,
-        waiter: nextWaiter,
-        delivery,
-        subtotalMinor,
-        totalMinor,
-        locale,
-      })
-      const summaryText = formatWaiterLockedSummaryHtml({
-        storeName: input.store.name,
-        lines,
-        subtotalMinor,
-        deliveryFeeMinor: delivInfo.deliveryFeeMinor,
-        courierPayableFeeMinor: delivInfo.courierPayableFeeMinor,
-        totalMinor,
-        currency: input.store.currency as Currency,
-        fulfillmentMode: nextWaiter.fulfillmentMode,
-        phone: nextWaiter.phone,
-        address: nextWaiter.address,
-        locale,
-      })
-      await enqueueTelegram({
-        groupKey: input.store.id,
-        storeId: input.store.id,
-        chatId,
-        kind: "text",
-        parseMode: "HTML",
-        text: `${summaryText}${payment.note}`,
-        replyRows: payment.rows.map((row) =>
-          row.map((b) =>
-            b.webAppUrl
-              ? { text: b.text, webAppUrl: b.webAppUrl, style: b.style }
-              : { text: b.text, callbackData: b.data ?? "q:noop", style: b.style }
-          )
-        ),
-      }).catch(() => undefined)
-    } else {
-      const prompt = buildStepPromptSpec({
-        store: input.store,
-        customer: input.customer,
-        lines,
-        catalog,
-        delivery,
-        waiter: nextWaiter,
-        locale,
-      })
-      await enqueueTelegram({
-        groupKey: input.store.id,
-        storeId: input.store.id,
-        chatId,
-        kind: "text",
-        parseMode: "HTML",
-        text: prompt.text,
-        ...(prompt.rows.length > 0
-          ? {
-              replyRows: prompt.rows.map((row) =>
-                row.map((b) =>
-                  b.webAppUrl
-                    ? { text: b.text, webAppUrl: b.webAppUrl, style: b.style }
-                    : { text: b.text, callbackData: b.data ?? "q:noop", style: b.style }
-                )
-              ),
-            }
-          : {}),
-      }).catch(() => undefined)
-    }
+    await enqueueTelegram(handoffJob).catch(() => undefined)
   }
 
   return {
@@ -1047,6 +1077,18 @@ export async function showCleanGreetingOrResume(
   )
 }
 
+function isCallbackPhotoMessage(ctx: Context): boolean {
+  const msg = ctx.callbackQuery?.message
+  return Boolean(msg && "photo" in msg && Array.isArray(msg.photo) && msg.photo.length > 0)
+}
+
+async function clearCallbackInlineButtons(ctx: Context): Promise<void> {
+  if (!ctx.callbackQuery?.message) return
+  await ctx
+    .editMessageReplyMarkup({ reply_markup: undefined })
+    .catch(() => undefined)
+}
+
 export async function renderCurrentWaiterStep(
   ctx: Context,
   botCtx: BotStoreContext,
@@ -1056,6 +1098,8 @@ export async function renderCurrentWaiterStep(
   inPlace = Boolean(ctx.callbackQuery)
 ): Promise<void> {
   const { store, entitlement } = botCtx
+  const fromPhoto = isCallbackPhotoMessage(ctx)
+  const effectiveInPlace = inPlace && !fromPhoto
   const locale = resolveBotLocale(
     store.botUiConfigJson,
     screen,
@@ -1112,11 +1156,14 @@ export async function renderCurrentWaiterStep(
       address: waiter.address,
       locale,
     })
+    if (fromPhoto) {
+      await clearCallbackInlineButtons(ctx)
+    }
     await renderText(
       ctx,
       `${html}${payment.note}`,
       inlineRows(payment.rows, { config: store.botUiConfigJson }),
-      { inPlace }
+      { inPlace: effectiveInPlace }
     )
     return
   }
@@ -1131,6 +1178,7 @@ export async function renderCurrentWaiterStep(
     locale,
   })
   if (spec.requestContact) {
+    await clearCallbackInlineButtons(ctx)
     const kb = new Keyboard()
       .requestContact(
         locale === "km" ? "📱 ចែករំលែកលេខទូរស័ព្ទ" : "📱 Share Phone Number"
@@ -1141,6 +1189,7 @@ export async function renderCurrentWaiterStep(
     return
   }
   if (spec.requestLocation) {
+    await clearCallbackInlineButtons(ctx)
     const kb = new Keyboard()
       .requestLocation(
         locale === "km" ? "📍 ផ្ញើទីតាំង GPS" : "📍 Share Location Pin"
@@ -1151,11 +1200,14 @@ export async function renderCurrentWaiterStep(
     return
   }
 
+  if (fromPhoto) {
+    await clearCallbackInlineButtons(ctx)
+  }
   await renderText(
     ctx,
     spec.text,
     inlineRows(spec.rows, { config: store.botUiConfigJson }),
-    { inPlace }
+    { inPlace: effectiveInPlace }
   )
 }
 
@@ -1412,6 +1464,10 @@ export async function handleWaiterCallback(
       updatedScreen,
       customer.languageCode
     )
+    const fromPhoto = isCallbackPhotoMessage(ctx)
+    if (fromPhoto) {
+      await clearCallbackInlineButtons(ctx)
+    }
     await renderText(
       ctx,
       locale === "km"
@@ -1428,7 +1484,7 @@ export async function handleWaiterCallback(
         ],
         { config: store.botUiConfigJson }
       ),
-      { inPlace: true }
+      { inPlace: !fromPhoto }
     )
     return true
   }
@@ -1525,7 +1581,9 @@ export async function handleWaiterCallback(
     )
     const km = locale === "km"
 
+    const fromPhoto = isCallbackPhotoMessage(ctx)
     if (paymentMethod === "cod") {
+      if (fromPhoto) await clearCallbackInlineButtons(ctx)
       const text = km
         ? `<b>✅ បានបញ្ជាក់ការកម្មង់ (#${escapeHtml(order.orderNumber)})</b>\nវិធីបង់ប្រាក់៖ ពេលទំនិញទៅដល់ (${escapeHtml(order.totalLabel)})\nហាងបានទទួលការកម្មង់របស់អ្នកហើយ យើងនឹងជូនដំណឹងរាល់ដំណាក់កាល!`
         : `<b>✅ Order Confirmed (#${escapeHtml(order.orderNumber)})</b>\nPayment: Cash on Delivery (<b>${escapeHtml(order.totalLabel)}</b>)\nThe store has been notified and will send live status updates here.`
@@ -1539,12 +1597,13 @@ export async function handleWaiterCallback(
           ],
           { config: store.botUiConfigJson }
         ),
-        { inPlace: true }
+        { inPlace: !fromPhoto }
       )
       return true
     }
 
     if (paymentMethod === "wallet") {
+      if (fromPhoto) await clearCallbackInlineButtons(ctx)
       const text = km
         ? `<b>✅ បង់ប្រាក់ជោគជ័យតាមកាបូប (#${escapeHtml(order.orderNumber)})</b>\nសរុប៖ <b>${escapeHtml(order.totalLabel)}</b>`
         : `<b>✅ Order Paid via Wallet (#${escapeHtml(order.orderNumber)})</b>\nTotal: <b>${escapeHtml(order.totalLabel)}</b>`
@@ -1558,10 +1617,12 @@ export async function handleWaiterCallback(
           ],
           { config: store.botUiConfigJson }
         ),
-        { inPlace: true }
+        { inPlace: !fromPhoto }
       )
       return true
     }
+
+    if (fromPhoto) await clearCallbackInlineButtons(ctx)
 
     // KHQR pending_payment
     const isStaticQr =

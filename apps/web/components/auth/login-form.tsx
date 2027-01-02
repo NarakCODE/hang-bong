@@ -207,7 +207,7 @@ export function LoginForm({
                 value={state.challengeToken ?? ""}
               />
               <AuthCodeField
-                align="start"
+                align="center"
                 value={mfaCode}
                 onChange={(next) => {
                   setMfaCode(next)

@@ -332,7 +332,7 @@ export function SignupForm({
               ) : null}
 
               <AuthCodeField
-                align="start"
+                align="center"
                 value={code}
                 onChange={(next) => {
                   setCode(next)

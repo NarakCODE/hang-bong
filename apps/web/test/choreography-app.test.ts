@@ -59,16 +59,15 @@ test("RootLoading uses --delay animation variable instead of transition delay-15
   assert.doesNotMatch(html, /animate-pulse/)
 })
 
-test("AuthShell separates decoration fade-in from lead form entrance", () => {
+test("AuthShell uses auth-enter for its centered form entrance without cover photo chrome", () => {
   const html = renderToStaticMarkup(
     React.createElement(AuthShell, {
       mainLabel: "Sign in",
-      headline: "Test headline",
       children: React.createElement("div", null, "Form content"),
     })
   )
-  assert.match(html, /page-fade-in[^>]*>Test headline/)
-  assert.match(html, /page-enter/)
+  assert.match(html, /auth-enter/)
+  assert.doesNotMatch(html, /auth-shophouse-dusk/)
 })
 
 test("CartProductSections renders collapsing grid wrappers around items and groups", () => {
